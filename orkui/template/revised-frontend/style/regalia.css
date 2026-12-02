@@ -360,7 +360,41 @@ html[data-theme="dark"] #theme_container .rg-work .rg-row-actions a.rg-btn-ghost
     padding: 8px 0; border-bottom: 1px solid var(--rg-border);
 }
 .kn-rgc-who { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; min-width: 0; flex: 1 1 220px; }
-.kn-rgc-name { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.kn-rgc a.kn-rgc-name { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; color: var(--rg-accent); }
+html[data-theme="dark"] #theme_container .kn-rgc a.kn-rgc-name, html[data-theme="dark"] .kn-rgc a.kn-rgc-name { color: var(--rg-accent); }
+.kn-rgc-hdr-icon { margin-right: 6px; color: #a0aec0; }
+
+/* Its own small modal, for officers with kingdom edit authority only. */
+.kn-rgc-overlay {
+    position: fixed; inset: 0; z-index: var(--z-modal, 10100); background: rgba(0, 0, 0, .5);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.kn-rgc-overlay[hidden] { display: none; }
+.kn-rgc-dialog {
+    width: 560px; max-width: 100%; max-height: 90vh; max-height: 90dvh; display: flex; flex-direction: column;
+    background: var(--ork-card-bg, #fff); color: var(--ork-text, #2d3748); border-radius: 12px; box-shadow: 0 20px 60px rgba(0, 0, 0, .3);
+}
+.kn-rgc-dialog-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px;
+    border-bottom: 1px solid var(--ork-divider, #e2e8f0); background: var(--ork-bg-secondary, #f7fafc); border-radius: 12px 12px 0 0;
+}
+.kn-rgc-dialog .kn-rgc-dialog-title,
+html[data-theme="dark"] #theme_container .kn-rgc-dialog .kn-rgc-dialog-title {
+    margin: 0; padding: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; text-shadow: none;
+    font-size: 16px; font-weight: 700; color: var(--ork-text, #2d3748);
+}
+.kn-rgc-dialog-title i { margin-right: 6px; color: #a0aec0; }
+.kn-rgc-dialog-close {
+    background: none; border: 0; font-size: 24px; line-height: 1; padding: 0 4px; cursor: pointer; color: var(--ork-text-muted, #718096);
+    min-width: 36px; min-height: 36px;
+}
+.kn-rgc-dialog-close:hover { color: var(--ork-text, #2d3748); }
+.kn-rgc-dialog-body { padding: 4px 18px 16px; overflow-y: auto; }
+.kn-rgc-dialog .kn-rgc { border: 0; margin: 0; overflow: visible; }
+.kn-rgc-dialog .kn-admin-panel-hdr { display: none; }
+.kn-rgc-dialog .kn-admin-panel-body { border-top: 0; padding: 12px 0 0; }
+/* The search list must escape the modal's scroll box (tnPositionAcFixed places it). */
+.kn-rgc .kn-ac-results { position: fixed; z-index: var(--z-modal-top, 10200); }
 .kn-rgc-inactive {
     display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
     background: var(--ork-bg-tertiary, #e2e8f0); color: var(--rg-soft);
@@ -408,9 +442,11 @@ html[data-theme="dark"] .rg-toast.is-error { background: #feb2b2; color: #1a202c
 .rg-refusal p { margin: 0; font-size: 15px; }
 
 /* ---------- Print: every permitted piece as a list, no controls ---------- */
+/* Only a page that IS a regalia page prints as one: regalia.css also loads on the
+   Kingdom page (coordinator panel), which must print as it always has. */
 @media print {
-    body * { visibility: hidden; }
-    .rg-page, .rg-page * { visibility: visible; }
+    body:has(.rg-page) * { visibility: hidden; }
+    body:has(.rg-page) .rg-page, body:has(.rg-page) .rg-page * { visibility: visible; }
     .rg-page { position: absolute; left: 0; top: 0; width: 100%; padding: 0; color: #000; font-size: 12px; }
     .rg-head-actions, .rg-back, .rg-tabs, .rg-savebar, .rg-toast, .rg-add, .rg-row-actions, .rg-col-actions,
     .rg-figwrap, .rg-howto, .rg-notice, #rg-assignments, .rg-who { display: none !important; }

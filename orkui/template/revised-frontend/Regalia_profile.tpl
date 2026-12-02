@@ -360,8 +360,8 @@ $rgFigShape = null;
 			</div>
 		</div>
 	</div>
-	<div class="rg-toast" id="rg-toast" role="status" aria-live="polite" hidden></div>
 	<?php endif; ?>
+	<div class="rg-toast" id="rg-toast" role="status" aria-live="polite" hidden></div>
 </div>
 <?php if (isset($Assignments)): ?>
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.8/css/jquery.dataTables.min.css">

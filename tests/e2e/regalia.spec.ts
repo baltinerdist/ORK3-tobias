@@ -9,6 +9,7 @@
  *   regalia_e2e_maker     a player of another kingdom, the maker to assign
  *   regalia_e2e_kofficer  kingdom 1 'create' authority (the Kingdom Admin modal)
  *   regalia_e2e_coord     a player of kingdom 1 (another park), appointed coordinator
+ *   regalia_e2e_keditor   kingdom 1 'edit' authority only (no Admin modal)
  * and a park court "Regalia E2E Court" (kingdom 1, park 7) with one planned
  * Knight of the Flame line for the owner; its id is ORK3_REGALIA_COURT.
  * Override the usernames with ORK3_REGALIA_OWNER etc. if needed.
@@ -31,6 +32,7 @@ const U = {
   maker: process.env.ORK3_REGALIA_MAKER || 'regalia_e2e_maker',
   kofficer: process.env.ORK3_REGALIA_KOFFICER || 'regalia_e2e_kofficer',
   coord: process.env.ORK3_REGALIA_COORD || 'regalia_e2e_coord',
+  keditor: process.env.ORK3_REGALIA_KEDITOR || 'regalia_e2e_keditor',
 };
 const MAKER_PERSONA = 'Regalia E2E Maker';
 const OWNER_PERSONA = 'Regalia E2E Owner & <Co>';
@@ -387,6 +389,13 @@ test('a kingdom officer appoints a regalia coordinator, who can then open a king
   const item = panel.locator('#kn-rgc-results .kn-ac-item', { hasText: COORD_PERSONA });
   await expect(item).toBeVisible({ timeout: 10_000 });
   await expect(panel.locator('#kn-rgc-results .kn-ac-item', { hasText: MAKER_PERSONA })).toHaveCount(0);
+  // Escape closes the list only, not the Admin modal around it.
+  await input.press('Escape');
+  await expect(panel.locator('#kn-rgc-results')).toBeHidden();
+  await expect(page.locator('#kn-admin-overlay.kn-open')).toBeVisible();
+  await input.press('Backspace');
+  await input.press('E');
+  await expect(item).toBeVisible({ timeout: 10_000 });
   const last = searches[searches.length - 1];
   expect(last).toContain(`KingdomAjax/playersearch/${KINGDOM}&q=Regalia`);
   expect(last).not.toContain('scope=all');
@@ -419,6 +428,88 @@ test('a kingdom officer appoints a regalia coordinator, who can then open a king
   await expect(c.page.locator('#rg-assignments')).toBeVisible();
   await expect(c.page.locator('#rg-profile input, #rg-profile textarea')).toHaveCount(0);
   await c.ctx.close();
+});
+
+test('an officer with kingdom edit authority only manages coordinators in their own modal', async ({ browser }) => {
+  const { ctx, page } = await login(browser, U.keditor);
+  await page.goto(`./index.php?Route=Kingdom/profile/${KINGDOM}`);
+  await dismissWhatsNew(page);
+  // Not the Admin modal: no Admin button, no other admin panels.
+  await expect(page.locator('button[onclick="knOpenAdminModal()"]')).toHaveCount(0);
+  await expect(page.locator('#kn-admin-hdr-details')).toHaveCount(0);
+  const overlay = page.locator('#kn-rgc-overlay');
+  await expect(overlay).toBeHidden();
+  await page.locator('#kn-rgc-open').click();
+  await expect(overlay).toBeVisible();
+  const panel = overlay.locator('#kn-rgc');
+  await expect(panel.locator('#kn-rgc-body')).toBeVisible();
+
+  // Remove the coordinator (appointed above), then appoint them again.
+  const row = panel.locator('.kn-rgc-row', { hasText: COORD_PERSONA });
+  await expect(row).toHaveCount(1);
+  await row.locator('.kn-rgc-remove').click();
+  const removed = page.waitForResponse((r) => r.url().includes(`RegaliaAjax/removecoordinator/${KINGDOM}`));
+  await row.locator('.rg-confirm-yes').click();
+  expect((await (await removed).json()).status).toBe(0);
+  await expect(panel.locator('.kn-rgc-row', { hasText: COORD_PERSONA })).toHaveCount(0);
+
+  const input = panel.locator('#kn-rgc-search');
+  await input.click();
+  await input.pressSequentially('Regalia E2E Co', { delay: 30 });
+  const item = panel.locator('#kn-rgc-results .kn-ac-item', { hasText: COORD_PERSONA });
+  await expect(item).toBeVisible({ timeout: 10_000 });
+  // Escape closes the list only; a second Escape closes the modal.
+  await input.press('Escape');
+  await expect(panel.locator('#kn-rgc-results')).toBeHidden();
+  await expect(overlay).toBeVisible();
+  await input.press('Backspace');
+  await input.press('o');
+  await expect(item).toBeVisible({ timeout: 10_000 });
+  await item.click();
+  const added = page.waitForResponse((r) => r.url().includes(`RegaliaAjax/addcoordinator/${KINGDOM}`));
+  await panel.locator('#kn-rgc-add').click();
+  expect((await (await added).json()).status).toBe(0);
+  await expect(panel.locator('.kn-rgc-row', { hasText: COORD_PERSONA })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(overlay).toBeHidden();
+
+  // Stored.
+  await page.reload();
+  await dismissWhatsNew(page);
+  await page.locator('#kn-rgc-open').click();
+  await expect(overlay.locator('.kn-rgc-row', { hasText: COORD_PERSONA })).toHaveCount(1);
+  await ctx.close();
+});
+
+test('the Kingdom page still prints for a coordinator manager, and the Regalia page prints as a sheet', async ({ browser }) => {
+  const owner = await ensureOwnerId(browser);
+  const outside = () => Array.from(document.querySelectorAll('body *')).filter((el) => {
+    const page = document.querySelector('.rg-page');
+    return page && !page.contains(el) && !el.contains(page) && getComputedStyle(el).visibility === 'visible' && (el as HTMLElement).offsetParent !== null;
+  }).length;
+
+  const { ctx, page } = await login(browser, U.kofficer);
+  await page.goto(`./index.php?Route=Kingdom/profile/${KINGDOM}`);
+  await dismissWhatsNew(page);
+  await expect(page.locator('#kn-rgc')).toHaveCount(1);
+  await page.emulateMedia({ media: 'print' });
+  const shown = await page.evaluate(() => {
+    const officers = Array.from(document.querySelectorAll('a')).find((a) => /Player\/profile\/\d+/.test(a.getAttribute('href') || '') && (a as HTMLElement).offsetParent !== null);
+    return {
+      body: getComputedStyle(document.querySelector('#theme_container') || document.body.firstElementChild!).visibility,
+      link: officers ? getComputedStyle(officers).visibility : 'none',
+    };
+  });
+  expect(shown).toEqual({ body: 'visible', link: 'visible' });
+  await ctx.close();
+
+  const off = await login(browser, U.officer);
+  await openRegalia(off.page, owner);
+  await off.page.emulateMedia({ media: 'print' });
+  expect(await off.page.locator('.rg-page').evaluate((el) => getComputedStyle(el).visibility)).toBe('visible');
+  expect(await off.page.locator('.rg-labels').first().evaluate((el) => getComputedStyle(el).visibility)).toBe('visible');
+  expect(await off.page.evaluate(outside)).toBe(0);
+  await off.ctx.close();
 });
 
 test('a park officer sees no coordinator panel and no coordinator names', async ({ browser }) => {
@@ -645,6 +736,30 @@ for (const width of [1280, 360]) {
         await ko.page.screenshot({ path: path.join(SHOTS, `coordinators-${tag}.png`) });
       }
       await ko.ctx.close();
+
+      // The edit-only officer's entry point and its own modal.
+      const ke = await login(browser, U.keditor, { width, height: 800, dark });
+      await ke.page.goto(`./index.php?Route=Kingdom/profile/${KINGDOM}`);
+      await dismissWhatsNew(ke.page);
+      const open = ke.page.locator('#kn-rgc-open');
+      await expect(open).toBeVisible();
+      if (SHOTS) await open.locator('xpath=..').screenshot({ path: path.join(SHOTS, `coordinators-entry-${tag}.png`) });
+      await open.click();
+      const dialog = ke.page.locator('#kn-rgc-overlay .kn-rgc-dialog');
+      await expect(dialog).toBeVisible();
+      const dbox = await dialog.boundingBox();
+      expect(dbox!.x).toBeGreaterThanOrEqual(0);
+      expect(dbox!.x + dbox!.width).toBeLessThanOrEqual(width + 1);
+      const dlook = await dialog.evaluate((el) => {
+        const name = el.querySelector('.kn-rgc-name') as Element;
+        return { bg: getComputedStyle(el).backgroundColor, name: getComputedStyle(name).color, ink: getComputedStyle(el.querySelector('.kn-rgc-intro') as Element).color };
+      });
+      expect(dlook.name).not.toBe(dlook.ink);
+      if (dark) expect(dlook.bg).not.toBe('rgb(255, 255, 255)');
+      await dialog.locator('#kn-rgc-search').pressSequentially('Regalia E2E', { delay: 20 });
+      await expect(dialog.locator('#kn-rgc-results .kn-ac-item').first()).toBeVisible({ timeout: 10_000 });
+      if (SHOTS) await ke.page.screenshot({ path: path.join(SHOTS, `coordinators-modal-${tag}.png`) });
+      await ke.ctx.close();
     });
   }
 }

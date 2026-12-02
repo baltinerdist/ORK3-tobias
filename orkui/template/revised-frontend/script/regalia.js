@@ -127,7 +127,8 @@
         location.reload();
     }
     try {
-        var flash = sessionStorage.getItem('rg-flash');
+        // Only a page that can show the toast takes the message.
+        var flash = document.getElementById('rg-toast') ? sessionStorage.getItem('rg-flash') : null;
         if (flash) { sessionStorage.removeItem('rg-flash'); setTimeout(function () { toast(flash); }, 50); }
     } catch (e) { /* storage blocked */ }
 
@@ -287,11 +288,14 @@
         });
         input.addEventListener('keydown', function (e) {
             var list = items();
-            if (!results.classList.contains('kn-ac-open') || !list.length) return;
+            if (!results.classList.contains('kn-ac-open')) return;
+            // Escape closes only the list, never the modal around it (the
+            // modal's own Escape handler listens on the document).
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+            if (!list.length) return;
             if (e.key === 'ArrowDown') { e.preventDefault(); setFocus(Math.min(list.length - 1, focused + 1)); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setFocus(Math.max(0, focused - 1)); }
             else if (e.key === 'Enter' && focused >= 0) { e.preventDefault(); pick(list[focused]); }
-            else if (e.key === 'Escape') { close(); }
         });
         document.addEventListener('click', function (e) {
             if (!results.contains(e.target) && e.target !== input) close();
@@ -385,6 +389,28 @@
         var hidden = document.getElementById('kn-rgc-id');
         var picked = '';
         if (!list || !addBtn || !search || !hidden) return;
+
+        // Officers with kingdom edit authority only: the panel sits in its own modal.
+        var overlay = document.getElementById('kn-rgc-overlay');
+        var opener = document.getElementById('kn-rgc-open');
+        if (overlay && opener) {
+            var closeOverlay = function () {
+                if (overlay.hidden) return;
+                overlay.hidden = true;
+                document.body.style.overflow = '';
+                opener.focus();
+            };
+            opener.addEventListener('click', function () {
+                overlay.hidden = false;
+                document.body.style.overflow = 'hidden';
+                search.focus();
+            });
+            document.getElementById('kn-rgc-close').addEventListener('click', closeOverlay);
+            var downOnSelf = false;
+            overlay.addEventListener('mousedown', function (e) { downOnSelf = e.target === overlay; });
+            overlay.addEventListener('click', function (e) { if (downOnSelf && e.target === overlay) closeOverlay(); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeOverlay(); });
+        }
 
         // The panel opens and closes like the Admin modal's other panels.
         var hdr = document.getElementById('kn-rgc-hdr');
