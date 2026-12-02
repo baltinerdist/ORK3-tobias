@@ -216,7 +216,7 @@ class Regalia
      * endpoint may use: it asks access() and returns only the permitted
      * fields. Status 3 when the viewer may see nothing.
      *
-     * @return array{Status: int, Error?: string, Access?: array, Player?: array{MundaneId: int, Persona: string}, Silhouette?: string, Unit?: string, Values?: array<string, array{Value: string, Cm: ?string, UpdatedAt: string}>}
+     * @return array{Status: int, Error?: string, Access?: array, Player?: array{MundaneId: int, Persona: string, KingdomId: int}, Silhouette?: string, Unit?: string, Values?: array<string, array{Value: string, Cm: ?string, UpdatedAt: string}>}
      */
     public static function view(int $viewer, int $playerId): array
     {
@@ -237,11 +237,23 @@ class Regalia
         return [
             'Status' => 0,
             'Access' => $access,
-            'Player' => ['MundaneId' => $playerId, 'Persona' => (string) $player['persona']],
+            'Player' => ['MundaneId' => $playerId, 'Persona' => (string) $player['persona'], 'KingdomId' => (int) $player['kingdom_id']],
             'Silhouette' => $profile['Silhouette'],
             'Unit' => $profile['Unit'],
             'Values' => $values,
         ];
+    }
+
+    /**
+     * Should $uid be offered the way into $playerId's regalia page: they may
+     * see something there, or may assign a maker. Like access(), which it asks,
+     * it can write.
+     */
+    public static function canOpen(int $uid, int $playerId): bool
+    {
+        $access = self::access($uid, $playerId);
+
+        return $access['Level'] !== 'none' || $access['CanAssign'];
     }
 
     /**

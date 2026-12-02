@@ -1,0 +1,337 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+require_once DIR_UI . 'model/model.Regalia.php';
+require_once DIR_UI . 'controller/controller.Regalia.php';
+require_once DIR_UI . 'controller/controller.RegaliaAjax.php';
+
+/** The JSON reply of an action, thrown where the real endpoint would exit. */
+final class RegaliaAjaxReply extends RuntimeException
+{
+    public function __construct(public readonly array $payload)
+    {
+        parent::__construct('reply');
+    }
+}
+
+class RegaliaAjaxHarness extends Controller_RegaliaAjax
+{
+    protected function jsonOut(array $payload): void
+    {
+        throw new RegaliaAjaxReply($payload);
+    }
+}
+
+/**
+ * The Regalia pages and POST endpoints. The controllers are built without their
+ * constructor (it reads the live session and can exit); only the session and the
+ * model are supplied. Routing is checked with curl against the running stack.
+ */
+final class RegaliaAjaxTest extends TestCase
+{
+    private const WRITES = ['save', 'addmaker', 'removemaker', 'assign', 'renew', 'remove', 'done', 'addcoordinator', 'removecoordinator'];
+
+    private RegaliaFixture $fixture;
+    private int $park = 0;
+    private int $kingdom = 0;
+    /** @var array{0: array, 1: array} */
+    private array $globals = [[], []];
+
+    protected function setUp(): void
+    {
+        if (!ork3_test_db_available()) {
+            $this->markTestSkipped('Test database is not available.');
+        }
+        $this->globals = [$_SERVER, $_POST];
+        unset($_SESSION['is_authorized_mundane_id']);
+        Legend::clearMemo();
+        $this->fixture = RegaliaFixture::create();
+        $this->park = $this->fixture->firstParkId();
+        $this->kingdom = $this->fixture->kingdomIdForPark($this->park);
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->fixture)) {
+            [$_SERVER, $_POST] = $this->globals;
+            $this->fixture->cleanup();
+        }
+    }
+
+    public function test_helpers_are_not_public(): void
+    {
+        foreach (['requirePost', 'requireLogin', 'sameOrigin', 'jsonOut', 'envelope'] as $helper) {
+            $this->assertFalse((new ReflectionMethod(Controller_RegaliaAjax::class, $helper))->isPublic(), $helper);
+        }
+    }
+
+    public function test_every_write_needs_a_login(): void
+    {
+        foreach (self::WRITES as $action) {
+            $this->assertSame(5, $this->call(0, $action, '1')['status'], $action);
+        }
+    }
+
+    public function test_every_write_refuses_get_and_another_site(): void
+    {
+        $me = $this->player();
+        $maker = $this->player('maker');
+        $post = ['MakerId' => (string) $maker, 'Fields' => ['sash_loop' => '60']];
+        foreach (self::WRITES as $action) {
+            $get = $this->call($me, $action, (string) $me, $post, ['REQUEST_METHOD' => 'GET']);
+            $this->assertSame(1, $get['status'], $action);
+            $this->assertStringContainsString('POST', $get['error'], $action);
+            $foreign = $this->call($me, $action, (string) $me, $post, ['HTTP_ORIGIN' => 'https://evil.example']);
+            $this->assertSame(3, $foreign['status'], $action);
+        }
+        $this->assertSame(0, $this->fixture->count('regalia_value', "mundane_id = {$me}"));
+        $this->assertSame(0, $this->fixture->count('regalia_maker', "mundane_id = {$me}"));
+    }
+
+    public function test_save_is_the_owners_alone(): void
+    {
+        $me = $this->player();
+        $officer = $this->fixture->addParkOfficer($this->park);
+        $input = ['Silhouette' => 'curved', 'Unit' => 'cm', 'Fields' => ['sash_loop' => '158.75']];
+
+        $this->assertSame(3, $this->call($officer, 'save', (string) $me, $input)['status']);
+        $this->assertSame(3, $this->call($me, 'save', 'junk', $input)['status']);
+        $this->assertSame(['status' => 0], $this->call($me, 'save', (string) $me, $input));
+
+        $view = Regalia::view($me, $me);
+        $this->assertSame('curved', $view['Silhouette']);
+        $this->assertSame('cm', $view['Unit']);
+        $this->assertSame('158.75', $view['Values']['sash_loop']['Value']);
+    }
+
+    public function test_save_reports_bad_input(): void
+    {
+        $me = $this->player();
+
+        $string = $this->call($me, 'save', (string) $me, ['Fields' => 'sash_loop']);
+        $this->assertSame(1, $string['status']);
+        $this->assertSame('Fields', $string['field']);
+
+        $bad = $this->call($me, 'save', (string) $me, ['Fields' => ['chest' => '40', 'waist' => '22,5']]);
+        $this->assertSame(1, $bad['status']);
+        $this->assertSame('waist', $bad['field']);
+        $this->assertNotSame('', $bad['error']);
+        $this->assertSame(0, $this->fixture->count('regalia_value', "mundane_id = {$me}"));
+    }
+
+    public function test_picking_and_dropping_a_maker(): void
+    {
+        $me = $this->player();
+        $maker = $this->player('maker');
+
+        $this->assertSame(1, $this->call($me, 'addmaker', null, ['MakerId' => ['x']])['status']);
+        $this->assertSame(['status' => 0], $this->call($me, 'addmaker', null, ['MakerId' => (string) $maker]));
+        $this->assertSame([$maker], array_column(Regalia::makers($me), 'MundaneId'));
+        $this->assertSame(['status' => 0], $this->call($me, 'removemaker', null, ['MakerId' => (string) $maker]));
+        $this->assertSame([], Regalia::makers($me));
+    }
+
+    public function test_assigning_renewing_removing_and_finishing(): void
+    {
+        $me = $this->player();
+        $maker = $this->player('maker');
+        $officer = $this->fixture->addParkOfficer($this->park);
+        $post = ['MakerId' => (string) $maker, 'Garment' => 'sash'];
+
+        $this->assertSame(3, $this->call($maker, 'assign', (string) $me, $post)['status']);
+        $this->assertSame(1, $this->call($officer, 'assign', (string) $me, ['MakerId' => (string) $maker, 'Garment' => ['sash']])['status']);
+
+        $made = $this->call($officer, 'assign', (string) $me, $post);
+        $this->assertSame(0, $made['status']);
+        $id = $made['assignmentId'];
+        $this->assertGreaterThan(0, $id);
+        $row = "assignment_id = {$id}";
+
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "regalia_assignment SET expires_at = NOW() - INTERVAL 1 DAY WHERE {$row}");
+        $this->assertSame(3, $this->call($maker, 'renew', (string) $id)['status']);
+        $this->assertSame(['status' => 0], $this->call($officer, 'renew', (string) $id));
+        $this->assertSame(1, $this->fixture->count('regalia_assignment', "{$row} AND expires_at > NOW()"));
+
+        $this->assertSame(3, $this->call($officer, 'done', (string) $id)['status']);
+        $this->assertSame(['status' => 0], $this->call($maker, 'done', (string) $id));
+        $this->assertSame('done', $this->fixture->value('regalia_assignment', 'end_reason', $row));
+
+        $second = $this->call($officer, 'assign', (string) $me, $post)['assignmentId'];
+        $this->assertSame(3, $this->call($maker, 'remove', (string) $second)['status']);
+        $this->assertSame(['status' => 0], $this->call($officer, 'remove', (string) $second));
+        $this->assertSame('removed', $this->fixture->value('regalia_assignment', 'end_reason', "assignment_id = {$second}"));
+    }
+
+    public function test_appointing_and_removing_a_coordinator(): void
+    {
+        $officer = $this->fixture->addKingdomOfficer($this->kingdom, $this->park);
+        $appointee = $this->player('coord');
+        $post = ['MundaneId' => (string) $appointee];
+        $where = "kingdom_id = {$this->kingdom} AND mundane_id = {$appointee}";
+
+        $this->assertSame(3, $this->call($appointee, 'addcoordinator', (string) $this->kingdom, $post)['status']);
+        $this->assertSame(['status' => 0], $this->call($officer, 'addcoordinator', (string) $this->kingdom, $post));
+        $this->assertSame(1, $this->fixture->count('regalia_coordinator', $where));
+        $this->assertSame(3, $this->call($appointee, 'removecoordinator', (string) $this->kingdom, $post)['status']);
+        $this->assertSame(['status' => 0], $this->call($officer, 'removecoordinator', (string) $this->kingdom, $post));
+        $this->assertSame(0, $this->fixture->count('regalia_coordinator', $where));
+    }
+
+    public function test_can_open(): void
+    {
+        $me = $this->player();
+        $officer = $this->fixture->addParkOfficer($this->park);
+        $stranger = $this->player('stranger');
+        $model = new Model_Regalia();
+
+        $this->assertTrue($model->can_open($me, $me));
+        $this->assertTrue($model->can_open($officer, $me));
+        $this->assertFalse($model->can_open($stranger, $me));
+        $this->assertFalse($model->can_open(0, $me));
+        $this->assertFalse(method_exists($model, 'load'), 'view() is the only read path');
+    }
+
+    public function test_owner_profile_page(): void
+    {
+        $me = $this->player();
+        $maker = $this->player('maker');
+        Regalia::addMaker($me, $maker);
+        Regalia::save($me, $me, ['Fields' => ['sash_loop' => '60']]);
+
+        $page = $this->page($me, 'profile', (string) $me);
+
+        $this->assertSame('../revised-frontend/Regalia_profile.tpl', $page->template);
+        $this->assertTrue($page->data['no_index']);
+        $this->assertSame('owner', $page->data['Regalia']['Access']['Level']);
+        $this->assertSame($me, $page->data['Regalia']['Player']['MundaneId']);
+        $this->assertSame($this->kingdom, $page->data['Regalia']['Player']['KingdomId']);
+        $this->assertSame([$maker], array_column($page->data['Makers'], 'MundaneId'));
+        $this->assertArrayNotHasKey('Assignments', $page->data);
+        $this->assertSame(RegaliaCatalog::fields(), $page->data['Fields']);
+        $this->assertSame(RegaliaCatalog::GARMENTS, $page->data['Garments']);
+        $this->assertSame(RegaliaCatalog::SILHOUETTES, $page->data['Silhouettes']);
+        $this->assertSame(Regalia::MAX_TEXT_CHARS, $page->data['MaxTextChars']);
+    }
+
+    public function test_officer_and_maker_profile_pages(): void
+    {
+        $me = $this->player();
+        $maker = $this->player('maker');
+        $officer = $this->fixture->addParkOfficer($this->park);
+        Regalia::addMaker($me, $this->player('picked'));
+        Regalia::save($me, $me, ['Fields' => ['sash_loop' => '60', 'chest' => '40']]);
+        Regalia::assign($officer, $me, $maker, 'sash');
+
+        $officers = $this->page($officer, 'profile', (string) $me);
+        $this->assertSame([$maker], array_column($officers->data['Assignments'], 'MakerId'));
+        $this->assertArrayNotHasKey('Makers', $officers->data);
+
+        $makers = $this->page($maker, 'profile', (string) $me);
+        $this->assertSame(['sash_loop'], array_keys($makers->data['Regalia']['Values']));
+        $this->assertArrayNotHasKey('Assignments', $makers->data);
+        $this->assertArrayNotHasKey('Makers', $makers->data);
+    }
+
+    public function test_owner_who_is_an_officer_sees_no_assignments(): void
+    {
+        $officer = $this->fixture->addParkOfficer($this->park);
+        $page = $this->page($officer, 'profile', (string) $officer);
+
+        $this->assertSame('owner', $page->data['Regalia']['Access']['Level']);
+        $this->assertArrayNotHasKey('Assignments', $page->data);
+    }
+
+    public function test_profile_page_refuses_a_stranger_and_a_bad_route(): void
+    {
+        $me = $this->player();
+        $stranger = $this->player('stranger');
+        Regalia::save($me, $me, ['Fields' => ['sash_loop' => '60']]);
+
+        foreach ([[$stranger, (string) $me], [$me, $me . '/extra'], [$me, null]] as [$viewer, $id]) {
+            $page = $this->page($viewer, 'profile', $id);
+            $this->assertNotSame('', $page->data['Error']);
+            foreach (['Regalia', 'Makers', 'Assignments'] as $key) {
+                $this->assertArrayNotHasKey($key, $page->data);
+            }
+            $this->assertStringContainsString(htmlspecialchars($page->data['Error']), $this->render($page));
+        }
+    }
+
+    public function test_work_page_and_escaped_headings(): void
+    {
+        $me = $this->player();
+        $maker = $this->player('maker');
+        $this->fixture->pdo()->prepare('UPDATE ' . DB_PREFIX . 'mundane SET persona = ? WHERE mundane_id = ?')
+            ->execute(['<b>Sir</b>', $me]);
+        Regalia::addMaker($me, $maker);
+
+        $work = $this->page($maker, 'work', null);
+        $this->assertSame('../revised-frontend/Regalia_work.tpl', $work->template);
+        $this->assertTrue($work->data['no_index']);
+        $this->assertSame([$me], array_column($work->data['Work']['PickedBy'], 'MundaneId'));
+        $this->assertSame(RegaliaCatalog::GARMENTS, $work->data['Garments']);
+        $this->assertStringContainsString('<h1>', $this->render($work));
+
+        $profile = $this->page($me, 'profile', (string) $me);
+        $this->assertStringNotContainsString('<b>', $profile->data['page_title']);
+        $html = $this->render($profile);
+        $this->assertStringContainsString('&lt;b&gt;Sir&lt;/b&gt;', $html);
+        $this->assertStringNotContainsString('<b>', $html);
+    }
+
+    private function player(string $suffix = 'wearer'): int
+    {
+        $id = $this->fixture->addPlayer($this->park, $suffix)['mundane_id'];
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "mundane SET penalty_box = 0, suspended = 0 WHERE mundane_id = {$id}");
+
+        return $id;
+    }
+
+    /** A same-site POST by $uid (0 is logged out) unless $server says otherwise. */
+    private function call(int $uid, string $action, ?string $id = null, array $post = [], array $server = []): array
+    {
+        unset($_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER']);
+        $_SERVER = $server + ['REQUEST_METHOD' => 'POST', 'HTTP_HOST' => 'localhost'] + $_SERVER;
+        $_SERVER['REQUEST_METHOD'] = $server['REQUEST_METHOD'] ?? 'POST';
+        $_POST = $post;
+        $controller = $this->controller(RegaliaAjaxHarness::class, $uid);
+        try {
+            $controller->$action($id);
+        } catch (RegaliaAjaxReply $reply) {
+            return $reply->payload;
+        }
+        $this->fail($action . ' did not reply');
+    }
+
+    private function page(int $uid, string $action, ?string $id): Controller_Regalia
+    {
+        $controller = $this->controller(Controller_Regalia::class, $uid);
+        $controller->$action($id);
+
+        return $controller;
+    }
+
+    private function controller(string $class, int $uid): Controller
+    {
+        $controller = (new ReflectionClass($class))->newInstanceWithoutConstructor();
+        $controller->session = $uid > 0 ? (object) ['user_id' => $uid] : new stdClass();
+        $controller->data = [];
+        $controller->Regalia = new Model_Regalia();
+
+        return $controller;
+    }
+
+    private function render(Controller_Regalia $page): string
+    {
+        return (static function (string $tpl, array $data): string {
+            extract($data);
+            ob_start();
+            include $tpl;
+
+            return (string) ob_get_clean();
+        })(DIR_UI . 'template/revised-frontend/' . basename($page->template ?: 'Regalia_profile.tpl'), $page->data);
+    }
+}
