@@ -836,55 +836,75 @@ class Regalia
      * assignments that would be, and all but the longest-running of two open
      * rows for the same piece and source, end as 'merged' (ended_by 0).
      *
-     * All or nothing. False means nothing moved, so the merge must stop.
+     * False means the merge must stop. On its own this is all or nothing.
+     * Inside a caller's transaction (Player::MergePlayer's) it opens none: the
+     * caller holds the survivor's row and must roll back on false.
      */
     public static function mergePlayers(int $from, int $to): bool
     {
+        global $DB;
         if ($from <= 0 || $to <= 0 || $from === $to) {
             return false;
         }
+        if (!$DB->InTrans()) {
+            return self::transaction($to, static function () use ($from, $to): array {
+                self::moveRows($from, $to);
 
-        return self::transaction($to, static function () use ($from, $to): array {
-            $p = DB_PREFIX;
-            // IGNORE leaves behind each row whose key the survivor already
-            // holds; the delete that follows drops it.
-            foreach ([
-                ['regalia_profile', 'mundane_id'],
-                ['regalia_value', 'mundane_id'],
-                ['regalia_maker', 'mundane_id'],
-                ['regalia_maker', 'maker_id'],
-                ['regalia_coordinator', 'mundane_id'],
-            ] as [$table, $column]) {
-                self::write("UPDATE IGNORE {$p}{$table} SET {$column} = {$to} WHERE {$column} = {$from}");
-                self::write("DELETE FROM {$p}{$table} WHERE {$column} = {$from}");
-            }
-            self::write("DELETE FROM {$p}regalia_maker WHERE mundane_id = {$to} AND maker_id = {$to}");
-            self::write("UPDATE {$p}regalia_coordinator SET appointed_by = {$to} WHERE appointed_by = {$from}");
+                return ['Status' => 0];
+            })['Status'] === 0;
+        }
+        try {
+            self::moveRows($from, $to);
+        } catch (Throwable $e) {
+            error_log('Regalia: merge move failed for player ' . $to . ' (' . get_class($e) . ')');
+            return false;
+        }
 
-            // The court credit moves with its assignments, or the court backstop
-            // would end them as 'maker_changed'.
-            self::write("UPDATE {$p}court_award SET regalia_maker_id = {$to}, row_version = row_version + 1 WHERE regalia_maker_id = {$from}");
-            foreach (['mundane_id', 'maker_id', 'created_by', 'ended_by'] as $column) {
-                self::write("UPDATE {$p}regalia_assignment SET {$column} = {$to} WHERE {$column} = {$from}");
-            }
-            $end = "a.ended_at = NOW(), a.ended_by = 0, a.end_reason = 'merged'";
-            self::write(
-                "UPDATE {$p}regalia_assignment a SET {$end}
-                 WHERE a.mundane_id = {$to} AND a.maker_id = {$to} AND a.ended_at IS NULL"
-            );
-            self::write(
-                "UPDATE {$p}regalia_assignment a
-                 JOIN {$p}regalia_assignment b
-                   ON b.mundane_id = a.mundane_id AND b.maker_id = a.maker_id
-                  AND b.garment = a.garment AND b.court_award_id = a.court_award_id
-                  AND (b.expires_at > a.expires_at OR (b.expires_at = a.expires_at AND b.assignment_id > a.assignment_id))
-                  AND b.ended_at IS NULL AND b.expires_at > NOW()
-                 SET {$end}
-                 WHERE (a.mundane_id = {$to} OR a.maker_id = {$to}) AND a.ended_at IS NULL AND a.expires_at > NOW()"
-            );
+        return true;
+    }
 
-            return ['Status' => 0];
-        })['Status'] === 0;
+    /**
+     * The writes of mergePlayers(). Opens no transaction; throws on failure.
+     */
+    private static function moveRows(int $from, int $to): void
+    {
+        $p = DB_PREFIX;
+        // IGNORE leaves behind each row whose key the survivor already holds;
+        // the delete that follows drops it.
+        foreach ([
+            ['regalia_profile', 'mundane_id'],
+            ['regalia_value', 'mundane_id'],
+            ['regalia_maker', 'mundane_id'],
+            ['regalia_maker', 'maker_id'],
+            ['regalia_coordinator', 'mundane_id'],
+        ] as [$table, $column]) {
+            self::write("UPDATE IGNORE {$p}{$table} SET {$column} = {$to} WHERE {$column} = {$from}");
+            self::write("DELETE FROM {$p}{$table} WHERE {$column} = {$from}");
+        }
+        self::write("DELETE FROM {$p}regalia_maker WHERE mundane_id = {$to} AND maker_id = {$to}");
+        self::write("UPDATE {$p}regalia_coordinator SET appointed_by = {$to} WHERE appointed_by = {$from}");
+
+        // The court credit moves with its assignments, or the court backstop
+        // would end them as 'maker_changed'.
+        self::write("UPDATE {$p}court_award SET regalia_maker_id = {$to}, row_version = row_version + 1 WHERE regalia_maker_id = {$from}");
+        foreach (['mundane_id', 'maker_id', 'created_by', 'ended_by'] as $column) {
+            self::write("UPDATE {$p}regalia_assignment SET {$column} = {$to} WHERE {$column} = {$from}");
+        }
+        $end = "a.ended_at = NOW(), a.ended_by = 0, a.end_reason = 'merged'";
+        self::write(
+            "UPDATE {$p}regalia_assignment a SET {$end}
+             WHERE a.mundane_id = {$to} AND a.maker_id = {$to} AND a.ended_at IS NULL"
+        );
+        self::write(
+            "UPDATE {$p}regalia_assignment a
+             JOIN {$p}regalia_assignment b
+               ON b.mundane_id = a.mundane_id AND b.maker_id = a.maker_id
+              AND b.garment = a.garment AND b.court_award_id = a.court_award_id
+              AND (b.expires_at > a.expires_at OR (b.expires_at = a.expires_at AND b.assignment_id > a.assignment_id))
+              AND b.ended_at IS NULL AND b.expires_at > NOW()
+             SET {$end}
+             WHERE (a.mundane_id = {$to} OR a.maker_id = {$to}) AND a.ended_at IS NULL AND a.expires_at > NOW()"
+        );
     }
 
     /**

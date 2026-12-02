@@ -280,6 +280,36 @@ final class RegaliaLifecycleTest extends TestCase
         $this->assertSame(1, $this->fixture->count('regalia_value', "mundane_id = {$me}"));
     }
 
+    public function testInsideACallersTransactionTheMoveOpensNoneOfItsOwn(): void
+    {
+        global $DB;
+        $from = $this->player('from');
+        $to = $this->player('to');
+        $this->save($from, ['Fields' => ['chest' => '44']]);
+
+        $DB->BeginTrans();
+        try {
+            $this->assertTrue(Regalia::mergePlayers($from, $to));
+        } finally {
+            $DB->RollbackTrans();
+        }
+        $this->assertSame(1, $this->fixture->count('regalia_value', "mundane_id = {$from}"), 'the caller rolled the move back');
+
+        // The commit has to happen before the trigger is dropped: the drop waits
+        // for any transaction still using the table.
+        [$moved, $committed] = $this->refusingUpdates('regalia_value', static function () use ($DB, $from, $to): array {
+            $DB->BeginTrans();
+            $moved = Regalia::mergePlayers($from, $to);
+
+            // A nested transaction's rollback would have poisoned the caller's commit.
+            return [$moved, $DB->CommitTrans()];
+        });
+
+        $this->assertFalse($moved);
+        $this->assertTrue($committed);
+        $this->assertFalse($DB->InTrans());
+    }
+
     /** @return array<string, mixed> MergePlayer's answer */
     private function mergePlayer(int $from, int $to): array
     {
