@@ -1,7 +1,7 @@
 # Regalia Preferences: Design Spec
 
 **Date:** 2026-12-02
-**Status:** Awaiting owner approval
+**Status:** Approved by owner 2026-12-02
 **Branch:** `feature/regalia-preferences` (from `upstream/master` at `8acca60ea`)
 
 Items marked **(call)** were settled by the author of this spec, not discussed with the owner. Everything else the owner decided or approved.
