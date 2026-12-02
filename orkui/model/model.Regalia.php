@@ -18,6 +18,19 @@
  */
 class Model_Regalia extends Model
 {
+    /**
+     * The base Model forwards any undeclared name straight to the domain, which
+     * would expose load() (unfiltered) and the merge, Legend and court hooks.
+     * Only the methods declared here may be called.
+     *
+     * @param array<int, mixed> $args
+     * @throws BadMethodCallException always
+     */
+    public function __call($method, $args)
+    {
+        throw new BadMethodCallException('Model_Regalia has no method ' . $method . '.');
+    }
+
     /** @return array<string, string> garment key => label, in catalog order */
     public function garments(): array
     {

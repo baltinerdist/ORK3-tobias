@@ -1,0 +1,620 @@
+/* ============================================================
+   Regalia page (Regalia_profile.tpl): garment tabs, the line labels on the
+   figure, saving, picked makers and (for officers and coordinators)
+   assignments. Writes go to RegaliaAjax and the page then reloads, so every
+   value, date and unit shown comes from the server.
+
+   Saving sends only the fields the player changed: the page shows lengths
+   rounded to the unit, and sending them back unchanged would rewrite the
+   stored value and its date.
+
+   Everything a user typed (names, values) reaches the DOM through
+   textContent or escaped markup, never raw HTML.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    var page = document.getElementById('rg-page');
+    if (!page) return;
+
+    var UIR = page.getAttribute('data-uir') || '';
+    var PID = page.getAttribute('data-player') || '0';
+    var KID = page.getAttribute('data-kingdom') || '0';
+    var UNIT = page.getAttribute('data-unit') === 'cm' ? 'cm' : 'in';
+    var CAN_EDIT = page.getAttribute('data-can-edit') === '1';
+    var DEBOUNCE = typeof AUTOCOMPLETE_DEBOUNCE_MS === 'number' ? AUTOCOMPLETE_DEBOUNCE_MS : 250;
+    var area = document.getElementById('rg-area');
+
+    function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+    function cssKey(k) { return String(k).replace(/[^a-z0-9_-]/gi, ''); }
+
+    /* ---------- Talking to RegaliaAjax ---------- */
+
+    var SESSION_MSG = 'Your session has ended, so nothing was saved. Sign in again, then make the change once more.';
+    var FAIL_MSG = 'That did not work. Please try again.';
+
+    /**
+     * POST form fields; resolves to the JSON envelope, or to
+     * {status: -1, session: true} when the reply is not JSON: a replaced or
+     * expired session answers with a redirect to the login page.
+     */
+    function post(route, fields) {
+        var body = new URLSearchParams();
+        Object.keys(fields || {}).forEach(function (k) { body.append(k, fields[k]); });
+        return fetch(UIR + 'RegaliaAjax/' + route, {
+            method: 'POST',
+            credentials: 'same-origin',
+            redirect: 'manual',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest' },
+            body: body.toString()
+        }).then(function (res) {
+            if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) return { status: -1, session: true };
+            if (res.status >= 500) return { status: -1, error: FAIL_MSG };
+            return res.text().then(function (text) {
+                var j = null;
+                try { j = JSON.parse(text); } catch (e) { j = null; }
+                if (!j || typeof j.status !== 'number') return { status: -1, session: true };
+                if (j.status === 5) return { status: 5, session: true };
+                return j;
+            });
+        }, function () {
+            return { status: -1, error: 'The ORK could not be reached. Check your connection and try again.' };
+        });
+    }
+
+    function errorOf(r) {
+        if (r.session) return SESSION_MSG;
+        return r.error || FAIL_MSG;
+    }
+
+    /** Writes a message into el; a session message gets a sign-in link. */
+    function say(el, r, isError) {
+        if (!el) return;
+        el.textContent = typeof r === 'string' ? r : errorOf(r);
+        el.classList.toggle('is-error', !!isError);
+        if (r && r.session) {
+            var a = document.createElement('a');
+            a.href = UIR + 'Login/login';
+            a.textContent = 'Sign in';
+            el.appendChild(document.createTextNode(' '));
+            el.appendChild(a);
+        }
+    }
+
+    var toastTimer = null;
+    function toast(msg, isError) {
+        var t = document.getElementById('rg-toast');
+        if (!t) return;
+        t.textContent = msg;
+        t.classList.toggle('is-error', !!isError);
+        t.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { t.hidden = true; }, 4000);
+    }
+
+    function reloadWith(msg) {
+        try { sessionStorage.setItem('rg-flash', msg); } catch (e) { /* storage blocked */ }
+        location.reload();
+    }
+    try {
+        var flash = sessionStorage.getItem('rg-flash');
+        if (flash) { sessionStorage.removeItem('rg-flash'); setTimeout(function () { toast(flash); }, 50); }
+    } catch (e) { /* storage blocked */ }
+
+    /* ---------- Tabs, line focus and how-to ---------- */
+
+    function currentGarment() { return area ? area.getAttribute('data-garment') : ''; }
+
+    function activate(garment, focusTab) {
+        if (!area) return;
+        var tab = document.querySelector('.rg-tab[data-garment="' + cssKey(garment) + '"]');
+        if (!tab) return;
+        area.setAttribute('data-garment', garment);
+        area.setAttribute('aria-labelledby', tab.id);
+        $all('.rg-tab').forEach(function (t) {
+            var on = t === tab;
+            t.classList.toggle('is-active', on);
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
+            t.tabIndex = on ? 0 : -1;
+        });
+        $all('[data-garment]', area).forEach(function (el) {
+            el.classList.toggle('is-active', el.getAttribute('data-garment') === garment);
+        });
+        if (focusTab) tab.focus();
+        var first = document.querySelector('.rg-labels.is-active .rg-mlabel');
+        highlight(first ? first.getAttribute('data-key') : '');
+        try { history.replaceState(null, '', '#piece-' + garment); } catch (e) { /* file: or sandbox */ }
+    }
+
+    function highlight(key) {
+        $all('.rg-line.is-focus, .rg-mlabel.is-focus').forEach(function (el) { el.classList.remove('is-focus'); });
+        var howto = document.getElementById('rg-howto');
+        if (!key) { if (howto) howto.hidden = true; return; }
+        var k = cssKey(key);
+        $all('.rg-gl.is-active .rg-line[data-key="' + k + '"], .rg-labels.is-active .rg-mlabel[data-key="' + k + '"]')
+            .forEach(function (el) { el.classList.add('is-focus'); });
+        var label = document.querySelector('.rg-labels.is-active .rg-mlabel[data-key="' + k + '"]');
+        if (howto && label) {
+            document.getElementById('rg-howto-label').textContent = label.getAttribute('data-label') || '';
+            document.getElementById('rg-howto-text').textContent = label.getAttribute('data-howto') || '';
+            howto.hidden = !label.getAttribute('data-howto');
+        }
+    }
+
+    $all('.rg-tab').forEach(function (tab, i, tabs) {
+        tab.tabIndex = tab.classList.contains('is-active') ? 0 : -1;
+        tab.addEventListener('click', function () { activate(tab.getAttribute('data-garment')); });
+        tab.addEventListener('keydown', function (e) {
+            var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+            if (e.key === 'Home') step = -i;
+            if (e.key === 'End') step = tabs.length - 1 - i;
+            if (!step) return;
+            e.preventDefault();
+            var next = tabs[(i + step + tabs.length) % tabs.length];
+            activate(next.getAttribute('data-garment'), true);
+        });
+    });
+
+    $all('.rg-mlabel').forEach(function (label) {
+        var key = label.getAttribute('data-key');
+        label.addEventListener('focusin', function () { highlight(key); });
+        label.addEventListener('mouseenter', function () { highlight(key); });
+    });
+    $all('.rg-line').forEach(function (line) {
+        line.addEventListener('click', function () {
+            var key = line.getAttribute('data-key');
+            highlight(key);
+            var input = document.querySelector('.rg-labels.is-active .rg-input[data-key="' + cssKey(key) + '"]');
+            if (input) input.focus();
+        });
+    });
+
+    var fromHash = (location.hash || '').replace(/^#piece-/, '');
+    if (fromHash && document.querySelector('.rg-tab[data-garment="' + cssKey(fromHash) + '"]')) {
+        activate(fromHash);
+    } else if (area) {
+        var firstLabel = document.querySelector('.rg-labels.is-active .rg-mlabel');
+        highlight(firstLabel ? firstLabel.getAttribute('data-key') : '');
+    }
+
+    var printBtn = document.getElementById('rg-print');
+    if (printBtn) printBtn.addEventListener('click', function () { window.print(); });
+
+    /* ---------- Player search (global), shared by makers and assignments ---------- */
+
+    function playerSearch(input, hidden, results, onChange) {
+        if (!input || !hidden || !results) return;
+        var timer = null;
+        var seq = 0;
+        var focused = -1;
+
+        function close() { results.classList.remove('kn-ac-open'); results.innerHTML = ''; focused = -1; }
+        function items() { return $all('.kn-ac-item', results); }
+        function setFocus(i) {
+            var list = items();
+            list.forEach(function (el, j) { el.classList.toggle('kn-ac-focused', j === i); });
+            focused = i;
+            if (list[i]) list[i].scrollIntoView({ block: 'nearest' });
+        }
+        function pick(el) {
+            input.value = el.getAttribute('data-name');
+            hidden.value = el.getAttribute('data-id');
+            close();
+            onChange(hidden.value);
+        }
+        function render(list) {
+            results.innerHTML = '';
+            if (!list.length) {
+                var none = document.createElement('div');
+                none.className = 'kn-ac-empty';
+                none.textContent = 'No players found.';
+                results.appendChild(none);
+            }
+            list.forEach(function (p) {
+                var el = document.createElement('div');
+                el.className = 'kn-ac-item';
+                el.setAttribute('role', 'option');
+                el.setAttribute('data-id', String(parseInt(p.MundaneId, 10) || 0));
+                el.setAttribute('data-name', String(p.Persona || ''));
+                el.appendChild(document.createTextNode(String(p.Persona || '')));
+                if (p.KAbbr || p.PAbbr) {
+                    var abbr = document.createElement('small');
+                    abbr.textContent = '(' + String(p.KAbbr || '') + ':' + String(p.PAbbr || '') + ')';
+                    el.appendChild(document.createTextNode(' '));
+                    el.appendChild(abbr);
+                }
+                el.addEventListener('mousedown', function (e) { e.preventDefault(); pick(el); });
+                results.appendChild(el);
+            });
+            results.classList.add('kn-ac-open');
+        }
+
+        input.addEventListener('input', function () {
+            hidden.value = '';
+            onChange('');
+            clearTimeout(timer);
+            var q = input.value.trim();
+            if (q.length < 2) { close(); return; }
+            timer = setTimeout(function () {
+                var mine = ++seq;
+                fetch(UIR + 'KingdomAjax/playersearch/' + encodeURIComponent(KID) + '&scope=all&q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (list) { if (mine === seq) render(Array.isArray(list) ? list : []); })
+                    .catch(function () { if (mine === seq) close(); });
+            }, DEBOUNCE);
+        });
+        input.addEventListener('keydown', function (e) {
+            var list = items();
+            if (!results.classList.contains('kn-ac-open') || !list.length) return;
+            if (e.key === 'ArrowDown') { e.preventDefault(); setFocus(Math.min(list.length - 1, focused + 1)); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setFocus(Math.max(0, focused - 1)); }
+            else if (e.key === 'Enter' && focused >= 0) { e.preventDefault(); pick(list[focused]); }
+            else if (e.key === 'Escape') { close(); }
+        });
+        document.addEventListener('click', function (e) {
+            if (!results.contains(e.target) && e.target !== input) close();
+        });
+    }
+
+    /** Swaps a row's buttons for "Sure? [Yes] [Cancel]"; Yes runs onYes(button). */
+    function confirmInRow(holder, question, yesText, onYes) {
+        if (!holder || holder.querySelector('.rg-confirm')) return;
+        var saved = Array.prototype.slice.call(holder.childNodes);
+        saved.forEach(function (n) { holder.removeChild(n); });
+        var box = document.createElement('span');
+        box.className = 'rg-confirm';
+        box.setAttribute('role', 'group');
+        var q = document.createElement('span');
+        q.textContent = question;
+        var yes = document.createElement('button');
+        yes.type = 'button';
+        yes.className = 'rg-btn rg-btn-small rg-btn-danger rg-confirm-yes';
+        yes.textContent = yesText;
+        var no = document.createElement('button');
+        no.type = 'button';
+        no.className = 'rg-btn rg-btn-small rg-btn-ghost rg-confirm-no';
+        no.textContent = 'Cancel';
+        box.appendChild(q);
+        box.appendChild(yes);
+        box.appendChild(no);
+        holder.appendChild(box);
+        no.focus();
+        no.addEventListener('click', function () {
+            holder.removeChild(box);
+            saved.forEach(function (n) { holder.appendChild(n); });
+        });
+        yes.addEventListener('click', function () {
+            yes.disabled = true;
+            no.disabled = true;
+            onYes(function restore() {
+                if (box.parentNode) holder.removeChild(box);
+                saved.forEach(function (n) { holder.appendChild(n); });
+            });
+        });
+    }
+
+    /* ---------- Picked makers (the player only) ---------- */
+
+    var makerAdd = document.getElementById('rg-maker-add');
+    var makerMsg = document.getElementById('rg-maker-msg');
+    if (makerAdd) {
+        var makerId = document.getElementById('rg-maker-id');
+        playerSearch(document.getElementById('rg-maker-search'), makerId, document.getElementById('rg-maker-results'), function (id) {
+            makerAdd.disabled = !id;
+        });
+        makerAdd.addEventListener('click', function () {
+            if (!makerId.value) return;
+            makerAdd.disabled = true;
+            post('addmaker', { MakerId: makerId.value }).then(function (r) {
+                if (r.status === 0) { reloadWith('Maker added.'); return; }
+                say(makerMsg, r, true);
+                makerAdd.disabled = false;
+            });
+        });
+    }
+    page.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('.rg-maker-remove') : null;
+        if (!btn) return;
+        var row = btn.closest('.rg-maker');
+        var id = row ? row.getAttribute('data-maker-id') : '';
+        confirmInRow(btn.parentNode, 'Remove this maker?', 'Remove', function (restore) {
+            post('removemaker', { MakerId: id }).then(function (r) {
+                if (r.status === 0) { reloadWith('Maker removed.'); return; }
+                restore();
+                say(makerMsg, r, true);
+            });
+        });
+    });
+
+    /* ---------- Assignments (officers and coordinators) ---------- */
+
+    var asgTable = document.getElementById('rg-asg-table');
+    if (asgTable) {
+        var rows = asgTable.querySelectorAll('tbody tr').length;
+        if (window.jQuery && window.jQuery.fn && window.jQuery.fn.DataTable) {
+            window.jQuery(asgTable).DataTable({
+                paging: rows > 10,
+                searching: rows > 10,
+                info: rows > 10,
+                lengthChange: false,
+                autoWidth: false,
+                order: [[2, 'asc']],
+                columnDefs: [{ targets: 'rg-col-actions', orderable: false }],
+                language: { emptyTable: 'No open assignments.' },
+                dom: "<'ork-dt-top'lf>rt<'ork-dt-bot'ip>"
+            });
+        }
+        var asgMsg = document.getElementById('rg-assign-msg');
+        var asgBtn = document.getElementById('rg-assign-btn');
+        var asgMaker = document.getElementById('rg-assign-maker');
+        playerSearch(document.getElementById('rg-assign-search'), asgMaker, document.getElementById('rg-assign-results'), function (id) {
+            asgBtn.disabled = !id;
+        });
+        asgBtn.addEventListener('click', function () {
+            if (!asgMaker.value) return;
+            asgBtn.disabled = true;
+            post('assign/' + encodeURIComponent(PID), {
+                MakerId: asgMaker.value,
+                Garment: document.getElementById('rg-assign-garment').value
+            }).then(function (r) {
+                if (r.status === 0) { reloadWith('Maker assigned. They have been notified.'); return; }
+                say(asgMsg, r, true);
+                asgBtn.disabled = false;
+            });
+        });
+        asgTable.addEventListener('click', function (e) {
+            var btn = e.target.closest ? e.target.closest('.rg-asg-renew, .rg-asg-remove') : null;
+            if (!btn) return;
+            var row = btn.closest('tr');
+            var id = row ? row.getAttribute('data-assignment-id') : '';
+            if (btn.classList.contains('rg-asg-renew')) {
+                btn.disabled = true;
+                post('renew/' + encodeURIComponent(id), {}).then(function (r) {
+                    if (r.status === 0) { reloadWith('Access renewed for six months from today.'); return; }
+                    btn.disabled = false;
+                    say(asgMsg, r, true);
+                });
+                return;
+            }
+            confirmInRow(btn.parentNode, 'End this maker’s access?', 'Remove', function (restore) {
+                post('remove/' + encodeURIComponent(id), {}).then(function (r) {
+                    if (r.status === 0) { reloadWith('Assignment removed.'); return; }
+                    restore();
+                    say(asgMsg, r, true);
+                });
+            });
+        });
+    }
+
+    if (!CAN_EDIT) return;
+
+    /* ---------- The player's own editing ---------- */
+
+    var saveBar = document.getElementById('rg-savebar');
+    var status = document.getElementById('rg-status');
+    var saveBtn = document.getElementById('rg-save');
+    var discardBtn = document.getElementById('rg-discard');
+    var busy = false;
+
+    /** The current value of every field, one entry per key. */
+    function current() {
+        var out = {};
+        $all('.rg-input').forEach(function (el) {
+            var k = el.getAttribute('data-key');
+            if (!(k in out)) out[k] = { value: el.value, orig: el.getAttribute('data-orig') || '', el: el };
+        });
+        $all('.rg-choice').forEach(function (fs) {
+            var k = fs.getAttribute('data-key');
+            var checked = fs.querySelector('.rg-choice-input:checked');
+            out[k] = { value: checked ? checked.value : '', orig: fs.getAttribute('data-orig') || '', el: fs };
+        });
+        return out;
+    }
+
+    function normalise(kind, v) {
+        if (kind === 'length') return v.trim().replace(',', '.');
+        return v;
+    }
+
+    function changed() {
+        var all = current();
+        var out = {};
+        Object.keys(all).forEach(function (k) {
+            var f = all[k];
+            var kind = f.el.getAttribute('data-kind');
+            if (normalise(kind, f.value) !== f.orig) out[k] = { value: normalise(kind, f.value), el: f.el, kind: kind };
+        });
+        return out;
+    }
+
+    function refreshBar() {
+        var n = Object.keys(changed()).length;
+        saveBar.hidden = n === 0 && !status.classList.contains('is-error');
+        if (!busy && !status.classList.contains('is-error')) {
+            status.textContent = n === 1 ? 'You have 1 unsaved change.' : 'You have ' + n + ' unsaved changes.';
+        }
+    }
+
+    function clearErrors() {
+        $all('.rg-input.is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); el.removeAttribute('aria-invalid'); });
+        $all('.rg-field-error').forEach(function (el) { el.hidden = true; el.textContent = ''; });
+        status.classList.remove('is-error');
+    }
+
+    function fieldLabel(key) {
+        var l = document.querySelector('.rg-mlabel[data-key="' + cssKey(key) + '"]');
+        if (l) return l.getAttribute('data-label');
+        var s = document.querySelector('[data-key="' + cssKey(key) + '"]');
+        var sf = s ? s.closest('.rg-sfield') : null;
+        var lab = sf ? sf.querySelector('.rg-sfield-label') : null;
+        return lab ? lab.textContent : key;
+    }
+
+    /** Marks one field wrong, shows its piece, and says so in the save bar. */
+    function fieldError(key, msg) {
+        var k = cssKey(key);
+        var input = null;
+        $all('.rg-input[data-key="' + k + '"]').forEach(function (el) {
+            el.classList.add('is-invalid');
+            el.setAttribute('aria-invalid', 'true');
+            if (!input || el.closest('.is-active')) input = el;
+        });
+        $all('.rg-field-error[data-key="' + k + '"]').forEach(function (el) { el.textContent = msg; el.hidden = false; });
+        var holder = input ? input.closest('[data-garment]') : null;
+        if (holder && !holder.classList.contains('is-active') && holder.closest('#rg-area')) {
+            activate(holder.getAttribute('data-garment'));
+            input = document.querySelector('.rg-labels.is-active .rg-input[data-key="' + k + '"]') || input;
+        }
+        status.textContent = fieldLabel(key) + ': ' + msg;
+        status.classList.add('is-error');
+        saveBar.hidden = false;
+        if (input) input.focus();
+    }
+
+    var LENGTH_RE = { in: /^\d{1,3}(\.\d{1,3})?$/, cm: /^\d{1,3}(\.\d{1,2})?$/ };
+    var LENGTH_MSG = {
+        in: 'Use a number above zero with up to three decimals, like 62.5.',
+        cm: 'Use a number above zero with up to two decimals, like 158.75.'
+    };
+
+    /** Checks the changed lengths in the unit they were typed in; true when all are fine. */
+    function validate(edits, unit) {
+        var keys = Object.keys(edits);
+        for (var i = 0; i < keys.length; i++) {
+            var e = edits[keys[i]];
+            if (e.kind === 'length' && e.value !== '' && (!LENGTH_RE[unit].test(e.value) || parseFloat(e.value) <= 0)) {
+                fieldError(keys[i], LENGTH_MSG[unit]);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Saves the changed fields (plus extra form fields); resolves to the envelope. */
+    function saveChanges(edits, extra) {
+        var fields = {};
+        Object.keys(edits).forEach(function (k) { fields['Fields[' + k + ']'] = edits[k].value; });
+        Object.keys(extra || {}).forEach(function (k) { fields[k] = extra[k]; });
+        return post('save/' + encodeURIComponent(PID), fields);
+    }
+
+    function showSaveError(r) {
+        if (r.field && r.field !== 'Fields' && r.field !== 'Unit' && r.field !== 'Silhouette' && document.querySelector('[data-key="' + cssKey(r.field) + '"]')) {
+            fieldError(r.field, errorOf(r));
+            return;
+        }
+        say(status, r, true);
+        saveBar.hidden = false;
+    }
+
+    function setBusy(on) {
+        busy = on;
+        saveBtn.disabled = on;
+        discardBtn.disabled = on;
+        $all('input[name="rg-unit"], input[name="rg-silhouette"]').forEach(function (el) { el.disabled = on; });
+    }
+
+    page.addEventListener('input', function (e) {
+        var el = e.target;
+        if (!el.classList || !el.classList.contains('rg-input')) return;
+        var k = el.getAttribute('data-key');
+        // A measurement shared by two pieces has one input on each tab.
+        $all('.rg-input[data-key="' + cssKey(k) + '"]').forEach(function (other) {
+            if (other !== el) other.value = el.value;
+        });
+        if (el.classList.contains('is-invalid')) {
+            $all('.rg-input[data-key="' + cssKey(k) + '"]').forEach(function (o) { o.classList.remove('is-invalid'); o.removeAttribute('aria-invalid'); });
+            $all('.rg-field-error[data-key="' + cssKey(k) + '"]').forEach(function (m) { m.hidden = true; });
+            status.classList.remove('is-error');
+        }
+        refreshBar();
+    });
+    page.addEventListener('change', function (e) {
+        if (e.target.classList && e.target.classList.contains('rg-choice-input')) refreshBar();
+    });
+
+    saveBtn.addEventListener('click', function () {
+        if (busy) return;
+        clearErrors();
+        var edits = changed();
+        if (!Object.keys(edits).length) { refreshBar(); return; }
+        if (!validate(edits, UNIT)) return;
+        setBusy(true);
+        status.textContent = 'Saving…';
+        saveChanges(edits).then(function (r) {
+            if (r.status === 0) { reloadWith('Saved.'); return; }
+            setBusy(false);
+            showSaveError(r);
+        });
+    });
+
+    discardBtn.addEventListener('click', function () {
+        clearErrors();
+        $all('.rg-input').forEach(function (el) { el.value = el.getAttribute('data-orig') || ''; });
+        $all('.rg-choice').forEach(function (fs) {
+            var orig = fs.getAttribute('data-orig') || '';
+            $all('.rg-choice-input', fs).forEach(function (r) { r.checked = r.value === orig; });
+        });
+        refreshBar();
+    });
+
+    /* Silhouette: saves on its own (only that field) and redraws at once. */
+    var shownShape = page.getAttribute('data-silhouette');
+    function showShape(shape) {
+        $all('.rg-figure').forEach(function (svg) {
+            svg.classList.toggle('is-current', svg.getAttribute('data-silhouette') === shape);
+        });
+        var focusedLabel = document.querySelector('.rg-labels.is-active .rg-mlabel.is-focus');
+        highlight(focusedLabel ? focusedLabel.getAttribute('data-key') : '');
+    }
+    $all('input[name="rg-silhouette"]').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+            if (!radio.checked || busy) return;
+            var prev = shownShape;
+            shownShape = radio.value;
+            showShape(radio.value);
+            post('save/' + encodeURIComponent(PID), { Silhouette: radio.value }).then(function (r) {
+                if (r.status === 0) {
+                    page.setAttribute('data-silhouette', radio.value);
+                    toast('Silhouette saved.');
+                    return;
+                }
+                shownShape = prev;
+                var back = document.getElementById('rg-shape-' + cssKey(prev));
+                if (back) back.checked = true;
+                showShape(prev);
+                toast(errorOf(r), true);
+            });
+        });
+    });
+
+    /*
+     * Units: any unsaved edits are saved first, in the unit they were typed
+     * in; then the unit is saved and the page redraws from the server.
+     */
+    $all('input[name="rg-unit"]').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+            if (!radio.checked || busy) return;
+            var revert = function () {
+                var back = document.getElementById('rg-unit-' + UNIT);
+                if (back) back.checked = true;
+            };
+            clearErrors();
+            var edits = changed();
+            if (!validate(edits, UNIT)) { revert(); return; }
+            setBusy(true);
+            var first = Object.keys(edits).length ? saveChanges(edits) : Promise.resolve({ status: 0 });
+            first.then(function (r) {
+                if (r.status !== 0) { setBusy(false); revert(); showSaveError(r); return null; }
+                return post('save/' + encodeURIComponent(PID), { Unit: radio.value });
+            }).then(function (r) {
+                if (!r) return;
+                if (r.status === 0) { reloadWith(radio.value === 'cm' ? 'Now showing centimetres.' : 'Now showing inches.'); return; }
+                setBusy(false);
+                revert();
+                toast(errorOf(r), true);
+                refreshBar();
+            });
+        });
+    });
+})();

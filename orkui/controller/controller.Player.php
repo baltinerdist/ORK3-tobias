@@ -357,6 +357,12 @@ class Controller_Player extends Controller
 
         $uid = isset($this->session->user_id) ? (int)$this->session->user_id : 0;
 
+        // The hero's "Regalia" entry, for whoever may open that page. can_open
+        // asks the access gate, which may write, so it must never run inside a
+        // read snapshot.
+        $this->load_model('Regalia');
+        $this->data['ShowRegalia'] = $uid > 0 && $this->Regalia->can_open($uid, (int)$id);
+
         // My Amtgard dashboard notifications (own profile only). Load the snapshot for
         // this render (unread highlight intact), then mark read so the next visit is clean.
         $this->data['Notifications'] = [];

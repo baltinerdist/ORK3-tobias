@@ -191,7 +191,20 @@ final class RegaliaAjaxTest extends TestCase
         $this->assertTrue($model->can_open($officer, $me));
         $this->assertFalse($model->can_open($stranger, $me));
         $this->assertFalse($model->can_open(0, $me));
-        $this->assertFalse(method_exists($model, 'load'), 'view() is the only read path');
+    }
+
+    /** The base Model would forward any name to the domain; view() must stay the only read path. */
+    public function test_model_forwards_only_declared_methods(): void
+    {
+        $model = new Model_Regalia();
+        foreach (['load', 'mergePlayers', 'endAllForLegend', 'syncCourtAwards', 'forgetCourtPieces'] as $method) {
+            try {
+                $model->$method(1);
+                $this->fail($method . ' was forwarded to the domain');
+            } catch (BadMethodCallException $e) {
+                $this->assertStringContainsString($method, $e->getMessage());
+            }
+        }
     }
 
     public function test_owner_profile_page(): void
