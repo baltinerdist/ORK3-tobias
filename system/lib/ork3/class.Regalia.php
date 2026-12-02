@@ -30,6 +30,9 @@ class Regalia
 
     private const UNITS = ['in', 'cm'];
 
+    /** An assignment that still grants: not ended and not expired. */
+    private const OPEN = 'ended_at IS NULL AND expires_at > NOW()';
+
     /**
      * Save the owner's profile. Only the keys present are touched; a field sent
      * as '' is deleted. Lengths parse in 'Unit' when it is sent, else in the
@@ -148,11 +151,14 @@ class Regalia
      * - a regalia coordinator of the player's kingdom or its parent
      *   (isCoordinatorFor): 'full';
      * - a maker the player picked: 'full';
+     * - a maker with an open assignment for the player: 'assigned', for the
+     *   assigned garments only;
      * - otherwise 'none'.
      *
-     * Coordinator and picked-maker rows count only while the viewer is neither
-     * penalty-boxed nor suspended. Garments lists the garments whose fields the
-     * viewer may read (every garment for 'owner' and 'full'). CanAssign is for
+     * Coordinator, picked-maker and assignment rows count only while the viewer
+     * is neither penalty-boxed nor suspended. Garments lists the garments whose
+     * fields the viewer may read (every garment for 'owner' and 'full', the
+     * union of open assignments for 'assigned'). CanAssign is for
      * officers and coordinators, never over their own profile. A failed read
      * throws; it never grants.
      *
@@ -184,6 +190,14 @@ class Regalia
         }
         if (self::rows('SELECT 1 FROM ' . DB_PREFIX . "regalia_maker WHERE mundane_id = {$playerId} AND maker_id = {$viewer}")) {
             return ['Level' => 'full', 'Via' => 'maker', 'Garments' => $all, 'CanEdit' => false, 'CanAssign' => false];
+        }
+        $open = array_column(self::rows(
+            'SELECT DISTINCT garment FROM ' . DB_PREFIX . "regalia_assignment
+             WHERE mundane_id = {$playerId} AND maker_id = {$viewer} AND " . self::OPEN
+        ), 'garment');
+        $garments = array_values(array_intersect($all, $open));
+        if ($garments) {
+            return ['Level' => 'assigned', 'Via' => 'assignment', 'Garments' => $garments, 'CanEdit' => false, 'CanAssign' => false];
         }
 
         return $none;
@@ -240,8 +254,9 @@ class Regalia
 
     /**
      * Is $uid, in good standing, a regalia coordinator of the player's current
-     * kingdom or of that kingdom's parent? A principality's own coordinators
-     * cover only the principality.
+     * kingdom or of that kingdom's parent, and still a player of the kingdom
+     * they coordinate (or of one of its principalities)? A principality's own
+     * coordinators cover only the principality.
      */
     public static function isCoordinatorFor(int $uid, int $playerId): bool
     {
@@ -387,6 +402,235 @@ class Regalia
         );
     }
 
+    /**
+     * Assign $makerId to make one garment for $playerId (spec §7). Only an
+     * officer or coordinator over the recipient (access() CanAssign) may, so
+     * never the recipient. Status 1 for an unknown garment, the recipient as
+     * their own maker, or a Legend or unknown maker. An open assignment for the
+     * same player, maker and garment is returned as it is, not extended.
+     * Otherwise it expires six months from now and the maker, and only the
+     * maker, is notified.
+     *
+     * @return array{Status: int, Error?: string, AssignmentId?: int}
+     */
+    public static function assign(int $uid, int $playerId, int $makerId, string $garment, int $courtAwardId = 0): array
+    {
+        if (!self::access($uid, $playerId)['CanAssign']) {
+            return self::refuse(3, 'Only an officer or regalia coordinator over this player can assign a maker.');
+        }
+        if (!isset(RegaliaCatalog::GARMENTS[$garment])) {
+            return self::refuse(1, 'Please choose a garment.');
+        }
+        $maker = $makerId > 0 && $makerId !== $playerId ? self::mundaneRow($makerId) : null;
+        if ($maker === null || (int) $maker['is_legend'] !== 0) {
+            return self::refuse(1, 'That player cannot be assigned as the maker.');
+        }
+        $courtAwardId = max(0, $courtAwardId);
+        $quoted = self::quote($garment);
+        $openId = static fn (): int => (int) (self::rows(
+            'SELECT MAX(assignment_id) AS id FROM ' . DB_PREFIX . "regalia_assignment
+             WHERE mundane_id = {$playerId} AND maker_id = {$makerId} AND garment = {$quoted} AND " . self::OPEN
+        )[0]['id'] ?? 0);
+
+        $created = false;
+        $result = self::transaction($playerId, function () use ($uid, $playerId, $makerId, $quoted, $courtAwardId, $openId, &$created): array {
+            $id = $openId();
+            if ($id > 0) {
+                return ['Status' => 0, 'AssignmentId' => $id];
+            }
+            self::write(
+                'INSERT INTO ' . DB_PREFIX . "regalia_assignment
+                 (mundane_id, maker_id, garment, court_award_id, created_by, created_at, expires_at)
+                 VALUES ({$playerId}, {$makerId}, {$quoted}, {$courtAwardId}, {$uid}, NOW(), NOW() + INTERVAL 6 MONTH)"
+            );
+            // Read back by value: lastInsertId() is not trusted here.
+            $id = $openId();
+            if ($id <= 0) {
+                throw new RuntimeException('assignment not stored');
+            }
+            $created = true;
+
+            return ['Status' => 0, 'AssignmentId' => $id];
+        });
+
+        if ($created) {
+            $persona = (string) (self::mundaneRow($playerId)['persona'] ?? '');
+            Ork3::$Lib->notification->Add(
+                $makerId,
+                'regalia_assigned',
+                'You have been assigned to make a ' . RegaliaCatalog::GARMENTS[$garment] . ' for ' . $persona . '.',
+                (defined('UIR') ? UIR : '') . 'Regalia/work'
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Give a not-ended assignment, expired or not, six more months from now.
+     * Only an officer or coordinator over the recipient; the maker cannot.
+     *
+     * @return array{Status: int, Error?: string}
+     */
+    public static function renew(int $uid, int $assignmentId): array
+    {
+        $row = self::managedAssignment($uid, $assignmentId);
+        if ($row === null) {
+            return self::refuse(3, 'Only an officer or regalia coordinator over this player can renew this.');
+        }
+        if ($row['ended_at'] !== null) {
+            return self::refuse(1, 'That assignment has already ended.');
+        }
+        self::write(
+            'UPDATE ' . DB_PREFIX . "regalia_assignment SET expires_at = NOW() + INTERVAL 6 MONTH
+             WHERE assignment_id = {$assignmentId} AND ended_at IS NULL"
+        );
+
+        return ['Status' => 0];
+    }
+
+    /**
+     * End a not-ended assignment, expired or not, as 'removed'. Only an officer
+     * or coordinator over the recipient.
+     *
+     * @return array{Status: int, Error?: string}
+     */
+    public static function remove(int $uid, int $assignmentId): array
+    {
+        $row = self::managedAssignment($uid, $assignmentId);
+        if ($row === null) {
+            return self::refuse(3, 'Only an officer or regalia coordinator over this player can remove this.');
+        }
+
+        return self::endAssignment($row, $uid, 'removed');
+    }
+
+    /**
+     * The maker says the piece is finished: end the assignment as 'done'. Only
+     * the assigned maker may.
+     *
+     * @return array{Status: int, Error?: string}
+     */
+    public static function markDone(int $uid, int $assignmentId): array
+    {
+        $row = $uid > 0 && $assignmentId > 0 ? self::assignmentRow($assignmentId) : null;
+        if ($row === null || (int) $row['maker_id'] !== $uid) {
+            return self::refuse(3, 'Only the assigned maker can mark this done.');
+        }
+
+        return self::endAssignment($row, $uid, 'done');
+    }
+
+    /**
+     * The player's not-ended assignments, expired ones included and flagged,
+     * for an officer or coordinator over the player. Empty for anyone else,
+     * the player above all: the recipient never sees their assignments.
+     *
+     * @return list<array{AssignmentId: int, MakerId: int, MakerPersona: string, Garment: string, ExpiresAt: string, Expired: bool}>
+     */
+    public static function listForPlayer(int $uid, int $playerId): array
+    {
+        if (!self::access($uid, $playerId)['CanAssign']) {
+            return [];
+        }
+        $rows = self::rows(
+            'SELECT a.assignment_id, a.maker_id, m.persona, a.garment, a.expires_at, a.expires_at <= NOW() AS expired
+             FROM ' . DB_PREFIX . 'regalia_assignment a
+             JOIN ' . DB_PREFIX . "mundane m ON m.mundane_id = a.maker_id
+             WHERE a.mundane_id = {$playerId} AND a.ended_at IS NULL AND m.is_legend = 0
+             ORDER BY a.expires_at, a.assignment_id"
+        );
+
+        return array_map(static fn (array $row): array => [
+            'AssignmentId' => (int) $row['assignment_id'],
+            'MakerId' => (int) $row['maker_id'],
+            'MakerPersona' => (string) $row['persona'],
+            'Garment' => (string) $row['garment'],
+            'ExpiresAt' => (string) $row['expires_at'],
+            'Expired' => (int) $row['expired'] === 1,
+        ], $rows);
+    }
+
+    /**
+     * A maker's work list: open assignments and the players who picked them,
+     * Legends left out. Empty for a penalty-boxed or suspended maker.
+     *
+     * @return array{Assigned: list<array{AssignmentId: int, MundaneId: int, Persona: string, Garment: string, ExpiresAt: string}>, PickedBy: list<array{MundaneId: int, Persona: string}>}
+     */
+    public static function workFor(int $uid): array
+    {
+        $empty = ['Assigned' => [], 'PickedBy' => []];
+        $me = $uid > 0 ? self::mundaneRow($uid) : null;
+        if (!self::inGoodStanding($me) || (int) $me['is_legend'] !== 0) {
+            return $empty;
+        }
+        $rows = self::rows(
+            'SELECT a.assignment_id, a.mundane_id, m.persona, a.garment, a.expires_at
+             FROM ' . DB_PREFIX . 'regalia_assignment a
+             JOIN ' . DB_PREFIX . "mundane m ON m.mundane_id = a.mundane_id
+             WHERE a.maker_id = {$uid} AND a.ended_at IS NULL AND a.expires_at > NOW() AND m.is_legend = 0
+             ORDER BY m.persona, a.assignment_id"
+        );
+
+        return [
+            'Assigned' => array_map(static fn (array $row): array => [
+                'AssignmentId' => (int) $row['assignment_id'],
+                'MundaneId' => (int) $row['mundane_id'],
+                'Persona' => (string) $row['persona'],
+                'Garment' => (string) $row['garment'],
+                'ExpiresAt' => (string) $row['expires_at'],
+            ], $rows),
+            'PickedBy' => self::people(
+                'SELECT m.mundane_id, m.persona FROM ' . DB_PREFIX . 'regalia_maker r
+                 JOIN ' . DB_PREFIX . "mundane m ON m.mundane_id = r.mundane_id
+                 WHERE r.maker_id = {$uid} AND m.is_legend = 0 ORDER BY m.persona, m.mundane_id"
+            ),
+        ];
+    }
+
+    /** @return array<string, mixed>|null an assignment row, ended or not */
+    private static function assignmentRow(int $assignmentId): ?array
+    {
+        return self::rows(
+            'SELECT assignment_id, mundane_id, maker_id, garment, court_award_id, ended_at FROM '
+            . DB_PREFIX . 'regalia_assignment WHERE assignment_id = ' . $assignmentId
+        )[0] ?? null;
+    }
+
+    /**
+     * The assignment, when $uid may renew or remove it (CanAssign over its
+     * recipient); null otherwise, including when it does not exist.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function managedAssignment(int $uid, int $assignmentId): ?array
+    {
+        $row = $uid > 0 && $assignmentId > 0 ? self::assignmentRow($assignmentId) : null;
+
+        return $row !== null && self::access($uid, (int) $row['mundane_id'])['CanAssign'] ? $row : null;
+    }
+
+    /**
+     * End a not-ended assignment, keeping who and why. Status 1 if it had
+     * already ended.
+     *
+     * @param array<string, mixed> $row an assignmentRow()
+     * @return array{Status: int, Error?: string}
+     */
+    private static function endAssignment(array $row, int $uid, string $reason): array
+    {
+        if ($row['ended_at'] !== null) {
+            return self::refuse(1, 'That assignment has already ended.');
+        }
+        self::write(
+            'UPDATE ' . DB_PREFIX . "regalia_assignment
+             SET ended_at = NOW(), ended_by = {$uid}, end_reason = " . self::quote($reason) . '
+             WHERE assignment_id = ' . (int) $row['assignment_id'] . ' AND ended_at IS NULL'
+        );
+
+        return ['Status' => 0];
+    }
+
     /** @param array<string, mixed> $player a mundaneRow() */
     private static function officerOver(int $uid, array $player): bool
     {
@@ -401,8 +645,10 @@ class Regalia
     }
 
     /**
-     * A coordinator row for the player's kingdom or its parent. Standing is the
-     * caller's check.
+     * A coordinator row for the player's kingdom or its parent, held by a
+     * coordinator who is still a player of the row's kingdom or of one of its
+     * principalities. A coordinator who moves away keeps the row but it grants
+     * nothing until they return. Standing is the caller's check.
      *
      * @param array<string, mixed> $player a mundaneRow()
      */
@@ -414,11 +660,14 @@ class Regalia
         }
 
         return (bool) self::rows(
-            'SELECT 1 FROM ' . DB_PREFIX . "regalia_coordinator c
+            'SELECT 1 FROM ' . DB_PREFIX . 'regalia_coordinator c
+             JOIN ' . DB_PREFIX . 'mundane cm ON cm.mundane_id = c.mundane_id
+             LEFT JOIN ' . DB_PREFIX . "kingdom ck ON ck.kingdom_id = cm.kingdom_id
              WHERE c.mundane_id = {$uid}
                AND (c.kingdom_id = {$kingdomId}
                     OR c.kingdom_id = (SELECT k.parent_kingdom_id FROM " . DB_PREFIX . "kingdom k
                                        WHERE k.kingdom_id = {$kingdomId} AND k.parent_kingdom_id > 0))
+               AND (cm.kingdom_id = c.kingdom_id OR ck.parent_kingdom_id = c.kingdom_id)
              LIMIT 1"
         );
     }

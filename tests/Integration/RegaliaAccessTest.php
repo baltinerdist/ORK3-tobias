@@ -233,6 +233,36 @@ final class RegaliaAccessTest extends TestCase
         $this->assertNone($coordinator, $parentPlayer);
     }
 
+    public function testCoordinatorWhoMovesToAnotherKingdomLosesAccessButKeepsTheRow(): void
+    {
+        $me = $this->player();
+        $coordinator = $this->player('coord');
+        $this->coordinatorRow($this->kingdom, $coordinator);
+        $this->assertFull(Regalia::access($coordinator, $me), 'coordinator', true);
+
+        $other = $this->otherPark();
+        $this->move($coordinator, $other, $this->fixture->kingdomIdForPark($other));
+
+        $this->assertFalse(Regalia::isCoordinatorFor($coordinator, $me));
+        $this->assertNone($coordinator, $me);
+        $this->assertSame(1, $this->fixture->count('regalia_coordinator', "kingdom_id = {$this->kingdom} AND mundane_id = {$coordinator}"));
+
+        $this->move($coordinator, $this->park, $this->kingdom);
+        $this->assertTrue(Regalia::isCoordinatorFor($coordinator, $me));
+        $this->assertFull(Regalia::access($coordinator, $me), 'coordinator', true);
+    }
+
+    public function testKingdomCoordinatorLivingInItsPrincipalityStillCounts(): void
+    {
+        $p = $this->principality();
+        $coordinator = $this->player('coord', $p['park']);
+        $this->coordinatorRow($p['parent'], $coordinator);
+        $parentPlayer = $this->player('parentplayer', $p['parentPark']);
+
+        $this->assertTrue(Regalia::isCoordinatorFor($coordinator, $parentPlayer));
+        $this->assertFull(Regalia::access($coordinator, $parentPlayer), 'coordinator', true);
+    }
+
     public function testPickedMakerFromAnotherKingdomSeesUntilRemoved(): void
     {
         $me = $this->player();
