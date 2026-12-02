@@ -191,6 +191,8 @@ class Regalia
         if (self::rows('SELECT 1 FROM ' . DB_PREFIX . "regalia_maker WHERE mundane_id = {$playerId} AND maker_id = {$viewer}")) {
             return ['Level' => 'full', 'Via' => 'maker', 'Garments' => $all, 'CanEdit' => false, 'CanAssign' => false];
         }
+        // A court hook that failed must not leave access open.
+        self::endStaleCourtAssignments("a.mundane_id = {$playerId} AND a.maker_id = {$viewer}");
         $open = array_column(self::rows(
             'SELECT DISTINCT garment FROM ' . DB_PREFIX . "regalia_assignment
              WHERE mundane_id = {$playerId} AND maker_id = {$viewer} AND " . self::OPEN
@@ -405,11 +407,18 @@ class Regalia
     /**
      * Assign $makerId to make one garment for $playerId (spec §7). Only an
      * officer or coordinator over the recipient (access() CanAssign) may, so
-     * never the recipient. Status 1 for an unknown garment, the recipient as
-     * their own maker, or a Legend or unknown maker. An open assignment for the
-     * same player, maker and garment is returned as it is, not extended.
-     * Otherwise it expires six months from now and the maker, and only the
-     * maker, is notified.
+     * never the recipient. Status 1 for an unknown garment; the recipient, the
+     * person assigning, a Legend, an unknown player or one suspended or
+     * penalty-boxed as the maker; or a non-zero $courtAwardId that is not a court
+     * line for this recipient.
+     *
+     * Assignments are kept per source (ruling R4): an open assignment for the
+     * same player, maker, garment and court award (0 for none) is returned as it
+     * is, not extended, while another source for the same piece gets its own
+     * row, so ending one court line never takes away access another line or a
+     * manual assignment gave. A new row expires six months from now. The maker,
+     * and only the maker, is notified, unless they already had open access to
+     * that piece through another source.
      *
      * @return array{Status: int, Error?: string, AssignmentId?: int}
      */
@@ -421,23 +430,31 @@ class Regalia
         if (!isset(RegaliaCatalog::GARMENTS[$garment])) {
             return self::refuse(1, 'Please choose a garment.');
         }
+        if ($makerId === $uid) {
+            return self::refuse(1, 'You cannot assign yourself as the maker. Ask another officer or regalia coordinator to record it.');
+        }
         $maker = $makerId > 0 && $makerId !== $playerId ? self::mundaneRow($makerId) : null;
-        if ($maker === null || (int) $maker['is_legend'] !== 0) {
+        if ($maker === null || (int) $maker['is_legend'] !== 0 || !self::inGoodStanding($maker)) {
             return self::refuse(1, 'That player cannot be assigned as the maker.');
         }
         $courtAwardId = max(0, $courtAwardId);
+        if ($courtAwardId > 0 && (self::courtLine($courtAwardId)['mundane_id'] ?? 0) !== $playerId) {
+            return self::refuse(1, 'That court award is not for this player.');
+        }
         $quoted = self::quote($garment);
+        $piece = "mundane_id = {$playerId} AND maker_id = {$makerId} AND garment = {$quoted} AND " . self::OPEN;
         $openId = static fn (): int => (int) (self::rows(
             'SELECT MAX(assignment_id) AS id FROM ' . DB_PREFIX . "regalia_assignment
-             WHERE mundane_id = {$playerId} AND maker_id = {$makerId} AND garment = {$quoted} AND " . self::OPEN
+             WHERE {$piece} AND court_award_id = {$courtAwardId}"
         )[0]['id'] ?? 0);
 
-        $created = false;
-        $result = self::transaction($playerId, function () use ($uid, $playerId, $makerId, $quoted, $courtAwardId, $openId, &$created): array {
+        $notify = false;
+        $result = self::transaction($playerId, function () use ($uid, $playerId, $makerId, $quoted, $courtAwardId, $piece, $openId, &$notify): array {
             $id = $openId();
             if ($id > 0) {
                 return ['Status' => 0, 'AssignmentId' => $id];
             }
+            $notify = !self::rows('SELECT 1 FROM ' . DB_PREFIX . "regalia_assignment WHERE {$piece} LIMIT 1");
             self::write(
                 'INSERT INTO ' . DB_PREFIX . "regalia_assignment
                  (mundane_id, maker_id, garment, court_award_id, created_by, created_at, expires_at)
@@ -448,12 +465,11 @@ class Regalia
             if ($id <= 0) {
                 throw new RuntimeException('assignment not stored');
             }
-            $created = true;
 
             return ['Status' => 0, 'AssignmentId' => $id];
         });
 
-        if ($created) {
+        if ($notify && $result['Status'] === 0) {
             $persona = (string) (self::mundaneRow($playerId)['persona'] ?? '');
             Ork3::$Lib->notification->Add(
                 $makerId,
@@ -469,6 +485,8 @@ class Regalia
     /**
      * Give a not-ended assignment, expired or not, six more months from now.
      * Only an officer or coordinator over the recipient; the maker cannot.
+     * Status 1 when another open assignment has the same player, maker, garment
+     * and court award (ruling R5), so two rows never grant the same thing.
      *
      * @return array{Status: int, Error?: string}
      */
@@ -480,6 +498,14 @@ class Regalia
         }
         if ($row['ended_at'] !== null) {
             return self::refuse(1, 'That assignment has already ended.');
+        }
+        if (self::rows(
+            'SELECT 1 FROM ' . DB_PREFIX . 'regalia_assignment
+             WHERE mundane_id = ' . (int) $row['mundane_id'] . ' AND maker_id = ' . (int) $row['maker_id'] . '
+               AND garment = ' . self::quote((string) $row['garment']) . ' AND court_award_id = ' . (int) $row['court_award_id'] . "
+               AND assignment_id <> {$assignmentId} AND " . self::OPEN . ' LIMIT 1'
+        )) {
+            return self::refuse(1, 'This maker already has an open assignment for that piece.');
         }
         self::write(
             'UPDATE ' . DB_PREFIX . "regalia_assignment SET expires_at = NOW() + INTERVAL 6 MONTH
@@ -507,7 +533,10 @@ class Regalia
 
     /**
      * The maker says the piece is finished: end the assignment as 'done'. Only
-     * the assigned maker may.
+     * the assigned maker may. When it came from a court award and no other
+     * not-ended assignment remains for that award, the award's regalia tracking
+     * becomes done (regalia_status 2). An expired row still counts as remaining,
+     * since an officer may renew it.
      *
      * @return array{Status: int, Error?: string}
      */
@@ -517,8 +546,211 @@ class Regalia
         if ($row === null || (int) $row['maker_id'] !== $uid) {
             return self::refuse(3, 'Only the assigned maker can mark this done.');
         }
+        $result = self::endAssignment($row, $uid, 'done');
+        $courtAwardId = (int) $row['court_award_id'];
+        if ($result['Status'] === 0 && $courtAwardId > 0 && !self::rows(
+            'SELECT 1 FROM ' . DB_PREFIX . "regalia_assignment
+             WHERE court_award_id = {$courtAwardId} AND ended_at IS NULL LIMIT 1"
+        )) {
+            self::write('UPDATE ' . DB_PREFIX . "court_award SET regalia_status = 2 WHERE court_award_id = {$courtAwardId}");
+        }
 
-        return self::endAssignment($row, $uid, 'done');
+        return $result;
+    }
+
+    /**
+     * A court line's regalia state: its regalia maker (0 for none), its
+     * recipient (0 when the line does not exist) and the garments ticked on it,
+     * in catalog order.
+     *
+     * @return array{MakerId: int, RecipientId: int, Garments: list<string>}
+     */
+    public static function courtState(int $courtAwardId): array
+    {
+        $line = $courtAwardId > 0 ? self::courtLine($courtAwardId) : null;
+
+        return [
+            'MakerId' => (int) ($line['regalia_maker_id'] ?? 0),
+            'RecipientId' => (int) ($line['mundane_id'] ?? 0),
+            'Garments' => $courtAwardId > 0 ? (self::courtPieces([$courtAwardId])[$courtAwardId] ?? []) : [],
+        ];
+    }
+
+    /**
+     * The garments ticked on each of these court lines, in catalog order. Lines
+     * with none are left out.
+     *
+     * @param list<int> $courtAwardIds
+     * @return array<int, list<string>>
+     */
+    public static function courtPieces(array $courtAwardIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $courtAwardIds), static fn (int $id): bool => $id > 0)));
+        if (!$ids) {
+            return [];
+        }
+        $order = array_flip(array_keys(RegaliaCatalog::GARMENTS));
+        $pieces = [];
+        foreach (self::rows(
+            'SELECT court_award_id, garment FROM ' . DB_PREFIX . 'regalia_court_piece WHERE court_award_id IN (' . implode(',', $ids) . ')'
+        ) as $row) {
+            if (isset($order[$row['garment']])) {
+                $pieces[(int) $row['court_award_id']][] = (string) $row['garment'];
+            }
+        }
+        foreach ($pieces as &$garments) {
+            usort($garments, static fn (string $a, string $b): int => $order[$a] <=> $order[$b]);
+        }
+
+        return $pieces;
+    }
+
+    /**
+     * Apply the regalia half of one Court Planner award save (spec §7). Call it
+     * after Court::updateAward has written the maker, with the maker the line
+     * had before that write. $garments is the ticked set as sent (unknown keys
+     * are dropped); null means the client did not send it, so the stored pieces
+     * stand.
+     *
+     * The pieces are stored with the line whoever saves. Open assignments from
+     * this line whose maker or garment no longer matches end. New assignments
+     * are made only for what the save changed: every ticked piece when the maker
+     * changed, else only pieces newly ticked. So a save that changes neither
+     * (a notes edit) never recreates or extends access that expired, was marked
+     * done or was removed. When something would be created, Access says:
+     * 'refused' when $uid is not an officer or coordinator over the recipient
+     * (or the maker cannot be assigned; Error says why), 'done' when the line's
+     * regalia tracking is done, else 'granted'. Status 1 when the line does not
+     * exist or could not be written.
+     *
+     * @param list<string>|null $garments
+     * @return array{Status: int, Access?: 'granted'|'unchanged'|'refused'|'done', Error?: string}
+     */
+    public static function applyCourtSave(int $uid, int $courtAwardId, int $previousMakerId, ?array $garments): array
+    {
+        $line = $courtAwardId > 0 ? self::courtLine($courtAwardId) : null;
+        if ($line === null) {
+            return self::refuse(1, 'That court award was not found.');
+        }
+        $makerId = (int) $line['regalia_maker_id'];
+        $recipient = (int) $line['mundane_id'];
+        $stored = self::courtPieces([$courtAwardId])[$courtAwardId] ?? [];
+        $wanted = $garments === null ? $stored : self::garmentKeys($garments);
+
+        $saved = self::transaction($recipient, function () use ($uid, $courtAwardId, $makerId, $stored, $wanted): array {
+            if ($wanted !== $stored) {
+                self::write('DELETE FROM ' . DB_PREFIX . "regalia_court_piece WHERE court_award_id = {$courtAwardId}");
+                foreach ($wanted as $garment) {
+                    self::write(
+                        'INSERT INTO ' . DB_PREFIX . 'regalia_court_piece (court_award_id, garment) VALUES ('
+                        . $courtAwardId . ', ' . self::quote($garment) . ')'
+                    );
+                }
+            }
+            $kept = $wanted ? 'a.garment NOT IN (' . implode(', ', array_map(static fn (string $g): string => self::quote($g), $wanted)) . ')' : '1 = 1';
+            self::write(
+                'UPDATE ' . DB_PREFIX . "regalia_assignment a
+                 SET a.end_reason = IF(a.maker_id <> {$makerId}, 'maker_changed', 'unticked'),
+                     a.ended_at = NOW(), a.ended_by = {$uid}
+                 WHERE a.court_award_id = {$courtAwardId} AND a.ended_at IS NULL
+                   AND (a.maker_id <> {$makerId} OR {$kept})"
+            );
+
+            return ['Status' => 0];
+        });
+        if ($saved['Status'] !== 0) {
+            return $saved;
+        }
+        self::syncCourtAward($courtAwardId);
+
+        $create = $makerId <= 0 ? [] : ($makerId !== $previousMakerId ? $wanted : array_values(array_diff($wanted, $stored)));
+        if (!$create || $line['status'] === 'cancelled') {
+            return ['Status' => 0, 'Access' => 'unchanged'];
+        }
+        if ((int) $line['regalia_status'] === 2) {
+            return ['Status' => 0, 'Access' => 'done'];
+        }
+        if (!self::access($uid, $recipient)['CanAssign']) {
+            return [
+                'Status' => 0,
+                'Access' => 'refused',
+                'Error' => 'Maker credited, but no measurement access was given: only an officer or regalia coordinator over this player can grant it.',
+            ];
+        }
+        foreach ($create as $garment) {
+            $made = self::assign($uid, $recipient, $makerId, $garment, $courtAwardId);
+            if ($made['Status'] !== 0) {
+                return ['Status' => 0, 'Access' => 'refused', 'Error' => 'Maker credited, but no measurement access was given: ' . $made['Error']];
+            }
+        }
+
+        return ['Status' => 0, 'Access' => 'granted'];
+    }
+
+    /**
+     * End this court line's open assignments when the line is gone
+     * ('court_removed'), cancelled ('court_cancelled'), its regalia tracking is
+     * done ('done') or its maker differs ('maker_changed'). Never reopens
+     * anything. A line that no longer exists also loses its stored pieces; the
+     * ended assignment rows are kept.
+     */
+    public static function syncCourtAward(int $courtAwardId): void
+    {
+        self::syncCourtAwards([$courtAwardId]);
+    }
+
+    /**
+     * Forget the pieces ticked on a court line, as when a cancelled line is
+     * revived as new. Its assignments are left as they are.
+     */
+    public static function forgetCourtPieces(int $courtAwardId): void
+    {
+        if ($courtAwardId > 0) {
+            self::write('DELETE FROM ' . DB_PREFIX . "regalia_court_piece WHERE court_award_id = {$courtAwardId}");
+        }
+    }
+
+    /**
+     * syncCourtAward() for several lines in one statement.
+     *
+     * @param list<int> $courtAwardIds
+     */
+    public static function syncCourtAwards(array $courtAwardIds): void
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $courtAwardIds), static fn (int $id): bool => $id > 0)));
+        if (!$ids) {
+            return;
+        }
+        $in = implode(',', $ids);
+        self::endStaleCourtAssignments("a.court_award_id IN ({$in})");
+        self::write(
+            'DELETE p FROM ' . DB_PREFIX . 'regalia_court_piece p
+             LEFT JOIN ' . DB_PREFIX . "court_award ca ON ca.court_award_id = p.court_award_id
+             WHERE p.court_award_id IN ({$in}) AND ca.court_award_id IS NULL"
+        );
+    }
+
+    /**
+     * The garment to pre-tick for an award, from its name (case-insensitive):
+     * knights, squires, men-at-arms and pages a belt; paragons and masters a
+     * sash; a title naming a crown or coronet the head. Otherwise none.
+     *
+     * @return list<string>
+     */
+    public static function suggestGarments(string $awardName, bool $isTitle = true): array
+    {
+        $name = mb_strtolower($awardName, 'UTF-8');
+        if (preg_match('/knight|squire|man-at-arms|page/', $name)) {
+            return ['belt'];
+        }
+        if (preg_match('/paragon|master/', $name)) {
+            return ['sash'];
+        }
+        if ($isTitle && preg_match('/crown|coronet/', $name)) {
+            return ['head'];
+        }
+
+        return [];
     }
 
     /**
@@ -533,6 +765,7 @@ class Regalia
         if (!self::access($uid, $playerId)['CanAssign']) {
             return [];
         }
+        self::endStaleCourtAssignments("a.mundane_id = {$playerId}");
         $rows = self::rows(
             'SELECT a.assignment_id, a.maker_id, m.persona, a.garment, a.expires_at, a.expires_at <= NOW() AS expired
              FROM ' . DB_PREFIX . 'regalia_assignment a
@@ -564,6 +797,7 @@ class Regalia
         if (!self::inGoodStanding($me) || (int) $me['is_legend'] !== 0) {
             return $empty;
         }
+        self::endStaleCourtAssignments("a.maker_id = {$uid}");
         $rows = self::rows(
             'SELECT a.assignment_id, a.mundane_id, m.persona, a.garment, a.expires_at
              FROM ' . DB_PREFIX . 'regalia_assignment a
@@ -586,6 +820,58 @@ class Regalia
                  WHERE r.maker_id = {$uid} AND m.is_legend = 0 ORDER BY m.persona, m.mundane_id"
             ),
         ];
+    }
+
+    /** @return array<string, mixed>|null a court line's recipient, regalia maker and status */
+    private static function courtLine(int $courtAwardId): ?array
+    {
+        $row = self::rows(
+            'SELECT mundane_id, IFNULL(regalia_maker_id, 0) AS regalia_maker_id, regalia_status, status FROM '
+            . DB_PREFIX . 'court_award WHERE court_award_id = ' . $courtAwardId
+        )[0] ?? null;
+        if ($row !== null) {
+            $row['mundane_id'] = (int) $row['mundane_id'];
+        }
+
+        return $row;
+    }
+
+    /**
+     * Garment keys as sent, known ones only, once each, in catalog order.
+     *
+     * @param array<mixed> $garments
+     * @return list<string>
+     */
+    private static function garmentKeys(array $garments): array
+    {
+        $sent = array_filter($garments, 'is_string');
+
+        return array_values(array_filter(
+            array_keys(RegaliaCatalog::GARMENTS),
+            static fn (string $key): bool => in_array($key, $sent, true)
+        ));
+    }
+
+    /**
+     * The backstop for every court hook: end the not-ended court assignments in
+     * $scope (a trusted condition on alias a) whose line is gone, cancelled,
+     * done or now names another maker. ended_by 0: the court did it.
+     */
+    private static function endStaleCourtAssignments(string $scope): void
+    {
+        self::write(
+            'UPDATE ' . DB_PREFIX . 'regalia_assignment a
+             LEFT JOIN ' . DB_PREFIX . "court_award ca ON ca.court_award_id = a.court_award_id
+             SET a.end_reason = CASE
+                     WHEN ca.court_award_id IS NULL THEN 'court_removed'
+                     WHEN ca.status = 'cancelled' THEN 'court_cancelled'
+                     WHEN ca.regalia_status = 2 THEN 'done'
+                     ELSE 'maker_changed' END,
+                 a.ended_at = NOW(), a.ended_by = 0
+             WHERE ({$scope}) AND a.court_award_id > 0 AND a.ended_at IS NULL
+               AND (ca.court_award_id IS NULL OR ca.status = 'cancelled' OR ca.regalia_status = 2
+                    OR IFNULL(ca.regalia_maker_id, 0) <> a.maker_id)"
+        );
     }
 
     /** @return array<string, mixed>|null an assignment row, ended or not */

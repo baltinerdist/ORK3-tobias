@@ -498,7 +498,10 @@ class Controller_CourtAjax extends Controller
     // -----------------------------------------------------------------------
     // update_award
     // POST: CourtAwardId, Notes, PublicComment, PublicCommentCleared,
-    //       PassToLocal, ScrollMakerId, RegaliaMakerId, RowVersion (opt). Field edits only — never status (QW#4).
+    //       PassToLocal, ScrollMakerId, RegaliaMakerId, RegaliaGarments (opt,
+    //       comma-separated garment keys), RowVersion (opt). Field edits only —
+    //       never status (QW#4). A save that touches the regalia maker or pieces
+    //       also answers regalia_access: granted | unchanged | refused | done.
     // -----------------------------------------------------------------------
     public function update_award($p = null)
     {
@@ -512,7 +515,7 @@ class Controller_CourtAjax extends Controller
             $this->jsonOut(['status' => 1, 'error' => 'Award not found.']);
         }
 
-        $this->requireCourtAuth($court_id);
+        [$uid] = $this->requireCourtAuth($court_id);
 
         // PARTIAL by design (spec 0.6): only keys present in $_POST are written —
         // an omitted key now means "leave that column alone", never "clear it".
@@ -544,6 +547,20 @@ class Controller_CourtAjax extends Controller
             $this->jsonOut(['status' => 1, 'error' => 'Nothing to update.']);
         }
 
+        // Regalia pieces ticked under the maker. Not sent = keep what is stored.
+        $regaliaGarments = null;
+        if (array_key_exists('RegaliaGarments', $_POST)) {
+            $raw = trim((string)$_POST['RegaliaGarments']);
+            $regaliaGarments = $raw === '' ? [] : array_map('trim', explode(',', $raw));
+        }
+        $touchesRegalia = array_key_exists('RegaliaMakerId', $fields) || $regaliaGarments !== null;
+        $previousRegaliaMaker = 0;
+        if ($touchesRegalia) {
+            $this->load_model('Regalia');
+            // The maker BEFORE this write: measurement access follows a change of maker.
+            $previousRegaliaMaker = $this->Regalia->court_state($court_award_id)['MakerId'];
+        }
+
         // A hidden rec's reason is never a citation. Its own honest answer, not the
         // reload status: reloading would never make this text acceptable.
         if (array_key_exists('PublicComment', $fields)
@@ -570,7 +587,26 @@ class Controller_CourtAjax extends Controller
             $this->jsonOut(['status' => 1, 'error' => 'This award could not be updated — it may have changed. Reload.']);
         }
 
-        $this->jsonOut(array_merge(['status' => 0], $fields));
+        $out = array_merge(['status' => 0], $fields);
+        if ($touchesRegalia) {
+            try {
+                $regalia = $this->Regalia->apply_court_save($uid, $court_award_id, $previousRegaliaMaker, $regaliaGarments);
+            } catch (Throwable $e) {
+                error_log('CourtAjax: regalia save failed for line ' . $court_award_id . ' (' . get_class($e) . ')');
+                $regalia = ['Status' => 1];
+            }
+            if ($regalia['Status'] === 0) {
+                $out['regalia_access'] = $regalia['Access'];
+                if (isset($regalia['Error'])) {
+                    $out['regalia_message'] = $regalia['Error'];
+                }
+            } else {
+                $out['regalia_access'] = 'error';
+                $out['regalia_message'] = 'The award was saved, but its regalia pieces were not. Please save again.';
+            }
+        }
+
+        $this->jsonOut($out);
     }
 
     // -----------------------------------------------------------------------

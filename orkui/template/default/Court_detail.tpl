@@ -27,6 +27,7 @@ $stateVersion = $StateVersion ?? '';
 $stagedCount  = (int)($StagedCount ?? 0);
 $prevSkipped  = $PrevSkipped  ?? [];
 $upcomingEvents = $UpcomingEvents ?? [];
+$regaliaGarmentOptions = $RegaliaGarmentOptions ?? [];
 
 $statusLabel = ['draft' => 'Draft', 'published' => 'Published', 'complete' => 'Complete'];
 // Class-driven so html[data-theme="dark"] can reach the badge; an inline style could not
@@ -69,6 +70,32 @@ if (!function_exists('cp_track_label')) {
             return $noun . ($type === 'scroll' ? ': in progress (needs printing)' : ': in progress (needs token)');
         }
         return $noun . ': not tracked';
+    }
+}
+
+// The regalia pieces ticked under a line's Regalia Maker (mirrors the JS
+// cpRegaliaPiecesHtml). $garments null = the stored pieces could not be read:
+// the boxes are disabled and a save leaves the stored pieces alone.
+if (!function_exists('cp_regalia_pieces_html')) {
+    function cp_regalia_pieces_html($caid, $garments, $suggested, array $options)
+    {
+        $caid  = (int)$caid;
+        $known = is_array($garments);
+        $have  = $known ? $garments : [];
+        $html  = '<div class="cp-regalia-pieces" id="cp-regalia-pieces-' . $caid . '" role="group" aria-label="Regalia pieces"'
+            . ' data-known="' . ($known ? '1' : '0') . '"'
+            . ' data-stored="' . htmlspecialchars(implode(',', $have)) . '"'
+            . ' data-suggested="' . htmlspecialchars(implode(',', is_array($suggested) ? $suggested : [])) . '">'
+            . '<div class="cp-regalia-pieces-label">Pieces <span class="cp-regalia-pieces-hint">the maker may see measurements for</span></div>';
+        foreach ($options as $key => $label) {
+            $short = explode(' / ', (string)$label)[0];
+            $html .= '<label class="cp-regalia-piece" data-tip="' . htmlspecialchars($label) . '">'
+                . '<input type="checkbox" value="' . htmlspecialchars($key) . '"'
+                . (in_array($key, $have, true) ? ' checked' : '') . ($known ? '' : ' disabled') . '> '
+                . htmlspecialchars($short) . '</label>';
+        }
+        return $html . '<div class="cp-regalia-msg" id="cp-regalia-msg-' . $caid . '" role="status" aria-live="polite"'
+            . ($known ? ' hidden>' : '>The ticked pieces could not be loaded; saving leaves them as they are.') . '</div></div>';
     }
 }
 ?>
@@ -150,6 +177,15 @@ html[data-theme="dark"] .cp-award-row-main:has(+ .cp-award-row-expand.open) { ba
    therefore measured 18px wider than their column and swallowed the 12px
    .cp-expand-grid gap, so Scroll Maker and Regalia Maker ran together. */
 .cp-maker-ac { font-size: 13px; box-sizing: border-box; }
+/* Regalia pieces under the Regalia Maker: ticking one gives that maker the
+   recipient's measurements for it (Regalia Preferences). */
+.cp-regalia-pieces { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: #4a5568; }
+.cp-regalia-pieces-label { flex: 1 1 100%; font-size: 12px; font-weight: 600; color: #4a5568; }
+.cp-regalia-pieces-hint { font-weight: 400; color: #718096; }
+.cp-regalia-piece { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; min-height: 28px; }
+.cp-regalia-piece input { margin: 0; }
+.cp-regalia-msg { flex: 1 1 100%; font-size: 12px; line-height: 1.4; color: #975a16; background: #fffbeb; border: 1px solid #f6e05e; border-radius: 5px; padding: 6px 8px; }
+.cp-regalia-msg[hidden] { display: none; }
 .cp-notes-area { width: 100%; border: 1px solid #cbd5e0; border-radius: 5px; padding: 7px 10px; font-size: 13px; resize: vertical; min-height: 60px; box-sizing: border-box; }
 .cp-pc-label-row { display: flex; align-items: center; gap: 8px; }
 .cp-rec-hint-btn { background: none; border: none; padding: 0; cursor: pointer; font-size: 12px; color: #3182ce; line-height: 1; }
@@ -983,6 +1019,10 @@ html[data-theme="dark"] .cp-pc-cleared i { color: #f6e05e; }
 html[data-theme="dark"] .cp-artisan-row { color: #cbd5e0; }
 html[data-theme="dark"] .cp-maker-ac    { background: #1f2733 !important; border-color: #2d3748 !important; color: #e2e8f0 !important; }
 html[data-theme="dark"] .cp-maker-ac::placeholder { color: #4a5568; }
+html[data-theme="dark"] .cp-regalia-pieces,
+html[data-theme="dark"] .cp-regalia-pieces-label { color: #cbd5e0; }
+html[data-theme="dark"] .cp-regalia-pieces-hint { color: #a0aec0; }
+html[data-theme="dark"] .cp-regalia-msg { color: #f6e05e; background: rgba(214,158,46,.12); border-color: rgba(214,158,46,.4); }
 
 
 /* Error inline */
@@ -1832,6 +1872,7 @@ $_total_awards = count($courtAwards ?? []);
                             <input type="hidden" id="cp-regalia-maker-id-<?= (int)$aw['CourtAwardId'] ?>" value="<?= (int)($aw['RegaliaMakerId'] ?? 0) ?>">
                             <div id="cp-regalia-drop-<?= (int)$aw['CourtAwardId'] ?>" class="cp-ac-dropdown" style="display:none;position:fixed;z-index:1000;background:#fff;border:1px solid #e2e8f0;border-radius:5px;box-shadow:0 4px 12px rgba(0,0,0,.12);max-height:200px;overflow-y:auto"></div>
                         </div>
+                        <?= cp_regalia_pieces_html($aw['CourtAwardId'], array_key_exists('RegaliaGarments', $aw) ? $aw['RegaliaGarments'] : null, $aw['SuggestedGarments'] ?? [], $regaliaGarmentOptions) ?>
                     </div>
                 </div>
 
@@ -2331,6 +2372,8 @@ $_total_awards = count($courtAwards ?? []);
     window.cpAcConfig = { uir: uir, kingdomId: kidId };
     var courtStatus = <?= json_encode($court['Status'] ?? 'draft') ?>;
     var courtAwards = window.courtAwards = <?= json_encode($courtAwards) ?>;
+    // Regalia pieces (key => label) the Regalia Maker field can tick.
+    var cpRegaliaGarmentOptions = <?= json_encode((object)$regaliaGarmentOptions, JSON_HEX_TAG | JSON_HEX_AMP) ?>;
     // Non-award line items. They share the running order with courtAwards (one
     // SortOrder number space) but never enter the grant pipeline.
     var courtNotes  = window.courtNotes  = <?= json_encode($courtNotes) ?>;
@@ -3095,6 +3138,66 @@ $_total_awards = count($courtAwards ?? []);
         });
     }
 
+    // ---- Regalia pieces under the Regalia Maker (mirrors PHP cp_regalia_pieces_html) ----
+    // garments null = the stored pieces could not be read: boxes disabled, nothing sent.
+    function cpRegaliaPiecesHtml(caid, garments, suggested) {
+        var known = Array.isArray(garments);
+        var have  = known ? garments : [];
+        var html  = '<div class="cp-regalia-pieces" id="cp-regalia-pieces-' + caid + '" role="group" aria-label="Regalia pieces"' +
+            ' data-known="' + (known ? '1' : '0') + '" data-stored="' + esc(have.join(',')) + '"' +
+            ' data-suggested="' + esc((Array.isArray(suggested) ? suggested : []).join(',')) + '">' +
+            '<div class="cp-regalia-pieces-label">Pieces <span class="cp-regalia-pieces-hint">the maker may see measurements for</span></div>';
+        Object.keys(cpRegaliaGarmentOptions).forEach(function(key) {
+            var label = String(cpRegaliaGarmentOptions[key]);
+            html += '<label class="cp-regalia-piece" data-tip="' + esc(label) + '">' +
+                '<input type="checkbox" value="' + esc(key) + '"' + (have.indexOf(key) !== -1 ? ' checked' : '') + (known ? '' : ' disabled') + '> ' +
+                esc(label.split(' / ')[0]) + '</label>';
+        });
+        return html + '<div class="cp-regalia-msg" id="cp-regalia-msg-' + caid + '" role="status" aria-live="polite"' +
+            (known ? ' hidden>' : '>The ticked pieces could not be loaded; saving leaves them as they are.') + '</div></div>';
+    }
+    function cpRegaliaChecked(group) {
+        var out = [];
+        group.querySelectorAll('input[type="checkbox"]').forEach(function(cb) { if (cb.checked) out.push(cb.value); });
+        return out;
+    }
+    // Live sync and save result: show exactly these pieces as stored (null = unreadable).
+    function cpRegaliaSetPieces(caid, garments) {
+        var group = gid('cp-regalia-pieces-' + caid);
+        if (!group) return;
+        var known = Array.isArray(garments);
+        group.dataset.known = known ? '1' : '0';
+        if (known) group.dataset.stored = garments.join(',');
+        group.querySelectorAll('input[type="checkbox"]').forEach(function(cb) {
+            cb.disabled = !known;
+            if (known) cb.checked = garments.indexOf(cb.value) !== -1;
+        });
+    }
+    // Pre-tick what the award's name suggests, only when the maker is first chosen
+    // on a line with no stored pieces and nothing ticked yet.
+    function cpRegaliaPreTick(caid) {
+        var group = gid('cp-regalia-pieces-' + caid);
+        if (!group || group.dataset.known !== '1' || group.dataset.stored !== '' || cpRegaliaChecked(group).length) return;
+        var suggested = (group.dataset.suggested || '').split(',');
+        group.querySelectorAll('input[type="checkbox"]').forEach(function(cb) {
+            if (suggested.indexOf(cb.value) !== -1) cb.checked = true;
+        });
+    }
+    function cpRegaliaShowAccess(caid, access, message) {
+        var el = gid('cp-regalia-msg-' + caid);
+        if (!el) return;
+        var text = '';
+        if (access === 'refused') {
+            text = message || 'Maker credited, but no measurement access was given: only an officer or regalia coordinator over this player can grant it.';
+        } else if (access === 'done') {
+            text = 'Regalia is marked done for this award, so no measurement access was given.';
+        } else if (access === 'error') {
+            text = message || 'The award was saved, but its regalia pieces were not. Please save again.';
+        }
+        el.textContent = text;
+        el.hidden = text === '';
+    }
+
     // ---- Save award (notes, pass_to_local, status) ----
     window.cpSaveAward = function(caid) {
         var notes          = gid('cp-notes-' + caid).value;
@@ -3131,6 +3234,11 @@ $_total_awards = count($courtAwards ?? []);
         // field-save can no longer drag a row's status backward.
         fd.append('ScrollMakerId',  scrollMakerEl  ? (parseInt(scrollMakerEl.value,  10) || 0) : 0);
         fd.append('RegaliaMakerId', regaliaMakerEl ? (parseInt(regaliaMakerEl.value, 10) || 0) : 0);
+        // The ticked regalia pieces, only when this row knows what is stored: an
+        // omitted key keeps the stored set, so an unreadable row never wipes it.
+        var piecesEl = gid('cp-regalia-pieces-' + caid);
+        var pieces   = (piecesEl && piecesEl.dataset.known === '1') ? cpRegaliaChecked(piecesEl) : null;
+        if (pieces) { fd.append('RegaliaGarments', pieces.join(',')); }
         // S5 optimistic lock: thread our last-known row_version so a stale save is rejected.
         fd.append('RowVersion',    cpGetRowVersion(caid));
         post('CourtAjax/update_award', fd).then(function(d) {
@@ -3139,6 +3247,12 @@ $_total_awards = count($courtAwards ?? []);
                 // Guarded write won: the server row is now old+1. update_award does not
                 // return the new token, so bump locally (the heartbeat also reconciles it).
                 cpBumpRowVersion(caid);
+                if (pieces) {
+                    cpRegaliaSetPieces(caid, pieces);
+                    var am = courtAwards.find(function(x) { return String(x.CourtAwardId) === String(caid); });
+                    if (am) am.RegaliaGarments = pieces;
+                }
+                cpRegaliaShowAccess(caid, d.regalia_access, d.regalia_message);
                 // Update Pass-to-Local badge in row header — but ONLY when this
                 // save actually carried the flag. On a kingdom court the checkbox
                 // does not render, so ptl is a meaningless 0; syncing on it would
@@ -4396,7 +4510,7 @@ $_total_awards = count($courtAwards ?? []);
             '</div>' +
             '<div class="cp-expand-grid" style="margin-top:8px">' +
             '<div><div class="cp-expand-label">Scroll Maker</div><div style="position:relative"><input type="text" id="cp-scroll-maker-text-' + aw.CourtAwardId + '" class="cp-maker-ac" data-drop="cp-scroll-drop-' + aw.CourtAwardId + '" data-hidden="cp-scroll-maker-id-' + aw.CourtAwardId + '" placeholder="Search by persona…" autocomplete="off" style="width:100%;padding:5px 8px;border:1px solid #cbd5e0;border-radius:5px"><input type="hidden" id="cp-scroll-maker-id-' + aw.CourtAwardId + '" value="0"><div id="cp-scroll-drop-' + aw.CourtAwardId + '" class="cp-ac-dropdown" style="display:none;position:fixed;z-index:1000;background:#fff;border:1px solid #e2e8f0;border-radius:5px;box-shadow:0 4px 12px rgba(0,0,0,.12);max-height:200px;overflow-y:auto"></div></div></div>' +
-            '<div><div class="cp-expand-label">Regalia Maker</div><div style="position:relative"><input type="text" id="cp-regalia-maker-text-' + aw.CourtAwardId + '" class="cp-maker-ac" data-drop="cp-regalia-drop-' + aw.CourtAwardId + '" data-hidden="cp-regalia-maker-id-' + aw.CourtAwardId + '" placeholder="Search by persona…" autocomplete="off" style="width:100%;padding:5px 8px;border:1px solid #cbd5e0;border-radius:5px"><input type="hidden" id="cp-regalia-maker-id-' + aw.CourtAwardId + '" value="0"><div id="cp-regalia-drop-' + aw.CourtAwardId + '" class="cp-ac-dropdown" style="display:none;position:fixed;z-index:1000;background:#fff;border:1px solid #e2e8f0;border-radius:5px;box-shadow:0 4px 12px rgba(0,0,0,.12);max-height:200px;overflow-y:auto"></div></div></div>' +
+            '<div><div class="cp-expand-label">Regalia Maker</div><div style="position:relative"><input type="text" id="cp-regalia-maker-text-' + aw.CourtAwardId + '" class="cp-maker-ac" data-drop="cp-regalia-drop-' + aw.CourtAwardId + '" data-hidden="cp-regalia-maker-id-' + aw.CourtAwardId + '" placeholder="Search by persona…" autocomplete="off" style="width:100%;padding:5px 8px;border:1px solid #cbd5e0;border-radius:5px"><input type="hidden" id="cp-regalia-maker-id-' + aw.CourtAwardId + '" value="0"><div id="cp-regalia-drop-' + aw.CourtAwardId + '" class="cp-ac-dropdown" style="display:none;position:fixed;z-index:1000;background:#fff;border:1px solid #e2e8f0;border-radius:5px;box-shadow:0 4px 12px rgba(0,0,0,.12);max-height:200px;overflow-y:auto"></div></div>' + cpRegaliaPiecesHtml(aw.CourtAwardId, aw.RegaliaGarments === undefined ? [] : aw.RegaliaGarments, aw.SuggestedGarments) + '</div>' +
             '</div>' +
             '<div style="margin-bottom:10px"><div class="cp-expand-label" style="margin-bottom:6px">Contributing Artisans</div><div id="cp-artisans-' + aw.CourtAwardId + '"></div>' +
             '<button class="cp-btn-sm cp-btn-outline" style="margin-top:6px" onclick="cpOpenArtisanModal(' + aw.CourtAwardId + ')"><i class="fas fa-plus"></i> Add Artisan</button></div>' +
@@ -4679,7 +4793,12 @@ $_total_awards = count($courtAwards ?? []);
     document.addEventListener('input', function(e) {
         var el = e.target;
         if (!el.classList.contains('cp-maker-ac')) return;
-        cpAcSearch(el, el.dataset.drop, el.dataset.hidden, null, true);
+        var onPick = null;
+        if (el.id.indexOf('cp-regalia-maker-text-') === 0) {
+            var regaliaCaid = el.id.substring('cp-regalia-maker-text-'.length);
+            onPick = function() { cpRegaliaPreTick(regaliaCaid); };
+        }
+        cpAcSearch(el, el.dataset.drop, el.dataset.hidden, onPick, true);
     });
 
     // ---- Autocomplete ----
@@ -5032,6 +5151,8 @@ $_total_awards = count($courtAwards ?? []);
         var rmId   = gid('cp-regalia-maker-id-' + caid);
         if (rmText) rmText.value = sa.RegaliaMakerPersona || '';
         if (rmId)   rmId.value   = sa.RegaliaMakerId || 0;
+        // Regalia pieces, carried like the maker (null = unreadable: boxes disabled).
+        if (sa.RegaliaGarments !== undefined) cpRegaliaSetPieces(caid, sa.RegaliaGarments);
         // Scroll / regalia tracking status icons.
         var si = row.querySelector('.cp-tracking-icon[data-type="scroll"]');
         if (si && String(si.dataset.status) !== String(sa.ScrollStatus)) cpApplyTrackState(si, 'scroll', sa.ScrollStatus);
@@ -5077,6 +5198,8 @@ $_total_awards = count($courtAwards ?? []);
                 a.ScrollMakerPersona = sa.ScrollMakerPersona || '';
                 a.RegaliaMakerId = sa.RegaliaMakerId || null;
                 a.RegaliaMakerPersona = sa.RegaliaMakerPersona || '';
+                if (sa.RegaliaGarments !== undefined) a.RegaliaGarments = sa.RegaliaGarments;
+                if (sa.SuggestedGarments !== undefined) a.SuggestedGarments = sa.SuggestedGarments;
                 a.ScrollStatus = sa.ScrollStatus;
                 a.RegaliaStatus = sa.RegaliaStatus;
                 if (givenByMap[String(caid)] !== undefined) a.GivenByMundaneId = givenByMap[String(caid)];
