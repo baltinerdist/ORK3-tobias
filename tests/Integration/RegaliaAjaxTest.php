@@ -8,6 +8,7 @@ require_once DIR_UI . 'model/model.Regalia.php';
 require_once DIR_UI . 'controller/controller.Regalia.php';
 require_once DIR_UI . 'controller/controller.RegaliaAjax.php';
 require_once DIR_UI . 'controller/controller.Player.php';
+require_once DIR_UI . 'controller/controller.Kingdom.php';
 
 /** The JSON reply of an action, thrown where the real endpoint would exit. */
 final class RegaliaAjaxReply extends RuntimeException
@@ -223,6 +224,73 @@ final class RegaliaAjaxTest extends TestCase
         $this->assertFalse($method->invoke($controller, 0, 6), 'logged out');
     }
 
+    /**
+     * The kingdom page's coordinator panel: its data is loaded only for someone
+     * who may manage coordinators, and a failing regalia read hides the panel
+     * instead of breaking the kingdom page.
+     */
+    public function test_kingdom_coordinator_panel_is_for_managers_and_never_breaks_the_page(): void
+    {
+        $controller = (new ReflectionClass(Controller_Kingdom::class))->newInstanceWithoutConstructor();
+        $method = new ReflectionMethod(Controller_Kingdom::class, 'regaliaPanel');
+        $this->assertFalse($method->isPublic(), 'not a route');
+        $hidden = ['CanManage' => false, 'Coordinators' => []];
+
+        $controller->Regalia = new class () {
+            public function can_manage_coordinators(int $uid, int $kingdomId): bool
+            {
+                throw new RuntimeException('read failed: SELECT 1 FROM ork_authorization');
+            }
+        };
+        $this->assertSame($hidden, $method->invoke($controller, 5, 1));
+
+        $controller->Regalia = new class () {
+            public function can_manage_coordinators(int $uid, int $kingdomId): bool
+            {
+                return true;
+            }
+
+            public function coordinators(int $kingdomId): array
+            {
+                throw new RuntimeException('read failed: SELECT m.persona FROM ork_regalia_coordinator');
+            }
+        };
+        $this->assertSame($hidden, $method->invoke($controller, 5, 1));
+
+        // Not a manager: the list is never read.
+        $controller->Regalia = new class () {
+            public function can_manage_coordinators(int $uid, int $kingdomId): bool
+            {
+                return false;
+            }
+
+            public function coordinators(int $kingdomId): array
+            {
+                throw new LogicException('coordinators() read for a viewer who may not manage them');
+            }
+        };
+        $this->assertSame($hidden, $method->invoke($controller, 5, 1));
+        $this->assertSame($hidden, $method->invoke($controller, 0, 1), 'logged out');
+
+        $list = [['MundaneId' => 7, 'Persona' => 'A', 'Active' => true, 'Inactive' => '']];
+        $controller->Regalia = new class ($list) {
+            public function __construct(private array $list)
+            {
+            }
+
+            public function can_manage_coordinators(int $uid, int $kingdomId): bool
+            {
+                return $uid === 5 && $kingdomId === 1;
+            }
+
+            public function coordinators(int $kingdomId): array
+            {
+                return $this->list;
+            }
+        };
+        $this->assertSame(['CanManage' => true, 'Coordinators' => $list], $method->invoke($controller, 5, 1));
+    }
+
     /** The base Model would forward any name to the domain; view() must stay the only read path. */
     public function test_model_forwards_only_declared_methods(): void
     {
@@ -310,13 +378,29 @@ final class RegaliaAjaxTest extends TestCase
         $this->fixture->pdo()->prepare('UPDATE ' . DB_PREFIX . 'mundane SET persona = ? WHERE mundane_id = ?')
             ->execute(['<b>Sir</b>', $me]);
         Regalia::addMaker($me, $maker);
+        $officer = $this->fixture->addParkOfficer($this->park);
+        $assigned = Regalia::assign($officer, $me, $maker, 'belt');
+        $this->assertSame(0, $assigned['Status']);
 
         $work = $this->page($maker, 'work', null);
         $this->assertSame('../revised-frontend/Regalia_work.tpl', $work->template);
         $this->assertTrue($work->data['no_index']);
+        $this->assertSame($maker, $work->data['ViewerId']);
         $this->assertSame([$me], array_column($work->data['Work']['PickedBy'], 'MundaneId'));
         $this->assertSame(RegaliaCatalog::GARMENTS, $work->data['Garments']);
-        $this->assertStringContainsString('<h1>', $this->render($work));
+        $html = $this->render($work);
+        $this->assertStringContainsString('&lt;b&gt;Sir&lt;/b&gt;', $html);
+        $this->assertStringNotContainsString('<b>', $html);
+        // The sheet opens on the assigned piece; the row can be marked done.
+        $this->assertStringContainsString('Regalia/profile/' . $me . '#piece-belt', $html);
+        $this->assertMatchesRegularExpression('/data-assignment-id="' . $assigned['AssignmentId'] . '"/', $html);
+        $this->assertStringContainsString('Mark piece done', $html);
+        $this->assertStringContainsString('Regalia/profile/' . $maker, $html, 'their own regalia page');
+
+        // Nothing to show: both empty states.
+        $empty = $this->render($this->page($this->player('idle'), 'work', null));
+        $this->assertStringContainsString('Nothing is assigned to you right now.', $empty);
+        $this->assertStringContainsString('No one has picked you as a maker yet.', $empty);
 
         $profile = $this->page($me, 'profile', (string) $me);
         $this->assertStringNotContainsString('<b>', $profile->data['page_title']);

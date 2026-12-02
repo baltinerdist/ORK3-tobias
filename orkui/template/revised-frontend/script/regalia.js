@@ -1,8 +1,14 @@
 /* ============================================================
-   Regalia page (Regalia_profile.tpl): garment tabs, the line labels on the
-   figure, saving, picked makers and (for officers and coordinators)
-   assignments. Writes go to RegaliaAjax and the page then reloads, so every
-   value, date and unit shown comes from the server.
+   Regalia pages:
+   - the player's Regalia page (Regalia_profile.tpl, #rg-page): garment tabs,
+     the line labels on the figure, saving, picked makers and (for officers
+     and coordinators) assignments;
+   - the maker's work list (Regalia_work.tpl, #rg-work): Mark piece done;
+   - the kingdom's Regalia Coordinators panel in the Kingdom Admin modal
+     (Kingdomnew_index.tpl, #kn-rgc): appoint and remove coordinators.
+   Writes go to RegaliaAjax. The regalia pages then reload, so every value,
+   date and unit shown comes from the server; the coordinator panel updates
+   in place, since a reload would close the Admin modal.
 
    Saving sends only the fields the player changed: the page shows lengths
    rounded to the unit, and sending them back unchanged would rewrite the
@@ -14,7 +20,7 @@
 (function () {
     'use strict';
 
-    var page = document.getElementById('rg-page');
+    var page = document.getElementById('rg-page') || document.getElementById('rg-work') || document.getElementById('kn-rgc');
     if (!page) return;
 
     var UIR = page.getAttribute('data-uir') || '';
@@ -206,8 +212,20 @@
 
     /* ---------- Player search (global), shared by makers and assignments ---------- */
 
-    function playerSearch(input, hidden, results, onChange) {
+    /*
+     * opts.scope: 'all' (default) searches every kingdom, ranking this one
+     * first; 'kingdom' searches only KID and its principalities.
+     * opts.place(input, results): positions the dropdown before it opens (a
+     * dropdown inside a modal must be position:fixed or the modal clips it).
+     */
+    function playerSearch(input, hidden, results, onChange, opts) {
         if (!input || !hidden || !results) return;
+        opts = opts || {};
+        var scopeParam = opts.scope === 'kingdom' ? '' : '&scope=all';
+        function open() {
+            if (opts.place) opts.place(input, results);
+            results.classList.add('kn-ac-open');
+        }
         var timer = null;
         var seq = 0;
         var focused = -1;
@@ -250,7 +268,7 @@
                 el.addEventListener('mousedown', function (e) { e.preventDefault(); pick(el); });
                 results.appendChild(el);
             });
-            results.classList.add('kn-ac-open');
+            open();
         }
 
         input.addEventListener('input', function () {
@@ -261,7 +279,7 @@
             if (q.length < 2) { close(); return; }
             timer = setTimeout(function () {
                 var mine = ++seq;
-                fetch(UIR + 'KingdomAjax/playersearch/' + encodeURIComponent(KID) + '&scope=all&q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+                fetch(UIR + 'KingdomAjax/playersearch/' + encodeURIComponent(KID) + scopeParam + '&q=' + encodeURIComponent(q), { credentials: 'same-origin' })
                     .then(function (r) { return r.json(); })
                     .then(function (list) { if (mine === seq) render(Array.isArray(list) ? list : []); })
                     .catch(function () { if (mine === seq) close(); });
@@ -315,6 +333,151 @@
                 saved.forEach(function (n) { holder.appendChild(n); });
             });
         });
+    }
+
+    if (page.id === 'rg-work') { initWork(); return; }
+    if (page.id === 'kn-rgc') { initCoordinators(); return; }
+
+    /* ---------- The maker's work list ---------- */
+
+    function initWork() {
+        var table = document.getElementById('rg-work-table');
+        var msg = document.getElementById('rg-work-msg');
+        if (!table) return;
+        var rows = table.querySelectorAll('tbody tr').length;
+        if (window.jQuery && window.jQuery.fn && window.jQuery.fn.DataTable) {
+            window.jQuery(table).DataTable({
+                paging: rows > 25,
+                pageLength: 25,
+                searching: rows > 10,
+                info: rows > 25,
+                lengthChange: false,
+                autoWidth: false,
+                order: [[2, 'asc']],
+                columnDefs: [{ targets: 'rg-col-actions', orderable: false }],
+                language: { emptyTable: 'Nothing is assigned to you right now.' },
+                dom: "<'ork-dt-top'lf>rt<'ork-dt-bot'ip>"
+            });
+        }
+        table.addEventListener('click', function (e) {
+            var btn = e.target.closest ? e.target.closest('.rg-work-done') : null;
+            if (!btn) return;
+            var row = btn.closest('tr');
+            var id = row ? row.getAttribute('data-assignment-id') : '';
+            confirmInRow(btn.parentNode, 'Finished? You will no longer see this piece.', 'Mark done', function (restore) {
+                post('done/' + encodeURIComponent(id), {}).then(function (r) {
+                    if (r.status === 0) { reloadWith('Marked done. Thank you!'); return; }
+                    restore();
+                    say(msg, r, true);
+                });
+            });
+        });
+    }
+
+    /* ---------- Kingdom Admin: Regalia Coordinators ---------- */
+
+    function initCoordinators() {
+        var list = document.getElementById('kn-rgc-list');
+        var empty = document.getElementById('kn-rgc-empty');
+        var msg = document.getElementById('kn-rgc-msg');
+        var addBtn = document.getElementById('kn-rgc-add');
+        var search = document.getElementById('kn-rgc-search');
+        var hidden = document.getElementById('kn-rgc-id');
+        var picked = '';
+        if (!list || !addBtn || !search || !hidden) return;
+
+        // The panel opens and closes like the Admin modal's other panels.
+        var hdr = document.getElementById('kn-rgc-hdr');
+        var body = document.getElementById('kn-rgc-body');
+        var chev = document.getElementById('kn-rgc-chev');
+        if (hdr && body) {
+            hdr.addEventListener('click', function () {
+                var opening = body.hidden;
+                body.hidden = !opening;
+                hdr.setAttribute('aria-expanded', opening ? 'true' : 'false');
+                if (chev) chev.classList.toggle('kn-admin-chevron-open', opening);
+            });
+        }
+
+        function refreshEmpty() { if (empty) empty.hidden = list.children.length > 0; }
+
+        /** One coordinator row, built from text only. */
+        function rowFor(id, persona) {
+            var li = document.createElement('li');
+            li.className = 'kn-rgc-row';
+            li.setAttribute('data-mundane-id', String(parseInt(id, 10) || 0));
+            var name = document.createElement('a');
+            name.className = 'kn-rgc-name';
+            name.href = UIR + 'Player/profile/' + (parseInt(id, 10) || 0);
+            name.textContent = persona;
+            var actions = document.createElement('span');
+            actions.className = 'rg-row-actions';
+            var rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'rg-btn rg-btn-small rg-btn-ghost kn-rgc-remove';
+            rm.textContent = 'Remove';
+            actions.appendChild(rm);
+            var who = document.createElement('span');
+            who.className = 'kn-rgc-who';
+            who.appendChild(name);
+            li.appendChild(who);
+            li.appendChild(actions);
+            return li;
+        }
+
+        playerSearch(search, hidden, document.getElementById('kn-rgc-results'), function (id) {
+            addBtn.disabled = !id;
+            picked = id ? search.value : '';
+        }, {
+            scope: 'kingdom',
+            place: function (input, results) {
+                if (typeof window.tnPositionAcFixed === 'function') window.tnPositionAcFixed(input, results);
+            }
+        });
+
+        addBtn.addEventListener('click', function () {
+            var id = hidden.value;
+            if (!id) return;
+            if (list.querySelector('[data-mundane-id="' + (parseInt(id, 10) || 0) + '"]')) {
+                say(msg, 'Already a regalia coordinator.', false);
+                return;
+            }
+            addBtn.disabled = true;
+            say(msg, '', false);
+            post('addcoordinator/' + encodeURIComponent(KID), { MundaneId: id }).then(function (r) {
+                if (r.status === 0) {
+                    list.appendChild(rowFor(id, picked));
+                    refreshEmpty();
+                    search.value = '';
+                    hidden.value = '';
+                    picked = '';
+                    say(msg, 'Coordinator added.', false);
+                    return;
+                }
+                addBtn.disabled = false;
+                say(msg, r, true);
+            });
+        });
+
+        list.addEventListener('click', function (e) {
+            var btn = e.target.closest ? e.target.closest('.kn-rgc-remove') : null;
+            if (!btn) return;
+            var row = btn.closest('.kn-rgc-row');
+            var id = row ? row.getAttribute('data-mundane-id') : '';
+            confirmInRow(btn.parentNode, 'Remove this coordinator?', 'Remove', function (restore) {
+                post('removecoordinator/' + encodeURIComponent(KID), { MundaneId: id }).then(function (r) {
+                    if (r.status === 0) {
+                        row.parentNode.removeChild(row);
+                        refreshEmpty();
+                        say(msg, 'Coordinator removed.', false);
+                        return;
+                    }
+                    restore();
+                    say(msg, r, true);
+                });
+            });
+        });
+        refreshEmpty();
     }
 
     /* ---------- Picked makers (the player only) ---------- */

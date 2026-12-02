@@ -5,7 +5,7 @@
    narrower than 600px, or the window is 700px or less, the labels drop below
    the figure as a numbered list.
    ============================================================ */
-.rg-page {
+.rg-page, .kn-rgc {
     --rg-ink: var(--ork-text, #2d3748);
     --rg-muted: var(--ork-text-muted, #718096);
     --rg-soft: var(--ork-text-secondary, #4a5568);
@@ -18,6 +18,8 @@
     --rg-body: #c9d3df;
     --rg-body-thumb: #a9b7c8;
     --rg-danger: #c53030;
+}
+.rg-page {
     max-width: 1180px;
     margin: 0 auto;
     padding: 4px 0 90px;
@@ -25,7 +27,7 @@
     font-size: 14px;
     line-height: 1.45;
 }
-html[data-theme="dark"] .rg-page {
+html[data-theme="dark"] .rg-page, html[data-theme="dark"] .kn-rgc {
     --rg-accent: #90cdf4;
     --rg-accent-soft: rgba(144, 205, 244, 0.14);
     --rg-tape: #f6ad55;
@@ -303,6 +305,9 @@ html[data-theme="dark"] .rg-ac .kn-ac-item.kn-ac-focused { background: var(--ork
 .rg-page table.dataTable thead th, .rg-page table.dataTable tbody td { background: transparent; color: var(--rg-ink); }
 .rg-page table.dataTable.no-footer { border-bottom: 0; }
 .rg-page table.dataTable tbody td.sorting_1, .rg-page table.dataTable tbody tr:hover td { background: transparent; box-shadow: none; }
+/* DataTables' striping and sorted-column shading (box-shadow insets, up to
+   table.dataTable.display>tbody>tr:hover>.sorting_1) load later from the CDN. */
+html .rg-page.rg-page table.dataTable.display > tbody > tr > td { background: transparent; box-shadow: none; }
 .rg-page table.dataTable td.dataTables_empty { color: var(--rg-muted); text-align: left; }
 .rg-col-actions { text-align: right !important; }
 .rg-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
@@ -327,6 +332,51 @@ html[data-theme="dark"] .rg-pill-expired { background: rgba(252, 129, 129, .22);
     z-index: 20; pointer-events: none;
 }
 html[data-theme="dark"] .rg-page [data-tip]:hover::after { background: #edf2f7; color: #1a202c; }
+
+/* ---------- Maker's work list (Regalia_work.tpl, inside the .rp-* shell) ---------- */
+.rg-work.rp-root { padding-top: 10px; }
+/* The .rg-page heading reset above would paint the shell's title in ink, on navy. */
+.rg-page.rg-work h1.rp-header-title,
+html[data-theme="dark"] #theme_container .rg-page.rg-work h1.rp-header-title { color: #fff; font-size: 20px; }
+.rg-work-card td > a { font-weight: 600; color: var(--rg-accent); overflow-wrap: anywhere; }
+html[data-theme="dark"] #theme_container .rg-work-card td > a { color: var(--rg-accent); }
+.rg-work .rp-context { margin-bottom: 16px; border-radius: 0 0 8px 8px; }
+.rg-work-card .rg-h { margin-bottom: 8px; }
+.rg-work-empty { margin: 4px 0 0; color: var(--rg-muted); font-style: italic; }
+.rg-work-picked { margin-bottom: 0; }
+.rg-work-picked .rg-maker:last-child { border-bottom: 0; }
+html[data-theme="dark"] #theme_container .rg-work a.rp-btn-ghost { color: rgba(255,255,255,.9); }
+html[data-theme="dark"] #theme_container .rg-work .rg-row-actions a.rg-btn-ghost { color: var(--rg-ink); }
+@media (max-width: 600px) {
+    .rg-work .rp-header-title { font-size: 18px; }
+}
+
+/* ---------- Kingdom Admin: Regalia Coordinators panel (Kingdomnew_index.tpl) ---------- */
+.kn-rgc { color: var(--rg-ink); }
+.kn-rgc-intro { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--rg-soft); text-align: left; }
+.kn-rgc-list { list-style: none; margin: 0 0 6px; padding: 0; }
+.kn-rgc-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap;
+    padding: 8px 0; border-bottom: 1px solid var(--rg-border);
+}
+.kn-rgc-who { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; min-width: 0; flex: 1 1 220px; }
+.kn-rgc-name { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.kn-rgc-inactive {
+    display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: var(--ork-bg-tertiary, #e2e8f0); color: var(--rg-soft);
+}
+.kn-rgc-why { flex: 1 1 100%; font-size: 12px; color: var(--rg-muted); }
+.kn-rgc-row.is-inactive .kn-rgc-name { opacity: .75; }
+.kn-rgc-empty { margin: 0 0 8px; font-size: 13px; color: var(--rg-muted); font-style: italic; }
+.kn-rgc-add { margin: 12px 0 0; }
+.kn-rgc-add-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.kn-rgc-add-row .rg-ac { flex: 1 1 220px; }
+.kn-rgc .kn-rgc-addbtn { margin-top: 0; min-height: 34px; }
+.kn-rgc .kn-rgc-addbtn:not(:disabled) { background: #2c5282; }
+.kn-rgc .kn-rgc-addbtn:not(:disabled):hover { background: #2a4365; }
+html[data-theme="dark"] .kn-rgc .kn-rgc-addbtn:not(:disabled) { background: #3182ce; }
+.kn-rgc .rg-confirm { font-size: 12.5px; }
+.kn-rgc .rg-inline-msg:empty { display: none; }
 
 /* ---------- Save bar, toast, refusal ---------- */
 .rg-savebar {

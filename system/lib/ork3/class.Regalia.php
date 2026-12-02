@@ -412,21 +412,41 @@ class Regalia
     }
 
     /**
-     * A kingdom's own regalia coordinators (not its principalities').
+     * A kingdom's own regalia coordinators (not its principalities'), for the
+     * kingdom page's coordinator panel. Callers show it only to someone who
+     * canManageCoordinators() for the kingdom.
      *
-     * @return list<array{MundaneId: int, Persona: string}>
+     * Active is false when the row grants nothing today, as access() decides:
+     * Inactive 'moved' for a coordinator no longer a player of the kingdom or
+     * one of its principalities, 'standing' for one suspended or penalty-boxed.
+     * The row is kept and grants again once that changes.
+     *
+     * @return list<array{MundaneId: int, Persona: string, Active: bool, Inactive: ''|'moved'|'standing'}>
      */
     public static function coordinators(int $kingdomId): array
     {
         if ($kingdomId <= 0) {
             return [];
         }
-
-        return self::people(
-            'SELECT m.mundane_id, m.persona FROM ' . DB_PREFIX . 'regalia_coordinator c
-             JOIN ' . DB_PREFIX . "mundane m ON m.mundane_id = c.mundane_id
+        $rows = self::rows(
+            'SELECT m.mundane_id, m.persona, m.penalty_box, m.suspended,
+                    (m.kingdom_id = c.kingdom_id OR mk.parent_kingdom_id = c.kingdom_id) AS in_kingdom
+             FROM ' . DB_PREFIX . 'regalia_coordinator c
+             JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = c.mundane_id
+             LEFT JOIN ' . DB_PREFIX . "kingdom mk ON mk.kingdom_id = m.kingdom_id
              WHERE c.kingdom_id = {$kingdomId} ORDER BY m.persona, m.mundane_id"
         );
+
+        return array_map(static function (array $row): array {
+            $inactive = (int) $row['in_kingdom'] !== 1 ? 'moved' : (self::inGoodStanding($row) ? '' : 'standing');
+
+            return [
+                'MundaneId' => (int) $row['mundane_id'],
+                'Persona' => (string) $row['persona'],
+                'Active' => $inactive === '',
+                'Inactive' => $inactive,
+            ];
+        }, $rows);
     }
 
     /**

@@ -58,7 +58,9 @@ class Controller_Regalia extends Controller
         $this->template = '../revised-frontend/Regalia_work.tpl';
         $this->data['no_index'] = true;
         $this->data['page_title'] = 'Regalia work';
-        $this->data['Work'] = $this->Regalia->work_for((int) $this->session->user_id);
+        $uid = (int) $this->session->user_id;
+        $this->data['ViewerId'] = $uid;
+        $this->data['Work'] = $this->Regalia->work_for($uid);
         $this->data['Garments'] = $this->Regalia->garments();
     }
 }

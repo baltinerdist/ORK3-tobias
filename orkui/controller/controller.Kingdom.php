@@ -554,9 +554,42 @@ class Controller_Kingdom extends Controller
             $this->data['CourtUpcomingEvents'] = $this->Court->get_upcoming_events((int)$kingdom_id);
         }
 
+        // Regalia coordinators panel (Admin modal). Never inside a read snapshot:
+        // the Regalia domain's access checks may write.
+        $this->load_model('Regalia');
+        $regalia = $this->regaliaPanel($uid, (int)$kingdom_id);
+        $this->data['CanManageRegalia']    = $regalia['CanManage'];
+        $this->data['RegaliaCoordinators'] = $regalia['Coordinators'];
+
         $this->data['PronounList']          = $this->Pronoun->fetch_pronoun_list();
         $this->data['PronounOptionsCreate'] = $this->Pronoun->fetch_pronoun_option_list(null);
         $this->data['IcsUrl'] = self::ics_feed_url((int)$kingdom_id);
+    }
+
+    /**
+     * The regalia coordinator panel: shown, with the coordinators' personas,
+     * only to someone who may appoint and remove them for this kingdom. A
+     * failed regalia read hides the panel; it never breaks the kingdom page.
+     *
+     * @return array{CanManage: bool, Coordinators: list<array<string, mixed>>}
+     */
+    private function regaliaPanel(int $uid, int $kingdomId): array
+    {
+        $hidden = ['CanManage' => false, 'Coordinators' => []];
+        if ($uid <= 0) {
+            return $hidden;
+        }
+        try {
+            if (!$this->Regalia->can_manage_coordinators($uid, $kingdomId)) {
+                return $hidden;
+            }
+
+            return ['CanManage' => true, 'Coordinators' => $this->Regalia->coordinators($kingdomId)];
+        } catch (Throwable $e) {
+            error_log('Kingdom profile: regalia coordinator panel failed (' . get_class($e) . ')');
+
+            return $hidden;
+        }
     }
 
     // ------------------------------------------------------------------ ICS Feed

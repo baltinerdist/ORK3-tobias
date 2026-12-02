@@ -116,7 +116,12 @@ class Model_Regalia extends Model
         return Regalia::removeCoordinator($uid, $kingdomId, $mundaneId);
     }
 
-    /** @return list<array{MundaneId: int, Persona: string}> */
+    /**
+     * Personas of a kingdom's coordinators: show them only to someone who
+     * can_manage_coordinators() for that kingdom.
+     *
+     * @return list<array{MundaneId: int, Persona: string, Active: bool, Inactive: string}>
+     */
     public function coordinators(int $kingdomId): array
     {
         return Regalia::coordinators($kingdomId);

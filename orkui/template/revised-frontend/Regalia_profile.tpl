@@ -133,7 +133,11 @@ $rgStyleField = function (string $key, array $f, string $idPrefix) use ($rgCanEd
 
 	<header class="rg-head">
 		<div class="rg-head-text">
+			<?php if (in_array($rgAccess['Via'], ['assignment', 'maker'], true)): ?>
+			<a class="rg-back" href="<?= UIR ?>Regalia/work"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to regalia work</a>
+			<?php else: ?>
 			<a class="rg-back" href="<?= UIR ?>Player/profile/<?= $rgPid ?>"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to profile</a>
+			<?php endif; ?>
 			<div class="rg-eyebrow">Regalia</div>
 			<h1 class="rg-title"><?= $h($rgPlayer['Persona']) ?></h1>
 			<p class="rg-lede"><?= $rgCanEdit

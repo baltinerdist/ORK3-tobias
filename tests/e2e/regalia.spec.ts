@@ -7,6 +7,10 @@
  *   regalia_e2e_officer   park edit authority over park 7
  *   regalia_e2e_stranger  a player of another kingdom
  *   regalia_e2e_maker     a player of another kingdom, the maker to assign
+ *   regalia_e2e_kofficer  kingdom 1 'create' authority (the Kingdom Admin modal)
+ *   regalia_e2e_coord     a player of kingdom 1 (another park), appointed coordinator
+ * and a park court "Regalia E2E Court" (kingdom 1, park 7) with one planned
+ * Knight of the Flame line for the owner; its id is ORK3_REGALIA_COURT.
  * Override the usernames with ORK3_REGALIA_OWNER etc. if needed.
  *
  * Run: ORK3_E2E_BASE_URL=http://127.0.0.1:19081/orkui/ npx --no-install playwright test tests/e2e/regalia.spec.ts --project=chromium
@@ -25,8 +29,14 @@ const U = {
   officer: process.env.ORK3_REGALIA_OFFICER || 'regalia_e2e_officer',
   stranger: process.env.ORK3_REGALIA_STRANGER || 'regalia_e2e_stranger',
   maker: process.env.ORK3_REGALIA_MAKER || 'regalia_e2e_maker',
+  kofficer: process.env.ORK3_REGALIA_KOFFICER || 'regalia_e2e_kofficer',
+  coord: process.env.ORK3_REGALIA_COORD || 'regalia_e2e_coord',
 };
 const MAKER_PERSONA = 'Regalia E2E Maker';
+const OWNER_PERSONA = 'Regalia E2E Owner & <Co>';
+const COORD_PERSONA = 'Regalia E2E Coord <i>';
+const KINGDOM = process.env.ORK3_REGALIA_KINGDOM || '1';
+const COURT = process.env.ORK3_REGALIA_COURT || '46';
 const SHOTS = process.env.ORK3_REGALIA_SHOTS || '';
 
 const NOTICE = 'Amtgard acknowledges that regalia may fit differently on different body types, including limb differences, users of mobility devices, etc. Please enter the best approximation of measurements as necessary and specify any special handling in the notes. Please do not enter private health information into the ORK.';
@@ -63,6 +73,53 @@ async function dismissWhatsNew(page: Page) {
 async function openRegalia(page: Page, id: number) {
   await page.goto(`./index.php?Route=Regalia/profile/${id}`);
   await dismissWhatsNew(page);
+}
+
+/** The owner's id, from test 1 or by signing in as them. */
+async function ensureOwnerId(browser: Browser) {
+  if (!ownerId) {
+    const o = await login(browser, U.owner);
+    ownerId = o.id;
+    await o.ctx.close();
+  }
+  return ownerId;
+}
+
+/** As an officer on the owner's Regalia page: end every open assignment of the test maker. */
+async function removeMakerAssignments(page: Page) {
+  const rows = page.locator('#rg-assignments tr[data-assignment-id]', { hasText: MAKER_PERSONA });
+  while (await rows.count()) {
+    const row = rows.first();
+    await row.locator('.rg-asg-remove').click();
+    await Promise.all([page.waitForEvent('load'), row.locator('.rg-confirm-yes').click()]);
+  }
+}
+
+/** As an officer on the owner's Regalia page: assign the test maker to one piece. */
+async function assignMaker(page: Page, garment: string) {
+  const card = page.locator('#rg-assignments');
+  await card.locator('#rg-assign-search').click();
+  await card.locator('#rg-assign-search').pressSequentially('Regalia E2E Mak', { delay: 30 });
+  await card.locator('.kn-ac-item', { hasText: MAKER_PERSONA }).first().click();
+  await card.locator('#rg-assign-garment').selectOption(garment);
+  await Promise.all([page.waitForEvent('load'), card.locator('#rg-assign-btn').click()]);
+}
+
+/** The kingdom page's Admin modal with the Regalia Coordinators panel open. */
+async function openCoordinatorPanel(page: Page) {
+  await page.goto(`./index.php?Route=Kingdom/profile/${KINGDOM}`);
+  await dismissWhatsNew(page);
+  await page.locator('button[onclick="knOpenAdminModal()"]').click();
+  await expect(page.locator('#kn-admin-overlay.kn-open')).toBeVisible();
+  const panel = page.locator('#kn-rgc');
+  await panel.locator('#kn-rgc-hdr').click();
+  await expect(panel.locator('#kn-rgc-body')).toBeVisible();
+  return panel;
+}
+
+/** The test maker's rows for the owner on their work page. */
+function workRows(page: Page) {
+  return page.locator('#rg-work-table tr[data-assignment-id]', { hasText: OWNER_PERSONA });
 }
 
 /** The visible input for a field (shared measurements appear on more than one tab). */
@@ -260,7 +317,8 @@ test('an officer reads the profile and assigns a maker', async ({ browser }) => 
   await expect(page.locator('#rg-print')).toBeVisible();
   await expect(page.locator('.rg-who')).toHaveCount(0);
 
-  // Assign the maker to the sash through the global search.
+  // Assign the maker to the sash through the global search (after ending any left by an earlier run).
+  await removeMakerAssignments(page);
   const card = page.locator('#rg-assignments');
   await expect(card).toBeVisible();
   await card.locator('#rg-assign-search').click();
@@ -303,6 +361,293 @@ test('the officer removes the assignment after an in-page confirmation', async (
   await expect(page.locator('#rg-assignments tr[data-assignment-id]', { hasText: MAKER_PERSONA })).toHaveCount(0);
   await ctx.close();
 });
+
+test('a kingdom officer appoints a regalia coordinator, who can then open a kingdom player', async ({ browser }) => {
+  const owner = await ensureOwnerId(browser);
+  const { ctx, page } = await login(browser, U.kofficer);
+  let panel = await openCoordinatorPanel(page);
+
+  // Re-runs: take the coordinator off first, through the in-row confirmation.
+  const existing = panel.locator('.kn-rgc-row', { hasText: COORD_PERSONA });
+  if (await existing.count()) {
+    await existing.locator('.kn-rgc-remove').click();
+    await expect(existing.locator('.rg-confirm')).toBeVisible();
+    const removed = page.waitForResponse((r) => r.url().includes('RegaliaAjax/removecoordinator/'));
+    await existing.locator('.rg-confirm-yes').click();
+    expect((await (await removed).json()).status).toBe(0);
+    await expect(panel.locator('.kn-rgc-row', { hasText: COORD_PERSONA })).toHaveCount(0);
+  }
+
+  // The search is this kingdom's: the maker (another kingdom) is never offered.
+  const searches: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('KingdomAjax/playersearch')) searches.push(r.url()); });
+  const input = panel.locator('#kn-rgc-search');
+  await input.click();
+  await input.pressSequentially('Regalia E2E', { delay: 30 });
+  const item = panel.locator('#kn-rgc-results .kn-ac-item', { hasText: COORD_PERSONA });
+  await expect(item).toBeVisible({ timeout: 10_000 });
+  await expect(panel.locator('#kn-rgc-results .kn-ac-item', { hasText: MAKER_PERSONA })).toHaveCount(0);
+  const last = searches[searches.length - 1];
+  expect(last).toContain(`KingdomAjax/playersearch/${KINGDOM}&q=Regalia`);
+  expect(last).not.toContain('scope=all');
+  // The dropdown escapes the modal: fixed, and inside the window.
+  expect(await panel.locator('#kn-rgc-results').evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+  const box = await panel.locator('#kn-rgc-results').boundingBox();
+  expect(box && box.y + box.height <= (page.viewportSize()?.height ?? 900) + 1).toBeTruthy();
+  await item.click();
+  const added = page.waitForResponse((r) => r.url().includes(`RegaliaAjax/addcoordinator/${KINGDOM}`));
+  await panel.locator('#kn-rgc-add').click();
+  expect((await (await added).json()).status).toBe(0);
+  await expect(panel.locator('.kn-rgc-row', { hasText: COORD_PERSONA })).toHaveCount(1);
+  await expect(panel.locator('#kn-rgc-msg')).toHaveText('Coordinator added.');
+
+  // Stored, and shown as text (the persona carries markup).
+  panel = await openCoordinatorPanel(page);
+  const row = panel.locator('.kn-rgc-row', { hasText: COORD_PERSONA });
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('.kn-rgc-name')).toHaveText(COORD_PERSONA);
+  await expect(row.locator('.kn-rgc-name i')).toHaveCount(0);
+  await expect(row.locator('.kn-rgc-inactive')).toHaveCount(0);
+  await ctx.close();
+
+  // The coordinator opens a player of the kingdom from the player's profile.
+  const c = await login(browser, U.coord);
+  await c.page.goto(`./index.php?Route=Player/profile/${owner}`);
+  await dismissWhatsNew(c.page);
+  await Promise.all([c.page.waitForURL(/Route=Regalia\/profile\/\d+/), c.page.locator('#pn-regalia-btn').click()]);
+  await expect(c.page.locator('.rg-lede')).toContainText('regalia coordinator');
+  await expect(c.page.locator('#rg-assignments')).toBeVisible();
+  await expect(c.page.locator('#rg-profile input, #rg-profile textarea')).toHaveCount(0);
+  await c.ctx.close();
+});
+
+test('a park officer sees no coordinator panel and no coordinator names', async ({ browser }) => {
+  const { ctx, page } = await login(browser, U.officer);
+  const res = await page.goto(`./index.php?Route=Kingdom/profile/${KINGDOM}`);
+  const html = await res!.text();
+  expect(html).not.toContain('kn-rgc');
+  expect(html).not.toContain('Regalia E2E Coord');
+  await expect(page.locator('#kn-rgc')).toHaveCount(0);
+  await ctx.close();
+});
+
+test('a maker opens an assignment showing only that piece, marks it done and loses access', async ({ browser }) => {
+  const owner = await ensureOwnerId(browser);
+  const off = await login(browser, U.officer);
+  await openRegalia(off.page, owner);
+  await removeMakerAssignments(off.page);
+  await assignMaker(off.page, 'belt');
+  await off.ctx.close();
+
+  const { ctx, page } = await login(browser, U.maker);
+  await page.goto('./index.php?Route=Regalia/work');
+  await dismissWhatsNew(page);
+  await expect(page.locator('.rp-header-title')).toHaveText('Regalia work');
+  // Nobody picked this maker, so only the assignment gives access.
+  await expect(page.locator('.rg-work-picked')).toHaveCount(0);
+  const row = workRows(page);
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('td').nth(1)).toHaveText('Belt');
+  await expect(row.locator('td').nth(2)).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/);
+
+  // The sheet: only the belt, read only, printable, and back to the work list.
+  await Promise.all([page.waitForURL(/Route=Regalia\/profile\/\d+/), row.locator('td').first().locator('a').click()]);
+  await expect(page.locator('.rg-tab')).toHaveCount(1);
+  await expect(page.locator('.rg-tab')).toHaveAttribute('data-garment', 'belt');
+  await expect(page.locator('.rg-lede')).toContainText('pieces you are assigned');
+  await expect(page.locator('#rg-print')).toBeVisible();
+  await expect(page.locator('#rg-profile input, #rg-profile textarea')).toHaveCount(0);
+  await expect(page.locator('a.rg-back')).toHaveAttribute('href', /Regalia\/work$/);
+  await Promise.all([page.waitForURL(/Route=Regalia\/work/), page.locator('a.rg-back').click()]);
+
+  // Mark piece done asks in the row first; Cancel changes nothing.
+  await workRows(page).locator('.rg-work-done').click();
+  await expect(workRows(page).locator('.rg-confirm')).toBeVisible();
+  await workRows(page).locator('.rg-confirm-no').click();
+  await expect(workRows(page).locator('.rg-work-done')).toBeVisible();
+  await workRows(page).locator('.rg-work-done').click();
+  await Promise.all([page.waitForEvent('load'), workRows(page).locator('.rg-confirm-yes').click()]);
+  await expect(page.locator('#rg-toast')).toContainText('Marked done');
+  await expect(workRows(page)).toHaveCount(0);
+  await expect(page.locator('.rg-work-empty').first()).toHaveText('Nothing is assigned to you right now.');
+
+  // Access has ended.
+  await openRegalia(page, owner);
+  await expect(page.locator('body')).toContainText('You do not have access to this regalia profile.');
+  await ctx.close();
+});
+
+test('a non-JSON reply on the work page is reported, not thrown', async ({ browser }) => {
+  const owner = await ensureOwnerId(browser);
+  const off = await login(browser, U.officer);
+  await openRegalia(off.page, owner);
+  await removeMakerAssignments(off.page);
+  await assignMaker(off.page, 'sash');
+
+  const { ctx, page } = await login(browser, U.maker);
+  await page.goto('./index.php?Route=Regalia/work');
+  await dismissWhatsNew(page);
+  await page.route(/RegaliaAjax\/done\//, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><html><body>Login</body></html>' }));
+  await workRows(page).locator('.rg-work-done').click();
+  await workRows(page).locator('.rg-confirm-yes').click();
+  await expect(page.locator('#rg-work-msg')).toContainText(/sign in again/i);
+  await expect(page.locator('#rg-work-msg a')).toHaveText('Sign in');
+  await expect(workRows(page).locator('.rg-work-done')).toBeVisible();
+  await expect(workRows(page)).toHaveCount(1);
+  await ctx.close();
+
+  // Leave nothing open for the next test.
+  await removeMakerAssignments(off.page);
+  await off.ctx.close();
+});
+
+test('the Court Planner grants a ticked piece, and a notes-only save after done grants nothing', async ({ browser }) => {
+  const owner = await ensureOwnerId(browser);
+  const { ctx, page } = await login(browser, U.officer);
+  await page.goto(`./index.php?Route=Court/detail/${COURT}`);
+  await dismissWhatsNew(page);
+  const line = page.locator('.cp-award-row', { hasText: 'Regalia E2E Owner' }).first();
+  await expect(line).toBeVisible();
+  const caid = (await line.getAttribute('data-court-award-id'))!;
+  const pieces = page.locator(`#cp-regalia-pieces-${caid}`);
+  const maker = page.locator(`#cp-regalia-maker-text-${caid}`);
+  const save = async () => {
+    const res = page.waitForResponse((r) => r.url().includes('CourtAjax/update_award'));
+    await page.locator(`#cp-aw-expand-${caid} .cp-expand-actions .cp-btn-primary`).click();
+    const body = await (await res).json();
+    expect(body.status).toBe(0);
+    return body;
+  };
+  const expand = async () => {
+    if (!(await page.locator(`#cp-aw-expand-${caid}`).evaluate((el) => el.classList.contains('open')))) {
+      await line.locator('.cp-cell-recipient').click();
+    }
+    await expect(maker).toBeVisible();
+  };
+
+  // Re-runs: tracking back to "not started", no maker, no pieces.
+  const track = line.locator('.cp-tracking-icon[data-type="regalia"]');
+  for (let i = 0; i < 3 && (await track.getAttribute('data-status')) !== '0'; i++) {
+    const res = page.waitForResponse((r) => r.url().includes('CourtAjax/update_award_tracking_status'));
+    await track.click();
+    await res;
+  }
+  await expect(track).toHaveAttribute('data-status', '0');
+  await expand();
+  if ((await page.locator(`#cp-regalia-maker-id-${caid}`).inputValue()) !== '0' || (await pieces.locator('input:checked').count())) {
+    await maker.fill('');
+    for (const cb of await pieces.locator('input:checked').all()) await cb.uncheck();
+    await save();
+  }
+
+  // Pick the maker: the Knight line pre-ticks the belt. Saving grants it.
+  await maker.click();
+  await maker.pressSequentially('Regalia E2E Mak', { delay: 30 });
+  await page.locator(`#cp-regalia-drop-${caid} .cp-ac-item`, { hasText: MAKER_PERSONA }).first().click();
+  await expect(pieces.locator('input[value="belt"]')).toBeChecked();
+  await expect(pieces.locator('input:checked')).toHaveCount(1);
+  const granted = await save();
+  expect(granted.regalia_access).toBe('granted');
+  await expect(page.locator(`#cp-regalia-msg-${caid}`)).toBeHidden();
+  if (SHOTS) {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    await page.locator(`#cp-aw-expand-${caid}`).screenshot({ path: path.join(SHOTS, 'court-regalia-1280-light.png') });
+  }
+
+  // Stored: after a reload the maker and the belt are still there.
+  await page.reload();
+  await dismissWhatsNew(page);
+  await expand();
+  await expect(maker).toHaveValue(MAKER_PERSONA);
+  await expect(pieces.locator('input[value="belt"]')).toBeChecked();
+  await expect(pieces.locator('input:checked')).toHaveCount(1);
+
+  // The maker's work page lists it; the maker marks it done.
+  const mk = await login(browser, U.maker);
+  await mk.page.goto('./index.php?Route=Regalia/work');
+  await dismissWhatsNew(mk.page);
+  await expect(workRows(mk.page)).toHaveCount(1);
+  await expect(workRows(mk.page).locator('td').nth(1)).toHaveText('Belt');
+  await workRows(mk.page).locator('.rg-work-done').click();
+  await Promise.all([mk.page.waitForEvent('load'), workRows(mk.page).locator('.rg-confirm-yes').click()]);
+  await expect(workRows(mk.page)).toHaveCount(0);
+
+  // The planner shows regalia as done. Changing only the notes grants nothing again.
+  await page.reload();
+  await dismissWhatsNew(page);
+  await expect(track).toHaveAttribute('data-status', '2');
+  await expand();
+  await expect(maker).toHaveValue(MAKER_PERSONA);
+  await page.locator(`#cp-notes-${caid}`).fill('Regalia E2E note ' + Date.now());
+  const notesOnly = await save();
+  expect(notesOnly.regalia_access).not.toBe('granted');
+  await expect(pieces.locator('input[value="belt"]')).toBeChecked();
+
+  await mk.page.reload();
+  await expect(workRows(mk.page)).toHaveCount(0);
+  await openRegalia(mk.page, owner);
+  await expect(mk.page.locator('body')).toContainText('You do not have access to this regalia profile.');
+  await mk.ctx.close();
+  await ctx.close();
+});
+
+/**
+ * Task 9 surfaces at desktop and phone width, light and dark: the maker's work
+ * list and the coordinator panel. No sideways scroll; screenshots go to
+ * ORK3_REGALIA_SHOTS when it is set.
+ */
+for (const width of [1280, 360]) {
+  for (const dark of [false, true]) {
+    test(`work list and coordinator panel at ${width}px, ${dark ? 'dark' : 'light'}`, async ({ browser }) => {
+      const owner = await ensureOwnerId(browser);
+      const tag = `${width}-${dark ? 'dark' : 'light'}`;
+      // One open assignment so the table shows.
+      const off = await login(browser, U.officer);
+      await openRegalia(off.page, owner);
+      await removeMakerAssignments(off.page);
+      await assignMaker(off.page, 'hood');
+
+      const mk = await login(browser, U.maker, { width, height: 800, dark });
+      await mk.page.goto('./index.php?Route=Regalia/work');
+      await dismissWhatsNew(mk.page);
+      await expect(workRows(mk.page)).toHaveCount(1);
+      const scroll = await mk.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(scroll).toBeLessThanOrEqual(1);
+      const look = await mk.page.locator('.rg-work-card').first().evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const ink = getComputedStyle(el.querySelector('td') as Element);
+        return { bg: cs.backgroundColor, ink: ink.color };
+      });
+      expect(look.bg).not.toBe(look.ink);
+      if (dark) expect(look.bg).not.toBe('rgb(255, 255, 255)');
+      if (SHOTS) {
+        fs.mkdirSync(SHOTS, { recursive: true });
+        await mk.page.screenshot({ path: path.join(SHOTS, `work-${tag}.png`), fullPage: true });
+      }
+      await mk.ctx.close();
+      await removeMakerAssignments(off.page);
+      await off.ctx.close();
+
+      const ko = await login(browser, U.kofficer, { width, height: 800, dark });
+      const panel = await openCoordinatorPanel(ko.page);
+      await expect(panel.locator('.kn-rgc-row').first()).toBeVisible();
+      const panelBox = await panel.boundingBox();
+      expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(width + 1);
+      if (dark) {
+        const bg = await panel.locator('#kn-rgc-body').evaluate((el) => getComputedStyle(el.closest('.kn-modal-box') as Element).backgroundColor);
+        expect(bg).not.toBe('rgb(255, 255, 255)');
+      }
+      // The search dropdown, open.
+      await panel.locator('#kn-rgc-search').click();
+      await panel.locator('#kn-rgc-search').pressSequentially('Regalia E2E', { delay: 20 });
+      await expect(panel.locator('#kn-rgc-results .kn-ac-item').first()).toBeVisible({ timeout: 10_000 });
+      if (SHOTS) {
+        await ko.page.screenshot({ path: path.join(SHOTS, `coordinators-${tag}.png`) });
+      }
+      await ko.ctx.close();
+    });
+  }
+}
 
 /**
  * Every silhouette and garment at desktop and phone width, light and dark:

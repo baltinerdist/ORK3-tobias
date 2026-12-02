@@ -425,6 +425,38 @@ final class RegaliaAccessTest extends TestCase
         $this->assertNotContains($local, array_column(Regalia::coordinators($p['parent']), 'MundaneId'));
     }
 
+    /** The kingdom's list keeps rows that grant nothing now, flagged so the panel can say so. */
+    public function testCoordinatorListFlagsRowsThatNoLongerGrant(): void
+    {
+        $here = $this->player('here');
+        $moved = $this->player('moved');
+        $suspended = $this->player('suspended');
+        foreach ([$here, $moved, $suspended] as $id) {
+            $this->coordinatorRow($this->kingdom, $id);
+        }
+        $other = $this->otherPark();
+        $this->move($moved, $other, $this->fixture->kingdomIdForPark($other));
+        $this->setStanding($suspended, 0, 1);
+
+        $rows = [];
+        foreach (Regalia::coordinators($this->kingdom) as $row) {
+            $rows[$row['MundaneId']] = $row;
+        }
+        $this->assertSame(['MundaneId', 'Persona', 'Active', 'Inactive'], array_keys($rows[$here]));
+        $this->assertTrue($rows[$here]['Active']);
+        $this->assertSame('', $rows[$here]['Inactive']);
+        $this->assertFalse($rows[$moved]['Active']);
+        $this->assertSame('moved', $rows[$moved]['Inactive']);
+        $this->assertFalse($rows[$suspended]['Active']);
+        $this->assertSame('standing', $rows[$suspended]['Inactive']);
+
+        // The flag says what access() does.
+        $me = $this->player();
+        $this->assertSame('coordinator', Regalia::access($here, $me)['Via']);
+        $this->assertNone($moved, $me);
+        $this->assertNone($suspended, $me);
+    }
+
     public function testParkOfficerCannotAddCoordinator(): void
     {
         $parkOfficer = $this->fixture->addParkOfficer($this->park);
