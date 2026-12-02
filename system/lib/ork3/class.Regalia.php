@@ -5,10 +5,11 @@
  * keeps for regalia makers. This class holds all of the feature's SQL; the
  * fields and length units are in RegaliaCatalog.
  *
- * save() is the only way a profile is written, and only its owner may call it.
- * It returns ['Status' => 0], or Status 1 for a bad request (with the offending
- * input in 'Field' when one value is at fault) and 3 for not authorized, with
- * the reason in 'Error'.
+ * save() is the only way a player writes a profile (a merge moves one), and
+ * only its owner, while not a Legend, may call it. It returns
+ * ['Status' => 0], or Status 1 for a bad request (with the offending input in
+ * 'Field' when one value is at fault) and 3 for not authorized, with the
+ * reason in 'Error'.
  *
  * A measurement is stored in centimetres and shown in the profile's unit.
  * Changing the unit rewrites no value. Text is stored as typed, so whoever
@@ -49,6 +50,11 @@ class Regalia
         }
 
         return self::transaction($playerId, function () use ($playerId, $input): array {
+            // Under the player's row lock, so a conversion cannot slip in between.
+            if ((int) (self::mundaneRow($playerId)['is_legend'] ?? 0) !== 0) {
+                return self::refuse(3, 'This player is a Legend, so their regalia profile can no longer be changed.');
+            }
+
             return self::asUtf8mb4(function () use ($playerId, $input): array {
                 $profile = self::profileRow($playerId);
                 $silhouette = $profile['silhouette'] ?? self::DEFAULT_SILHOUETTE;
@@ -820,6 +826,82 @@ class Regalia
                  WHERE r.maker_id = {$uid} AND m.is_legend = 0 ORDER BY m.persona, m.mundane_id"
             ),
         ];
+    }
+
+    /**
+     * Move $from's regalia data to $to, for a player merge. The survivor keeps
+     * their own profile row and values and gains the ones they lack; picks (both
+     * ways), coordinator rows, assignments and court regalia credits are
+     * re-pointed. Nothing is duplicated and nobody ends up their own maker:
+     * assignments that would be, and all but the longest-running of two open
+     * rows for the same piece and source, end as 'merged' (ended_by 0).
+     *
+     * All or nothing. False means nothing moved, so the merge must stop.
+     */
+    public static function mergePlayers(int $from, int $to): bool
+    {
+        if ($from <= 0 || $to <= 0 || $from === $to) {
+            return false;
+        }
+
+        return self::transaction($to, static function () use ($from, $to): array {
+            $p = DB_PREFIX;
+            // IGNORE leaves behind each row whose key the survivor already
+            // holds; the delete that follows drops it.
+            foreach ([
+                ['regalia_profile', 'mundane_id'],
+                ['regalia_value', 'mundane_id'],
+                ['regalia_maker', 'mundane_id'],
+                ['regalia_maker', 'maker_id'],
+                ['regalia_coordinator', 'mundane_id'],
+            ] as [$table, $column]) {
+                self::write("UPDATE IGNORE {$p}{$table} SET {$column} = {$to} WHERE {$column} = {$from}");
+                self::write("DELETE FROM {$p}{$table} WHERE {$column} = {$from}");
+            }
+            self::write("DELETE FROM {$p}regalia_maker WHERE mundane_id = {$to} AND maker_id = {$to}");
+            self::write("UPDATE {$p}regalia_coordinator SET appointed_by = {$to} WHERE appointed_by = {$from}");
+
+            // The court credit moves with its assignments, or the court backstop
+            // would end them as 'maker_changed'.
+            self::write("UPDATE {$p}court_award SET regalia_maker_id = {$to}, row_version = row_version + 1 WHERE regalia_maker_id = {$from}");
+            foreach (['mundane_id', 'maker_id', 'created_by', 'ended_by'] as $column) {
+                self::write("UPDATE {$p}regalia_assignment SET {$column} = {$to} WHERE {$column} = {$from}");
+            }
+            $end = "a.ended_at = NOW(), a.ended_by = 0, a.end_reason = 'merged'";
+            self::write(
+                "UPDATE {$p}regalia_assignment a SET {$end}
+                 WHERE a.mundane_id = {$to} AND a.maker_id = {$to} AND a.ended_at IS NULL"
+            );
+            self::write(
+                "UPDATE {$p}regalia_assignment a
+                 JOIN {$p}regalia_assignment b
+                   ON b.mundane_id = a.mundane_id AND b.maker_id = a.maker_id
+                  AND b.garment = a.garment AND b.court_award_id = a.court_award_id
+                  AND (b.expires_at > a.expires_at OR (b.expires_at = a.expires_at AND b.assignment_id > a.assignment_id))
+                  AND b.ended_at IS NULL AND b.expires_at > NOW()
+                 SET {$end}
+                 WHERE (a.mundane_id = {$to} OR a.maker_id = {$to}) AND a.ended_at IS NULL AND a.expires_at > NOW()"
+            );
+
+            return ['Status' => 0];
+        })['Status'] === 0;
+    }
+
+    /**
+     * End, as 'legend', every not-ended assignment, expired ones included, that
+     * a new Legend receives or is making; $uid converted them. For
+     * Legend::convert, inside its transaction: it opens none of its own and
+     * throws on failure, so the conversion rolls back. Nothing reopens them.
+     */
+    public static function endAllForLegend(int $mundaneId, int $uid): void
+    {
+        if ($mundaneId <= 0) {
+            return;
+        }
+        self::write(
+            'UPDATE ' . DB_PREFIX . "regalia_assignment SET ended_at = NOW(), ended_by = {$uid}, end_reason = 'legend'
+             WHERE (mundane_id = {$mundaneId} OR maker_id = {$mundaneId}) AND ended_at IS NULL"
+        );
     }
 
     /** @return array<string, mixed>|null a court line's recipient, regalia maker and status */

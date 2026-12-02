@@ -2501,11 +2501,21 @@ class Player extends Ork3
                 'UPDATE ' . DB_PREFIX . 'legend_memory SET mundane_id = ' . $_lt . ' WHERE mundane_id = ' . $_lf,
                 'UPDATE ' . DB_PREFIX . 'legend_log SET mundane_id = ' . $_lt . ", cleared_json = CONCAT('{\"mergedFrom\":" . $_lf . ",\"cleared\":', cleared_json, '}') WHERE mundane_id = " . $_lf,
             ];
+            // One transaction with the regalia move, so a failure in either moves nothing.
+            $this->db->BeginTrans();
             foreach ($_rehome as $_q) {
                 $this->db->Clear();
                 if (!$this->db->ExecuteChecked($_q)) {
+                    $this->db->RollbackTrans();
                     return ProcessingError('The merge was stopped before the player was removed: memories could not be moved.');
                 }
+            }
+            if (!Regalia::mergePlayers($_lf, $_lt)) {
+                $this->db->RollbackTrans();
+                return ProcessingError('The merge was stopped before the player was removed: regalia data could not be moved.');
+            }
+            if (!$this->db->CommitTrans()) {
+                return ProcessingError('The merge was stopped before the player was removed: memories and regalia data could not be saved.');
             }
 
             $sql = "DELETE FROM

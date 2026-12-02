@@ -83,6 +83,12 @@ final class RegaliaFixture
         return $this->base->addAuthorization($mundaneId, $scope, $role);
     }
 
+    /** A live login row. Returns the token. */
+    public function addSession(int $mundaneId): string
+    {
+        return $this->base->addSession($mundaneId);
+    }
+
     public function addCourt(int $kingdomId, int $parkId, string $status = 'draft', int $recorderId = 0): int
     {
         return $this->courtIds[] = $this->base->addCourt($kingdomId, $parkId, $status, $recorderId);
