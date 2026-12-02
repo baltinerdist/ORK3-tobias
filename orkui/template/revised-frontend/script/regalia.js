@@ -92,8 +92,32 @@
         toastTimer = setTimeout(function () { t.hidden = true; }, 4000);
     }
 
+    /*
+     * Unsaved edits. The player's editing section below replaces this; for
+     * everyone else there is nothing to lose. While it is true, leaving the
+     * page asks first, and actions that reload the page refuse to run.
+     */
+    var pendingEdits = function () { return false; };
+    var leaving = false;
+    var EDITS_FIRST = 'Save or discard your measurement and style changes first: this reloads the page.';
+
+    /** True (and says why in msgEl) when unsaved edits would be lost. */
+    function blockedByEdits(msgEl) {
+        if (!pendingEdits()) return false;
+        say(msgEl, EDITS_FIRST, true);
+        return true;
+    }
+
+    window.addEventListener('beforeunload', function (e) {
+        if (leaving || !pendingEdits()) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
+
+    /** The page's own reload after a write: never asks about leaving. */
     function reloadWith(msg) {
         try { sessionStorage.setItem('rg-flash', msg); } catch (e) { /* storage blocked */ }
+        leaving = true;
         location.reload();
     }
     try {
@@ -303,7 +327,7 @@
             makerAdd.disabled = !id;
         });
         makerAdd.addEventListener('click', function () {
-            if (!makerId.value) return;
+            if (!makerId.value || blockedByEdits(makerMsg)) return;
             makerAdd.disabled = true;
             post('addmaker', { MakerId: makerId.value }).then(function (r) {
                 if (r.status === 0) { reloadWith('Maker added.'); return; }
@@ -317,6 +341,7 @@
         if (!btn) return;
         var row = btn.closest('.rg-maker');
         var id = row ? row.getAttribute('data-maker-id') : '';
+        if (blockedByEdits(makerMsg)) return;
         confirmInRow(btn.parentNode, 'Remove this maker?', 'Remove', function (restore) {
             post('removemaker', { MakerId: id }).then(function (r) {
                 if (r.status === 0) { reloadWith('Maker removed.'); return; }
@@ -351,7 +376,7 @@
             asgBtn.disabled = !id;
         });
         asgBtn.addEventListener('click', function () {
-            if (!asgMaker.value) return;
+            if (!asgMaker.value || blockedByEdits(asgMsg)) return;
             asgBtn.disabled = true;
             post('assign/' + encodeURIComponent(PID), {
                 MakerId: asgMaker.value,
@@ -367,6 +392,7 @@
             if (!btn) return;
             var row = btn.closest('tr');
             var id = row ? row.getAttribute('data-assignment-id') : '';
+            if (blockedByEdits(asgMsg)) return;
             if (btn.classList.contains('rg-asg-renew')) {
                 btn.disabled = true;
                 post('renew/' + encodeURIComponent(id), {}).then(function (r) {
@@ -425,6 +451,19 @@
             if (normalise(kind, f.value) !== f.orig) out[k] = { value: normalise(kind, f.value), el: f.el, kind: kind };
         });
         return out;
+    }
+
+    pendingEdits = function () { return Object.keys(changed()).length > 0; };
+
+    /** After edits are stored: they are the new baseline, so they are not sent again. */
+    function markSaved(edits) {
+        Object.keys(edits).forEach(function (k) {
+            $all('.rg-input[data-key="' + cssKey(k) + '"]').forEach(function (el) {
+                el.setAttribute('data-orig', edits[k].value);
+                el.value = edits[k].value;
+            });
+            $all('.rg-choice[data-key="' + cssKey(k) + '"]').forEach(function (fs) { fs.setAttribute('data-orig', edits[k].value); });
+        });
     }
 
     function refreshBar() {
@@ -606,6 +645,7 @@
             var first = Object.keys(edits).length ? saveChanges(edits) : Promise.resolve({ status: 0 });
             first.then(function (r) {
                 if (r.status !== 0) { setBusy(false); revert(); showSaveError(r); return null; }
+                markSaved(edits);
                 return post('save/' + encodeURIComponent(PID), { Unit: radio.value });
             }).then(function (r) {
                 if (!r) return;

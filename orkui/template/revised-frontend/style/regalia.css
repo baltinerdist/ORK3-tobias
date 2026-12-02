@@ -35,6 +35,8 @@ html[data-theme="dark"] .rg-page {
     --rg-danger: #fc8181;
 }
 .rg-page *, .rg-page *::before, .rg-page *::after { box-sizing: border-box; }
+/* orkui.css justifies every paragraph. */
+.rg-page p, .rg-page .rg-notice { text-align: left; }
 .rg-sr {
     position: absolute !important; width: 1px; height: 1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap; margin: -1px; padding: 0; border: 0;
@@ -148,7 +150,7 @@ html[data-theme="dark"] .rg-seg input:checked + label { background: #3182ce; bor
     background: var(--rg-card); color: var(--rg-soft); font: inherit; font-size: 13.5px; font-weight: 600;
     cursor: pointer; transition: background .15s, border-color .15s, color .15s;
 }
-.rg-tab:hover { border-color: var(--rg-accent); color: var(--rg-ink); }
+.rg-tab:not(.is-active):hover { border-color: var(--rg-accent); color: var(--rg-ink); }
 .rg-tab.is-active { background: #2c5282; border-color: #2c5282; color: #fff; }
 html[data-theme="dark"] .rg-tab.is-active { background: #3182ce; border-color: #3182ce; color: #fff; }
 .rg-tab:focus-visible { outline: 2px solid var(--rg-accent); outline-offset: 2px; }

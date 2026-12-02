@@ -361,7 +361,7 @@ class Controller_Player extends Controller
         // asks the access gate, which may write, so it must never run inside a
         // read snapshot.
         $this->load_model('Regalia');
-        $this->data['ShowRegalia'] = $uid > 0 && $this->Regalia->can_open($uid, (int)$id);
+        $this->data['ShowRegalia'] = $this->regaliaEntry($uid, (int)$id);
 
         // My Amtgard dashboard notifications (own profile only). Load the snapshot for
         // this render (unread highlight intact), then mark read so the next visit is clean.
@@ -778,6 +778,24 @@ class Controller_Player extends Controller
         $this->data['AwardTypeCount'] = (int)($reconcilePage['Summary']['AwardTypeCount'] ?? 0);
         $this->data['TotalCount'] = (int)($reconcilePage['Summary']['TotalCount'] ?? 0);
         $this->data['HasHistoricalLadder'] = !empty($reconcilePage['HasHistoricalLadder']);
+    }
+
+    /**
+     * Show the hero's Regalia entry? A failed regalia read (tables not yet
+     * deployed, a dropped connection) hides the entry rather than breaking the
+     * profile page.
+     */
+    private function regaliaEntry(int $uid, int $playerId): bool
+    {
+        if ($uid <= 0) {
+            return false;
+        }
+        try {
+            return (bool) $this->Regalia->can_open($uid, $playerId);
+        } catch (Throwable $e) {
+            error_log('Player profile: regalia entry check failed (' . get_class($e) . ')');
+            return false;
+        }
     }
 
     private function award_rec_can_delete(int $uid, string $role): bool

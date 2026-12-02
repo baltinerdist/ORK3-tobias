@@ -145,6 +145,37 @@ final class RegaliaAccessTest extends TestCase
         $this->assertNone($stranger, 999999999);
     }
 
+    /**
+     * The player profile asks the gate on every view, so a viewer with no tie
+     * to the player must be answered without a write. Only a viewer holding an
+     * open assignment runs the court backstop's UPDATE.
+     */
+    public function testUnrelatedViewerIsAnsweredWithoutAWrite(): void
+    {
+        $me = $this->player();
+        $stranger = $this->player('stranger');
+
+        $before = $this->sessionUpdates();
+        $this->assertFalse(Regalia::canOpen($stranger, $me));
+        $this->assertSame('none', Regalia::access($stranger, $me)['Level']);
+        $this->assertSame($before, $this->sessionUpdates(), 'no UPDATE for a stranger');
+    }
+
+    /** UPDATE statements run so far on the connection the domain uses. */
+    private function sessionUpdates(): int
+    {
+        global $DB;
+        $DB->Clear();
+        // A joined UPDATE counts as Com_update_multi.
+        $rs = $DB->DataSet("SHOW SESSION STATUS WHERE Variable_name IN ('Com_update', 'Com_update_multi')");
+        $this->assertTrue((bool) $rs);
+        $n = 0;
+        while ($rs->Next()) {
+            $n += (int) $rs->CurrentFieldSet()['Value'];
+        }
+        return $n;
+    }
+
     public function testParkAndKingdomOfficersAndAdminSeeEverythingReadOnly(): void
     {
         $me = $this->player();

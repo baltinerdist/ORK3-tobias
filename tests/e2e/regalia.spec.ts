@@ -91,6 +91,9 @@ async function pickShape(page: Page, shape: string) {
 test('the player edits their own profile on the figure', async ({ browser }) => {
   const { ctx, page, id } = await login(browser, U.owner);
   ownerId = id;
+  // The page's own reloads (save, unit switch) must never ask about leaving.
+  const dialogs: string[] = [];
+  page.on('dialog', (d) => { dialogs.push(d.type()); d.dismiss().catch(() => {}); });
 
   // The entry on the player profile.
   const entry = page.locator('#pn-regalia-btn');
@@ -160,12 +163,67 @@ test('the player edits their own profile on the figure', async ({ browser }) => 
   await expect(page.locator('#rg-status')).toContainText(/three decimals|decimal/i);
   await page.locator('#rg-discard').click();
   await expect(field(page, 'sash_loop')).toHaveValue('62.5');
+  expect(dialogs).toEqual([]);
+  await ctx.close();
+});
+
+test('unsaved edits are not lost to a reload or by leaving', async ({ browser }) => {
+  const { ctx, page, id } = await login(browser, U.owner);
+  await openRegalia(page, id);
+  await page.locator('.rg-tab[data-garment="belt"]').click();
+  const before = await field(page, 'belt_tail').inputValue();
+  const typed = before === '8.5' ? '8.75' : '8.5';
+  await field(page, 'belt_tail').fill(typed);
+
+  // Adding a maker reloads the page, so it waits for the edit to be saved or discarded.
+  const sent: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('RegaliaAjax/')) sent.push(r.url()); });
+  await page.locator('#rg-maker-search').click();
+  await page.locator('#rg-maker-search').pressSequentially('Regalia E2E Mak', { delay: 30 });
+  await page.locator('#rg-maker-results .kn-ac-item', { hasText: MAKER_PERSONA }).first().click();
+  await page.locator('#rg-maker-add').click();
+  await expect(page.locator('#rg-maker-msg')).toContainText('Save or discard');
+  expect(sent).toEqual([]);
+  await expect(field(page, 'belt_tail')).toHaveValue(typed);
+
+  // Leaving the page asks first.
+  const asked = new Promise<string>((resolve) => page.once('dialog', (d) => { resolve(d.type()); d.dismiss().catch(() => {}); }));
+  await page.close({ runBeforeUnload: true });
+  expect(await asked).toBe('beforeunload');
+  await ctx.close();
+});
+
+test('edits saved before a failed unit switch are not sent again', async ({ browser }) => {
+  const { ctx, page, id } = await login(browser, U.owner);
+  await openRegalia(page, id);
+  await page.locator('.rg-tab[data-garment="belt"]').click();
+  const before = await field(page, 'belt_tail').inputValue();
+  const typed = before === '7.5' ? '7.25' : '7.5';
+  await field(page, 'belt_tail').fill(typed);
+
+  // The edits save; the unit save then fails.
+  const bodies: string[] = [];
+  await page.route(/RegaliaAjax\/save\//, (route) => {
+    const body = route.request().postData() || '';
+    bodies.push(body);
+    if (new URLSearchParams(body).has('Unit')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 1, error: 'Please choose inches or centimetres.', field: 'Unit' }) });
+    }
+    return route.continue();
+  });
+  await page.locator('label[for="rg-unit-cm"]').click();
+  await expect(page.locator('#rg-toast')).toContainText('inches or centimetres');
+  await expect(page.locator('input[name="rg-unit"][value="in"]')).toBeChecked();
+  expect(bodies.map((b) => [...new URLSearchParams(b).keys()])).toEqual([['Fields[belt_tail]'], ['Unit']]);
+  await expect(page.locator('#rg-savebar')).toBeHidden();
+  await expect(field(page, 'belt_tail')).toHaveValue(typed);
+  expect(await field(page, 'belt_tail').getAttribute('data-orig')).toBe(typed);
   await ctx.close();
 });
 
 test('a replaced session is reported, not thrown', async ({ browser }) => {
-  const { ctx, page } = await login(browser, U.owner);
-  await openRegalia(page, ownerId);
+  const { ctx, page, id } = await login(browser, U.owner);
+  await openRegalia(page, id);
   await page.route(/RegaliaAjax\/save\//, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><html><body>Login</body></html>' }));
   await page.locator('.rg-tab[data-garment="belt"]').click();
   const before = await field(page, 'belt_tail').inputValue();
@@ -255,6 +313,16 @@ for (const width of [1280, 360]) {
   for (const dark of [false, true]) {
     test(`layout at ${width}px, ${dark ? 'dark' : 'light'}`, async ({ browser }) => {
       const { ctx, page, id } = await login(browser, U.owner, { width, height: 900, dark });
+      // The Regalia entry on the player's own profile reads as a button in both themes.
+      const entry = page.locator('#pn-regalia-btn');
+      await expect(entry).toBeVisible();
+      const look = await entry.evaluate((el) => { const cs = getComputedStyle(el); return { color: cs.color, bg: cs.backgroundColor }; });
+      expect(look.color).not.toBe(look.bg);
+      expect(look.color).not.toBe('rgb(99, 179, 237)'); // the global dark link color
+      if (SHOTS && width === 1280) {
+        fs.mkdirSync(SHOTS, { recursive: true });
+        await page.locator('.pn-hero').screenshot({ path: path.join(SHOTS, `profile-hero-${dark ? 'dark' : 'light'}.png`) });
+      }
       await openRegalia(page, id);
       if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
       for (const shape of ['tapered', 'straight', 'curved', 'full']) {

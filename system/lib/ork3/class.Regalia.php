@@ -197,6 +197,13 @@ class Regalia
         if (self::rows('SELECT 1 FROM ' . DB_PREFIX . "regalia_maker WHERE mundane_id = {$playerId} AND maker_id = {$viewer}")) {
             return ['Level' => 'full', 'Via' => 'maker', 'Garments' => $all, 'CanEdit' => false, 'CanAssign' => false];
         }
+        // Only an open assignment can grant anything from here. Checking for one
+        // first keeps every other viewer (the player profile asks on each view)
+        // to reads alone.
+        if (!self::rows('SELECT 1 FROM ' . DB_PREFIX . "regalia_assignment
+             WHERE mundane_id = {$playerId} AND maker_id = {$viewer} AND " . self::OPEN . ' LIMIT 1')) {
+            return $none;
+        }
         // A court hook that failed must not leave access open.
         self::endStaleCourtAssignments("a.mundane_id = {$playerId} AND a.maker_id = {$viewer}");
         $open = array_column(self::rows(

@@ -7,6 +7,7 @@ use PHPUnit\Framework\TestCase;
 require_once DIR_UI . 'model/model.Regalia.php';
 require_once DIR_UI . 'controller/controller.Regalia.php';
 require_once DIR_UI . 'controller/controller.RegaliaAjax.php';
+require_once DIR_UI . 'controller/controller.Player.php';
 
 /** The JSON reply of an action, thrown where the real endpoint would exit. */
 final class RegaliaAjaxReply extends RuntimeException
@@ -191,6 +192,35 @@ final class RegaliaAjaxTest extends TestCase
         $this->assertTrue($model->can_open($officer, $me));
         $this->assertFalse($model->can_open($stranger, $me));
         $this->assertFalse($model->can_open(0, $me));
+    }
+
+    /**
+     * The player profile asks whether to show its Regalia entry on every view;
+     * a failing regalia read (tables not deployed, a dropped connection) must
+     * hide the entry, never break the profile.
+     */
+    public function test_player_profile_entry_survives_a_failing_regalia_read(): void
+    {
+        $controller = (new ReflectionClass(Controller_Player::class))->newInstanceWithoutConstructor();
+        $method = new ReflectionMethod(Controller_Player::class, 'regaliaEntry');
+        $this->assertFalse($method->isPublic(), 'not a route');
+
+        $controller->Regalia = new class () {
+            public function can_open(int $uid, int $playerId): bool
+            {
+                throw new RuntimeException('read failed: SELECT 1 FROM ork_regalia_assignment');
+            }
+        };
+        $this->assertFalse($method->invoke($controller, 5, 6));
+
+        $controller->Regalia = new class () {
+            public function can_open(int $uid, int $playerId): bool
+            {
+                return $uid === $playerId;
+            }
+        };
+        $this->assertTrue($method->invoke($controller, 6, 6));
+        $this->assertFalse($method->invoke($controller, 0, 6), 'logged out');
     }
 
     /** The base Model would forward any name to the domain; view() must stay the only read path. */
