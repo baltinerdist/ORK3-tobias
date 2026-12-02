@@ -138,6 +138,315 @@ class Regalia
     }
 
     /**
+     * What $viewer may see of $playerId's profile (spec §6), evaluated against
+     * the player's current park and kingdom on every call. The first that
+     * applies wins:
+     *
+     * - a Legend player: 'none' for everyone, the player included;
+     * - the player: 'owner', the only level with CanEdit;
+     * - an officer over the player (isOfficerFor): 'full';
+     * - a regalia coordinator of the player's kingdom or its parent
+     *   (isCoordinatorFor): 'full';
+     * - a maker the player picked: 'full';
+     * - otherwise 'none'.
+     *
+     * Coordinator and picked-maker rows count only while the viewer is neither
+     * penalty-boxed nor suspended. Garments lists the garments whose fields the
+     * viewer may read (every garment for 'owner' and 'full'). CanAssign is for
+     * officers and coordinators, never over their own profile. A failed read
+     * throws; it never grants.
+     *
+     * @return array{Level: 'owner'|'full'|'assigned'|'none', Via: string, Garments: list<string>, CanEdit: bool, CanAssign: bool}
+     */
+    public static function access(int $viewer, int $playerId): array
+    {
+        $none = ['Level' => 'none', 'Via' => '', 'Garments' => [], 'CanEdit' => false, 'CanAssign' => false];
+        if ($viewer <= 0 || $playerId <= 0) {
+            return $none;
+        }
+        $player = self::mundaneRow($playerId);
+        if ($player === null || (int) $player['is_legend'] !== 0) {
+            return $none;
+        }
+        $all = array_keys(RegaliaCatalog::GARMENTS);
+        if ($viewer === $playerId) {
+            return ['Level' => 'owner', 'Via' => 'owner', 'Garments' => $all, 'CanEdit' => true, 'CanAssign' => false];
+        }
+        if (self::officerOver($viewer, $player)) {
+            return ['Level' => 'full', 'Via' => 'officer', 'Garments' => $all, 'CanEdit' => false, 'CanAssign' => true];
+        }
+        $viewerRow = self::mundaneRow($viewer);
+        if (!self::inGoodStanding($viewerRow)) {
+            return $none;
+        }
+        if (self::coordinatorOver($viewer, $player)) {
+            return ['Level' => 'full', 'Via' => 'coordinator', 'Garments' => $all, 'CanEdit' => false, 'CanAssign' => true];
+        }
+        if (self::rows('SELECT 1 FROM ' . DB_PREFIX . "regalia_maker WHERE mundane_id = {$playerId} AND maker_id = {$viewer}")) {
+            return ['Level' => 'full', 'Via' => 'maker', 'Garments' => $all, 'CanEdit' => false, 'CanAssign' => false];
+        }
+
+        return $none;
+    }
+
+    /**
+     * The profile as $viewer may see it. THE ONLY READ PATH any page or
+     * endpoint may use: it asks access() and returns only the permitted
+     * fields. Status 3 when the viewer may see nothing.
+     *
+     * @return array{Status: int, Error?: string, Access?: array, Player?: array{MundaneId: int, Persona: string}, Silhouette?: string, Unit?: string, Values?: array<string, array{Value: string, Cm: ?string, UpdatedAt: string}>}
+     */
+    public static function view(int $viewer, int $playerId): array
+    {
+        $access = self::access($viewer, $playerId);
+        if ($access['Level'] === 'none') {
+            return self::refuse(3, 'You do not have access to this regalia profile.');
+        }
+        $player = self::mundaneRow($playerId);
+        if ($player === null) {
+            return self::refuse(3, 'You do not have access to this regalia profile.');
+        }
+        $profile = self::load($playerId);
+        $values = $profile['Values'];
+        if ($access['Level'] === 'assigned') {
+            $values = array_intersect_key($values, array_flip(RegaliaCatalog::keysFor($access['Garments'])));
+        }
+
+        return [
+            'Status' => 0,
+            'Access' => $access,
+            'Player' => ['MundaneId' => $playerId, 'Persona' => (string) $player['persona']],
+            'Silhouette' => $profile['Silhouette'],
+            'Unit' => $profile['Unit'],
+            'Values' => $values,
+        ];
+    }
+
+    /**
+     * Does $uid hold EDIT over the player's current park (which HasAuthority
+     * walks up to its kingdom, a principality's parent and ORK admins), or over
+     * the player's kingdom when the player has no park? Authority only: Legend
+     * status is access()'s concern.
+     */
+    public static function isOfficerFor(int $uid, int $playerId): bool
+    {
+        if ($uid <= 0 || $playerId <= 0) {
+            return false;
+        }
+        $player = self::mundaneRow($playerId);
+
+        return $player !== null && self::officerOver($uid, $player);
+    }
+
+    /**
+     * Is $uid, in good standing, a regalia coordinator of the player's current
+     * kingdom or of that kingdom's parent? A principality's own coordinators
+     * cover only the principality.
+     */
+    public static function isCoordinatorFor(int $uid, int $playerId): bool
+    {
+        if ($uid <= 0 || $playerId <= 0) {
+            return false;
+        }
+        $player = self::mundaneRow($playerId);
+
+        return $player !== null && self::inGoodStanding(self::mundaneRow($uid)) && self::coordinatorOver($uid, $player);
+    }
+
+    /**
+     * Let $makerId read the owner's whole profile. Only the owner calls this.
+     * Status 1 for themself, a Legend or an unknown player; adding a maker
+     * already picked changes nothing.
+     *
+     * @return array{Status: int, Error?: string}
+     */
+    public static function addMaker(int $uid, int $makerId): array
+    {
+        $owner = $uid > 0 ? self::mundaneRow($uid) : null;
+        if ($owner === null || (int) $owner['is_legend'] !== 0) {
+            return self::refuse(3, 'Only the player can choose their regalia makers.');
+        }
+        if ($makerId === $uid) {
+            return self::refuse(1, 'You can already see your own profile.');
+        }
+        $maker = $makerId > 0 ? self::mundaneRow($makerId) : null;
+        if ($maker === null || (int) $maker['is_legend'] !== 0) {
+            return self::refuse(1, 'That player cannot be added as a maker.');
+        }
+        self::write(
+            'INSERT INTO ' . DB_PREFIX . "regalia_maker (mundane_id, maker_id, created_at)
+             VALUES ({$uid}, {$makerId}, NOW())
+             ON DUPLICATE KEY UPDATE maker_id = maker_id"
+        );
+
+        return ['Status' => 0];
+    }
+
+    /**
+     * Take a maker off the owner's list. Removing one not on it changes nothing.
+     *
+     * @return array{Status: int, Error?: string}
+     */
+    public static function removeMaker(int $uid, int $makerId): array
+    {
+        if ($uid <= 0) {
+            return self::refuse(3, 'Only the player can choose their regalia makers.');
+        }
+        self::write('DELETE FROM ' . DB_PREFIX . "regalia_maker WHERE mundane_id = {$uid} AND maker_id = " . $makerId);
+
+        return ['Status' => 0];
+    }
+
+    /**
+     * The makers $uid picked. Callers pass the session's own uid.
+     *
+     * @return list<array{MundaneId: int, Persona: string}>
+     */
+    public static function makers(int $uid): array
+    {
+        if ($uid <= 0) {
+            return [];
+        }
+
+        return self::people(
+            'SELECT m.mundane_id, m.persona FROM ' . DB_PREFIX . 'regalia_maker r
+             JOIN ' . DB_PREFIX . "mundane m ON m.mundane_id = r.maker_id
+             WHERE r.mundane_id = {$uid} ORDER BY m.persona, m.mundane_id"
+        );
+    }
+
+    /** May $uid appoint and remove this kingdom's regalia coordinators? */
+    public static function canManageCoordinators(int $uid, int $kingdomId): bool
+    {
+        return $uid > 0 && $kingdomId > 0
+            && (bool) Ork3::$Lib->authorization->HasAuthority($uid, AUTH_KINGDOM, $kingdomId, AUTH_EDIT);
+    }
+
+    /**
+     * Appoint a regalia coordinator for $kingdomId. The appointee must be a
+     * player of that kingdom or of one of its principalities, and not a Legend
+     * (Status 1). Appointing one already appointed changes nothing.
+     *
+     * @return array{Status: int, Error?: string}
+     */
+    public static function addCoordinator(int $uid, int $kingdomId, int $mundaneId): array
+    {
+        if (!self::canManageCoordinators($uid, $kingdomId)) {
+            return self::refuse(3, "Only the kingdom's officers can appoint regalia coordinators.");
+        }
+        $appointee = $mundaneId > 0 ? self::mundaneRow($mundaneId) : null;
+        if ($appointee === null || (int) $appointee['is_legend'] !== 0) {
+            return self::refuse(1, 'That player cannot be appointed.');
+        }
+        $home = (int) $appointee['kingdom_id'];
+        $inKingdom = $home === $kingdomId || ($home > 0 && self::rows(
+            'SELECT 1 FROM ' . DB_PREFIX . "kingdom WHERE kingdom_id = {$home} AND parent_kingdom_id = {$kingdomId}"
+        ));
+        if (!$inKingdom) {
+            return self::refuse(1, 'A regalia coordinator must be a player of this kingdom or one of its principalities.');
+        }
+        self::write(
+            'INSERT INTO ' . DB_PREFIX . "regalia_coordinator (kingdom_id, mundane_id, appointed_by, created_at)
+             VALUES ({$kingdomId}, {$mundaneId}, {$uid}, NOW())
+             ON DUPLICATE KEY UPDATE mundane_id = mundane_id"
+        );
+
+        return ['Status' => 0];
+    }
+
+    /**
+     * Remove a regalia coordinator. Removing one not appointed changes nothing.
+     *
+     * @return array{Status: int, Error?: string}
+     */
+    public static function removeCoordinator(int $uid, int $kingdomId, int $mundaneId): array
+    {
+        if (!self::canManageCoordinators($uid, $kingdomId)) {
+            return self::refuse(3, "Only the kingdom's officers can remove regalia coordinators.");
+        }
+        self::write('DELETE FROM ' . DB_PREFIX . "regalia_coordinator WHERE kingdom_id = {$kingdomId} AND mundane_id = " . $mundaneId);
+
+        return ['Status' => 0];
+    }
+
+    /**
+     * A kingdom's own regalia coordinators (not its principalities').
+     *
+     * @return list<array{MundaneId: int, Persona: string}>
+     */
+    public static function coordinators(int $kingdomId): array
+    {
+        if ($kingdomId <= 0) {
+            return [];
+        }
+
+        return self::people(
+            'SELECT m.mundane_id, m.persona FROM ' . DB_PREFIX . 'regalia_coordinator c
+             JOIN ' . DB_PREFIX . "mundane m ON m.mundane_id = c.mundane_id
+             WHERE c.kingdom_id = {$kingdomId} ORDER BY m.persona, m.mundane_id"
+        );
+    }
+
+    /** @param array<string, mixed> $player a mundaneRow() */
+    private static function officerOver(int $uid, array $player): bool
+    {
+        $auth = Ork3::$Lib->authorization;
+        $parkId = (int) $player['park_id'];
+        $kingdomId = (int) $player['kingdom_id'];
+        if ($parkId > 0) {
+            return (bool) $auth->HasAuthority($uid, AUTH_PARK, $parkId, AUTH_EDIT);
+        }
+
+        return $kingdomId > 0 && (bool) $auth->HasAuthority($uid, AUTH_KINGDOM, $kingdomId, AUTH_EDIT);
+    }
+
+    /**
+     * A coordinator row for the player's kingdom or its parent. Standing is the
+     * caller's check.
+     *
+     * @param array<string, mixed> $player a mundaneRow()
+     */
+    private static function coordinatorOver(int $uid, array $player): bool
+    {
+        $kingdomId = (int) $player['kingdom_id'];
+        if ($kingdomId <= 0) {
+            return false;
+        }
+
+        return (bool) self::rows(
+            'SELECT 1 FROM ' . DB_PREFIX . "regalia_coordinator c
+             WHERE c.mundane_id = {$uid}
+               AND (c.kingdom_id = {$kingdomId}
+                    OR c.kingdom_id = (SELECT k.parent_kingdom_id FROM " . DB_PREFIX . "kingdom k
+                                       WHERE k.kingdom_id = {$kingdomId} AND k.parent_kingdom_id > 0))
+             LIMIT 1"
+        );
+    }
+
+    /** @param array<string, mixed>|null $row a mundaneRow() */
+    private static function inGoodStanding(?array $row): bool
+    {
+        return $row !== null && (int) $row['penalty_box'] === 0 && (int) $row['suspended'] === 0;
+    }
+
+    /** @return array<string, mixed>|null the player's current home and standing */
+    private static function mundaneRow(int $mundaneId): ?array
+    {
+        return self::rows(
+            'SELECT mundane_id, persona, park_id, kingdom_id, is_legend, penalty_box, suspended FROM ' . DB_PREFIX . 'mundane WHERE mundane_id = ' . $mundaneId
+        )[0] ?? null;
+    }
+
+    /** @return list<array{MundaneId: int, Persona: string}> */
+    private static function people(string $sql): array
+    {
+        return array_map(
+            static fn (array $row): array => ['MundaneId' => (int) $row['mundane_id'], 'Persona' => (string) $row['persona']],
+            self::rows($sql)
+        );
+    }
+
+    /**
      * One typed value as the columns it stores. 'delete' for a blank; 'Error'
      * for a value the field can't take.
      *

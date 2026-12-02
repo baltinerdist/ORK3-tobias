@@ -57,6 +57,11 @@ final class RegaliaFixture
         return $player;
     }
 
+    public function setLegend(int $mundaneId, int $year, bool $isLegend = true): void
+    {
+        $this->base->setLegend($mundaneId, $year, $isLegend);
+    }
+
     public function addKingdomOfficer(int $kingdomId, int $homeParkId, string $suffix = 'kofficer', string $role = AUTH_EDIT): int
     {
         return $this->mundaneIds[] = $this->base->addKingdomOfficer($kingdomId, $homeParkId, $suffix, $role);
