@@ -88,7 +88,8 @@ html[data-theme="dark"] #theme_container .rg-back { color: var(--rg-accent); }
 .rg-btn-primary:hover:not(:disabled) { background: var(--rg-primary-hover); }
 .rg-btn-ghost { background: var(--rg-card); color: var(--rg-ink); border-color: var(--rg-border); }
 .rg-btn-ghost:hover:not(:disabled) { background: var(--ork-bg-secondary, #f7fafc); }
-html[data-theme="dark"] .rg-btn-ghost:hover:not(:disabled) { background: var(--ork-bg-tertiary, #374151); }
+/* The border carries the hover too: a hovered table row can match this fill. */
+html[data-theme="dark"] .rg-btn-ghost:hover:not(:disabled) { background: var(--ork-bg-tertiary, #374151); border-color: var(--rg-accent); }
 html[data-theme="dark"] #theme_container a.rg-btn-ghost,
 html[data-theme="dark"] #theme_container a.rg-btn-ghost:hover { color: var(--rg-ink); }
 .rg-btn-danger { background: var(--rg-danger); color: #fff; }
