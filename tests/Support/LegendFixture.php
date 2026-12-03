@@ -14,7 +14,7 @@ final class LegendFixture
     private const WRITTEN_TABLES = [
         'mundane', 'legend_log', 'event_rsvp', 'event_staff', 'event_schedule_lead', 'officer', 'authorization',
         'participant_mundane', 'court', 'court_award', 'qual_manager', 'bonus_credit_granter', 'session',
-        'application_auth', 'danger_audit',
+        'application_auth', 'danger_audit', 'regalia_assignment',
     ];
 
     /** @var list<int> */

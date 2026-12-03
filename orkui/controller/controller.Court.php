@@ -242,6 +242,9 @@ class Controller_Court extends Controller
         $this->data['StagedCount']  = $stagedCount;
         $this->data['PrevSkipped']  = $prevSkipped;
         $this->data['UpcomingEvents'] = $upcomingEvents;
+        // The regalia pieces the Regalia Maker field can tick.
+        $this->load_model('Regalia');
+        $this->data['RegaliaGarmentOptions'] = $this->Regalia->garments();
 
         $this->template = 'Court_detail.tpl';
     }

@@ -742,7 +742,9 @@ class Court
                 $back_status    = $court_award_id > 0 ? (string)$back->status : '';
                 if ($back_status === 'cancelled') {
                     $this->db->Clear();
-                    $this->db->Execute(
+                    // DataSet, not Execute, so the changed-row count is observable
+                    // (row_version always changes, so a matched row always counts).
+                    $revived = $this->db->DataSet(
                         'UPDATE ' . DB_PREFIX . 'court_award SET
                              status = \'planned\',
                              rank = ' . $rank . ',
@@ -762,6 +764,13 @@ class Court
                           WHERE court_award_id = ' . $court_award_id . '
                             AND status = \'cancelled\''
                     );
+                    // The regalia pieces ticked in the line's earlier life go too.
+                    // Its ended assignments stay ended: reviving restores no access.
+                    // Only when this UPDATE revived it: a concurrent add that already
+                    // did may have ticked pieces on the live line since.
+                    if ($revived && (int)$revived->Size() >= 1) {
+                        $this->forgetRegaliaPieces($court_award_id);
+                    }
                 } elseif ($back_status !== '') {
                     // Lost the insert race: hand back the winner's line as it stands.
                     $status = $back_status;
@@ -861,6 +870,9 @@ class Court
             'RegaliaStatus'     => $regalia_status,
             'Artisans'          => ($enrich && $existing !== null) ? $this->getArtisans($court_award_id) : [],
             'AlreadyOnCourt'    => $existing !== null,
+            // Pieces only a repeat add can have; null (unknown) if they cannot be read.
+            'RegaliaGarments'   => $existing !== null ? $this->regaliaPiecesOrNull((int)$court_award_id) : [],
+            'SuggestedGarments' => Regalia::suggestGarments((string)$award_name, $is_title),
         ];
     }
 
@@ -887,6 +899,44 @@ class Court
             }
         }
         return $out;
+    }
+
+    /**
+     * End the regalia measurement access these lines no longer justify
+     * (Regalia::syncCourtAwards: line removed, cancelled, regalia done or maker
+     * changed). Never fails the court action it follows: Regalia::access()
+     * makes the same check on every read, so a failure here cannot leave
+     * access open.
+     *
+     * @param list<int> $court_award_ids
+     */
+    private function endRegaliaAccess(array $court_award_ids): void
+    {
+        try {
+            Regalia::syncCourtAwards($court_award_ids);
+        } catch (Throwable $e) {
+            error_log('Court: regalia access sync failed for lines ' . implode(',', array_map('intval', $court_award_ids)) . ' (' . get_class($e) . ')');
+        }
+    }
+
+    /** Drop a line's stored regalia pieces; logged, never fatal to the court action. */
+    private function forgetRegaliaPieces(int $court_award_id): void
+    {
+        try {
+            Regalia::forgetCourtPieces($court_award_id);
+        } catch (Throwable $e) {
+            error_log('Court: regalia pieces not cleared for line ' . $court_award_id . ' (' . get_class($e) . ')');
+        }
+    }
+
+    /** @return list<string>|null a line's regalia pieces, null if they cannot be read */
+    private function regaliaPiecesOrNull(int $court_award_id): ?array
+    {
+        try {
+            return Regalia::courtState($court_award_id)['Garments'];
+        } catch (Throwable $e) {
+            return null;
+        }
     }
 
     /** court_id owning a court_award row, or 0 if the award does not exist. */
@@ -922,6 +972,7 @@ class Court
         $this->db->Clear();
         $this->db->Execute('DELETE FROM ' . DB_PREFIX . 'court_award
                        WHERE court_award_id = ' . $court_award_id);
+        $this->endRegaliaAccess([$court_award_id]);
         return true;
     }
 
@@ -973,7 +1024,11 @@ class Court
                     row_version = row_version + 1
               WHERE ' . $where
         );
-        return $rs && $rs->Size() == 1;
+        $ok = $rs && $rs->Size() == 1;
+        if ($ok && $status === 'cancelled') {
+            $this->endRegaliaAccess([(int)$court_award_id]);
+        }
+        return $ok;
     }
 
     /**
@@ -996,7 +1051,11 @@ class Court
                     row_version = row_version + 1
               WHERE ' . $where
         );
-        return $rs && $rs->Size() == 1;
+        $ok = $rs && $rs->Size() == 1;
+        if ($ok) {
+            $this->endRegaliaAccess([(int)$court_award_id]);
+        }
+        return $ok;
     }
 
     /**
@@ -1082,6 +1141,83 @@ class Court
         );
 
         return $rs && $rs->Size() == 1;
+    }
+
+    /**
+     * One Court Planner award save: updateAward() plus, for a save that sends
+     * RegaliaMakerId or $garments (the ticked pieces; null when not sent), its
+     * regalia half. Both run in one transaction under a lock on the line
+     * (Regalia::saveCourtLine), so measurement access is only ever granted for
+     * the maker and recipient this save wrote. A grant that is refused or only
+     * partly made never undoes the field edit.
+     *
+     * When the regalia half fails (a failed read, the regalia tables not
+     * deployed yet) nothing of it is kept: the other fields are saved again on
+     * their own and the maker and pieces stay as they were, so saving them
+     * again later still reads as the change it is. Guessing "no previous maker"
+     * would read as a change of maker and grant access; saving the maker
+     * without its regalia step would leave a later save unable to tell that it
+     * changed.
+     *
+     * Status 0 with the Fields written; a regalia save also answers Access (as
+     * Regalia::saveCourtLine, or 'error' when its maker and pieces were not
+     * saved), Error when there is something to say, Granted (the pieces given)
+     * for a grant, and, unless 'error', PiecesAccess (Regalia::courtPieceAccess
+     * for this line, left out if unreadable). Status 1 when nothing was
+     * written, with Access 'error' and Error when that is because the maker
+     * and pieces were all there was to save and they could not be.
+     *
+     * @param array<string, mixed> $fields as updateAward()
+     * @param list<string>|null $garments
+     * @return array{Status: int, Fields?: array<string, mixed>, Access?: string, Error?: string, Granted?: list<string>, PiecesAccess?: array<string, string>}
+     */
+    public function updateAwardWithRegalia($uid, $court_award_id, array $fields, ?array $garments, $expectedRowVersion = null): array
+    {
+        $uid            = (int)$uid;
+        $court_award_id = (int)$court_award_id;
+
+        if (!array_key_exists('RegaliaMakerId', $fields) && $garments === null) {
+            return $this->updateAward($court_award_id, $fields, $expectedRowVersion)
+                ? ['Status' => 0, 'Fields' => $fields]
+                : ['Status' => 1];
+        }
+
+        try {
+            $regalia = Regalia::saveCourtLine(
+                $uid,
+                $court_award_id,
+                $garments,
+                fn (): bool => $this->updateAward($court_award_id, $fields, $expectedRowVersion)
+            );
+        } catch (Throwable $e) {
+            error_log('Court: regalia save failed for line ' . $court_award_id . ' (' . get_class($e) . ')');
+            $what = array_key_exists('RegaliaMakerId', $fields) ? 'regalia maker and pieces' : 'regalia pieces';
+            unset($fields['RegaliaMakerId']);
+            if (!$fields) {
+                return ['Status' => 1, 'Access' => 'error', 'Error' => 'The ' . $what . ' could not be saved just now, so they were left as they were. Please choose them again and save.'];
+            }
+            if (!$this->updateAward($court_award_id, $fields, $expectedRowVersion)) {
+                return ['Status' => 1];
+            }
+            return [
+                'Status' => 0,
+                'Fields' => $fields,
+                'Access' => 'error',
+                'Error'  => 'The award was saved, but its ' . $what . ' could not be, so they were left as they were. Please choose them again and save.',
+            ];
+        }
+        if ($regalia === null) {
+            return ['Status' => 1];
+        }
+
+        $out = ['Status' => 0, 'Fields' => $fields] + $regalia;
+        // What each ticked piece now gives the maker, as the planner shows it.
+        try {
+            $out['PiecesAccess'] = Regalia::courtPieceAccess($uid, [$court_award_id])[$court_award_id] ?? [];
+        } catch (Throwable $e) {
+            error_log('Court: regalia access unreadable for line ' . $court_award_id . ' (' . get_class($e) . ')');
+        }
+        return $out;
     }
 
     /**
@@ -1390,6 +1526,9 @@ class Court
                 SET status = \'' . $this->esc($status) . '\', row_version = row_version + 1
               WHERE court_award_id = ' . (int)$court_award_id . ' AND status = \'given\''
         );
+        if ($status === 'cancelled') {
+            $this->endRegaliaAccess([(int)$court_award_id]);
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -2201,6 +2340,9 @@ class Court
         // underneath us and those lines were deliberately not rewritten; the caller
         // surfaces this count to the officer as the number of court lines reconciled.
         $affected = $rs ? (int)$rs->Size() : 0;
+        if ($terminal === 'cancelled' && $affected > 0) {
+            $this->endRegaliaAccess($ids);
+        }
         return max(0, $affected);
     }
 
@@ -2622,7 +2764,18 @@ class Court
               WHERE court_id = ' . (int)$court_id . '
                 AND status IN (\'planned\', \'announced\')'
         );
-        return $rs ? (int)$rs->Size() : 0;
+        $cancelled = $rs ? (int)$rs->Size() : 0;
+        if ($cancelled > 0) {
+            $this->db->Clear();
+            $ids = $this->db->DataSet('SELECT court_award_id FROM ' . DB_PREFIX . 'court_award
+                                        WHERE court_id = ' . (int)$court_id . ' AND status = \'cancelled\'');
+            $lines = [];
+            while ($ids && $ids->Next()) {
+                $lines[] = (int)$ids->court_award_id;
+            }
+            $this->endRegaliaAccess($lines);
+        }
+        return $cancelled;
     }
 
     /**
@@ -2785,6 +2938,30 @@ class Court
                     }
                 }
             }
+        }
+
+        // Regalia pieces ticked per line, and the pieces the award's name suggests.
+        // null when the read fails: the planner then neither shows nor sends pieces,
+        // so a failed read can never save an empty set over the stored one.
+        try {
+            $pieces = Regalia::courtPieces(array_keys($awards));
+        } catch (Throwable $e) {
+            error_log('Court: regalia pieces unavailable for court ' . (int)$court_id . ' (' . get_class($e) . ')');
+            $pieces = null;
+        }
+        // Whether each ticked piece gives the line's maker access, only on lines
+        // whose recipient the caller may assign makers for. Empty when
+        // unreadable: the planner then shows no access line.
+        try {
+            $pieceAccess = $pieces ? Regalia::courtPieceAccess((int)$caller_uid, array_keys($pieces)) : [];
+        } catch (Throwable $e) {
+            error_log('Court: regalia access unavailable for court ' . (int)$court_id . ' (' . get_class($e) . ')');
+            $pieceAccess = [];
+        }
+        foreach ($awards as $cid => $aw) {
+            $awards[$cid]['RegaliaGarments']   = $pieces === null ? null : ($pieces[$cid] ?? []);
+            $awards[$cid]['RegaliaAccess']     = (object)($pieceAccess[$cid] ?? []);
+            $awards[$cid]['SuggestedGarments'] = Regalia::suggestGarments((string)$aw['AwardName'], $aw['IsTitle']);
         }
 
         return $this->withholdHiddenRecs(array_values($awards), (int)$caller_uid);
@@ -3416,6 +3593,10 @@ class Court
         $this->db->Execute(
             'UPDATE ' . DB_PREFIX . 'court_award SET ' . $field . ' = ' . $nextStatus . ' WHERE court_award_id = ' . (int)$courtAwardId
         );
+        if ($type === 'regalia') {
+            // Done ends the maker's access; cycling off done never restores it.
+            $this->endRegaliaAccess([(int)$courtAwardId]);
+        }
 
         return ['status' => 0, 'newStatus' => $nextStatus];
     }

@@ -498,7 +498,13 @@ class Controller_CourtAjax extends Controller
     // -----------------------------------------------------------------------
     // update_award
     // POST: CourtAwardId, Notes, PublicComment, PublicCommentCleared,
-    //       PassToLocal, ScrollMakerId, RegaliaMakerId, RowVersion (opt). Field edits only — never status (QW#4).
+    //       PassToLocal, ScrollMakerId, RegaliaMakerId, RegaliaGarments (opt,
+    //       comma-separated garment keys), RowVersion (opt). Field edits only —
+    //       never status (QW#4). A save that touches the regalia maker or pieces
+    //       also answers regalia_access: granted | unchanged | refused | partial |
+    //       done | error, regalia_granted [garment keys given] for a grant, and
+    //       (unless error) regalia_pieces_access {garment: state}. On error the
+    //       maker and pieces were left as they were.
     // -----------------------------------------------------------------------
     public function update_award($p = null)
     {
@@ -512,7 +518,7 @@ class Controller_CourtAjax extends Controller
             $this->jsonOut(['status' => 1, 'error' => 'Award not found.']);
         }
 
-        $this->requireCourtAuth($court_id);
+        [$uid] = $this->requireCourtAuth($court_id);
 
         // PARTIAL by design (spec 0.6): only keys present in $_POST are written —
         // an omitted key now means "leave that column alone", never "clear it".
@@ -544,6 +550,13 @@ class Controller_CourtAjax extends Controller
             $this->jsonOut(['status' => 1, 'error' => 'Nothing to update.']);
         }
 
+        // Regalia pieces ticked under the maker. Not sent = keep what is stored.
+        $regaliaGarments = null;
+        if (array_key_exists('RegaliaGarments', $_POST)) {
+            $raw = trim((string)$_POST['RegaliaGarments']);
+            $regaliaGarments = $raw === '' ? [] : array_map('trim', explode(',', $raw));
+        }
+
         // A hidden rec's reason is never a citation. Its own honest answer, not the
         // reload status: reloading would never make this text acceptable.
         if (array_key_exists('PublicComment', $fields)
@@ -558,19 +571,37 @@ class Controller_CourtAjax extends Controller
         $expectedRowVersion = (isset($_POST['RowVersion']) && $_POST['RowVersion'] !== '')
             ? (int)$_POST['RowVersion'] : null;
 
-        $ok = $this->Court->update_award($court_award_id, $fields, $expectedRowVersion);
-        if (!$ok && $expectedRowVersion !== null) {
+        $result = $this->Court->update_award_with_regalia($uid, $court_award_id, $fields, $regaliaGarments, $expectedRowVersion);
+        if ($result['Status'] !== 0 && isset($result['Access'])) {
+            // Only the regalia maker and pieces were sent, and they could not be saved.
+            $this->jsonOut(['status' => 1, 'regalia_access' => $result['Access'], 'error' => $result['Error']]);
+        }
+        if ($result['Status'] !== 0 && $expectedRowVersion !== null) {
             // status 9 = optimistic-lock conflict: the client's row_version was stale.
             // Non-destructive "this row changed — reload" toast.
             $this->jsonOut(['status' => 9, 'stale' => true, 'message' => 'This row changed — reload.']);
         }
-        if (!$ok) {
+        if ($result['Status'] !== 0) {
             // No token supplied but the guarded UPDATE still matched 0 rows — the row
             // is gone or otherwise unwritable. Never report a no-op as success.
             $this->jsonOut(['status' => 1, 'error' => 'This award could not be updated — it may have changed. Reload.']);
         }
 
-        $this->jsonOut(array_merge(['status' => 0], $fields));
+        $out = array_merge(['status' => 0], $result['Fields']);
+        if (isset($result['Access'])) {
+            $out['regalia_access'] = $result['Access'];
+        }
+        if (isset($result['Error'])) {
+            $out['regalia_message'] = $result['Error'];
+        }
+        if (isset($result['Granted'])) {
+            $out['regalia_granted'] = $result['Granted'];
+        }
+        if (isset($result['PiecesAccess'])) {
+            $out['regalia_pieces_access'] = (object)$result['PiecesAccess'];
+        }
+
+        $this->jsonOut($out);
     }
 
     // -----------------------------------------------------------------------

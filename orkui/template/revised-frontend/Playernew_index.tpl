@@ -1353,6 +1353,9 @@ html[data-theme="dark"] .pna-notif-clearall { color: #718096; }
 			<?php if ($LoggedIn): ?>
 				<button class="pn-btn pn-btn-white" id="pn-recommend-btn"><i class="fas fa-award"></i> <?= $isLegend ? 'Recommend Posthumous Award' : 'Recommend Award' ?></button>
 			<?php endif; ?>
+			<?php if (!empty($ShowRegalia)): ?>
+				<a class="pn-btn pn-btn-white" id="pn-regalia-btn" href="<?= UIR ?>Regalia/profile/<?= (int)$Player['MundaneId'] ?>"><i class="fas fa-ruler"></i> Regalia</a>
+			<?php endif; ?>
 		</div>
 	</div>
 </div>

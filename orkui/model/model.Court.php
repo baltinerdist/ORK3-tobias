@@ -133,6 +133,11 @@ class Model_Court extends Model
         return $this->_court()->updateAward($court_award_id, $fields, $expectedRowVersion);
     }
 
+    public function update_award_with_regalia($uid, $court_award_id, array $fields, ?array $garments, $expectedRowVersion = null)
+    {
+        return $this->_court()->updateAwardWithRegalia($uid, $court_award_id, $fields, $garments, $expectedRowVersion);
+    }
+
     public function remove_award($court_award_id)
     {
         return $this->_court()->removeAward($court_award_id);

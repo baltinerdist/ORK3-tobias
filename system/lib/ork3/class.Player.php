@@ -2501,11 +2501,34 @@ class Player extends Ork3
                 'UPDATE ' . DB_PREFIX . 'legend_memory SET mundane_id = ' . $_lt . ' WHERE mundane_id = ' . $_lf,
                 'UPDATE ' . DB_PREFIX . 'legend_log SET mundane_id = ' . $_lt . ", cleared_json = CONCAT('{\"mergedFrom\":" . $_lf . ",\"cleared\":', cleared_json, '}') WHERE mundane_id = " . $_lf,
             ];
-            foreach ($_rehome as $_q) {
+            // One transaction with the regalia move, holding the survivor's row,
+            // so a failure in either moves nothing.
+            $_stopped = 'the surviving player could not be locked.';
+            $this->db->BeginTrans();
+            try {
                 $this->db->Clear();
-                if (!$this->db->ExecuteChecked($_q)) {
-                    return ProcessingError('The merge was stopped before the player was removed: memories could not be moved.');
+                $_lock = $this->db->DataSet('SELECT mundane_id FROM ' . DB_PREFIX . 'mundane WHERE mundane_id = ' . $_lt . ' FOR UPDATE');
+                if (!$_lock || !$_lock->Next()) {
+                    throw new RuntimeException($_stopped);
                 }
+                $_stopped = 'memories could not be moved.';
+                foreach ($_rehome as $_q) {
+                    $this->db->Clear();
+                    if (!$this->db->ExecuteChecked($_q)) {
+                        throw new RuntimeException($_stopped);
+                    }
+                }
+                $_stopped = 'regalia data could not be moved.';
+                if (!Regalia::mergePlayers($_lf, $_lt)) {
+                    throw new RuntimeException($_stopped);
+                }
+                $_stopped = 'memories and regalia data could not be saved.';
+                if (!$this->db->CommitTrans()) {
+                    throw new RuntimeException($_stopped);
+                }
+            } catch (Throwable $e) {
+                $this->db->RollbackTrans();
+                return ProcessingError('The merge was stopped before the player was removed: ' . $_stopped);
             }
 
             $sql = "DELETE FROM

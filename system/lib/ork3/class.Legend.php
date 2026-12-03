@@ -313,6 +313,7 @@ class Legend
             self::deleteItems($items, ...array_keys(self::DELETED_BY_ID));
             self::write('DELETE FROM ' . DB_PREFIX . 'authorization WHERE mundane_id = ' . $mundaneId);
             self::clearCourtRoles($items);
+            Regalia::endAllForLegend($mundaneId, $uid);
 
             self::write('UPDATE ' . DB_PREFIX . 'mundane SET is_legend = 1, legend_year = ' . $year . ', legend_wall = ' . $wall . ', active = 0 WHERE mundane_id = ' . $mundaneId);
             self::log($mundaneId, 'convert', $year, $priorActive, $items, $uid, $warnings);
