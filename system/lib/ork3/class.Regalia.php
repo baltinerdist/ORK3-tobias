@@ -417,11 +417,12 @@ class Regalia
      * canManageCoordinators() for the kingdom.
      *
      * Active is false when the row grants nothing today, as access() decides:
-     * Inactive 'moved' for a coordinator no longer a player of the kingdom or
-     * one of its principalities, 'standing' for one suspended or penalty-boxed.
-     * The row is kept and grants again once that changes.
+     * Inactive 'legend' for a coordinator who is now a Legend (this never
+     * changes back), 'moved' for one no longer a player of the kingdom or one
+     * of its principalities, 'standing' for one suspended or penalty-boxed.
+     * The row is kept and, but for a Legend, grants again once that changes.
      *
-     * @return list<array{MundaneId: int, Persona: string, Active: bool, Inactive: ''|'moved'|'standing'}>
+     * @return list<array{MundaneId: int, Persona: string, Active: bool, Inactive: ''|'legend'|'moved'|'standing'}>
      */
     public static function coordinators(int $kingdomId): array
     {
@@ -429,7 +430,7 @@ class Regalia
             return [];
         }
         $rows = self::rows(
-            'SELECT m.mundane_id, m.persona, m.penalty_box, m.suspended,
+            'SELECT m.mundane_id, m.persona, m.penalty_box, m.suspended, m.is_legend,
                     (m.kingdom_id = c.kingdom_id OR mk.parent_kingdom_id = c.kingdom_id) AS in_kingdom
              FROM ' . DB_PREFIX . 'regalia_coordinator c
              JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = c.mundane_id
@@ -438,7 +439,12 @@ class Regalia
         );
 
         return array_map(static function (array $row): array {
-            $inactive = (int) $row['in_kingdom'] !== 1 ? 'moved' : (self::inGoodStanding($row) ? '' : 'standing');
+            $inactive = match (true) {
+                (int) $row['is_legend'] !== 0 => 'legend',
+                (int) $row['in_kingdom'] !== 1 => 'moved',
+                !self::inGoodStanding($row) => 'standing',
+                default => '',
+            };
 
             return [
                 'MundaneId' => (int) $row['mundane_id'],
@@ -577,11 +583,13 @@ class Regalia
     }
 
     /**
-     * The maker says the piece is finished: end the assignment as 'done'. Only
-     * the assigned maker may. When it came from a court award and no other
-     * not-ended assignment remains for that award, the award's regalia tracking
-     * becomes done (regalia_status 2). An expired row still counts as remaining,
-     * since an officer may renew it.
+     * The maker says the piece is finished. Only the assigned maker may. The
+     * piece is one thing however many sources granted it (ruling R4), so every
+     * not-ended assignment, expired ones included, for the same player, maker
+     * and garment ends as 'done', not only this one. Each court award among
+     * them with no other not-ended assignment left has its regalia tracking
+     * become done (regalia_status 2). An expired row of another garment still
+     * counts as remaining, since an officer may renew it.
      *
      * @return array{Status: int, Error?: string}
      */
@@ -591,16 +599,30 @@ class Regalia
         if ($row === null || (int) $row['maker_id'] !== $uid) {
             return self::refuse(3, 'Only the assigned maker can mark this done.');
         }
-        $result = self::endAssignment($row, $uid, 'done');
-        $courtAwardId = (int) $row['court_award_id'];
-        if ($result['Status'] === 0 && $courtAwardId > 0 && !self::rows(
-            'SELECT 1 FROM ' . DB_PREFIX . "regalia_assignment
-             WHERE court_award_id = {$courtAwardId} AND ended_at IS NULL LIMIT 1"
-        )) {
-            self::write('UPDATE ' . DB_PREFIX . "court_award SET regalia_status = 2 WHERE court_award_id = {$courtAwardId}");
+        if ($row['ended_at'] !== null) {
+            return self::refuse(1, 'That assignment has already ended.');
         }
+        $playerId = (int) $row['mundane_id'];
+        $piece = "mundane_id = {$playerId} AND maker_id = {$uid} AND garment = " . self::quote((string) $row['garment']) . ' AND ended_at IS NULL';
 
-        return $result;
+        return self::transaction($playerId, static function () use ($uid, $piece): array {
+            $lines = array_map('intval', array_column(self::rows(
+                'SELECT DISTINCT court_award_id FROM ' . DB_PREFIX . "regalia_assignment WHERE {$piece} AND court_award_id > 0"
+            ), 'court_award_id'));
+            self::write(
+                'UPDATE ' . DB_PREFIX . "regalia_assignment SET ended_at = NOW(), ended_by = {$uid}, end_reason = 'done' WHERE {$piece}"
+            );
+            foreach ($lines as $courtAwardId) {
+                if (!self::rows(
+                    'SELECT 1 FROM ' . DB_PREFIX . "regalia_assignment
+                     WHERE court_award_id = {$courtAwardId} AND ended_at IS NULL LIMIT 1"
+                )) {
+                    self::write('UPDATE ' . DB_PREFIX . "court_award SET regalia_status = 2 WHERE court_award_id = {$courtAwardId}");
+                }
+            }
+
+            return ['Status' => 0];
+        });
     }
 
     /**
@@ -651,6 +673,68 @@ class Regalia
     }
 
     /**
+     * Measurement access for the pieces ticked on these court lines, as the
+     * Court Planner shows it to $viewer beside the pieces: per line, per ticked
+     * piece in catalog order, 'open' (this line gives its current maker access
+     * now), 'expired' (it did, the assignment is past its date and an officer
+     * may renew it), 'ended' (it did, and that access has ended) or 'none' (this
+     * line never gave this maker access to it, as when the grant was refused).
+     *
+     * Only the line's own assignments to its current maker count, so nothing
+     * about other sources shows; a line the court has cancelled or marked done
+     * reads as ended even before its rows are. Lines without a maker or pieces
+     * are left out, and so is every line whose recipient is $viewer: the
+     * recipient never learns of assignments. Reads only. Callers show it only
+     * to someone who may see the lines' pieces.
+     *
+     * @param list<int> $courtAwardIds
+     * @return array<int, array<string, 'open'|'expired'|'ended'|'none'>>
+     */
+    public static function courtPieceAccess(int $viewer, array $courtAwardIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $courtAwardIds), static fn (int $id): bool => $id > 0)));
+        if ($viewer <= 0 || !$ids) {
+            return [];
+        }
+        $p = DB_PREFIX;
+        $rows = self::rows(
+            "SELECT ca.court_award_id, p.garment,
+                    (ca.status = 'cancelled' OR ca.regalia_status = 2) AS is_closed,
+                    MAX(a.assignment_id IS NOT NULL) AS was_granted,
+                    MAX(a.assignment_id IS NOT NULL AND a.ended_at IS NULL AND a.expires_at > NOW()) AS is_open,
+                    MAX(a.assignment_id IS NOT NULL AND a.ended_at IS NULL) AS is_live
+             FROM {$p}court_award ca
+             JOIN {$p}regalia_court_piece p ON p.court_award_id = ca.court_award_id
+             LEFT JOIN {$p}regalia_assignment a
+               ON a.court_award_id = ca.court_award_id AND a.maker_id = ca.regalia_maker_id AND a.garment = p.garment
+             WHERE ca.court_award_id IN (" . implode(',', $ids) . ")
+               AND ca.regalia_maker_id > 0 AND ca.mundane_id <> {$viewer}
+             GROUP BY ca.court_award_id, p.garment, ca.status, ca.regalia_status"
+        );
+        $found = [];
+        foreach ($rows as $row) {
+            $state = match (true) {
+                (int) $row['was_granted'] !== 1 => 'none',
+                (int) $row['is_closed'] === 1 => 'ended',
+                (int) $row['is_open'] === 1 => 'open',
+                (int) $row['is_live'] === 1 => 'expired',
+                default => 'ended',
+            };
+            $found[(int) $row['court_award_id']][(string) $row['garment']] = $state;
+        }
+        $out = [];
+        foreach ($found as $id => $states) {
+            foreach (array_keys(RegaliaCatalog::GARMENTS) as $garment) {
+                if (isset($states[$garment])) {
+                    $out[$id][$garment] = $states[$garment];
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Apply the regalia half of one Court Planner award save (spec §7). Call it
      * after Court::updateAward has written the maker, with the maker the line
      * had before that write. $garments is the ticked set as sent (unknown keys
@@ -663,13 +747,14 @@ class Regalia
      * changed, else only pieces newly ticked. So a save that changes neither
      * (a notes edit) never recreates or extends access that expired, was marked
      * done or was removed. When something would be created, Access says:
-     * 'refused' when $uid is not an officer or coordinator over the recipient
-     * (or the maker cannot be assigned; Error says why), 'done' when the line's
-     * regalia tracking is done, else 'granted'. Status 1 when the line does not
-     * exist or could not be written.
+     * 'refused' when nothing was granted because $uid is not an officer or
+     * coordinator over the recipient (or the maker cannot be assigned; Error
+     * says why), 'partial' when some pieces were granted before one failed
+     * (Error names both), 'done' when the line's regalia tracking is done, else
+     * 'granted'. Status 1 when the line does not exist or could not be written.
      *
      * @param list<string>|null $garments
-     * @return array{Status: int, Access?: 'granted'|'unchanged'|'refused'|'done', Error?: string}
+     * @return array{Status: int, Access?: 'granted'|'unchanged'|'refused'|'partial'|'done', Error?: string}
      */
     public static function applyCourtSave(int $uid, int $courtAwardId, int $previousMakerId, ?array $garments): array
     {
@@ -722,11 +807,23 @@ class Regalia
                 'Error' => 'Maker credited, but no measurement access was given: only an officer or regalia coordinator over this player can grant it.',
             ];
         }
+        $granted = [];
         foreach ($create as $garment) {
             $made = self::assign($uid, $recipient, $makerId, $garment, $courtAwardId);
             if ($made['Status'] !== 0) {
-                return ['Status' => 0, 'Access' => 'refused', 'Error' => 'Maker credited, but no measurement access was given: ' . $made['Error']];
+                if (!$granted) {
+                    return ['Status' => 0, 'Access' => 'refused', 'Error' => 'Maker credited, but no measurement access was given: ' . $made['Error']];
+                }
+                $label = static fn (array $keys): string => implode(', ', array_map(static fn (string $g): string => explode(' / ', RegaliaCatalog::GARMENTS[$g])[0], $keys));
+
+                return [
+                    'Status' => 0,
+                    'Access' => 'partial',
+                    'Error' => 'Measurement access was given for ' . $label($granted) . ', but not for '
+                        . $label(array_values(array_diff($create, $granted))) . ': ' . $made['Error'],
+                ];
             }
+            $granted[] = $garment;
         }
 
         return ['Status' => 0, 'Access' => 'granted'];
@@ -776,22 +873,24 @@ class Regalia
     }
 
     /**
-     * The garment to pre-tick for an award, from its name (case-insensitive):
-     * knights, squires, men-at-arms and pages a belt; paragons and masters a
-     * sash; a title naming a crown or coronet the head. Otherwise none.
+     * The garment to pre-tick for an award, from whole words of its name
+     * (case-insensitive): knights, squires, men-at-arms and pages a belt;
+     * paragons and masters a sash; a title naming a crown or coronet the head.
+     * Otherwise none, so "Guildmaster" or "Knighthood" suggests nothing.
      *
      * @return list<string>
      */
     public static function suggestGarments(string $awardName, bool $isTitle = true): array
     {
         $name = mb_strtolower($awardName, 'UTF-8');
-        if (preg_match('/knight|squire|man-at-arms|page/', $name)) {
+        $word = static fn (string $words): bool => (bool) preg_match('/(?<![\p{L}\p{N}])(?:' . $words . ')s?(?![\p{L}\p{N}])/u', $name);
+        if ($word('knight|squire|man-at-arms|men-at-arms|page')) {
             return ['belt'];
         }
-        if (preg_match('/paragon|master/', $name)) {
+        if ($word('paragon|master')) {
             return ['sash'];
         }
-        if ($isTitle && preg_match('/crown|coronet/', $name)) {
+        if ($isTitle && $word('crown|coronet')) {
             return ['head'];
         }
 
@@ -926,6 +1025,12 @@ class Regalia
         // The court credit moves with its assignments, or the court backstop
         // would end them as 'maker_changed'.
         self::write("UPDATE {$p}court_award SET regalia_maker_id = {$to}, row_version = row_version + 1 WHERE regalia_maker_id = {$from}");
+        // Nobody is their own regalia maker: a line for either player that now
+        // credits the survivor loses the credit (its assignments end below).
+        self::write(
+            "UPDATE {$p}court_award SET regalia_maker_id = NULL, row_version = row_version + 1
+             WHERE regalia_maker_id = {$to} AND mundane_id IN ({$from}, {$to})"
+        );
         foreach (['mundane_id', 'maker_id', 'created_by', 'ended_by'] as $column) {
             self::write("UPDATE {$p}regalia_assignment SET {$column} = {$to} WHERE {$column} = {$from}");
         }
@@ -1074,8 +1179,9 @@ class Regalia
     /**
      * A coordinator row for the player's kingdom or its parent, held by a
      * coordinator who is still a player of the row's kingdom or of one of its
-     * principalities. A coordinator who moves away keeps the row but it grants
-     * nothing until they return. Standing is the caller's check.
+     * principalities, and not a Legend. A coordinator who moves away keeps the
+     * row but it grants nothing until they return. Standing is the caller's
+     * check.
      *
      * @param array<string, mixed> $player a mundaneRow()
      */
@@ -1090,7 +1196,7 @@ class Regalia
             'SELECT 1 FROM ' . DB_PREFIX . 'regalia_coordinator c
              JOIN ' . DB_PREFIX . 'mundane cm ON cm.mundane_id = c.mundane_id
              LEFT JOIN ' . DB_PREFIX . "kingdom ck ON ck.kingdom_id = cm.kingdom_id
-             WHERE c.mundane_id = {$uid}
+             WHERE c.mundane_id = {$uid} AND cm.is_legend = 0
                AND (c.kingdom_id = {$kingdomId}
                     OR c.kingdom_id = (SELECT k.parent_kingdom_id FROM " . DB_PREFIX . "kingdom k
                                        WHERE k.kingdom_id = {$kingdomId} AND k.parent_kingdom_id > 0))

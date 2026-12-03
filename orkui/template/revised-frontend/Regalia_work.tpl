@@ -7,6 +7,7 @@
  *              PickedBy: list<{MundaneId, Persona}>}
  *   $Garments {key: label}
  *   $ViewerId the signed-in player, for the link to their own Regalia page
+ *   $Error    set alone (with $ViewerId) when the list could not be read
  * Personas are unescaped in the data; every one is escaped here.
  */
 $h = fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
@@ -41,6 +42,12 @@ $rwMe = (int) ($ViewerId ?? 0);
 		<span>Pieces an officer or regalia coordinator assigned you to make, and players who let you see their measurements. Open a player to read or print their sheet. When a piece is finished, mark it done: your access to that piece ends.</span>
 	</div>
 
+	<?php if (!empty($Error)): ?>
+	<div class="rg-refusal" role="alert">
+		<i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+		<p><?= $h($Error) ?></p>
+	</div>
+	<?php else: ?>
 	<section class="rg-card rg-work-card" aria-labelledby="rg-work-asg-h">
 		<h2 class="rg-h" id="rg-work-asg-h"><i class="fas fa-tasks" aria-hidden="true"></i> Assigned to you</h2>
 		<?php if (!$rwAssigned): ?>
@@ -94,6 +101,7 @@ $rwMe = (int) ($ViewerId ?? 0);
 		</ul>
 		<?php endif; ?>
 	</section>
+	<?php endif; ?>
 
 	<div class="rg-toast" id="rg-toast" role="status" aria-live="polite" hidden></div>
 </div>

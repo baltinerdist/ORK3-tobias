@@ -19,6 +19,17 @@
 class Model_Regalia extends Model
 {
     /**
+     * The base constructor also leaves an APIModel of the domain in
+     * $this->Regalia, which forwards any name just as __call would. Drop it, so
+     * the declared methods below stay the only way in.
+     */
+    public function __construct()
+    {
+        parent::__construct();
+        unset($this->Regalia);
+    }
+
+    /**
      * The base Model forwards any undeclared name straight to the domain, which
      * would expose load() (unfiltered) and the merge, Legend and court hooks.
      * Only the methods declared here may be called.
@@ -172,6 +183,18 @@ class Model_Regalia extends Model
     public function court_pieces(array $courtAwardIds): array
     {
         return Regalia::courtPieces($courtAwardIds);
+    }
+
+    /**
+     * Measurement access per ticked piece, for lines the viewer may see the
+     * pieces of; never the viewer's own lines.
+     *
+     * @param list<int> $courtAwardIds
+     * @return array<int, array<string, string>>
+     */
+    public function court_piece_access(int $viewer, array $courtAwardIds): array
+    {
+        return Regalia::courtPieceAccess($viewer, $courtAwardIds);
     }
 
     /** @return array{MakerId: int, RecipientId: int, Garments: list<string>} */

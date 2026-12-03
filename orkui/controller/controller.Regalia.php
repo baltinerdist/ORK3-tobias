@@ -31,24 +31,32 @@ class Controller_Regalia extends Controller
         $this->data['no_index'] = true;
         $this->data['page_title'] = 'Regalia';
 
-        $view = $this->Regalia->view($uid, $playerId);
-        if ($view['Status'] !== 0) {
-            $this->no_authorization('Regalia/profile/' . $playerId, $view['Error'] ?? null);
+        try {
+            $view = $this->Regalia->view($uid, $playerId);
+            if ($view['Status'] !== 0) {
+                $this->no_authorization('Regalia/profile/' . $playerId, $view['Error'] ?? null);
+                return;
+            }
+            $page = [
+                'Regalia' => $view,
+                'Fields' => $this->Regalia->fields(),
+                'Garments' => $this->Regalia->garments(),
+                'Silhouettes' => $this->Regalia->silhouettes(),
+                'MaxTextChars' => $this->Regalia->max_text_chars(),
+            ];
+            if ($view['Access']['Level'] === 'owner') {
+                $page['Makers'] = $this->Regalia->makers($uid);
+            } elseif ($view['Access']['CanAssign']) {
+                $page['Assignments'] = $this->Regalia->list_for_player($uid, $playerId);
+            }
+        } catch (Throwable $e) {
+            $this->unavailable('profile', $e);
             return;
         }
 
         // The theme prints the title as it is.
         $this->data['page_title'] = 'Regalia: ' . htmlspecialchars($view['Player']['Persona'], ENT_QUOTES);
-        $this->data['Regalia'] = $view;
-        $this->data['Fields'] = $this->Regalia->fields();
-        $this->data['Garments'] = $this->Regalia->garments();
-        $this->data['Silhouettes'] = $this->Regalia->silhouettes();
-        $this->data['MaxTextChars'] = $this->Regalia->max_text_chars();
-        if ($view['Access']['Level'] === 'owner') {
-            $this->data['Makers'] = $this->Regalia->makers($uid);
-        } elseif ($view['Access']['CanAssign']) {
-            $this->data['Assignments'] = $this->Regalia->list_for_player($uid, $playerId);
-        }
+        $this->data = $page + $this->data;
     }
 
     /** The viewer's own work list: pieces they are assigned and players who picked them. */
@@ -60,7 +68,23 @@ class Controller_Regalia extends Controller
         $this->data['page_title'] = 'Regalia work';
         $uid = (int) $this->session->user_id;
         $this->data['ViewerId'] = $uid;
-        $this->data['Work'] = $this->Regalia->work_for($uid);
+        try {
+            $work = $this->Regalia->work_for($uid);
+        } catch (Throwable $e) {
+            $this->unavailable('work', $e);
+            return;
+        }
+        $this->data['Work'] = $work;
         $this->data['Garments'] = $this->Regalia->garments();
+    }
+
+    /**
+     * A read failed: the page says so plainly. The exception's message carries
+     * SQL, so only its class is logged and nothing of it is shown.
+     */
+    private function unavailable(string $page, Throwable $e): void
+    {
+        error_log('Regalia: ' . $page . ' page unavailable (' . get_class($e) . ')');
+        $this->data['Error'] = 'Regalia could not be loaded just now. Please try again in a moment.';
     }
 }

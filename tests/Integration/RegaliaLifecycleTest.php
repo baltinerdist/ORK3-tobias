@@ -269,6 +269,27 @@ final class RegaliaLifecycleTest extends TestCase
         $this->assertOpen($id, $wearer, $to);
     }
 
+    public function testMergeNeverLeavesALineCreditingItsRecipientAsTheirOwnMaker(): void
+    {
+        $from = $this->player('from');
+        $to = $this->player('to');
+        $court = $this->fixture->addCourt($this->kingdom, $this->park);
+        // The survivor's line made by the merged player, and the merged player's
+        // line made by the survivor: after the merge both would credit the wearer.
+        $toLine = $this->fixture->addCourtLine($court, $to);
+        $fromLine = $this->fixture->addCourtLine($court, $from);
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "court_award SET regalia_maker_id = {$from} WHERE court_award_id = {$toLine}");
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "court_award SET regalia_maker_id = {$to} WHERE court_award_id = {$fromLine}");
+        $id = $this->assignment($to, $from, 'belt', $this->officer(), 100, $toLine);
+
+        $this->assertTrue(Regalia::mergePlayers($from, $to));
+
+        foreach ([$toLine, $fromLine] as $line) {
+            $this->assertNull($this->fixture->value('court_award', 'regalia_maker_id', "court_award_id = {$line}"));
+        }
+        $this->assertEnded($id, 'merged', 0);
+    }
+
     public function testMergeRefusesAPlayerWithThemselfOrNobody(): void
     {
         $me = $this->player();

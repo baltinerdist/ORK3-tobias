@@ -606,6 +606,147 @@ final class RegaliaCourtTest extends TestCase
         $this->assertIsArray($rows[$plain]['SuggestedGarments']);
     }
 
+    /** One CourtAjax::update_award request, run in a child process (jsonOut exits). */
+    private function endpoint(int $uid, array $post, bool $failRegaliaRead = false): array
+    {
+        $input = json_encode(['uid' => $uid, 'post' => $post, 'failRegaliaRead' => $failRegaliaRead], JSON_THROW_ON_ERROR);
+        $driver = dirname(__DIR__) . '/Support/court_update_award_driver.php';
+        $out = (string) shell_exec(PHP_BINARY . ' -d error_reporting=0 -d error_log=/dev/null ' . escapeshellarg($driver) . ' ' . escapeshellarg($input) . ' 2>/dev/null');
+        $decoded = json_decode($out, true);
+        $this->assertIsArray($decoded, 'driver printed: ' . $out);
+
+        return $decoded;
+    }
+
+    public function testAPlannerSaveSurvivesAFailingRegaliaReadAndGrantsNothing(): void
+    {
+        $recipient = $this->player();
+        $officer = $this->officer();
+        $maker = $this->player('maker');
+        $line = $this->line($recipient);
+        $post = ['CourtAwardId' => (string) $line, 'Notes' => 'Kept despite regalia', 'RegaliaMakerId' => (string) $maker, 'RegaliaGarments' => 'belt'];
+
+        $failed = $this->endpoint($officer, $post, true);
+
+        $this->assertSame(0, $failed['status']);
+        $this->assertSame('error', $failed['regalia_access']);
+        $this->assertNotSame('', $failed['regalia_message']);
+        $this->assertArrayNotHasKey('RegaliaMakerId', $failed);
+        $this->assertArrayNotHasKey('regalia_pieces_access', $failed);
+        $this->assertSame('Kept despite regalia', $this->fixture->value('court_award', 'notes', 'court_award_id = ' . $line));
+        // The maker and pieces were left alone, so the next save sees the change.
+        $this->assertSame(['MakerId' => 0, 'RecipientId' => $recipient, 'Garments' => []], Regalia::courtState($line));
+        $this->assertSame([], $this->rowsFor($line));
+
+        $again = $this->endpoint($officer, $post);
+        $this->assertSame(0, $again['status']);
+        $this->assertSame('granted', $again['regalia_access']);
+        $this->assertSame(['belt' => 'open'], $again['regalia_pieces_access']);
+        $this->assertSame(['belt'], $this->openFor($line));
+    }
+
+    public function testMarkDoneEndsThePieceFromEverySource(): void
+    {
+        $recipient = $this->player();
+        $officer = $this->officer();
+        $maker = $this->player('maker');
+        $first = $this->line($recipient);
+        $second = $this->line($recipient);
+        $this->save($officer, $first, $maker, ['belt']);
+        $this->save($officer, $second, $maker, ['belt', 'sash']);
+        $manual = Regalia::assign($officer, $recipient, $maker, 'belt')['AssignmentId'];
+        $expiredManual = Regalia::assign($officer, $recipient, $maker, 'hood')['AssignmentId'];
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . 'regalia_assignment SET expires_at = NOW() - INTERVAL 1 DAY WHERE assignment_id = ' . $expiredManual);
+
+        $this->assertSame(['Status' => 0], Regalia::markDone($maker, $manual));
+
+        // Every belt row ended as done; the sash and the other garment did not.
+        $this->assertSame([], $this->openFor($first));
+        $this->assertSame(['sash'], $this->openFor($second));
+        $this->assertSame(0, $this->fixture->count('regalia_assignment', "mundane_id = {$recipient} AND garment = 'belt' AND ended_at IS NULL"));
+        $this->assertSame(3, $this->fixture->count('regalia_assignment', "mundane_id = {$recipient} AND garment = 'belt' AND end_reason = 'done' AND ended_by = {$maker}"));
+        $this->assertNull($this->fixture->value('regalia_assignment', 'ended_at', 'assignment_id = ' . $expiredManual));
+        // The line with nothing left is done; the line still making a sash is not.
+        $this->assertSame(2, $this->regaliaStatus($first));
+        $this->assertSame(0, $this->regaliaStatus($second));
+        $this->assertSame(['sash'], Regalia::access($maker, $recipient)['Garments']);
+        $this->assertSame(1, Regalia::markDone($maker, $manual)['Status']);
+    }
+
+    public function testAGrantThatFailsPartWayReportsWhatWasGiven(): void
+    {
+        $recipient = $this->player();
+        $officer = $this->officer();
+        $maker = $this->player('maker');
+        $line = $this->line($recipient);
+        $pdo = $this->fixture->pdo();
+        $trigger = 'regalia_test_refuse_insert';
+        $pdo->exec('DROP TRIGGER IF EXISTS ' . $trigger);
+        $pdo->exec('CREATE TRIGGER ' . $trigger . ' BEFORE INSERT ON ' . DB_PREFIX . "regalia_assignment FOR EACH ROW
+            BEGIN IF NEW.mundane_id = {$recipient} AND NEW.garment = 'surcoat' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused for the test'; END IF; END");
+        $errorLog = ini_set('error_log', '/dev/null');
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $result = $this->save($officer, $line, $maker, ['belt', 'surcoat']);
+        } finally {
+            restore_error_handler();
+            ini_set('error_log', (string) $errorLog);
+            $pdo->exec('DROP TRIGGER IF EXISTS ' . $trigger);
+        }
+
+        $this->assertSame('partial', $result['Access']);
+        $this->assertStringContainsString('given for Belt, but not for Surcoat', $result['Error']);
+        $this->assertSame(['belt'], $this->openFor($line));
+    }
+
+    public function testCourtPieceAccessShowsEachTickedPieceAndHidesItFromTheRecipient(): void
+    {
+        $recipient = $this->player();
+        $visitor = $this->player('visitor', $this->otherPark());
+        $officer = $this->officer();
+        $maker = $this->player('maker');
+        $line = $this->line($recipient);
+        $refused = $this->line($visitor);
+        $plain = $this->line($recipient);
+        $this->save($officer, $line, $maker, ['head', 'sash', 'belt']);
+        $this->save($officer, $refused, $maker, ['belt']);
+        $ids = array_map('intval', array_column($this->rowsFor($line), 'assignment_id', 'garment'));
+        Regalia::markDone($maker, $ids['sash']);
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . 'regalia_assignment SET expires_at = NOW() - INTERVAL 1 DAY WHERE assignment_id = ' . $ids['belt']);
+
+        $this->assertSame([
+            $line => ['head' => 'open', 'sash' => 'ended', 'belt' => 'expired'],
+            $refused => ['belt' => 'none'],
+        ], Regalia::courtPieceAccess($officer, [$line, $refused, $plain]));
+        // The recipient sees nothing about their own lines, nor does anyone logged out.
+        $this->assertSame([$refused => ['belt' => 'none']], Regalia::courtPieceAccess($recipient, [$line, $refused]));
+        $this->assertSame([], Regalia::courtPieceAccess(0, [$line]));
+
+        // A cancelled line reads as ended even before a hook ends its rows.
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "court_award SET status = 'cancelled' WHERE court_award_id = " . $line);
+        $this->assertSame(['head' => 'ended', 'sash' => 'ended', 'belt' => 'ended'], Regalia::courtPieceAccess($officer, [$line])[$line]);
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "court_award SET status = 'planned' WHERE court_award_id = " . $line);
+
+        // The planner's rows carry it, for the viewer.
+        $rows = array_column($this->court->getCourtAwards($this->courtId, $officer), null, 'CourtAwardId');
+        $this->assertEquals((object) ['head' => 'open', 'sash' => 'ended', 'belt' => 'expired'], $rows[$line]['RegaliaAccess']);
+        $this->assertEquals((object) [], $rows[$plain]['RegaliaAccess']);
+        $mine = array_column($this->court->getCourtAwards($this->courtId, $recipient), null, 'CourtAwardId');
+        $this->assertEquals((object) [], $mine[$line]['RegaliaAccess']);
+    }
+
+    public function testSuggestedGarmentsMatchWholeWordsOnly(): void
+    {
+        $this->assertSame([], Regalia::suggestGarments('Guildmaster of Reeves'));
+        $this->assertSame([], Regalia::suggestGarments('Knighthood Candidate'));
+        $this->assertSame([], Regalia::suggestGarments('Pageant Award'));
+        $this->assertSame([], Regalia::suggestGarments('Crowning Glory'));
+        $this->assertSame(['belt'], Regalia::suggestGarments('Squires of the Realm'));
+        $this->assertSame(['belt'], Regalia::suggestGarments("Knight's Belt"));
+        $this->assertSame(['sash'], Regalia::suggestGarments('Master of the Rose'));
+        $this->assertSame(['head'], Regalia::suggestGarments('Crowns Champion'));
+    }
+
     public function testSuggestedGarments(): void
     {
         $this->assertSame(['belt'], Regalia::suggestGarments('Knight of the Flame'));

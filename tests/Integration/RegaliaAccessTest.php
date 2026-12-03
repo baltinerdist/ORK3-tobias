@@ -214,6 +214,36 @@ final class RegaliaAccessTest extends TestCase
         $this->assertFull(Regalia::access($parentOfficer, $me), 'officer', true);
     }
 
+    public function testOfficerOfAnotherParkInTheSameKingdomSeesNothing(): void
+    {
+        $me = $this->player();
+        $park = (int) $this->fixture->pdo()->query(
+            'SELECT MIN(park_id) FROM ' . DB_PREFIX . 'park WHERE kingdom_id = ' . $this->kingdom . " AND active = 'Active' AND park_id <> " . $this->park
+        )->fetchColumn();
+        if ($park <= 0) {
+            $this->markTestSkipped('No second park in the first kingdom.');
+        }
+        $officer = $this->fixture->addParkOfficer($park);
+        $this->setStanding($officer, 0, 0);
+
+        $this->assertNone($officer, $me);
+        $this->assertFalse(Regalia::isOfficerFor($officer, $me));
+    }
+
+    public function testParentKingdomOfficerManagesAPrincipalitysCoordinators(): void
+    {
+        $p = $this->principality();
+        $parentOfficer = $this->fixture->addKingdomOfficer($p['parent'], $p['parentPark']);
+        $this->setStanding($parentOfficer, 0, 0);
+        $prince = $this->player('prince', $p['park']);
+
+        $this->assertTrue(Regalia::canManageCoordinators($parentOfficer, $p['principality']));
+        $this->assertSame(['Status' => 0], Regalia::addCoordinator($parentOfficer, $p['principality'], $prince));
+        $this->assertContains($prince, array_column(Regalia::coordinators($p['principality']), 'MundaneId'));
+        $this->assertSame(['Status' => 0], Regalia::removeCoordinator($parentOfficer, $p['principality'], $prince));
+        $this->assertSame(0, $this->fixture->count('regalia_coordinator', 'kingdom_id = ' . $p['principality'] . ' AND mundane_id = ' . $prince));
+    }
+
     public function testOfficerOfAnotherKingdomSeesNothing(): void
     {
         $me = $this->player();
@@ -431,12 +461,14 @@ final class RegaliaAccessTest extends TestCase
         $here = $this->player('here');
         $moved = $this->player('moved');
         $suspended = $this->player('suspended');
-        foreach ([$here, $moved, $suspended] as $id) {
+        $legend = $this->player('legend');
+        foreach ([$here, $moved, $suspended, $legend] as $id) {
             $this->coordinatorRow($this->kingdom, $id);
         }
         $other = $this->otherPark();
         $this->move($moved, $other, $this->fixture->kingdomIdForPark($other));
         $this->setStanding($suspended, 0, 1);
+        $this->fixture->setLegend($legend, 2020);
 
         $rows = [];
         foreach (Regalia::coordinators($this->kingdom) as $row) {
@@ -449,12 +481,16 @@ final class RegaliaAccessTest extends TestCase
         $this->assertSame('moved', $rows[$moved]['Inactive']);
         $this->assertFalse($rows[$suspended]['Active']);
         $this->assertSame('standing', $rows[$suspended]['Inactive']);
+        $this->assertFalse($rows[$legend]['Active']);
+        $this->assertSame('legend', $rows[$legend]['Inactive']);
 
         // The flag says what access() does.
         $me = $this->player();
         $this->assertSame('coordinator', Regalia::access($here, $me)['Via']);
         $this->assertNone($moved, $me);
         $this->assertNone($suspended, $me);
+        $this->assertNone($legend, $me);
+        $this->assertFalse(Regalia::isCoordinatorFor($legend, $me));
     }
 
     public function testParkOfficerCannotAddCoordinator(): void

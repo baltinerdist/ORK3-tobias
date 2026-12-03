@@ -17,7 +17,13 @@
 -- ork_regalia_court_piece: the garments ticked on a court award, kept apart from
 --   assignments so the planner still shows them after access ends.
 --
--- Idempotent: CREATE TABLE IF NOT EXISTS; safe to re-run. Deploys before the code.
+-- Idempotent: CREATE TABLE IF NOT EXISTS; safe to re-run.
+--
+-- DEPLOY ORDER: run this migration BEFORE deploying the code. Code without
+-- these tables refuses to convert a player to a Legend and refuses player
+-- merges (both move or end regalia rows and roll back when they cannot), and
+-- the Regalia pages, the Court Planner's regalia pieces and its regalia maker
+-- changes do not work until it runs.
 
 CREATE TABLE IF NOT EXISTS ork_regalia_profile (
   mundane_id INT NOT NULL,

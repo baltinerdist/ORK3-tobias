@@ -175,7 +175,7 @@ final class RegaliaAjaxTest extends TestCase
         $where = "kingdom_id = {$this->kingdom} AND mundane_id = {$appointee}";
 
         $this->assertSame(3, $this->call($appointee, 'addcoordinator', (string) $this->kingdom, $post)['status']);
-        $this->assertSame(['status' => 0], $this->call($officer, 'addcoordinator', (string) $this->kingdom, $post));
+        $this->assertSame(['status' => 0, 'active' => true, 'inactive' => ''], $this->call($officer, 'addcoordinator', (string) $this->kingdom, $post));
         $this->assertSame(1, $this->fixture->count('regalia_coordinator', $where));
         $this->assertSame(3, $this->call($appointee, 'removecoordinator', (string) $this->kingdom, $post)['status']);
         $this->assertSame(['status' => 0], $this->call($officer, 'removecoordinator', (string) $this->kingdom, $post));
@@ -291,10 +291,65 @@ final class RegaliaAjaxTest extends TestCase
         $this->assertSame(['CanManage' => true, 'Coordinators' => $list], $method->invoke($controller, 5, 1));
     }
 
+    /** A coordinator appointed while suspended is shown as inactive straight away. */
+    public function test_adding_a_suspended_coordinator_says_it_grants_nothing_yet(): void
+    {
+        $officer = $this->fixture->addKingdomOfficer($this->kingdom, $this->park);
+        $appointee = $this->player('coord');
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "mundane SET suspended = 1 WHERE mundane_id = {$appointee}");
+
+        $this->assertSame(
+            ['status' => 0, 'active' => false, 'inactive' => 'standing'],
+            $this->call($officer, 'addcoordinator', (string) $this->kingdom, ['MundaneId' => (string) $appointee])
+        );
+    }
+
+    /** A failing read on either page shows a plain message: no SQL, no stack. */
+    public function test_regalia_pages_survive_a_failing_read(): void
+    {
+        $failing = new class () {
+            public function view(int $viewer, int $playerId): array
+            {
+                throw new RuntimeException('read failed: SELECT silhouette, unit FROM ork_regalia_profile');
+            }
+
+            public function work_for(int $uid): array
+            {
+                throw new RuntimeException('read failed: SELECT a.assignment_id FROM ork_regalia_assignment');
+            }
+
+            public function garments(): array
+            {
+                return RegaliaCatalog::GARMENTS;
+            }
+        };
+        $errorLog = ini_set('error_log', '/dev/null');
+        try {
+            foreach (['profile' => '5', 'work' => null] as $action => $id) {
+                $controller = $this->controller(Controller_Regalia::class, 5);
+                $controller->Regalia = $failing;
+                $controller->$action($id);
+
+                $this->assertNotSame('', $controller->data['Error'] ?? '', $action);
+                $this->assertArrayNotHasKey('Regalia', $controller->data, $action);
+                $this->assertArrayNotHasKey('Work', $controller->data, $action);
+                $html = $this->render($controller);
+                $this->assertStringContainsString(htmlspecialchars($controller->data['Error']), $html, $action);
+                $this->assertStringNotContainsString('SELECT', $html, $action);
+                $this->assertStringNotContainsString('ork_regalia', $html, $action);
+            }
+        } finally {
+            ini_set('error_log', (string) $errorLog);
+        }
+    }
+
     /** The base Model would forward any name to the domain; view() must stay the only read path. */
     public function test_model_forwards_only_declared_methods(): void
     {
         $model = new Model_Regalia();
+        // Nor through the domain proxy the base constructor leaves on the model.
+        $this->assertFalse(isset($model->Regalia));
+        $this->assertFalse(property_exists($model, 'Regalia'));
         foreach (['load', 'mergePlayers', 'endAllForLegend', 'syncCourtAwards', 'forgetCourtPieces'] as $method) {
             try {
                 $model->$method(1);

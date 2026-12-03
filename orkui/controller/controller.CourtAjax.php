@@ -501,7 +501,8 @@ class Controller_CourtAjax extends Controller
     //       PassToLocal, ScrollMakerId, RegaliaMakerId, RegaliaGarments (opt,
     //       comma-separated garment keys), RowVersion (opt). Field edits only —
     //       never status (QW#4). A save that touches the regalia maker or pieces
-    //       also answers regalia_access: granted | unchanged | refused | done.
+    //       also answers regalia_access: granted | unchanged | refused | partial |
+    //       done | error, and (unless error) regalia_pieces_access {garment: state}.
     // -----------------------------------------------------------------------
     public function update_award($p = null)
     {
@@ -555,10 +556,29 @@ class Controller_CourtAjax extends Controller
         }
         $touchesRegalia = array_key_exists('RegaliaMakerId', $fields) || $regaliaGarments !== null;
         $previousRegaliaMaker = 0;
+        $regaliaUnread = false;
         if ($touchesRegalia) {
             $this->load_model('Regalia');
             // The maker BEFORE this write: measurement access follows a change of maker.
-            $previousRegaliaMaker = $this->Regalia->court_state($court_award_id)['MakerId'];
+            try {
+                $previousRegaliaMaker = $this->Regalia->court_state($court_award_id)['MakerId'];
+            } catch (Throwable $e) {
+                // Unreadable (a failed read, or the regalia tables not deployed yet):
+                // the other fields still save, but the maker and pieces stay as they
+                // are. Guessing "no previous maker" would read as a change of maker
+                // and grant access; saving the maker without its regalia step would
+                // leave a later save unable to tell that it changed.
+                error_log('CourtAjax: regalia state unreadable for line ' . $court_award_id . ' (' . get_class($e) . ')');
+                $regaliaUnread = true;
+                unset($fields['RegaliaMakerId']);
+                if (!$fields) {
+                    $this->jsonOut([
+                        'status' => 1,
+                        'regalia_access' => 'error',
+                        'error' => 'The regalia maker could not be saved just now. Please try again.',
+                    ]);
+                }
+            }
         }
 
         // A hidden rec's reason is never a citation. Its own honest answer, not the
@@ -588,7 +608,10 @@ class Controller_CourtAjax extends Controller
         }
 
         $out = array_merge(['status' => 0], $fields);
-        if ($touchesRegalia) {
+        if ($regaliaUnread) {
+            $out['regalia_access'] = 'error';
+            $out['regalia_message'] = 'The award was saved, but its regalia maker and pieces could not be checked, so they were left as they were. Please save again.';
+        } elseif ($touchesRegalia) {
             try {
                 $regalia = $this->Regalia->apply_court_save($uid, $court_award_id, $previousRegaliaMaker, $regaliaGarments);
             } catch (Throwable $e) {
@@ -603,6 +626,14 @@ class Controller_CourtAjax extends Controller
             } else {
                 $out['regalia_access'] = 'error';
                 $out['regalia_message'] = 'The award was saved, but its regalia pieces were not. Please save again.';
+            }
+            // What each ticked piece now gives the maker, as the planner shows it.
+            if ($out['regalia_access'] !== 'error') {
+                try {
+                    $out['regalia_pieces_access'] = (object)($this->Regalia->court_piece_access($uid, [$court_award_id])[$court_award_id] ?? []);
+                } catch (Throwable $e) {
+                    error_log('CourtAjax: regalia access unreadable for line ' . $court_award_id . ' (' . get_class($e) . ')');
+                }
             }
         }
 

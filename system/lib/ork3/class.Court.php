@@ -742,7 +742,9 @@ class Court
                 $back_status    = $court_award_id > 0 ? (string)$back->status : '';
                 if ($back_status === 'cancelled') {
                     $this->db->Clear();
-                    $this->db->Execute(
+                    // DataSet, not Execute, so the changed-row count is observable
+                    // (row_version always changes, so a matched row always counts).
+                    $revived = $this->db->DataSet(
                         'UPDATE ' . DB_PREFIX . 'court_award SET
                              status = \'planned\',
                              rank = ' . $rank . ',
@@ -764,7 +766,11 @@ class Court
                     );
                     // The regalia pieces ticked in the line's earlier life go too.
                     // Its ended assignments stay ended: reviving restores no access.
-                    $this->forgetRegaliaPieces($court_award_id);
+                    // Only when this UPDATE revived it: a concurrent add that already
+                    // did may have ticked pieces on the live line since.
+                    if ($revived && (int)$revived->Size() >= 1) {
+                        $this->forgetRegaliaPieces($court_award_id);
+                    }
                 } elseif ($back_status !== '') {
                     // Lost the insert race: hand back the winner's line as it stands.
                     $status = $back_status;
@@ -2866,8 +2872,18 @@ class Court
             error_log('Court: regalia pieces unavailable for court ' . (int)$court_id . ' (' . get_class($e) . ')');
             $pieces = null;
         }
+        // Whether each ticked piece gives the line's maker access, for the caller,
+        // who sees these pieces already; never on the caller's own lines. Empty
+        // when unreadable: the planner then shows no access line.
+        try {
+            $pieceAccess = $pieces ? Regalia::courtPieceAccess((int)$caller_uid, array_keys($pieces)) : [];
+        } catch (Throwable $e) {
+            error_log('Court: regalia access unavailable for court ' . (int)$court_id . ' (' . get_class($e) . ')');
+            $pieceAccess = [];
+        }
         foreach ($awards as $cid => $aw) {
             $awards[$cid]['RegaliaGarments']   = $pieces === null ? null : ($pieces[$cid] ?? []);
+            $awards[$cid]['RegaliaAccess']     = (object)($pieceAccess[$cid] ?? []);
             $awards[$cid]['SuggestedGarments'] = Regalia::suggestGarments((string)$aw['AwardName'], $aw['IsTitle']);
         }
 

@@ -73,11 +73,27 @@ class Controller_RegaliaAjax extends Controller
         $this->reply(fn (): array => $this->Regalia->mark_done($uid, $this->id($p)));
     }
 
-    /** Appoint MundaneId a regalia coordinator of {kingdomId}. */
+    /**
+     * Appoint MundaneId a regalia coordinator of {kingdomId}. The reply says
+     * whether the row grants anything today (active, and inactive's reason), as
+     * the panel shows it.
+     */
     public function addcoordinator($p = null)
     {
         $uid = $this->requirePost();
-        $this->reply(fn (): array => $this->Regalia->add_coordinator($uid, $this->id($p), $this->id($_POST['MundaneId'] ?? '')));
+        $kingdomId = $this->id($p);
+        $mundaneId = $this->id($_POST['MundaneId'] ?? '');
+        $this->reply(function () use ($uid, $kingdomId, $mundaneId): array {
+            $r = $this->Regalia->add_coordinator($uid, $kingdomId, $mundaneId);
+            if (($r['Status'] ?? 1) === 0) {
+                foreach ($this->Regalia->coordinators($kingdomId) as $row) {
+                    if ($row['MundaneId'] === $mundaneId) {
+                        $r += ['Active' => $row['Active'], 'Inactive' => $row['Inactive']];
+                    }
+                }
+            }
+            return $r;
+        }, ['active' => 'Active', 'inactive' => 'Inactive']);
     }
 
     /** Remove MundaneId as a regalia coordinator of {kingdomId}. */
