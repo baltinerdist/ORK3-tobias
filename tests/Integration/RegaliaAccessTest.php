@@ -12,6 +12,9 @@ use PHPUnit\Framework\TestCase;
  */
 final class RegaliaAccessTest extends TestCase
 {
+    /** addCoordinator's answer for an appointee whose row grants straight away. */
+    private const APPOINTED = ['Status' => 0, 'Active' => true, 'Inactive' => ''];
+
     private RegaliaFixture $fixture;
     private int $park = 0;
     private int $kingdom = 0;
@@ -238,8 +241,8 @@ final class RegaliaAccessTest extends TestCase
         $prince = $this->player('prince', $p['park']);
 
         $this->assertTrue(Regalia::canManageCoordinators($parentOfficer, $p['principality']));
-        $this->assertSame(['Status' => 0], Regalia::addCoordinator($parentOfficer, $p['principality'], $prince));
-        $this->assertContains($prince, array_column(Regalia::coordinators($p['principality']), 'MundaneId'));
+        $this->assertSame(self::APPOINTED, Regalia::addCoordinator($parentOfficer, $p['principality'], $prince));
+        $this->assertContains($prince, array_column(Regalia::coordinators($parentOfficer, $p['principality']), 'MundaneId'));
         $this->assertSame(['Status' => 0], Regalia::removeCoordinator($parentOfficer, $p['principality'], $prince));
         $this->assertSame(0, $this->fixture->count('regalia_coordinator', 'kingdom_id = ' . $p['principality'] . ' AND mundane_id = ' . $prince));
     }
@@ -441,18 +444,18 @@ final class RegaliaAccessTest extends TestCase
         $prince = $this->player('prince', $p['park']);
 
         $this->assertTrue(Regalia::canManageCoordinators($officer, $p['parent']));
-        $this->assertSame(['Status' => 0], Regalia::addCoordinator($officer, $p['parent'], $local));
-        $this->assertSame(['Status' => 0], Regalia::addCoordinator($officer, $p['parent'], $prince));
-        $this->assertSame(['Status' => 0], Regalia::addCoordinator($officer, $p['parent'], $prince));
+        $this->assertSame(self::APPOINTED, Regalia::addCoordinator($officer, $p['parent'], $local));
+        $this->assertSame(self::APPOINTED, Regalia::addCoordinator($officer, $p['parent'], $prince));
+        $this->assertSame(self::APPOINTED, Regalia::addCoordinator($officer, $p['parent'], $prince));
         $this->assertSame(2, $this->fixture->count('regalia_coordinator', 'kingdom_id = ' . $p['parent'] . " AND mundane_id IN ({$local}, {$prince})"));
         $this->assertSame($officer, (int) $this->fixture->value('regalia_coordinator', 'appointed_by', 'mundane_id = ' . $local));
 
-        $listed = array_column(Regalia::coordinators($p['parent']), 'MundaneId');
+        $listed = array_column(Regalia::coordinators($officer, $p['parent']), 'MundaneId');
         $this->assertContains($local, $listed);
         $this->assertContains($prince, $listed);
 
         $this->assertSame(['Status' => 0], Regalia::removeCoordinator($officer, $p['parent'], $local));
-        $this->assertNotContains($local, array_column(Regalia::coordinators($p['parent']), 'MundaneId'));
+        $this->assertNotContains($local, array_column(Regalia::coordinators($officer, $p['parent']), 'MundaneId'));
     }
 
     /** The kingdom's list keeps rows that grant nothing now, flagged so the panel can say so. */
@@ -469,9 +472,11 @@ final class RegaliaAccessTest extends TestCase
         $this->move($moved, $other, $this->fixture->kingdomIdForPark($other));
         $this->setStanding($suspended, 0, 1);
         $this->fixture->setLegend($legend, 2020);
+        $officer = $this->fixture->addKingdomOfficer($this->kingdom, $this->park);
+        $this->setStanding($officer, 0, 0);
 
         $rows = [];
-        foreach (Regalia::coordinators($this->kingdom) as $row) {
+        foreach (Regalia::coordinators($officer, $this->kingdom) as $row) {
             $rows[$row['MundaneId']] = $row;
         }
         $this->assertSame(['MundaneId', 'Persona', 'Active', 'Inactive'], array_keys($rows[$here]));
@@ -503,6 +508,8 @@ final class RegaliaAccessTest extends TestCase
         $this->assertSame(0, $this->fixture->count('regalia_coordinator', 'mundane_id = ' . $appointee));
 
         $this->coordinatorRow($this->kingdom, $appointee);
+        $this->assertNull(Regalia::coordinators($parkOfficer, $this->kingdom));
+        $this->assertNull(Regalia::coordinators(0, $this->kingdom), 'logged out');
         $this->assertSame(3, Regalia::removeCoordinator($parkOfficer, $this->kingdom, $appointee)['Status']);
         $this->assertSame(1, $this->fixture->count('regalia_coordinator', 'mundane_id = ' . $appointee));
     }
@@ -531,6 +538,6 @@ final class RegaliaAccessTest extends TestCase
 
         $this->assertFalse(Regalia::canManageCoordinators($princeOfficer, $p['parent']));
         $this->assertSame(1, Regalia::addCoordinator($princeOfficer, $p['principality'], $parentPlayer)['Status']);
-        $this->assertSame(['Status' => 0], Regalia::addCoordinator($princeOfficer, $p['principality'], $princePlayer));
+        $this->assertSame(self::APPOINTED, Regalia::addCoordinator($princeOfficer, $p['principality'], $princePlayer));
     }
 }

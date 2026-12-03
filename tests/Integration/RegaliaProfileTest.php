@@ -90,8 +90,10 @@ final class RegaliaProfileTest extends TestCase
         $this->assertSame(['sash_loop', 'sash_ends'], array_keys($profile['Values']));
         $this->assertSame('62.5', $profile['Values']['sash_loop']['Value']);
         $this->assertSame('158.75000', $profile['Values']['sash_loop']['Cm']);
+        $this->assertSame('158.75', $profile['Values']['sash_loop']['Other']);
         $this->assertSame("Pointed \u{1F409} \u{00D8}rn", $profile['Values']['sash_ends']['Value']);
         $this->assertNull($profile['Values']['sash_ends']['Cm']);
+        $this->assertNull($profile['Values']['sash_ends']['Other']);
         $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $profile['Values']['sash_ends']['UpdatedAt']);
         $this->assertSame($charset, $this->connectionCharset());
     }
@@ -126,6 +128,20 @@ final class RegaliaProfileTest extends TestCase
         $this->assertSame(3, Regalia::save(0, 0, $input)['Status']);
         $this->assertSame(0, $this->valueRows($me));
         $this->assertSame(0, $this->profileRows($me));
+    }
+
+    public function testViewListsTheFieldsTheViewerMayRead(): void
+    {
+        $me = $this->player();
+        $maker = $this->player('maker');
+        $officer = $this->fixture->addParkOfficer($this->park);
+
+        $this->assertSame(array_keys(RegaliaCatalog::fields()), Regalia::view($me, $me)['VisibleKeys']);
+        $this->assertSame(array_keys(RegaliaCatalog::fields()), Regalia::view($officer, $me)['VisibleKeys']);
+
+        $this->assertSame(0, Regalia::assign($officer, $me, $maker, 'belt')['Status']);
+
+        $this->assertSame(RegaliaCatalog::keysFor(['belt']), Regalia::view($maker, $me)['VisibleKeys']);
     }
 
     public function testUnknownPlayerIsRefused(): void
@@ -164,6 +180,8 @@ final class RegaliaProfileTest extends TestCase
         $profile = Regalia::load($me);
         $this->assertSame('cm', $profile['Unit']);
         $this->assertSame('30.8', $profile['Values']['sash_loop']['Value']);
+        // The other unit keeps all three inch decimals.
+        $this->assertSame('12.125', $profile['Values']['sash_loop']['Other']);
 
         // No Unit in the input: the length parses in the stored unit.
         $this->assertSame(0, Regalia::save($me, $me, ['Fields' => ['sash_loop' => '30.8']])['Status']);

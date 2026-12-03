@@ -225,9 +225,9 @@ final class RegaliaAjaxTest extends TestCase
     }
 
     /**
-     * The kingdom page's coordinator panel: its data is loaded only for someone
-     * who may manage coordinators, and a failing regalia read hides the panel
-     * instead of breaking the kingdom page.
+     * The kingdom page's coordinator panel: shown only when the viewer gets a
+     * list (null means they may not manage coordinators), and a failing regalia
+     * read hides the panel instead of breaking the kingdom page.
      */
     public function test_kingdom_coordinator_panel_is_for_managers_and_never_breaks_the_page(): void
     {
@@ -236,59 +236,59 @@ final class RegaliaAjaxTest extends TestCase
         $this->assertFalse($method->isPublic(), 'not a route');
         $hidden = ['CanManage' => false, 'Coordinators' => []];
 
-        $controller->Regalia = new class () {
-            public function can_manage_coordinators(int $uid, int $kingdomId): bool
-            {
-                throw new RuntimeException('read failed: SELECT 1 FROM ork_authorization');
+        // The panel, and whatever it logged while being built.
+        $panel = static function (int $uid, int $kingdomId) use ($controller, $method): array {
+            $log = (string) tempnam(sys_get_temp_dir(), 'regalia-log');
+            $previous = ini_set('error_log', $log);
+            try {
+                return [$method->invoke($controller, $uid, $kingdomId), (string) file_get_contents($log)];
+            } finally {
+                ini_set('error_log', (string) $previous);
+                unlink($log);
             }
         };
-        $this->assertSame($hidden, $method->invoke($controller, 5, 1));
 
         $controller->Regalia = new class () {
-            public function can_manage_coordinators(int $uid, int $kingdomId): bool
-            {
-                return true;
-            }
-
-            public function coordinators(int $kingdomId): array
+            public function coordinators(int $uid, int $kingdomId): ?array
             {
                 throw new RuntimeException('read failed: SELECT m.persona FROM ork_regalia_coordinator');
             }
         };
-        $this->assertSame($hidden, $method->invoke($controller, 5, 1));
-
-        // Not a manager: the list is never read.
-        $controller->Regalia = new class () {
-            public function can_manage_coordinators(int $uid, int $kingdomId): bool
-            {
-                return false;
-            }
-
-            public function coordinators(int $kingdomId): array
-            {
-                throw new LogicException('coordinators() read for a viewer who may not manage them');
-            }
-        };
-        $this->assertSame($hidden, $method->invoke($controller, 5, 1));
-        $this->assertSame($hidden, $method->invoke($controller, 0, 1), 'logged out');
+        [$result, $logged] = $panel(5, 1);
+        $this->assertSame($hidden, $result);
+        $this->assertStringContainsString('regalia coordinator panel failed (RuntimeException)', $logged);
+        $this->assertStringNotContainsString('SELECT', $logged);
 
         $list = [['MundaneId' => 7, 'Persona' => 'A', 'Active' => true, 'Inactive' => '']];
         $controller->Regalia = new class ($list) {
+            /** @var list<array{int, int}> */
+            public array $calls = [];
+
             public function __construct(private array $list)
             {
             }
 
-            public function can_manage_coordinators(int $uid, int $kingdomId): bool
+            public function coordinators(int $uid, int $kingdomId): ?array
             {
-                return $uid === 5 && $kingdomId === 1;
-            }
+                $this->calls[] = [$uid, $kingdomId];
 
-            public function coordinators(int $kingdomId): array
-            {
-                return $this->list;
+                return $uid === 5 && $kingdomId === 1 ? $this->list : null;
             }
         };
-        $this->assertSame(['CanManage' => true, 'Coordinators' => $list], $method->invoke($controller, 5, 1));
+        $this->assertSame([['CanManage' => true, 'Coordinators' => $list], ''], $panel(5, 1));
+        $this->assertSame([$hidden, ''], $panel(6, 1), 'not a manager');
+        $this->assertSame([$hidden, ''], $panel(5, 2), 'not a manager of this kingdom');
+        $this->assertSame([$hidden, ''], $panel(0, 1), 'logged out');
+        $this->assertSame([[5, 1], [6, 1], [5, 2]], $controller->Regalia->calls, 'nothing is read for a logged-out viewer');
+
+        // A manager of a kingdom with nobody appointed still gets the panel.
+        $controller->Regalia = new class () {
+            public function coordinators(int $uid, int $kingdomId): ?array
+            {
+                return [];
+            }
+        };
+        $this->assertSame([['CanManage' => true, 'Coordinators' => []], ''], $panel(5, 1));
     }
 
     /** A coordinator appointed while suspended is shown as inactive straight away. */

@@ -128,14 +128,13 @@ class Model_Regalia extends Model
     }
 
     /**
-     * Personas of a kingdom's coordinators: show them only to someone who
-     * can_manage_coordinators() for that kingdom.
+     * A kingdom's coordinators, or null when $uid may not manage them.
      *
-     * @return list<array{MundaneId: int, Persona: string, Active: bool, Inactive: string}>
+     * @return list<array{MundaneId: int, Persona: string, Active: bool, Inactive: string}>|null
      */
-    public function coordinators(int $kingdomId): array
+    public function coordinators(int $uid, int $kingdomId): ?array
     {
-        return Regalia::coordinators($kingdomId);
+        return Regalia::coordinators($uid, $kingdomId);
     }
 
     public function assign(int $uid, int $playerId, int $makerId, string $garment, int $courtAwardId = 0): array
@@ -183,32 +182,5 @@ class Model_Regalia extends Model
     public function court_pieces(array $courtAwardIds): array
     {
         return Regalia::courtPieces($courtAwardIds);
-    }
-
-    /**
-     * Measurement access per ticked piece, for lines the viewer may see the
-     * pieces of; never the viewer's own lines.
-     *
-     * @param list<int> $courtAwardIds
-     * @return array<int, array<string, string>>
-     */
-    public function court_piece_access(int $viewer, array $courtAwardIds): array
-    {
-        return Regalia::courtPieceAccess($viewer, $courtAwardIds);
-    }
-
-    /** @return array{MakerId: int, RecipientId: int, Garments: list<string>} */
-    public function court_state(int $courtAwardId): array
-    {
-        return Regalia::courtState($courtAwardId);
-    }
-
-    /**
-     * @param list<string>|null $garments null when the client did not send them
-     * @return array{Status: int, Access?: string, Error?: string}
-     */
-    public function apply_court_save(int $uid, int $courtAwardId, int $previousMakerId, ?array $garments): array
-    {
-        return Regalia::applyCourtSave($uid, $courtAwardId, $previousMakerId, $garments);
     }
 }

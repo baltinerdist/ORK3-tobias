@@ -33,13 +33,7 @@ $rgValues = is_array($Regalia['Values']) ? $Regalia['Values'] : [];
 $rgGarmentKeys = array_values(array_filter(array_keys($Garments), fn ($g) => in_array($g, $rgAccess['Garments'], true)));
 $rgFirst = $rgGarmentKeys[0] ?? '';
 
-// Fields this viewer may see: all for full access, else the assigned pieces' and the all-pieces ones.
-$rgVisible = [];
-foreach ($Fields as $rgKey => $rgF) {
-    if (!$rgF['garments'] || array_intersect($rgF['garments'], $rgGarmentKeys)) {
-        $rgVisible[$rgKey] = $rgF;
-    }
-}
+$rgVisible = array_intersect_key($Fields, array_flip($Regalia['VisibleKeys']));
 $rgByGarment = [];   // garment => ['length' => keys, 'style' => keys]
 foreach ($rgGarmentKeys as $rgG) {
     $rgByGarment[$rgG] = ['length' => [], 'style' => []];
@@ -69,12 +63,9 @@ $rgLength = function (string $key) use ($rgValues, $rgUnit, $h): string {
         return '<span class="rg-empty">Not given</span>';
     }
     $v = $rgValues[$key];
-    $cm = (float) ($v['Cm'] ?? 0);
-    $other = $rgUnit === 'in'
-        ? rtrim(rtrim(number_format($cm, 2, '.', ''), '0'), '.') . ' cm'
-        : rtrim(rtrim(number_format($cm / 2.54, 2, '.', ''), '0'), '.') . ' in';
+    $otherUnit = $rgUnit === 'in' ? 'cm' : 'in';
     return '<strong>' . $h($v['Value']) . ' ' . $rgUnit . '</strong>'
-        . ($cm > 0 ? ' <span class="rg-other-unit">(' . $h($other) . ')</span>' : '');
+        . (isset($v['Other']) ? ' <span class="rg-other-unit">(' . $h($v['Other'] . ' ' . $otherUnit) . ')</span>' : '');
 };
 $rgText = function (string $key, array $f) use ($rgValues, $h): string {
     if (!isset($rgValues[$key]) || $rgValues[$key]['Value'] === '') {

@@ -554,32 +554,6 @@ class Controller_CourtAjax extends Controller
             $raw = trim((string)$_POST['RegaliaGarments']);
             $regaliaGarments = $raw === '' ? [] : array_map('trim', explode(',', $raw));
         }
-        $touchesRegalia = array_key_exists('RegaliaMakerId', $fields) || $regaliaGarments !== null;
-        $previousRegaliaMaker = 0;
-        $regaliaUnread = false;
-        if ($touchesRegalia) {
-            $this->load_model('Regalia');
-            // The maker BEFORE this write: measurement access follows a change of maker.
-            try {
-                $previousRegaliaMaker = $this->Regalia->court_state($court_award_id)['MakerId'];
-            } catch (Throwable $e) {
-                // Unreadable (a failed read, or the regalia tables not deployed yet):
-                // the other fields still save, but the maker and pieces stay as they
-                // are. Guessing "no previous maker" would read as a change of maker
-                // and grant access; saving the maker without its regalia step would
-                // leave a later save unable to tell that it changed.
-                error_log('CourtAjax: regalia state unreadable for line ' . $court_award_id . ' (' . get_class($e) . ')');
-                $regaliaUnread = true;
-                unset($fields['RegaliaMakerId']);
-                if (!$fields) {
-                    $this->jsonOut([
-                        'status' => 1,
-                        'regalia_access' => 'error',
-                        'error' => 'The regalia maker could not be saved just now. Please try again.',
-                    ]);
-                }
-            }
-        }
 
         // A hidden rec's reason is never a citation. Its own honest answer, not the
         // reload status: reloading would never make this text acceptable.
@@ -595,46 +569,31 @@ class Controller_CourtAjax extends Controller
         $expectedRowVersion = (isset($_POST['RowVersion']) && $_POST['RowVersion'] !== '')
             ? (int)$_POST['RowVersion'] : null;
 
-        $ok = $this->Court->update_award($court_award_id, $fields, $expectedRowVersion);
-        if (!$ok && $expectedRowVersion !== null) {
+        $result = $this->Court->update_award_with_regalia($uid, $court_award_id, $fields, $regaliaGarments, $expectedRowVersion);
+        if ($result['Status'] !== 0 && isset($result['Access'])) {
+            // Only the regalia maker was sent, and it could not be saved.
+            $this->jsonOut(['status' => 1, 'regalia_access' => $result['Access'], 'error' => $result['Error']]);
+        }
+        if ($result['Status'] !== 0 && $expectedRowVersion !== null) {
             // status 9 = optimistic-lock conflict: the client's row_version was stale.
             // Non-destructive "this row changed — reload" toast.
             $this->jsonOut(['status' => 9, 'stale' => true, 'message' => 'This row changed — reload.']);
         }
-        if (!$ok) {
+        if ($result['Status'] !== 0) {
             // No token supplied but the guarded UPDATE still matched 0 rows — the row
             // is gone or otherwise unwritable. Never report a no-op as success.
             $this->jsonOut(['status' => 1, 'error' => 'This award could not be updated — it may have changed. Reload.']);
         }
 
-        $out = array_merge(['status' => 0], $fields);
-        if ($regaliaUnread) {
-            $out['regalia_access'] = 'error';
-            $out['regalia_message'] = 'The award was saved, but its regalia maker and pieces could not be checked, so they were left as they were. Please save again.';
-        } elseif ($touchesRegalia) {
-            try {
-                $regalia = $this->Regalia->apply_court_save($uid, $court_award_id, $previousRegaliaMaker, $regaliaGarments);
-            } catch (Throwable $e) {
-                error_log('CourtAjax: regalia save failed for line ' . $court_award_id . ' (' . get_class($e) . ')');
-                $regalia = ['Status' => 1];
-            }
-            if ($regalia['Status'] === 0) {
-                $out['regalia_access'] = $regalia['Access'];
-                if (isset($regalia['Error'])) {
-                    $out['regalia_message'] = $regalia['Error'];
-                }
-            } else {
-                $out['regalia_access'] = 'error';
-                $out['regalia_message'] = 'The award was saved, but its regalia pieces were not. Please save again.';
-            }
-            // What each ticked piece now gives the maker, as the planner shows it.
-            if ($out['regalia_access'] !== 'error') {
-                try {
-                    $out['regalia_pieces_access'] = (object)($this->Regalia->court_piece_access($uid, [$court_award_id])[$court_award_id] ?? []);
-                } catch (Throwable $e) {
-                    error_log('CourtAjax: regalia access unreadable for line ' . $court_award_id . ' (' . get_class($e) . ')');
-                }
-            }
+        $out = array_merge(['status' => 0], $result['Fields']);
+        if (isset($result['Access'])) {
+            $out['regalia_access'] = $result['Access'];
+        }
+        if (isset($result['Error'])) {
+            $out['regalia_message'] = $result['Error'];
+        }
+        if (isset($result['PiecesAccess'])) {
+            $out['regalia_pieces_access'] = (object)$result['PiecesAccess'];
         }
 
         $this->jsonOut($out);

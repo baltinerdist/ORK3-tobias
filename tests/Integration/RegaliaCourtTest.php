@@ -91,18 +91,17 @@ final class RegaliaCourtTest extends TestCase
     }
 
     /**
-     * One planner save, the way controller.CourtAjax::update_award runs it: read
-     * the maker before the field write, write it, then apply the pieces.
+     * One planner save of the regalia maker and pieces, through the call
+     * controller.CourtAjax::update_award makes.
      *
      * @param list<string>|null $garments
-     * @return array{Status: int, Access?: string}
+     * @return array{Status: int, Access?: string, Error?: string}
      */
     private function save(int $uid, int $courtAwardId, int $makerId, ?array $garments): array
     {
-        $previous = Regalia::courtState($courtAwardId)['MakerId'];
-        $this->assertTrue($this->court->updateAward($courtAwardId, ['RegaliaMakerId' => $makerId]));
+        $result = $this->court->updateAwardWithRegalia($uid, $courtAwardId, ['RegaliaMakerId' => $makerId], $garments);
 
-        return Regalia::applyCourtSave($uid, $courtAwardId, $previous, $garments);
+        return array_intersect_key($result, ['Status' => 0, 'Access' => 0, 'Error' => 0]);
     }
 
     /** @return list<array<string, mixed>> every assignment row for a court line, oldest first */

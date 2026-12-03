@@ -83,17 +83,10 @@ class Controller_RegaliaAjax extends Controller
         $uid = $this->requirePost();
         $kingdomId = $this->id($p);
         $mundaneId = $this->id($_POST['MundaneId'] ?? '');
-        $this->reply(function () use ($uid, $kingdomId, $mundaneId): array {
-            $r = $this->Regalia->add_coordinator($uid, $kingdomId, $mundaneId);
-            if (($r['Status'] ?? 1) === 0) {
-                foreach ($this->Regalia->coordinators($kingdomId) as $row) {
-                    if ($row['MundaneId'] === $mundaneId) {
-                        $r += ['Active' => $row['Active'], 'Inactive' => $row['Inactive']];
-                    }
-                }
-            }
-            return $r;
-        }, ['active' => 'Active', 'inactive' => 'Inactive']);
+        $this->reply(
+            fn (): array => $this->Regalia->add_coordinator($uid, $kingdomId, $mundaneId),
+            ['active' => 'Active', 'inactive' => 'Inactive']
+        );
     }
 
     /** Remove MundaneId as a regalia coordinator of {kingdomId}. */

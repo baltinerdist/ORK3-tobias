@@ -1144,6 +1144,100 @@ class Court
     }
 
     /**
+     * One Court Planner award save: updateAward() plus, for a save that sends
+     * RegaliaMakerId or $garments (the ticked pieces; null when not sent), its
+     * regalia half (Regalia::applyCourtSave). Measurement access follows a
+     * change of maker, so the maker is read under a row lock in the same
+     * transaction as the field write. The pieces and access are applied after
+     * that commits, so their failure never undoes the field edit.
+     * applyCourtSave reads the line again outside that lock, so another save
+     * committing in between can make this one grant for that save's maker.
+     *
+     * When the regalia state cannot be read (a failed read, or the regalia
+     * tables not deployed yet) the other fields still save, but the maker and
+     * pieces stay as they are. Guessing "no previous maker" would read as a
+     * change of maker and grant access; saving the maker without its regalia
+     * step would leave a later save unable to tell that it changed.
+     *
+     * Status 0 with the Fields written; a regalia save also answers Access (as
+     * applyCourtSave, or 'error'), Error when there is something to say, and,
+     * unless 'error', PiecesAccess (Regalia::courtPieceAccess for this line,
+     * left out if unreadable). Status 1 when nothing was written, with Access
+     * 'error' and Error when that is because the maker was all there was to
+     * save and the regalia state could not be read.
+     *
+     * @param array<string, mixed> $fields as updateAward()
+     * @param list<string>|null $garments
+     * @return array{Status: int, Fields?: array<string, mixed>, Access?: string, Error?: string, PiecesAccess?: array<string, string>}
+     */
+    public function updateAwardWithRegalia($uid, $court_award_id, array $fields, ?array $garments, $expectedRowVersion = null): array
+    {
+        $uid            = (int)$uid;
+        $court_award_id = (int)$court_award_id;
+
+        if (!array_key_exists('RegaliaMakerId', $fields) && $garments === null) {
+            return $this->updateAward($court_award_id, $fields, $expectedRowVersion)
+                ? ['Status' => 0, 'Fields' => $fields]
+                : ['Status' => 1];
+        }
+
+        $this->db->BeginTrans();
+        try {
+            $previousMaker = Regalia::lockCourtMaker($court_award_id);
+        } catch (Throwable $e) {
+            $this->db->RollbackTrans();
+            error_log('Court: regalia state unreadable for line ' . $court_award_id . ' (' . get_class($e) . ')');
+            unset($fields['RegaliaMakerId']);
+            if (!$fields) {
+                return ['Status' => 1, 'Access' => 'error', 'Error' => 'The regalia maker could not be saved just now. Please try again.'];
+            }
+            if (!$this->updateAward($court_award_id, $fields, $expectedRowVersion)) {
+                return ['Status' => 1];
+            }
+            return [
+                'Status' => 0,
+                'Fields' => $fields,
+                'Access' => 'error',
+                'Error'  => 'The award was saved, but its regalia maker and pieces could not be checked, so they were left as they were. Please save again.',
+            ];
+        }
+        try {
+            $ok = $this->updateAward($court_award_id, $fields, $expectedRowVersion) && $this->db->CommitTrans();
+        } catch (Throwable $e) {
+            $this->db->RollbackTrans();
+            throw $e;
+        }
+        if (!$ok) {
+            $this->db->RollbackTrans(); // does nothing if a failed commit already closed it
+            return ['Status' => 1];
+        }
+
+        $out = ['Status' => 0, 'Fields' => $fields];
+        try {
+            $regalia = Regalia::applyCourtSave($uid, $court_award_id, $previousMaker, $garments);
+        } catch (Throwable $e) {
+            error_log('Court: regalia save failed for line ' . $court_award_id . ' (' . get_class($e) . ')');
+            $regalia = ['Status' => 1];
+        }
+        if ($regalia['Status'] !== 0) {
+            $out['Access'] = 'error';
+            $out['Error']  = 'The award was saved, but its regalia pieces were not. Please save again.';
+            return $out;
+        }
+        $out['Access'] = $regalia['Access'];
+        if (isset($regalia['Error'])) {
+            $out['Error'] = $regalia['Error'];
+        }
+        // What each ticked piece now gives the maker, as the planner shows it.
+        try {
+            $out['PiecesAccess'] = Regalia::courtPieceAccess($uid, [$court_award_id])[$court_award_id] ?? [];
+        } catch (Throwable $e) {
+            error_log('Court: regalia access unreadable for line ' . $court_award_id . ' (' . get_class($e) . ')');
+        }
+        return $out;
+    }
+
+    /**
      * Persist a new display order. $order is the running order top to bottom: an
      * integer is a court_award_id, a string 'n<id>' is a court_note_id. Awards and
      * notes share one sort_order number space, so each entry takes the next slot

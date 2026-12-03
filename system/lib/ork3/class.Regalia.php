@@ -109,10 +109,10 @@ class Regalia
      *
      * Values holds only the fields the player has filled in, in catalog order.
      * Value is in the profile's unit for a length, the choice key for a choice
-     * and the text as typed otherwise; Cm is set for lengths only. A failed read
-     * throws.
+     * and the text as typed otherwise; Cm and Other (the length in the other
+     * unit) are set for lengths only. A failed read throws.
      *
-     * @return array{Silhouette: string, Unit: string, Values: array<string, array{Value: string, Cm: ?string, UpdatedAt: string}>}
+     * @return array{Silhouette: string, Unit: string, Values: array<string, array{Value: string, Cm: ?string, Other: ?string, UpdatedAt: string}>}
      */
     public static function load(int $playerId): array
     {
@@ -134,6 +134,7 @@ class Regalia
                 $values[$key] = [
                     'Value' => $isLength ? RegaliaCatalog::fromCm((string) $stored, $unit) : (string) $stored,
                     'Cm' => $isLength ? (string) $stored : null,
+                    'Other' => $isLength ? RegaliaCatalog::fromCm((string) $stored, $unit === 'in' ? 'cm' : 'in') : null,
                     'UpdatedAt' => (string) $rows[$key]['updated_at'],
                 ];
             }
@@ -221,9 +222,10 @@ class Regalia
     /**
      * The profile as $viewer may see it. THE ONLY READ PATH any page or
      * endpoint may use: it asks access() and returns only the permitted
-     * fields. Status 3 when the viewer may see nothing.
+     * fields. VisibleKeys lists every field key the viewer may read, filled in
+     * or not. Status 3 when the viewer may see nothing.
      *
-     * @return array{Status: int, Error?: string, Access?: array, Player?: array{MundaneId: int, Persona: string, KingdomId: int}, Silhouette?: string, Unit?: string, Values?: array<string, array{Value: string, Cm: ?string, UpdatedAt: string}>}
+     * @return array{Status: int, Error?: string, Access?: array, Player?: array{MundaneId: int, Persona: string, KingdomId: int}, Silhouette?: string, Unit?: string, VisibleKeys?: list<string>, Values?: array<string, array{Value: string, Cm: ?string, Other: ?string, UpdatedAt: string}>}
      */
     public static function view(int $viewer, int $playerId): array
     {
@@ -236,10 +238,8 @@ class Regalia
             return self::refuse(3, 'You do not have access to this regalia profile.');
         }
         $profile = self::load($playerId);
-        $values = $profile['Values'];
-        if ($access['Level'] === 'assigned') {
-            $values = array_intersect_key($values, array_flip(RegaliaCatalog::keysFor($access['Garments'])));
-        }
+        // Full access lists every garment, so this is then every field.
+        $visible = RegaliaCatalog::keysFor($access['Garments']);
 
         return [
             'Status' => 0,
@@ -247,7 +247,8 @@ class Regalia
             'Player' => ['MundaneId' => $playerId, 'Persona' => (string) $player['persona'], 'KingdomId' => (int) $player['kingdom_id']],
             'Silhouette' => $profile['Silhouette'],
             'Unit' => $profile['Unit'],
-            'Values' => $values,
+            'VisibleKeys' => $visible,
+            'Values' => array_intersect_key($profile['Values'], array_flip($visible)),
         ];
     }
 
@@ -367,9 +368,11 @@ class Regalia
     /**
      * Appoint a regalia coordinator for $kingdomId. The appointee must be a
      * player of that kingdom or of one of its principalities, and not a Legend
-     * (Status 1). Appointing one already appointed changes nothing.
+     * (Status 1). Appointing one already appointed changes nothing. On success
+     * Active and Inactive say whether the row grants anything today, as
+     * coordinators() does.
      *
-     * @return array{Status: int, Error?: string}
+     * @return array{Status: int, Error?: string, Active?: bool, Inactive?: ''|'legend'|'moved'|'standing'}
      */
     public static function addCoordinator(int $uid, int $kingdomId, int $mundaneId): array
     {
@@ -392,8 +395,9 @@ class Regalia
              VALUES ({$kingdomId}, {$mundaneId}, {$uid}, NOW())
              ON DUPLICATE KEY UPDATE mundane_id = mundane_id"
         );
+        $row = self::coordinatorRows($kingdomId, $mundaneId)[0] ?? [];
 
-        return ['Status' => 0];
+        return ['Status' => 0] + array_intersect_key($row, ['Active' => 0, 'Inactive' => 0]);
     }
 
     /**
@@ -413,8 +417,8 @@ class Regalia
 
     /**
      * A kingdom's own regalia coordinators (not its principalities'), for the
-     * kingdom page's coordinator panel. Callers show it only to someone who
-     * canManageCoordinators() for the kingdom.
+     * kingdom page's coordinator panel. Null unless $uid canManageCoordinators()
+     * for the kingdom: the personas and standings are for nobody else.
      *
      * Active is false when the row grants nothing today, as access() decides:
      * Inactive 'legend' for a coordinator who is now a Legend (this never
@@ -422,20 +426,33 @@ class Regalia
      * of its principalities, 'standing' for one suspended or penalty-boxed.
      * The row is kept and, but for a Legend, grants again once that changes.
      *
+     * @return list<array{MundaneId: int, Persona: string, Active: bool, Inactive: ''|'legend'|'moved'|'standing'}>|null
+     */
+    public static function coordinators(int $uid, int $kingdomId): ?array
+    {
+        if (!self::canManageCoordinators($uid, $kingdomId)) {
+            return null;
+        }
+
+        return self::coordinatorRows($kingdomId);
+    }
+
+    /**
+     * coordinators() without its permission check; $mundaneId, when given,
+     * narrows to that one row.
+     *
      * @return list<array{MundaneId: int, Persona: string, Active: bool, Inactive: ''|'legend'|'moved'|'standing'}>
      */
-    public static function coordinators(int $kingdomId): array
+    private static function coordinatorRows(int $kingdomId, int $mundaneId = 0): array
     {
-        if ($kingdomId <= 0) {
-            return [];
-        }
+        $only = $mundaneId > 0 ? " AND c.mundane_id = {$mundaneId}" : '';
         $rows = self::rows(
             'SELECT m.mundane_id, m.persona, m.penalty_box, m.suspended, m.is_legend,
                     (m.kingdom_id = c.kingdom_id OR mk.parent_kingdom_id = c.kingdom_id) AS in_kingdom
              FROM ' . DB_PREFIX . 'regalia_coordinator c
              JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = c.mundane_id
              LEFT JOIN ' . DB_PREFIX . "kingdom mk ON mk.kingdom_id = m.kingdom_id
-             WHERE c.kingdom_id = {$kingdomId} ORDER BY m.persona, m.mundane_id"
+             WHERE c.kingdom_id = {$kingdomId}{$only} ORDER BY m.persona, m.mundane_id"
         );
 
         return array_map(static function (array $row): array {
@@ -644,6 +661,24 @@ class Regalia
     }
 
     /**
+     * The regalia maker (0 for none) of a court line about to be saved, holding
+     * the line's row until the caller's transaction ends, so no other save can
+     * change the maker in between. Throws when it, or the line's stored pieces,
+     * cannot be read: the save must then leave the maker alone.
+     */
+    public static function lockCourtMaker(int $courtAwardId): int
+    {
+        $line = self::rows(
+            'SELECT IFNULL(regalia_maker_id, 0) AS regalia_maker_id FROM '
+            . DB_PREFIX . 'court_award WHERE court_award_id = ' . $courtAwardId . ' FOR UPDATE'
+        );
+        // Pieces that cannot be read (tables not deployed yet) stop the maker write too.
+        self::courtPieces([$courtAwardId]);
+
+        return (int) ($line[0]['regalia_maker_id'] ?? 0);
+    }
+
+    /**
      * The garments ticked on each of these court lines, in catalog order. Lines
      * with none are left out.
      *
@@ -735,9 +770,9 @@ class Regalia
     }
 
     /**
-     * Apply the regalia half of one Court Planner award save (spec §7). Call it
-     * after Court::updateAward has written the maker, with the maker the line
-     * had before that write. $garments is the ticked set as sent (unknown keys
+     * Apply the regalia half of one Court Planner award save (spec §7). Called
+     * by Court::updateAwardWithRegalia after it has written the maker, with the
+     * maker the line had before that write. $garments is the ticked set as sent (unknown keys
      * are dropped); null means the client did not send it, so the stored pieces
      * stand.
      *

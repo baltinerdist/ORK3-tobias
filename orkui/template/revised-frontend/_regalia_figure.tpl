@@ -347,7 +347,7 @@ if (!empty($rgFigShape)) {
             ?>
 		<g class="rg-line" data-key="<?= htmlspecialchars($rgIt['key'], ENT_QUOTES) ?>">
 			<path class="rg-leader" d="M<?= rg_fig_n($rgAx) ?> <?= rg_fig_n($rgAy) ?> L<?= rg_fig_n($rgLx + ($rgIt['side'] === 'L' ? 14 : -14)) ?> <?= rg_fig_n($rgLy) ?> H<?= rg_fig_n($rgLx) ?>"/>
-			<?php if ($rgLn['back'] !== ''): ?><path class="rg-back" d="<?= $rgLn['back'] ?>"/><?php endif; ?>
+			<?php if ($rgLn['back'] !== ''): ?><path class="rg-behind" d="<?= $rgLn['back'] ?>"/><?php endif; ?>
 			<?php if ($rgLn['front'] !== ''): ?><path class="rg-front" d="<?= $rgLn['front'] ?>"/><?php endif; ?>
 			<?php if ($rgLn['ticks'] !== ''): ?><path class="rg-tick" d="<?= $rgLn['ticks'] ?>"/><?php endif; ?>
 			<circle class="rg-badge" cx="<?= rg_fig_n($rgAx) ?>" cy="<?= rg_fig_n($rgAy) ?>" r="8"/>

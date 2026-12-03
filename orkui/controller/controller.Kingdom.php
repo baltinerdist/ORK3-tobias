@@ -580,11 +580,9 @@ class Controller_Kingdom extends Controller
             return $hidden;
         }
         try {
-            if (!$this->Regalia->can_manage_coordinators($uid, $kingdomId)) {
-                return $hidden;
-            }
+            $coordinators = $this->Regalia->coordinators($uid, $kingdomId);
 
-            return ['CanManage' => true, 'Coordinators' => $this->Regalia->coordinators($kingdomId)];
+            return $coordinators === null ? $hidden : ['CanManage' => true, 'Coordinators' => $coordinators];
         } catch (Throwable $e) {
             error_log('Kingdom profile: regalia coordinator panel failed (' . get_class($e) . ')');
 
