@@ -226,6 +226,8 @@ html[data-theme="dark"] #theme_container .rg-page textarea.rg-input { border-col
 .rg-empty { color: var(--rg-muted); font-style: italic; }
 .rg-field-error { font-size: 12px; color: var(--rg-danger); }
 .rg-mlabel .rg-field-error:not([hidden]) + .rg-updated { display: none; }
+/* The fixed-height box grows to fit an error (and sits above its neighbour). */
+.rg-mlabel.has-error { height: auto; min-height: 106px; z-index: 3; }
 
 .rg-howto {
     max-width: 600px; margin: 14px auto 0; padding: 11px 14px; border-radius: 8px;

@@ -40,9 +40,10 @@
     var FAIL_MSG = 'That did not work. Please try again.';
 
     /**
-     * POST form fields; resolves to the JSON envelope, or to
-     * {status: -1, session: true} when the reply is not JSON: a replaced or
-     * expired session answers with a redirect to the login page.
+     * POST form fields; resolves to the JSON envelope. {status: -1, session:
+     * true} only when the session has ended: a redirect, a login page served
+     * in place of JSON, or status 5. Any other reply that is not JSON is a
+     * plain failure.
      */
     function post(route, fields) {
         var body = new URLSearchParams();
@@ -59,7 +60,10 @@
             return res.text().then(function (text) {
                 var j = null;
                 try { j = JSON.parse(text); } catch (e) { j = null; }
-                if (!j || typeof j.status !== 'number') return { status: -1, session: true };
+                if (!j || typeof j.status !== 'number') {
+                    var login = res.ok && /Login\/login|name=["']?password/i.test(text);
+                    return login ? { status: -1, session: true } : { status: -1, error: FAIL_MSG };
+                }
                 if (j.status === 5) return { status: 5, session: true };
                 return j;
             });
@@ -231,7 +235,8 @@
         var seq = 0;
         var focused = -1;
 
-        function close() { results.classList.remove('kn-ac-open'); results.innerHTML = ''; focused = -1; }
+        // Closing also drops any search still on its way, so it cannot reopen the list.
+        function close() { clearTimeout(timer); seq++; results.classList.remove('kn-ac-open'); results.innerHTML = ''; focused = -1; }
         function items() { return $all('.kn-ac-item', results); }
         function setFocus(i) {
             var list = items();
@@ -302,8 +307,11 @@
         });
     }
 
-    /** Swaps a row's buttons for "Sure? [Yes] [Cancel]"; Yes runs onYes(button). */
-    function confirmInRow(holder, question, yesText, onYes) {
+    /**
+     * Swaps a row's buttons for "Sure? [Yes] [Cancel]"; Yes runs onYes(restore).
+     * blocked(), when given, is asked again at Yes: true puts the buttons back.
+     */
+    function confirmInRow(holder, question, yesText, onYes, blocked) {
         if (!holder || holder.querySelector('.rg-confirm')) return;
         var saved = Array.prototype.slice.call(holder.childNodes);
         saved.forEach(function (n) { holder.removeChild(n); });
@@ -330,6 +338,11 @@
             saved.forEach(function (n) { holder.appendChild(n); });
         });
         yes.addEventListener('click', function () {
+            if (blocked && blocked()) {
+                holder.removeChild(box);
+                saved.forEach(function (n) { holder.appendChild(n); });
+                return;
+            }
             yes.disabled = true;
             no.disabled = true;
             onYes(function restore() {
@@ -405,6 +418,22 @@
                 document.body.style.overflow = 'hidden';
                 search.focus();
             });
+            // Tab stays inside the open modal.
+            overlay.addEventListener('keydown', function (e) {
+                if (e.key !== 'Tab' || overlay.hidden) return;
+                var stops = $all('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', overlay)
+                    .filter(function (el) { return el.getClientRects().length > 0; });
+                if (!stops.length) return;
+                var first = stops[0];
+                var last = stops[stops.length - 1];
+                if (e.shiftKey && (document.activeElement === first || !overlay.contains(document.activeElement))) {
+                    e.preventDefault();
+                    last.focus();
+                } else if (!e.shiftKey && document.activeElement === last) {
+                    e.preventDefault();
+                    first.focus();
+                }
+            });
             document.getElementById('kn-rgc-close').addEventListener('click', closeOverlay);
             var downOnSelf = false;
             overlay.addEventListener('mousedown', function (e) { downOnSelf = e.target === overlay; });
@@ -427,8 +456,11 @@
 
         function refreshEmpty() { if (empty) empty.hidden = list.children.length > 0; }
 
-        /** One coordinator row, built from text only. */
-        function rowFor(id, persona) {
+        var why = {};
+        try { why = JSON.parse(list.getAttribute('data-why') || '{}') || {}; } catch (e) { why = {}; }
+
+        /** One coordinator row, built from text only; inactive is '' when it grants today. */
+        function rowFor(id, persona, inactive) {
             var li = document.createElement('li');
             li.className = 'kn-rgc-row';
             li.setAttribute('data-mundane-id', String(parseInt(id, 10) || 0));
@@ -446,6 +478,19 @@
             var who = document.createElement('span');
             who.className = 'kn-rgc-who';
             who.appendChild(name);
+            if (inactive) {
+                li.classList.add('is-inactive');
+                var pill = document.createElement('span');
+                pill.className = 'kn-rgc-inactive';
+                pill.textContent = 'Inactive';
+                var reason = document.createElement('span');
+                reason.className = 'kn-rgc-why';
+                reason.textContent = why[inactive] || 'This grants nothing for now.';
+                who.appendChild(document.createTextNode(' '));
+                who.appendChild(pill);
+                who.appendChild(document.createTextNode(' '));
+                who.appendChild(reason);
+            }
             li.appendChild(who);
             li.appendChild(actions);
             return li;
@@ -472,12 +517,12 @@
             say(msg, '', false);
             post('addcoordinator/' + encodeURIComponent(KID), { MundaneId: id }).then(function (r) {
                 if (r.status === 0) {
-                    list.appendChild(rowFor(id, picked));
+                    list.appendChild(rowFor(id, picked, r.active === false ? String(r.inactive || 'standing') : ''));
                     refreshEmpty();
                     search.value = '';
                     hidden.value = '';
                     picked = '';
-                    say(msg, 'Coordinator added.', false);
+                    say(msg, r.active === false ? 'Coordinator added, but inactive for now.' : 'Coordinator added.', false);
                     return;
                 }
                 addBtn.disabled = false;
@@ -537,7 +582,7 @@
                 restore();
                 say(makerMsg, r, true);
             });
-        });
+        }, function () { return blockedByEdits(makerMsg); });
     });
 
     /* ---------- Assignments (officers and coordinators) ---------- */
@@ -597,7 +642,7 @@
                     restore();
                     say(asgMsg, r, true);
                 });
-            });
+            }, function () { return blockedByEdits(asgMsg); });
         });
     }
 
@@ -631,13 +676,21 @@
         return v;
     }
 
+    /** 62.50 typed over a stored 62.5 is no change. Only plain numbers compare. */
+    function sameNumber(a, b) {
+        var re = /^\d+(\.\d+)?$/;
+        return re.test(a) && re.test(b) && Number(a) === Number(b);
+    }
+
     function changed() {
         var all = current();
         var out = {};
         Object.keys(all).forEach(function (k) {
             var f = all[k];
             var kind = f.el.getAttribute('data-kind');
-            if (normalise(kind, f.value) !== f.orig) out[k] = { value: normalise(kind, f.value), el: f.el, kind: kind };
+            var v = normalise(kind, f.value);
+            if (v === f.orig || (kind === 'length' && sameNumber(v, f.orig))) return;
+            out[k] = { value: v, el: f.el, kind: kind };
         });
         return out;
     }
@@ -666,6 +719,7 @@
     function clearErrors() {
         $all('.rg-input.is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); el.removeAttribute('aria-invalid'); });
         $all('.rg-field-error').forEach(function (el) { el.hidden = true; el.textContent = ''; });
+        $all('.rg-mlabel.has-error').forEach(function (el) { el.classList.remove('has-error'); });
         status.classList.remove('is-error');
     }
 
@@ -687,7 +741,12 @@
             el.setAttribute('aria-invalid', 'true');
             if (!input || el.closest('.is-active')) input = el;
         });
-        $all('.rg-field-error[data-key="' + k + '"]').forEach(function (el) { el.textContent = msg; el.hidden = false; });
+        $all('.rg-field-error[data-key="' + k + '"]').forEach(function (el) {
+            el.textContent = msg;
+            el.hidden = false;
+            var box = el.closest('.rg-mlabel');
+            if (box) box.classList.add('has-error');
+        });
         var holder = input ? input.closest('[data-garment]') : null;
         if (holder && !holder.classList.contains('is-active') && holder.closest('#rg-area')) {
             activate(holder.getAttribute('data-garment'));
@@ -752,7 +811,11 @@
         });
         if (el.classList.contains('is-invalid')) {
             $all('.rg-input[data-key="' + cssKey(k) + '"]').forEach(function (o) { o.classList.remove('is-invalid'); o.removeAttribute('aria-invalid'); });
-            $all('.rg-field-error[data-key="' + cssKey(k) + '"]').forEach(function (m) { m.hidden = true; });
+            $all('.rg-field-error[data-key="' + cssKey(k) + '"]').forEach(function (m) {
+                m.hidden = true;
+                var box = m.closest('.rg-mlabel');
+                if (box) box.classList.remove('has-error');
+            });
             status.classList.remove('is-error');
         }
         refreshBar();

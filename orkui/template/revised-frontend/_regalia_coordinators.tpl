@@ -8,6 +8,7 @@
  * $knRgcOpen (true: the panel starts open).
  */
 $knRgcInactive = [
+    'legend'   => 'Now a Legend, so this grants nothing.',
     'moved'    => 'No longer a player of this ' . (!empty($IsPrinz) ? 'principality' : 'kingdom') . ', so this grants nothing until they return.',
     'standing' => 'Suspended or in the penalty box, so this grants nothing for now.',
 ];
@@ -22,7 +23,7 @@ $knRgcOpen = !empty($knRgcOpen);
 	</button>
 	<div class="kn-admin-panel-body" id="kn-rgc-body"<?= $knRgcOpen ? '' : ' hidden' ?>>
 		<p class="kn-rgc-intro">Regalia coordinators can read the regalia measurements and style of every player in this <?= !empty($IsPrinz) ? 'principality' : 'kingdom and its principalities' ?>, and assign makers to pieces. They must be players of this <?= !empty($IsPrinz) ? 'principality' : 'kingdom or one of its principalities' ?>.</p>
-		<ul class="kn-rgc-list" id="kn-rgc-list">
+		<ul class="kn-rgc-list" id="kn-rgc-list" data-why="<?= htmlspecialchars(json_encode($knRgcInactive), ENT_QUOTES) ?>">
 			<?php foreach ($RegaliaCoordinators ?? [] as $knRgc): ?>
 			<li class="kn-rgc-row<?= empty($knRgc['Active']) ? ' is-inactive' : '' ?>" data-mundane-id="<?= (int)$knRgc['MundaneId'] ?>">
 				<span class="kn-rgc-who">

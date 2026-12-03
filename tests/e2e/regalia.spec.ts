@@ -11,7 +11,9 @@
  *   regalia_e2e_coord     a player of kingdom 1 (another park), appointed coordinator
  *   regalia_e2e_keditor   kingdom 1 'edit' authority only (no Admin modal)
  * and a park court "Regalia E2E Court" (kingdom 1, park 7) with one planned
- * Knight of the Flame line for the owner; its id is ORK3_REGALIA_COURT.
+ * Knight of the Flame line for the owner. The court is found by name on park
+ * 7's court list, so it survives a data reload once the account script has
+ * been run again; ORK3_REGALIA_COURT pins an id instead.
  * Override the usernames with ORK3_REGALIA_OWNER etc. if needed.
  *
  * Run: ORK3_E2E_BASE_URL=http://127.0.0.1:19081/orkui/ npx --no-install playwright test tests/e2e/regalia.spec.ts --project=chromium
@@ -38,13 +40,16 @@ const MAKER_PERSONA = 'Regalia E2E Maker';
 const OWNER_PERSONA = 'Regalia E2E Owner & <Co>';
 const COORD_PERSONA = 'Regalia E2E Coord <i>';
 const KINGDOM = process.env.ORK3_REGALIA_KINGDOM || '1';
-const COURT = process.env.ORK3_REGALIA_COURT || '46';
+const COURT_PARK = process.env.ORK3_REGALIA_COURT_PARK || '7';
+const COURT_NAME = 'Regalia E2E Court';
 const SHOTS = process.env.ORK3_REGALIA_SHOTS || '';
 
 const NOTICE = 'Amtgard acknowledges that regalia may fit differently on different body types, including limb differences, users of mobility devices, etc. Please enter the best approximation of measurements as necessary and specify any special handling in the notes. Please do not enter private health information into the ORK.';
 const WHO_CAN_SEE = "Your park and kingdom officers, your kingdom's regalia coordinators, and makers assigned to make something for you can see this.";
 
 let ownerId = 0;
+/** What a signed-out request is served in place of JSON. */
+const LOGIN_HTML = '<!DOCTYPE html><html><body><form action="index.php?Route=Login/login" method="post"><input name="username"><input type="password" name="password"></form></body></html>';
 
 async function login(browser: Browser, user: string, opts: { width?: number; height?: number; dark?: boolean } = {}) {
   const ctx = await browser.newContext({ viewport: { width: opts.width ?? 1280, height: opts.height ?? 900 } });
@@ -75,6 +80,28 @@ async function dismissWhatsNew(page: Page) {
 async function openRegalia(page: Page, id: number) {
   await page.goto(`./index.php?Route=Regalia/profile/${id}`);
   await dismissWhatsNew(page);
+}
+
+/** The test court's id: ORK3_REGALIA_COURT, or looked up by name on its park's court list. */
+async function courtId(page: Page): Promise<string> {
+  if (process.env.ORK3_REGALIA_COURT) return process.env.ORK3_REGALIA_COURT;
+  await page.goto(`./index.php?Route=Court/list/park/${COURT_PARK}`);
+  await dismissWhatsNew(page);
+  const id = await page.evaluate((name) => {
+    for (const a of Array.from(document.querySelectorAll('a[href*="Court/detail/"]'))) {
+      // The nearest box holding this link alone, and the court's name.
+      for (let el = a.parentElement; el; el = el.parentElement) {
+        if (el.querySelectorAll('a[href*="Court/detail/"]').length > 1) break;
+        if ((el.textContent || '').includes(name)) {
+          const m = (a as HTMLAnchorElement).href.match(/Court\/detail\/(\d+)/);
+          if (m) return m[1];
+        }
+      }
+    }
+    return '';
+  }, COURT_NAME);
+  expect(id, `"${COURT_NAME}" on park ${COURT_PARK}'s court list (run e2e-accounts-t9.php after a data reload)`).not.toBe('');
+  return id;
 }
 
 /** The owner's id, from test 1 or by signing in as them. */
@@ -283,7 +310,7 @@ test('edits saved before a failed unit switch are not sent again', async ({ brow
 test('a replaced session is reported, not thrown', async ({ browser }) => {
   const { ctx, page, id } = await login(browser, U.owner);
   await openRegalia(page, id);
-  await page.route(/RegaliaAjax\/save\//, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><html><body>Login</body></html>' }));
+  await page.route(/RegaliaAjax\/save\//, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: LOGIN_HTML }));
   await page.locator('.rg-tab[data-garment="belt"]').click();
   const before = await field(page, 'belt_tail').inputValue();
   await field(page, 'belt_tail').fill(before === '9.25' ? '9.5' : '9.25');
@@ -291,6 +318,77 @@ test('a replaced session is reported, not thrown', async ({ browser }) => {
   await expect(page.locator('#rg-status')).toContainText(/sign in again/i);
   // Nothing reloaded, and the typed value is still there to save later.
   await expect(page.locator('#rg-savebar')).toBeVisible();
+  await ctx.close();
+});
+
+test('another error page is a plain failure, not an ended session', async ({ browser }) => {
+  const { ctx, page, id } = await login(browser, U.owner);
+  await openRegalia(page, id);
+  await page.route(/RegaliaAjax\/save\//, (route) => route.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><html><body>Not found</body></html>' }));
+  await page.locator('.rg-tab[data-garment="belt"]').click();
+  const before = await field(page, 'belt_tail').inputValue();
+  await field(page, 'belt_tail').fill(before === '9.25' ? '9.5' : '9.25');
+  await page.locator('#rg-save').click();
+  await expect(page.locator('#rg-status')).toHaveText('That did not work. Please try again.');
+  await expect(page.locator('#rg-status a')).toHaveCount(0);
+  await ctx.close();
+});
+
+test('an equal number is no change, and a field error fits its box', async ({ browser }) => {
+  const { ctx, page, id } = await login(browser, U.owner);
+  await openRegalia(page, id);
+  await ensureUnit(page, 'in');
+  await page.locator('.rg-tab[data-garment="sash"]').click();
+  await expect(field(page, 'sash_loop')).toHaveValue('62.5');
+  await field(page, 'sash_loop').fill('62.50');
+  await expect(page.locator('#rg-savebar')).toBeHidden();
+  await field(page, 'sash_loop').fill('062.5');
+  await expect(page.locator('#rg-savebar')).toBeHidden();
+
+  // A long field error stays inside its (grown) label box.
+  await field(page, 'sash_loop').fill('62.5555');
+  await page.locator('#rg-save').click();
+  const box = page.locator('.rg-labels.is-active .rg-mlabel[data-key="sash_loop"]');
+  await expect(box.locator('.rg-field-error')).toBeVisible();
+  const fits = await box.evaluate((el) => {
+    const err = el.querySelector('.rg-field-error')!.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return err.bottom <= r.bottom + 0.5 && el.scrollHeight <= el.clientHeight + 1;
+  });
+  expect(fits).toBe(true);
+  await page.locator('#rg-discard').click();
+  await ctx.close();
+});
+
+test('an in-row remove re-checks for unsaved edits when confirmed', async ({ browser }) => {
+  const { ctx, page, id } = await login(browser, U.owner);
+  await openRegalia(page, id);
+  // A picked maker to try to remove.
+  if (!(await page.locator('.rg-maker', { hasText: MAKER_PERSONA }).count())) {
+    await page.locator('#rg-maker-search').click();
+    await page.locator('#rg-maker-search').pressSequentially('Regalia E2E Mak', { delay: 30 });
+    await page.locator('#rg-maker-results .kn-ac-item', { hasText: MAKER_PERSONA }).first().click();
+    await Promise.all([page.waitForEvent('load'), page.locator('#rg-maker-add').click()]);
+    await dismissWhatsNew(page);
+  }
+  const row = page.locator('.rg-maker', { hasText: MAKER_PERSONA });
+  await row.locator('.rg-maker-remove').click();
+  await expect(row.locator('.rg-confirm-yes')).toBeVisible();
+  // An edit made while the question is open.
+  await page.locator('.rg-tab[data-garment="belt"]').click();
+  const before = await field(page, 'belt_tail').inputValue();
+  await field(page, 'belt_tail').fill(before === '6.5' ? '6.75' : '6.5');
+  const sent: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('RegaliaAjax/removemaker')) sent.push(r.url()); });
+  await row.locator('.rg-confirm-yes').click();
+  await expect(page.locator('#rg-maker-msg')).toContainText('Save or discard');
+  await expect(row.locator('.rg-maker-remove')).toBeVisible();
+  expect(sent).toEqual([]);
+  await page.locator('#rg-discard').click();
+  // Then it goes through.
+  await row.locator('.rg-maker-remove').click();
+  await Promise.all([page.waitForEvent('load'), row.locator('.rg-confirm-yes').click()]);
+  await expect(page.locator('.rg-maker', { hasText: MAKER_PERSONA })).toHaveCount(0);
   await ctx.close();
 });
 
@@ -462,6 +560,33 @@ test('an officer with kingdom edit authority only manages coordinators in their 
   await input.press('Escape');
   await expect(panel.locator('#kn-rgc-results')).toBeHidden();
   await expect(overlay).toBeVisible();
+  // A search still on its way does not reopen the list after Escape: with the
+  // list open, type again (a slow search starts), then Escape.
+  await input.press('Backspace');
+  await input.press('o');
+  await expect(item).toBeVisible({ timeout: 10_000 });
+  await page.route(/KingdomAjax\/playersearch/, async (route) => { await new Promise((r) => setTimeout(r, 900)); await route.continue(); });
+  await input.press('Backspace');
+  await input.press('o');
+  await page.waitForTimeout(400);
+  await input.press('Escape');
+  await expect(panel.locator('#kn-rgc-results')).toBeHidden();
+  await page.waitForTimeout(1500);
+  await expect(panel.locator('#kn-rgc-results')).toBeHidden();
+  await expect(overlay).toBeVisible();
+  await page.unroute(/KingdomAjax\/playersearch/);
+  // Tab stays inside the modal, both ways.
+  await page.locator('#kn-rgc-close').focus();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    const where = await page.evaluate(() => (document.activeElement?.closest('#kn-rgc-overlay') ? 'inside' : (document.activeElement?.outerHTML || 'none').slice(0, 160)));
+    expect(where, `tab ${i + 1}`).toBe('inside');
+  }
+  await page.locator('#kn-rgc-close').focus();
+  await page.keyboard.press('Shift+Tab');
+  expect(await page.evaluate(() => !!document.activeElement?.closest('#kn-rgc-overlay'))).toBe(true);
+  // Tabbing in selected the query; put it back as typed.
+  await input.fill('Regalia E2E Co');
   await input.press('Backspace');
   await input.press('o');
   await expect(item).toBeVisible({ timeout: 10_000 });
@@ -578,7 +703,7 @@ test('a non-JSON reply on the work page is reported, not thrown', async ({ brows
   const { ctx, page } = await login(browser, U.maker);
   await page.goto('./index.php?Route=Regalia/work');
   await dismissWhatsNew(page);
-  await page.route(/RegaliaAjax\/done\//, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><html><body>Login</body></html>' }));
+  await page.route(/RegaliaAjax\/done\//, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: LOGIN_HTML }));
   await workRows(page).locator('.rg-work-done').click();
   await workRows(page).locator('.rg-confirm-yes').click();
   await expect(page.locator('#rg-work-msg')).toContainText(/sign in again/i);
@@ -595,7 +720,7 @@ test('a non-JSON reply on the work page is reported, not thrown', async ({ brows
 test('the Court Planner grants a ticked piece, and a notes-only save after done grants nothing', async ({ browser }) => {
   const owner = await ensureOwnerId(browser);
   const { ctx, page } = await login(browser, U.officer);
-  await page.goto(`./index.php?Route=Court/detail/${COURT}`);
+  await page.goto(`./index.php?Route=Court/detail/${await courtId(page)}`);
   await dismissWhatsNew(page);
   const line = page.locator('.cp-award-row', { hasText: 'Regalia E2E Owner' }).first();
   await expect(line).toBeVisible();
@@ -639,10 +764,20 @@ test('the Court Planner grants a ticked piece, and a notes-only save after done 
   await expect(pieces.locator('input:checked')).toHaveCount(1);
   const granted = await save();
   expect(granted.regalia_access).toBe('granted');
-  await expect(page.locator(`#cp-regalia-msg-${caid}`)).toBeHidden();
+  expect(granted.regalia_pieces_access).toEqual({ belt: 'open' });
+  await expect(page.locator(`#cp-regalia-msg-${caid}`)).toHaveText(/Measurement access given/);
+  await expect(page.locator(`#cp-regalia-access-${caid}`)).toHaveText('Measurement access: Belt: open');
   if (SHOTS) {
     fs.mkdirSync(SHOTS, { recursive: true });
     await page.locator(`#cp-aw-expand-${caid}`).screenshot({ path: path.join(SHOTS, 'court-regalia-1280-light.png') });
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await page.locator(`#cp-aw-expand-${caid}`).screenshot({ path: path.join(SHOTS, 'court-regalia-1280-dark.png') });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.locator(`#cp-regalia-pieces-${caid}`).scrollIntoViewIfNeeded();
+    await page.locator(`#cp-regalia-pieces-${caid}`).screenshot({ path: path.join(SHOTS, 'court-regalia-360-dark.png') });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    await page.setViewportSize({ width: 1280, height: 900 });
   }
 
   // Stored: after a reload the maker and the belt are still there.
@@ -652,6 +787,7 @@ test('the Court Planner grants a ticked piece, and a notes-only save after done 
   await expect(maker).toHaveValue(MAKER_PERSONA);
   await expect(pieces.locator('input[value="belt"]')).toBeChecked();
   await expect(pieces.locator('input:checked')).toHaveCount(1);
+  await expect(page.locator(`#cp-regalia-access-${caid} .cp-regalia-state[data-state="open"]`)).toHaveText('Belt: open');
 
   // The maker's work page lists it; the maker marks it done.
   const mk = await login(browser, U.maker);
@@ -673,6 +809,8 @@ test('the Court Planner grants a ticked piece, and a notes-only save after done 
   const notesOnly = await save();
   expect(notesOnly.regalia_access).not.toBe('granted');
   await expect(pieces.locator('input[value="belt"]')).toBeChecked();
+  // The ended grant stays visible on the line.
+  await expect(page.locator(`#cp-regalia-access-${caid}`)).toHaveText('Measurement access: Belt: ended');
 
   await mk.page.reload();
   await expect(workRows(mk.page)).toHaveCount(0);

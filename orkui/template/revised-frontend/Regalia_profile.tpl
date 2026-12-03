@@ -117,7 +117,8 @@ $rgStyleField = function (string $key, array $f, string $idPrefix) use ($rgCanEd
     $isNotes = substr($key, -6) === '_notes';
     $attrs = 'id="' . $h($id) . '" class="rg-input rg-text" data-key="' . $h($key) . '" data-kind="text" data-orig="' . $h($cur) . '" maxlength="' . (int) $MaxTextChars . '"';
     $control = $isNotes
-        ? '<textarea ' . $attrs . ' rows="3">' . $h($cur) . '</textarea>'
+        // The parser drops one newline right after <textarea>; this one, not the value's.
+        ? '<textarea ' . $attrs . ' rows="3">' . "\n" . $h($cur) . '</textarea>'
         : '<input type="text" ' . $attrs . ' autocomplete="off" value="' . $h($cur) . '">';
     return '<div class="rg-sfield' . ($isNotes ? ' rg-sfield-wide' : '') . '"><label class="rg-sfield-label" for="' . $h($id) . '">' . $h($f['label']) . '</label>'
         . $control . '<div class="rg-field-error" data-key="' . $h($key) . '" hidden></div>' . $updated . '</div>';
