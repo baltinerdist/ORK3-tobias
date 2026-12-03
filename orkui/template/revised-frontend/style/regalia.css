@@ -338,6 +338,15 @@ html[data-theme="dark"] .rg-pill-expired { background: rgba(252, 129, 129, .22);
 }
 html[data-theme="dark"] #theme_container .rg-page [data-tip]:hover::after,
 html[data-theme="dark"] #theme_container .rg-page [data-tip]:focus-visible::after { background: #edf2f7; color: #1a202c; }
+/* Stacked rows start their actions at the left edge, where a right-anchored
+   tip would run off the screen: open it from the actions cell's left edge. */
+@media (max-width: 600px) {
+    .rg-page table.rg-table td.rg-col-actions { position: relative; }
+    /* #theme_container outranks revised.css's [data-tip]:not(…) position rule. */
+    #theme_container .rg-page table.rg-table td.rg-col-actions [data-tip] { position: static; }
+    #theme_container .rg-page table.rg-table td.rg-col-actions [data-tip]:hover::after,
+    #theme_container .rg-page table.rg-table td.rg-col-actions [data-tip]:focus-visible::after { left: 0; right: auto; max-width: 100%; }
+}
 
 /* ---------- Maker's work list (Regalia_work.tpl, inside the .rp-* shell) ---------- */
 .rg-work.rp-root { padding-top: 10px; }
