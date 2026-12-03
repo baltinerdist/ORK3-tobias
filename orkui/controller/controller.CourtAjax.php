@@ -502,7 +502,9 @@ class Controller_CourtAjax extends Controller
     //       comma-separated garment keys), RowVersion (opt). Field edits only —
     //       never status (QW#4). A save that touches the regalia maker or pieces
     //       also answers regalia_access: granted | unchanged | refused | partial |
-    //       done | error, and (unless error) regalia_pieces_access {garment: state}.
+    //       done | error, regalia_granted [garment keys given] for a grant, and
+    //       (unless error) regalia_pieces_access {garment: state}. On error the
+    //       maker and pieces were left as they were.
     // -----------------------------------------------------------------------
     public function update_award($p = null)
     {
@@ -571,7 +573,7 @@ class Controller_CourtAjax extends Controller
 
         $result = $this->Court->update_award_with_regalia($uid, $court_award_id, $fields, $regaliaGarments, $expectedRowVersion);
         if ($result['Status'] !== 0 && isset($result['Access'])) {
-            // Only the regalia maker was sent, and it could not be saved.
+            // Only the regalia maker and pieces were sent, and they could not be saved.
             $this->jsonOut(['status' => 1, 'regalia_access' => $result['Access'], 'error' => $result['Error']]);
         }
         if ($result['Status'] !== 0 && $expectedRowVersion !== null) {
@@ -591,6 +593,9 @@ class Controller_CourtAjax extends Controller
         }
         if (isset($result['Error'])) {
             $out['regalia_message'] = $result['Error'];
+        }
+        if (isset($result['Granted'])) {
+            $out['regalia_granted'] = $result['Granted'];
         }
         if (isset($result['PiecesAccess'])) {
             $out['regalia_pieces_access'] = (object)$result['PiecesAccess'];

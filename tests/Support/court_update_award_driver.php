@@ -9,8 +9,8 @@ declare(strict_types=1);
  * argv[1] is JSON: {uid, post, failRegaliaRead}. failRegaliaRead swaps in a
  * database connection on which every query of the court pieces table throws, as
  * a failed read (or regalia tables not yet deployed) does. The save meets it in
- * Regalia::lockCourtMaker, inside Court::updateAwardWithRegalia's transaction;
- * everything else, the transaction included, runs on that real connection.
+ * Regalia::saveCourtLine's transaction, when it locks the line; everything
+ * else, the transaction included, runs on that real connection.
  */
 
 $in = json_decode($argv[1], true, 512, JSON_THROW_ON_ERROR);

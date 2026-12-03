@@ -540,4 +540,35 @@ final class RegaliaAccessTest extends TestCase
         $this->assertSame(1, Regalia::addCoordinator($princeOfficer, $p['principality'], $parentPlayer)['Status']);
         $this->assertSame(self::APPOINTED, Regalia::addCoordinator($princeOfficer, $p['principality'], $princePlayer));
     }
+
+    public function testAnAppointmentWhoseStandingCannotBeReadIsStillReportedAsMade(): void
+    {
+        $officer = $this->fixture->addKingdomOfficer($this->kingdom, $this->park);
+        $this->setStanding($officer, 0, 0);
+        $appointee = $this->player('appointee');
+        // Every read of the coordinator list fails; the appointment itself does not.
+        $failing = new class (DB_HOSTNAME, DB_DATABASE, DB_USERNAME, DB_PASSWORD) extends YapoMysql {
+            public function DataSet($sql)
+            {
+                if (str_contains($sql, 'regalia_coordinator c')) {
+                    throw new RuntimeException('read failed');
+                }
+
+                return parent::DataSet($sql);
+            }
+        };
+        $db = $GLOBALS['DB'];
+        $GLOBALS['DB'] = $failing;
+        $errorLog = ini_set('error_log', '/dev/null');
+        try {
+            $result = Regalia::addCoordinator($officer, $this->kingdom, $appointee);
+        } finally {
+            $GLOBALS['DB'] = $db;
+            ini_set('error_log', (string) $errorLog);
+        }
+
+        // Added, and its standing is unknown rather than guessed.
+        $this->assertSame(['Status' => 0], $result);
+        $this->assertSame(1, $this->fixture->count('regalia_coordinator', 'kingdom_id = ' . $this->kingdom . ' AND mundane_id = ' . $appointee));
+    }
 }

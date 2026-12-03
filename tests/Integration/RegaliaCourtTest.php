@@ -705,20 +705,28 @@ final class RegaliaCourtTest extends TestCase
         $officer = $this->officer();
         $maker = $this->player('maker');
         $line = $this->line($recipient);
-        $refused = $this->line($visitor);
+        $refused = $this->line($recipient);
+        $foreign = $this->line($visitor);
         $plain = $this->line($recipient);
         $this->save($officer, $line, $maker, ['head', 'sash', 'belt']);
-        $this->save($officer, $refused, $maker, ['belt']);
+        // An officer cannot make themselves the maker, so this line grants nothing.
+        $this->save($officer, $refused, $officer, ['belt']);
+        // The officer has no authority over a visitor from another kingdom.
+        $this->save($officer, $foreign, $maker, ['belt']);
         $ids = array_map('intval', array_column($this->rowsFor($line), 'assignment_id', 'garment'));
         Regalia::markDone($maker, $ids['sash']);
         $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . 'regalia_assignment SET expires_at = NOW() - INTERVAL 1 DAY WHERE assignment_id = ' . $ids['belt']);
 
+        // Only lines whose recipient the viewer may assign for show their states.
         $this->assertSame([
             $line => ['head' => 'open', 'sash' => 'ended', 'belt' => 'expired'],
             $refused => ['belt' => 'none'],
-        ], Regalia::courtPieceAccess($officer, [$line, $refused, $plain]));
-        // The recipient sees nothing about their own lines, nor does anyone logged out.
-        $this->assertSame([$refused => ['belt' => 'none']], Regalia::courtPieceAccess($recipient, [$line, $refused]));
+        ], Regalia::courtPieceAccess($officer, [$line, $refused, $foreign, $plain]));
+        // The recipient sees nothing about their own lines, nor does a court
+        // editor without authority over the recipient, nor anyone logged out.
+        $this->assertSame([], Regalia::courtPieceAccess($recipient, [$line, $refused, $foreign]));
+        $this->assertSame([], Regalia::courtPieceAccess($visitor, [$line, $refused]));
+        $this->assertSame([], Regalia::courtPieceAccess($maker, [$line, $refused, $foreign]));
         $this->assertSame([], Regalia::courtPieceAccess(0, [$line]));
 
         // A cancelled line reads as ended even before a hook ends its rows.
@@ -730,8 +738,103 @@ final class RegaliaCourtTest extends TestCase
         $rows = array_column($this->court->getCourtAwards($this->courtId, $officer), null, 'CourtAwardId');
         $this->assertEquals((object) ['head' => 'open', 'sash' => 'ended', 'belt' => 'expired'], $rows[$line]['RegaliaAccess']);
         $this->assertEquals((object) [], $rows[$plain]['RegaliaAccess']);
+        $this->assertEquals((object) [], $rows[$foreign]['RegaliaAccess']);
         $mine = array_column($this->court->getCourtAwards($this->courtId, $recipient), null, 'CourtAwardId');
         $this->assertEquals((object) [], $mine[$line]['RegaliaAccess']);
+    }
+
+    public function testAGrantSaysWhichPiecesItGave(): void
+    {
+        $recipient = $this->player();
+        $officer = $this->officer();
+        $first = $this->player('first');
+        $second = $this->player('second');
+        $line = $this->line($recipient);
+
+        $this->assertSame(['sash', 'belt'], $this->court->updateAwardWithRegalia($officer, $line, ['RegaliaMakerId' => $first], ['belt', 'sash'])['Granted']);
+        // Newly ticked: only the new piece.
+        $this->assertSame(['head'], $this->court->updateAwardWithRegalia($officer, $line, ['RegaliaMakerId' => $first], ['belt', 'sash', 'head'])['Granted']);
+        // A new maker: every ticked piece.
+        $this->assertSame(['head', 'sash', 'belt'], $this->court->updateAwardWithRegalia($officer, $line, ['RegaliaMakerId' => $second], ['belt', 'sash', 'head'])['Granted']);
+        $this->assertArrayNotHasKey('Granted', $this->court->updateAwardWithRegalia($officer, $line, ['Notes' => 'x', 'RegaliaMakerId' => $second], ['belt', 'sash', 'head']));
+    }
+
+    public function testAConcurrentMakerChangeCannotLandBetweenThisSavesWriteAndItsGrants(): void
+    {
+        $recipient = $this->player();
+        $officer = $this->officer();
+        $mine = $this->player('mine');
+        $theirs = $this->player('theirs');
+        $line = $this->line($recipient);
+        $pdo = $this->fixture->pdo();
+
+        // Another save, on its own connection, setting a different maker. It waits
+        // at most a second for this save's lock.
+        $outcome = '';
+        $otherSave = static function () use ($pdo, $line, $theirs, &$outcome): void {
+            $pdo->exec('SET SESSION innodb_lock_wait_timeout = 1');
+            try {
+                $done = $pdo->exec('UPDATE ' . DB_PREFIX . "court_award SET regalia_maker_id = {$theirs}, row_version = row_version + 1 WHERE court_award_id = {$line}");
+                $code = $done === false ? (int) ($pdo->errorInfo()[1] ?? 0) : 0;
+            } catch (PDOException $e) {
+                $code = (int) ($e->errorInfo[1] ?? 0);
+            } finally {
+                $pdo->exec('SET SESSION innodb_lock_wait_timeout = DEFAULT');
+            }
+            $outcome = $code === 0 ? 'landed' : ($code === 1205 ? 'blocked' : 'failed ' . $code);
+        };
+        // This save's connection runs the other save at the first statement after
+        // its maker write: the moment a separate grant step would read the line.
+        $db = new class (DB_HOSTNAME, DB_DATABASE, DB_USERNAME, DB_PASSWORD) extends YapoMysql {
+            public ?Closure $afterMakerWrite = null;
+            private bool $written = false;
+
+            public function DataSet($sql)
+            {
+                $this->interleave((string) $sql);
+
+                return parent::DataSet($sql);
+            }
+
+            public function ExecuteChecked($sql)
+            {
+                $this->interleave((string) $sql);
+
+                return parent::ExecuteChecked($sql);
+            }
+
+            private function interleave(string $sql): void
+            {
+                if ($this->written && $this->afterMakerWrite !== null) {
+                    $hook = $this->afterMakerWrite;
+                    $this->afterMakerWrite = null;
+                    $hook();
+                }
+                if (str_starts_with(ltrim($sql), 'UPDATE ' . DB_PREFIX . 'court_award SET') && str_contains($sql, 'regalia_maker_id')) {
+                    $this->written = true;
+                }
+            }
+        };
+        $db->afterMakerWrite = $otherSave;
+        $saved = $GLOBALS['DB'];
+        $GLOBALS['DB'] = $db;
+        try {
+            $result = (new Court())->updateAwardWithRegalia($officer, $line, ['RegaliaMakerId' => $mine], ['belt', 'sash']);
+        } finally {
+            $GLOBALS['DB'] = $saved;
+        }
+
+        // The other save had to wait until this one finished, write and grants alike.
+        $this->assertSame('blocked', $outcome);
+        $this->assertSame('granted', $result['Access']);
+        $this->assertSame([$mine, $mine], array_map('intval', array_column($this->rowsFor($line), 'maker_id')));
+
+        // It then lands after this save, and the court backstop ends this save's
+        // grants as the maker having changed.
+        $otherSave();
+        $this->assertSame('landed', $outcome);
+        Regalia::syncCourtAward($line);
+        $this->assertSame(2, $this->fixture->count('regalia_assignment', "court_award_id = {$line} AND maker_id = {$mine} AND end_reason = 'maker_changed'"));
     }
 
     public function testSuggestedGarmentsMatchWholeWordsOnly(): void

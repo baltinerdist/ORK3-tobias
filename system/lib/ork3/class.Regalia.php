@@ -370,7 +370,8 @@ class Regalia
      * player of that kingdom or of one of its principalities, and not a Legend
      * (Status 1). Appointing one already appointed changes nothing. On success
      * Active and Inactive say whether the row grants anything today, as
-     * coordinators() does.
+     * coordinators() does; both are left out when that cannot be read, since
+     * the appointment was made all the same.
      *
      * @return array{Status: int, Error?: string, Active?: bool, Inactive?: ''|'legend'|'moved'|'standing'}
      */
@@ -395,7 +396,13 @@ class Regalia
              VALUES ({$kingdomId}, {$mundaneId}, {$uid}, NOW())
              ON DUPLICATE KEY UPDATE mundane_id = mundane_id"
         );
-        $row = self::coordinatorRows($kingdomId, $mundaneId)[0] ?? [];
+        try {
+            $row = self::coordinatorRows($kingdomId, $mundaneId)[0] ?? [];
+        } catch (Throwable $e) {
+            // The appointment stands; only its standing is unknown.
+            error_log('Regalia: coordinator standing unreadable for kingdom ' . $kingdomId . ' (' . get_class($e) . ')');
+            $row = [];
+        }
 
         return ['Status' => 0] + array_intersect_key($row, ['Active' => 0, 'Inactive' => 0]);
     }
@@ -498,17 +505,53 @@ class Regalia
         if (!isset(RegaliaCatalog::GARMENTS[$garment])) {
             return self::refuse(1, 'Please choose a garment.');
         }
-        if ($makerId === $uid) {
-            return self::refuse(1, 'You cannot assign yourself as the maker. Ask another officer or regalia coordinator to record it.');
-        }
-        $maker = $makerId > 0 && $makerId !== $playerId ? self::mundaneRow($makerId) : null;
-        if ($maker === null || (int) $maker['is_legend'] !== 0 || !self::inGoodStanding($maker)) {
-            return self::refuse(1, 'That player cannot be assigned as the maker.');
+        $why = self::makerRefusal($uid, $playerId, $makerId);
+        if ($why !== null) {
+            return self::refuse(1, $why);
         }
         $courtAwardId = max(0, $courtAwardId);
         if ($courtAwardId > 0 && (self::courtLine($courtAwardId)['mundane_id'] ?? 0) !== $playerId) {
             return self::refuse(1, 'That court award is not for this player.');
         }
+
+        $notify = false;
+        $result = self::transaction($playerId, function () use ($uid, $playerId, $makerId, $garment, $courtAwardId, &$notify): array {
+            [$id, $notify] = self::insertAssignment($uid, $playerId, $makerId, $garment, $courtAwardId);
+
+            return ['Status' => 0, 'AssignmentId' => $id];
+        });
+
+        if ($notify && $result['Status'] === 0) {
+            self::notifyAssigned($playerId, $makerId, $garment);
+        }
+
+        return $result;
+    }
+
+    /** Why $makerId cannot be assigned by $uid to make for $playerId, or null if they can. */
+    private static function makerRefusal(int $uid, int $playerId, int $makerId): ?string
+    {
+        if ($makerId === $uid) {
+            return 'You cannot assign yourself as the maker. Ask another officer or regalia coordinator to record it.';
+        }
+        $maker = $makerId > 0 && $makerId !== $playerId ? self::mundaneRow($makerId) : null;
+        if ($maker === null || (int) $maker['is_legend'] !== 0 || !self::inGoodStanding($maker)) {
+            return 'That player cannot be assigned as the maker.';
+        }
+
+        return null;
+    }
+
+    /**
+     * The writes of assign(), once it has checked who may assign what: the
+     * open assignment for this source, or a new one. Opens no transaction (the
+     * caller holds the recipient's row); throws on failure.
+     *
+     * @return array{int, bool} the assignment id, and whether the maker should
+     *     be told (a new row, and no open access to the piece from elsewhere)
+     */
+    private static function insertAssignment(int $uid, int $playerId, int $makerId, string $garment, int $courtAwardId): array
+    {
         $quoted = self::quote($garment);
         $piece = "mundane_id = {$playerId} AND maker_id = {$makerId} AND garment = {$quoted} AND " . self::OPEN;
         $openId = static fn (): int => (int) (self::rows(
@@ -516,38 +559,35 @@ class Regalia
              WHERE {$piece} AND court_award_id = {$courtAwardId}"
         )[0]['id'] ?? 0);
 
-        $notify = false;
-        $result = self::transaction($playerId, function () use ($uid, $playerId, $makerId, $quoted, $courtAwardId, $piece, $openId, &$notify): array {
-            $id = $openId();
-            if ($id > 0) {
-                return ['Status' => 0, 'AssignmentId' => $id];
-            }
-            $notify = !self::rows('SELECT 1 FROM ' . DB_PREFIX . "regalia_assignment WHERE {$piece} LIMIT 1");
-            self::write(
-                'INSERT INTO ' . DB_PREFIX . "regalia_assignment
-                 (mundane_id, maker_id, garment, court_award_id, created_by, created_at, expires_at)
-                 VALUES ({$playerId}, {$makerId}, {$quoted}, {$courtAwardId}, {$uid}, NOW(), NOW() + INTERVAL 6 MONTH)"
-            );
-            // Read back by value: lastInsertId() is not trusted here.
-            $id = $openId();
-            if ($id <= 0) {
-                throw new RuntimeException('assignment not stored');
-            }
-
-            return ['Status' => 0, 'AssignmentId' => $id];
-        });
-
-        if ($notify && $result['Status'] === 0) {
-            $persona = (string) (self::mundaneRow($playerId)['persona'] ?? '');
-            Ork3::$Lib->notification->Add(
-                $makerId,
-                'regalia_assigned',
-                'You have been assigned to make a ' . RegaliaCatalog::GARMENTS[$garment] . ' for ' . $persona . '.',
-                (defined('UIR') ? UIR : '') . 'Regalia/work'
-            );
+        $id = $openId();
+        if ($id > 0) {
+            return [$id, false];
+        }
+        $notify = !self::rows('SELECT 1 FROM ' . DB_PREFIX . "regalia_assignment WHERE {$piece} LIMIT 1");
+        self::write(
+            'INSERT INTO ' . DB_PREFIX . "regalia_assignment
+             (mundane_id, maker_id, garment, court_award_id, created_by, created_at, expires_at)
+             VALUES ({$playerId}, {$makerId}, {$quoted}, {$courtAwardId}, {$uid}, NOW(), NOW() + INTERVAL 6 MONTH)"
+        );
+        // Read back by value: lastInsertId() is not trusted here.
+        $id = $openId();
+        if ($id <= 0) {
+            throw new RuntimeException('assignment not stored');
         }
 
-        return $result;
+        return [$id, $notify];
+    }
+
+    /** Tell the maker, and only the maker, of a new assignment. */
+    private static function notifyAssigned(int $playerId, int $makerId, string $garment): void
+    {
+        $persona = (string) (self::mundaneRow($playerId)['persona'] ?? '');
+        Ork3::$Lib->notification->Add(
+            $makerId,
+            'regalia_assigned',
+            'You have been assigned to make a ' . RegaliaCatalog::GARMENTS[$garment] . ' for ' . $persona . '.',
+            (defined('UIR') ? UIR : '') . 'Regalia/work'
+        );
     }
 
     /**
@@ -661,21 +701,85 @@ class Regalia
     }
 
     /**
-     * The regalia maker (0 for none) of a court line about to be saved, holding
-     * the line's row until the caller's transaction ends, so no other save can
-     * change the maker in between. Throws when it, or the line's stored pieces,
-     * cannot be read: the save must then leave the maker alone.
+     * One Court Planner save of a line that sends its regalia maker or pieces
+     * (spec §7), all in one transaction: $writeFields (the line's field write,
+     * true when it wrote the row) and then the regalia half, applyCourtSave().
+     * The recipient's row and the line's row are locked first, as assign()
+     * locks the recipient, so no other save can change the maker between this
+     * save's write and its grants, and the grants are only ever for the maker
+     * and recipient this save wrote.
+     *
+     * Null, with nothing written, when the line is gone or $writeFields wrote
+     * nothing (a stale row_version). Otherwise as applyCourtSave(). Throws, with
+     * nothing written, when any of it fails (the regalia tables unreadable, a
+     * lost lock): the caller may then save its other fields without the maker.
+     *
+     * @param list<string>|null $garments the ticked pieces; null when not sent
+     * @param callable(): bool $writeFields
+     * @return array{Access: 'granted'|'unchanged'|'refused'|'partial'|'done', Error?: string, Granted?: list<string>}|null
      */
-    public static function lockCourtMaker(int $courtAwardId): int
+    public static function saveCourtLine(int $uid, int $courtAwardId, ?array $garments, callable $writeFields): ?array
     {
-        $line = self::rows(
-            'SELECT IFNULL(regalia_maker_id, 0) AS regalia_maker_id FROM '
-            . DB_PREFIX . 'court_award WHERE court_award_id = ' . $courtAwardId . ' FOR UPDATE'
-        );
-        // Pieces that cannot be read (tables not deployed yet) stop the maker write too.
-        self::courtPieces([$courtAwardId]);
+        global $DB;
+        $notify = [];
+        $DB->BeginTrans();
+        try {
+            $before = self::lockCourtLine($courtAwardId);
+            if ($before === null || !$writeFields()) {
+                $DB->RollbackTrans();
 
-        return (int) ($line[0]['regalia_maker_id'] ?? 0);
+                return null;
+            }
+            $result = self::applyCourtSave($uid, $courtAwardId, $before, $garments, $notify);
+            if (!$DB->CommitTrans()) {
+                throw new RuntimeException('commit failed');
+            }
+        } catch (Throwable $e) {
+            $DB->RollbackTrans();
+            throw $e;
+        }
+        // Committed: a notice that fails must not read as a failed save.
+        foreach ($notify as [$playerId, $makerId, $garment]) {
+            try {
+                self::notifyAssigned($playerId, $makerId, $garment);
+            } catch (Throwable $e) {
+                error_log('Regalia: assignment notice failed for line ' . $courtAwardId . ' (' . get_class($e) . ')');
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Lock a court line for saveCourtLine(): its recipient's row, then its own.
+     * Null when the line does not exist. Throws when it, or its stored pieces,
+     * cannot be read, or its recipient changed while it was being locked.
+     *
+     * @return array{MakerId: int, RecipientId: int, Garments: list<string>}|null
+     */
+    private static function lockCourtLine(int $courtAwardId): ?array
+    {
+        $recipient = (int) (self::courtLine($courtAwardId)['mundane_id'] ?? 0);
+        if ($recipient <= 0) {
+            return null;
+        }
+        self::rows('SELECT 1 FROM ' . DB_PREFIX . 'mundane WHERE mundane_id = ' . $recipient . ' FOR UPDATE');
+        $line = self::rows(
+            'SELECT mundane_id, IFNULL(regalia_maker_id, 0) AS regalia_maker_id FROM '
+            . DB_PREFIX . 'court_award WHERE court_award_id = ' . $courtAwardId . ' FOR UPDATE'
+        )[0] ?? null;
+        if ($line === null) {
+            return null;
+        }
+        if ((int) $line['mundane_id'] !== $recipient) {
+            throw new RuntimeException('court line recipient changed');
+        }
+
+        return [
+            'MakerId' => (int) $line['regalia_maker_id'],
+            'RecipientId' => $recipient,
+            'Garments' => self::courtPieces([$courtAwardId])[$courtAwardId] ?? [],
+        ];
     }
 
     /**
@@ -718,9 +822,10 @@ class Regalia
      * Only the line's own assignments to its current maker count, so nothing
      * about other sources shows; a line the court has cancelled or marked done
      * reads as ended even before its rows are. Lines without a maker or pieces
-     * are left out, and so is every line whose recipient is $viewer: the
-     * recipient never learns of assignments. Reads only. Callers show it only
-     * to someone who may see the lines' pieces.
+     * are left out, and so is every line whose recipient $viewer may not assign
+     * makers for (access() CanAssign): the recipient never learns of
+     * assignments, and a court editor without authority over the recipient
+     * sees nothing of them. Reads only.
      *
      * @param list<int> $courtAwardIds
      * @return array<int, array<string, 'open'|'expired'|'ended'|'none'>>
@@ -733,7 +838,7 @@ class Regalia
         }
         $p = DB_PREFIX;
         $rows = self::rows(
-            "SELECT ca.court_award_id, p.garment,
+            "SELECT ca.court_award_id, ca.mundane_id, p.garment,
                     (ca.status = 'cancelled' OR ca.regalia_status = 2) AS is_closed,
                     MAX(a.assignment_id IS NOT NULL) AS was_granted,
                     MAX(a.assignment_id IS NOT NULL AND a.ended_at IS NULL AND a.expires_at > NOW()) AS is_open,
@@ -744,10 +849,16 @@ class Regalia
                ON a.court_award_id = ca.court_award_id AND a.maker_id = ca.regalia_maker_id AND a.garment = p.garment
              WHERE ca.court_award_id IN (" . implode(',', $ids) . ")
                AND ca.regalia_maker_id > 0 AND ca.mundane_id <> {$viewer}
-             GROUP BY ca.court_award_id, p.garment, ca.status, ca.regalia_status"
+             GROUP BY ca.court_award_id, ca.mundane_id, p.garment, ca.status, ca.regalia_status"
         );
         $found = [];
+        $mayAssign = [];
         foreach ($rows as $row) {
+            $recipient = (int) $row['mundane_id'];
+            $mayAssign[$recipient] ??= self::canAssign($viewer, $recipient);
+            if (!$mayAssign[$recipient]) {
+                continue;
+            }
             $state = match (true) {
                 (int) $row['was_granted'] !== 1 => 'none',
                 (int) $row['is_closed'] === 1 => 'ended',
@@ -770,11 +881,11 @@ class Regalia
     }
 
     /**
-     * Apply the regalia half of one Court Planner award save (spec §7). Called
-     * by Court::updateAwardWithRegalia after it has written the maker, with the
-     * maker the line had before that write. $garments is the ticked set as sent (unknown keys
-     * are dropped); null means the client did not send it, so the stored pieces
-     * stand.
+     * The regalia half of saveCourtLine(), inside its transaction, after the
+     * field write: $before is the line as lockCourtLine() read it before that
+     * write. $garments is the ticked set as sent (unknown keys are dropped);
+     * null means the client did not send it, so the stored pieces stand.
+     * Opens no transaction; throws on failure.
      *
      * The pieces are stored with the line whoever saves. Open assignments from
      * this line whose maker or garment no longer matches end. New assignments
@@ -783,85 +894,96 @@ class Regalia
      * (a notes edit) never recreates or extends access that expired, was marked
      * done or was removed. When something would be created, Access says:
      * 'refused' when nothing was granted because $uid is not an officer or
-     * coordinator over the recipient (or the maker cannot be assigned; Error
-     * says why), 'partial' when some pieces were granted before one failed
-     * (Error names both), 'done' when the line's regalia tracking is done, else
-     * 'granted'. Status 1 when the line does not exist or could not be written.
+     * coordinator over the recipient (or the maker cannot be assigned, or no
+     * piece could be stored; Error says why), 'partial' when some pieces were
+     * granted before one failed (Error names both), 'done' when the line's
+     * regalia tracking is done, else 'granted'. Granted lists the pieces given
+     * (for 'granted' and 'partial'). Each new grant whose maker must hear of it
+     * is added to $notify, to send once the transaction commits.
      *
+     * @param array{MakerId: int, RecipientId: int, Garments: list<string>} $before
      * @param list<string>|null $garments
-     * @return array{Status: int, Access?: 'granted'|'unchanged'|'refused'|'partial'|'done', Error?: string}
+     * @param list<array{int, int, string}> $notify recipient, maker, garment
+     * @return array{Access: 'granted'|'unchanged'|'refused'|'partial'|'done', Error?: string, Granted?: list<string>}
      */
-    public static function applyCourtSave(int $uid, int $courtAwardId, int $previousMakerId, ?array $garments): array
+    private static function applyCourtSave(int $uid, int $courtAwardId, array $before, ?array $garments, array &$notify): array
     {
-        $line = $courtAwardId > 0 ? self::courtLine($courtAwardId) : null;
-        if ($line === null) {
-            return self::refuse(1, 'That court award was not found.');
+        // Read under the lock this save holds, so it is the maker it wrote.
+        $line = self::courtLine($courtAwardId);
+        if ($line === null || $line['mundane_id'] !== $before['RecipientId']) {
+            throw new RuntimeException('court line changed under its lock');
         }
         $makerId = (int) $line['regalia_maker_id'];
-        $recipient = (int) $line['mundane_id'];
-        $stored = self::courtPieces([$courtAwardId])[$courtAwardId] ?? [];
+        $recipient = $before['RecipientId'];
+        $stored = $before['Garments'];
         $wanted = $garments === null ? $stored : self::garmentKeys($garments);
 
-        $saved = self::transaction($recipient, function () use ($uid, $courtAwardId, $makerId, $stored, $wanted): array {
-            if ($wanted !== $stored) {
-                self::write('DELETE FROM ' . DB_PREFIX . "regalia_court_piece WHERE court_award_id = {$courtAwardId}");
-                foreach ($wanted as $garment) {
-                    self::write(
-                        'INSERT INTO ' . DB_PREFIX . 'regalia_court_piece (court_award_id, garment) VALUES ('
-                        . $courtAwardId . ', ' . self::quote($garment) . ')'
-                    );
-                }
+        if ($wanted !== $stored) {
+            self::write('DELETE FROM ' . DB_PREFIX . "regalia_court_piece WHERE court_award_id = {$courtAwardId}");
+            foreach ($wanted as $garment) {
+                self::write(
+                    'INSERT INTO ' . DB_PREFIX . 'regalia_court_piece (court_award_id, garment) VALUES ('
+                    . $courtAwardId . ', ' . self::quote($garment) . ')'
+                );
             }
-            $kept = $wanted ? 'a.garment NOT IN (' . implode(', ', array_map(static fn (string $g): string => self::quote($g), $wanted)) . ')' : '1 = 1';
-            self::write(
-                'UPDATE ' . DB_PREFIX . "regalia_assignment a
-                 SET a.end_reason = IF(a.maker_id <> {$makerId}, 'maker_changed', 'unticked'),
-                     a.ended_at = NOW(), a.ended_by = {$uid}
-                 WHERE a.court_award_id = {$courtAwardId} AND a.ended_at IS NULL
-                   AND (a.maker_id <> {$makerId} OR {$kept})"
-            );
-
-            return ['Status' => 0];
-        });
-        if ($saved['Status'] !== 0) {
-            return $saved;
         }
+        $kept = $wanted ? 'a.garment NOT IN (' . implode(', ', array_map(static fn (string $g): string => self::quote($g), $wanted)) . ')' : '1 = 1';
+        self::write(
+            'UPDATE ' . DB_PREFIX . "regalia_assignment a
+             SET a.end_reason = IF(a.maker_id <> {$makerId}, 'maker_changed', 'unticked'),
+                 a.ended_at = NOW(), a.ended_by = {$uid}
+             WHERE a.court_award_id = {$courtAwardId} AND a.ended_at IS NULL
+               AND (a.maker_id <> {$makerId} OR {$kept})"
+        );
         self::syncCourtAward($courtAwardId);
 
-        $create = $makerId <= 0 ? [] : ($makerId !== $previousMakerId ? $wanted : array_values(array_diff($wanted, $stored)));
+        $create = $makerId <= 0 ? [] : ($makerId !== $before['MakerId'] ? $wanted : array_values(array_diff($wanted, $stored)));
         if (!$create || $line['status'] === 'cancelled') {
-            return ['Status' => 0, 'Access' => 'unchanged'];
+            return ['Access' => 'unchanged'];
         }
         if ((int) $line['regalia_status'] === 2) {
-            return ['Status' => 0, 'Access' => 'done'];
+            return ['Access' => 'done'];
         }
         if (!self::access($uid, $recipient)['CanAssign']) {
             return [
-                'Status' => 0,
                 'Access' => 'refused',
                 'Error' => 'Maker credited, but no measurement access was given: only an officer or regalia coordinator over this player can grant it.',
             ];
         }
+        $why = self::makerRefusal($uid, $recipient, $makerId);
+        if ($why !== null) {
+            return ['Access' => 'refused', 'Error' => 'Maker credited, but no measurement access was given: ' . $why];
+        }
         $granted = [];
         foreach ($create as $garment) {
-            $made = self::assign($uid, $recipient, $makerId, $garment, $courtAwardId);
-            if ($made['Status'] !== 0) {
+            // A piece that cannot be stored undoes only itself. If the savepoint
+            // is gone too (the transaction was lost), the whole save fails.
+            self::write('SAVEPOINT regalia_court_piece');
+            try {
+                [, $isNew] = self::insertAssignment($uid, $recipient, $makerId, $garment, $courtAwardId);
+            } catch (Throwable $e) {
+                self::write('ROLLBACK TO SAVEPOINT regalia_court_piece');
+                error_log('Regalia: court grant failed for line ' . $courtAwardId . ' (' . get_class($e) . ')');
+                $failed = 'That could not be saved, so nothing was changed. Please try again.';
                 if (!$granted) {
-                    return ['Status' => 0, 'Access' => 'refused', 'Error' => 'Maker credited, but no measurement access was given: ' . $made['Error']];
+                    return ['Access' => 'refused', 'Error' => 'Maker credited, but no measurement access was given: ' . $failed];
                 }
                 $label = static fn (array $keys): string => implode(', ', array_map(static fn (string $g): string => explode(' / ', RegaliaCatalog::GARMENTS[$g])[0], $keys));
 
                 return [
-                    'Status' => 0,
                     'Access' => 'partial',
                     'Error' => 'Measurement access was given for ' . $label($granted) . ', but not for '
-                        . $label(array_values(array_diff($create, $granted))) . ': ' . $made['Error'],
+                        . $label(array_values(array_diff($create, $granted))) . ': ' . $failed,
+                    'Granted' => $granted,
                 ];
+            }
+            if ($isNew) {
+                $notify[] = [$recipient, $makerId, $garment];
             }
             $granted[] = $garment;
         }
 
-        return ['Status' => 0, 'Access' => 'granted'];
+        return ['Access' => 'granted', 'Granted' => $granted];
     }
 
     /**
@@ -1196,6 +1318,25 @@ class Regalia
         );
 
         return ['Status' => 0];
+    }
+
+    /**
+     * access()'s CanAssign, by reads alone: an officer over the player, or a
+     * coordinator over them in good standing; never over their own profile or
+     * a Legend's.
+     */
+    private static function canAssign(int $viewer, int $playerId): bool
+    {
+        if ($viewer <= 0 || $playerId <= 0 || $viewer === $playerId) {
+            return false;
+        }
+        $player = self::mundaneRow($playerId);
+        if ($player === null || (int) $player['is_legend'] !== 0) {
+            return false;
+        }
+
+        return self::officerOver($viewer, $player)
+            || (self::inGoodStanding(self::mundaneRow($viewer)) && self::coordinatorOver($viewer, $player));
     }
 
     /** @param array<string, mixed> $player a mundaneRow() */

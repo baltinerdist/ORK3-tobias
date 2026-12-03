@@ -3256,13 +3256,39 @@ $_total_awards = count($courtAwards ?? []);
             if (suggested.indexOf(cb.value) !== -1) cb.checked = true;
         });
     }
-    function cpRegaliaShowAccess(caid, access, message) {
+    // "Belt", "Belt and Sash", "Head, Belt and Sash" from garment keys.
+    function cpRegaliaPieceNames(keys) {
+        var names = (Array.isArray(keys) ? keys : []).filter(function(k) {
+            return Object.prototype.hasOwnProperty.call(cpRegaliaGarmentOptions, k);
+        }).map(function(k) { return String(cpRegaliaGarmentOptions[k]).split(' / ')[0]; });
+        if (names.length < 2) return names.join('');
+        return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+    }
+    // The maker and pieces were not saved: show what is stored again, not the
+    // unsaved choice, so the message's "choose them again" is what the field says.
+    function cpRegaliaRestoreStored(caid) {
+        var am = courtAwards.find(function(x) { return String(x.CourtAwardId) === String(caid); });
+        var rmText = gid('cp-regalia-maker-text-' + caid);
+        var rmId   = gid('cp-regalia-maker-id-' + caid);
+        if (am) {
+            if (rmText) rmText.value = am.RegaliaMakerPersona || '';
+            if (rmId)   rmId.value   = am.RegaliaMakerId || 0;
+        }
+        var group = gid('cp-regalia-pieces-' + caid);
+        if (group && group.dataset.known === '1') {
+            cpRegaliaSetPieces(caid, group.dataset.stored ? group.dataset.stored.split(',') : []);
+        }
+    }
+    function cpRegaliaShowAccess(caid, access, message, granted) {
         var el = gid('cp-regalia-msg-' + caid);
         if (!el) return;
         var text = '';
         var tone = 'warn';
         if (access === 'granted') {
-            text = 'Measurement access given: the maker can now see the newly ticked pieces.';
+            var names = cpRegaliaPieceNames(granted);
+            text = names !== ''
+                ? 'Measurement access given: the maker can now see the ' + names + ' measurements.'
+                : 'Measurement access given for the ticked pieces.';
             tone = 'ok';
         } else if (access === 'partial') {
             text = message || 'Measurement access was given for some pieces only.';
@@ -3271,7 +3297,7 @@ $_total_awards = count($courtAwards ?? []);
         } else if (access === 'done') {
             text = 'Regalia is marked done for this award, so no measurement access was given.';
         } else if (access === 'error') {
-            text = message || 'The award was saved, but its regalia pieces were not. Please save again.';
+            text = message || 'The award was saved, but its regalia maker and pieces could not be, so they were left as they were. Please choose them again and save.';
         }
         // Boxes still disabled because the stored pieces could not be read: keep
         // saying so rather than clearing the notice.
@@ -3331,17 +3357,27 @@ $_total_awards = count($courtAwards ?? []);
                 // Guarded write won: the server row is now old+1. update_award does not
                 // return the new token, so bump locally (the heartbeat also reconciles it).
                 cpBumpRowVersion(caid);
-                // 'error': the pieces were not stored, so the row keeps what it knew.
+                // 'error': neither the maker nor the pieces were stored, so the row
+                // goes back to what it knew; otherwise both now are what was sent.
                 var am = courtAwards.find(function(x) { return String(x.CourtAwardId) === String(caid); });
-                if (pieces && d.regalia_access !== 'error') {
-                    cpRegaliaSetPieces(caid, pieces);
-                    if (am) am.RegaliaGarments = pieces;
+                if (d.regalia_access === 'error') {
+                    cpRegaliaRestoreStored(caid);
+                } else {
+                    if (pieces) {
+                        cpRegaliaSetPieces(caid, pieces);
+                        if (am) am.RegaliaGarments = pieces;
+                    }
+                    if (am && regaliaMakerEl && d.RegaliaMakerId !== undefined) {
+                        var rmTextEl = gid('cp-regalia-maker-text-' + caid);
+                        am.RegaliaMakerId = (parseInt(d.RegaliaMakerId, 10) || 0) || null;
+                        am.RegaliaMakerPersona = am.RegaliaMakerId && rmTextEl ? rmTextEl.value : '';
+                    }
                 }
                 if (d.regalia_pieces_access) {
                     cpRegaliaSetAccess(caid, d.regalia_pieces_access);
                     if (am) am.RegaliaAccess = d.regalia_pieces_access;
                 }
-                cpRegaliaShowAccess(caid, d.regalia_access, d.regalia_message);
+                cpRegaliaShowAccess(caid, d.regalia_access, d.regalia_message, d.regalia_granted);
                 // Update Pass-to-Local badge in row header — but ONLY when this
                 // save actually carried the flag. On a kingdom court the checkbox
                 // does not render, so ptl is a meaningless 0; syncing on it would
@@ -3382,6 +3418,10 @@ $_total_awards = count($courtAwards ?? []);
                 // Flash save confirmation
                 var btn = document.querySelector('#cp-aw-expand-' + caid + ' .cp-expand-actions .cp-btn-primary');
                 if (btn) { var orig = btn.innerHTML; btn.innerHTML = '<i class="fas fa-check"></i> Saved'; setTimeout(function() { btn.innerHTML = orig; }, 1500); }
+            } else if (d && d.regalia_access === 'error') {
+                // Nothing was saved: the maker and pieces go back to what is stored.
+                cpRegaliaRestoreStored(caid);
+                cpRegaliaShowAccess(caid, 'error', d.error);
             } else if (!d._postFailed) {
                 cpAlert(d.error || 'Could not save.');
             }

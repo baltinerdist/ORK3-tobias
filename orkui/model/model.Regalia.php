@@ -112,11 +112,6 @@ class Model_Regalia extends Model
         return Regalia::makers($uid);
     }
 
-    public function can_manage_coordinators(int $uid, int $kingdomId): bool
-    {
-        return Regalia::canManageCoordinators($uid, $kingdomId);
-    }
-
     public function add_coordinator(int $uid, int $kingdomId, int $mundaneId): array
     {
         return Regalia::addCoordinator($uid, $kingdomId, $mundaneId);

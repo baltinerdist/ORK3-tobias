@@ -522,7 +522,9 @@
                     search.value = '';
                     hidden.value = '';
                     picked = '';
-                    say(msg, r.active === false ? 'Coordinator added, but inactive for now.' : 'Coordinator added.', false);
+                    // active is null when their standing could not be read just now.
+                    say(msg, r.active === false ? 'Coordinator added, but inactive for now.'
+                        : (r.active === true ? 'Coordinator added.' : 'Coordinator added. Reload the page to see whether they are active.'), false);
                     return;
                 }
                 addBtn.disabled = false;
