@@ -21,3 +21,13 @@ Anything still empty is left out of the video, so a missing number never shows a
 - `"source"`: where a release stat comes from, as Release > Feature > Metric on the admin Release Utilization report. It is a note only and is never shown.
 
 `rank` items take `{"name": "...", "note": "...", "value": 123}` (`note` and `value` optional, five fit well). `names` items are plain strings, and the big number is the length of the list.
+
+`section` is a chapter card. `facts` is a headline over two to four `{"value", "label", "note"}` entries whose values are text, shown exactly as written. Both take an `icon` name from `ICONS` in `index.html`.
+
+## Music shorter than the video
+
+`--audio` simply restarts a short track. For a clean loop, stretch it first, then set the closing slide's `seconds` so the video matches the length it prints (needs numpy):
+
+```
+python3 tools/ork-wrapped/loop-music.py track.mp3 295 tools/ork-wrapped/build/music.wav
+```

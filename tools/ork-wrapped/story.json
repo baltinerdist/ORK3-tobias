@@ -2,21 +2,21 @@
   "year": 2026,
   "slides": [
     { "type": "intro",
-      "seconds": 4,
+      "seconds": 7,
       "colors": ["#2a0f0a", "#8f1d1f", "#f15523"],
       "kicker": "The Online Record Keeper",
       "title": "2026 Wrapped",
       "sub": "We kept your records. Here's ours." },
 
     { "type": "roll",
-      "seconds": 5,
+      "seconds": 8,
       "colors": ["#1b1030", "#4b1f7a", "#c2418f"],
       "value": 9,
       "unit": "releases this year",
       "items": ["Dragon", "Owl", "Mask", "Rose", "Walker", "Hydra", "Crown", "Garber", "Dragon II"] },
 
     { "type": "release",
-      "seconds": 5,
+      "seconds": 8,
       "colors": ["#3a0d0d", "#a3201f", "#f7941d"],
       "art": "profile",
       "name": "Dragon",
@@ -28,7 +28,7 @@
       ] },
 
     { "type": "release",
-      "seconds": 5,
+      "seconds": 8,
       "colors": ["#0b1026", "#1f2a5c", "#4d5fb3"],
       "art": "dark",
       "name": "Owl",
@@ -40,7 +40,7 @@
       ] },
 
     { "type": "release",
-      "seconds": 5,
+      "seconds": 8,
       "colors": ["#2b0a3d", "#7b2cbf", "#ff6fb5"],
       "art": "nameplate",
       "name": "Mask",
@@ -53,7 +53,7 @@
       ] },
 
     { "type": "release",
-      "seconds": 5,
+      "seconds": 8,
       "colors": ["#3d0a1e", "#b3154a", "#ff7a7a"],
       "art": "qr",
       "name": "Rose",
@@ -66,7 +66,7 @@
       ] },
 
     { "type": "release",
-      "seconds": 5,
+      "seconds": 8,
       "colors": ["#06281f", "#0f6b4f", "#5fd08a"],
       "art": "quiz",
       "name": "Walker",
@@ -79,7 +79,7 @@
       ] },
 
     { "type": "release",
-      "seconds": 5,
+      "seconds": 8,
       "colors": ["#04222e", "#0b5f78", "#3cc7c4"],
       "art": "devices",
       "name": "Hydra",
@@ -91,7 +91,7 @@
       ] },
 
     { "type": "release",
-      "seconds": 5,
+      "seconds": 8,
       "colors": ["#2e1c02", "#9a6508", "#f3c13a"],
       "art": "court",
       "name": "Crown",
@@ -104,7 +104,7 @@
       ] },
 
     { "type": "release",
-      "seconds": 5,
+      "seconds": 8,
       "colors": ["#0c1d3f", "#1d4fa8", "#56b4f5"],
       "art": "poll",
       "name": "Garber",
@@ -117,7 +117,7 @@
       ] },
 
     { "type": "release",
-      "seconds": 5.5,
+      "seconds": 8.5,
       "colors": ["#2a1408", "#7a3b14", "#e0a458"],
       "art": "scroll",
       "name": "Dragon II",
@@ -129,7 +129,7 @@
       ] },
 
     { "type": "bars",
-      "seconds": 5.5,
+      "seconds": 8.5,
       "colors": ["#1a0b0b", "#5c1a14", "#d9481c"],
       "value": 2546,
       "unit": "code changes",
@@ -138,7 +138,7 @@
       "data": [6, 67, 238, 264, 358, 174, 301, 166, 329, 395, 175, 73] },
 
     { "type": "number",
-      "seconds": 4.5,
+      "seconds": 7.5,
       "colors": ["#06281f", "#0f6b4f", "#5fd08a"],
       "kicker": "Out on the field, you signed in",
       "value": 224863,
@@ -146,7 +146,7 @@
       "sub": "19,714 different players" },
 
     { "type": "rank",
-      "seconds": 6,
+      "seconds": 9,
       "colors": ["#0c1d3f", "#1d4fa8", "#56b4f5"],
       "kicker": "What you played",
       "title": "Top classes",
@@ -160,7 +160,7 @@
       "sub": "By sign-ins, not counting Color. Some kingdoms' rules push Warrior higher." },
 
     { "type": "rank",
-      "seconds": 6,
+      "seconds": 9,
       "colors": ["#3d0a1e", "#b3154a", "#ff7a7a"],
       "kicker": "Where you gathered",
       "title": "Largest events",
@@ -174,14 +174,14 @@
       "sub": "By players signed in" },
 
     { "type": "names",
-      "seconds": 6,
+      "seconds": 9,
       "colors": ["#04222e", "#0b5f78", "#3cc7c4"],
       "kicker": "New on the map",
       "unit": "new parks",
       "items": ["Aconitum", "Ashfall Reach", "Badger's Borough", "Borealis Gardens", "Castle Fern", "Cryptid Zoo", "Drake-Moss Moors", "Emerald Pastures", "Evergreen Ridge", "Everspring Hollow", "Fae Lake", "Frostfel", "Frostvein", "Hammer's Reach", "Jolly Peaks", "Keg's Landing", "Koi Springs", "North Star Fjord", "Obsidian Spearhead", "Puffcap Hollow", "Redhill", "Watchers Keep", "Woodland Chasm"] },
 
     { "type": "number",
-      "seconds": 4.5,
+      "seconds": 7.5,
       "colors": ["#2e1c02", "#9a6508", "#f3c13a"],
       "kicker": "You earned",
       "value": 31565,
@@ -189,15 +189,197 @@
       "sub": "shared by 6,285 players" },
 
     { "type": "number",
-      "seconds": 4.5,
+      "seconds": 7.5,
       "colors": ["#2b0a3d", "#7b2cbf", "#ff6fb5"],
       "kicker": "And we welcomed",
       "value": 8802,
       "unit": "new players",
       "sub": "signing in for the very first time" },
 
+    { "type": "section",
+      "seconds": 6.5,
+      "colors": ["#0c1420", "#22384f", "#4f86a8"],
+      "icon": "server",
+      "title": "Under the hood",
+      "sub": "The ORK's year, from the server room to the sky" },
+
+    { "type": "facts",
+      "seconds": 8,
+      "colors": ["#2e0f08", "#7a2c12", "#e0702a"],
+      "icon": "people",
+      "title": "You showed up",
+      "facts": [
+        {"value": "60,000", "label": "people, give or take"},
+        {"value": "245,000", "label": "visits"},
+        {"value": "2 million", "label": "pages read"}
+      ] },
+
+    { "type": "facts",
+      "seconds": 8,
+      "colors": ["#04241c", "#0a4f3c", "#3fae7f"],
+      "icon": "robot",
+      "title": "The robots showed up too",
+      "facts": [
+        {"value": "54 million", "label": "knocks at the front door"},
+        {"value": "11.6 million", "label": "bots turned away"}
+      ],
+      "sub": "We keep the door shut so you don't have to wait." },
+
+    { "type": "facts",
+      "seconds": 7.5,
+      "colors": ["#120f33", "#322c80", "#6f6be0"],
+      "icon": "phone",
+      "title": "The ORK fits in your pocket",
+      "facts": [
+        {"value": "2 of 3", "label": "visits came from a phone"},
+        {"value": "5.5 min", "label": "per visit on a phone"},
+        {"value": "9 min", "label": "per visit on a desktop"}
+      ] },
+
+    { "type": "facts",
+      "seconds": 7.5,
+      "colors": ["#24022a", "#55085c", "#b54bb8"],
+      "icon": "calendar",
+      "title": "Sunday is ORK day",
+      "facts": [
+        {"value": "Sunday", "label": "busiest day of the week"},
+        {"value": "Friday", "label": "quietest, with 40% fewer visits"}
+      ] },
+
+    { "type": "rank",
+      "seconds": 8.5,
+      "colors": ["#0c1420", "#22384f", "#4f86a8"],
+      "kicker": "Visits by state and province",
+      "title": "Texas, you win. Barely.",
+      "items": [
+        {"name": "Texas", "value": "28.6k"},
+        {"name": "Washington", "value": "26.5k"},
+        {"name": "California", "value": "21.7k"},
+        {"name": "Florida", "value": "13.9k"},
+        {"name": "Oregon", "value": "13.8k"}
+      ],
+      "sub": "Rematch in 2027?" },
+
+    { "type": "rank",
+      "seconds": 8,
+      "colors": ["#2b0808", "#7f1d1d", "#e2564a"],
+      "kicker": "Most-viewed kingdom pages",
+      "title": "Kingdoms to spy on",
+      "items": [
+        {"name": "Neverwinter"},
+        {"name": "Blackspire"},
+        {"name": "Northern Lights"}
+      ],
+      "sub": "Winter's Edge and Crystal Groves were close behind. The Atlas was opened 18,000 times." },
+
+    { "type": "facts",
+      "seconds": 7.5,
+      "colors": ["#04211f", "#14504b", "#3fb5a4"],
+      "icon": "search",
+      "title": "How you found us",
+      "facts": [
+        {"value": "178,000", "label": "visits from a search engine"},
+        {"value": "10,000", "label": "from a social post"},
+        {"value": "46", "label": "from an AI assistant"}
+      ] },
+
+    { "type": "facts",
+      "seconds": 7.5,
+      "colors": ["#05202f", "#0c4a6b", "#3fa0cf"],
+      "icon": "server",
+      "title": "Open 99.94% of the year",
+      "facts": [
+        {"value": "99.94%", "label": "the ORK"},
+        {"value": "99.96%", "label": "the Wiki"},
+        {"value": "100%", "label": "amtgard.com"}
+      ],
+      "sub": "Checked every five minutes, all year." },
+
+    { "type": "facts",
+      "seconds": 7.5,
+      "colors": ["#201004", "#54290a", "#c4803a"],
+      "icon": "key",
+      "title": "Signed, sealed, logged in",
+      "facts": [
+        {"value": "3,518", "label": "players logged in to the ORK", "note": "since we started counting in mid-August"},
+        {"value": "1,707", "label": "of you in December alone"}
+      ] },
+
+    { "type": "facts",
+      "seconds": 9,
+      "colors": ["#1a0330", "#3d0866", "#8a4fd6"],
+      "icon": "flag",
+      "title": "The biggest days on the field",
+      "facts": [
+        {"value": "2,127", "label": "players on Sunday, May 3", "note": "across 131 parks"},
+        {"value": "3,620", "label": "players that weekend", "note": "Friday to Sunday"},
+        {"value": "359", "label": "at Inland Ocean on April 25", "note": "the day Polaris invaded"}
+      ] },
+
+    { "type": "facts",
+      "seconds": 9,
+      "colors": ["#120f33", "#322c80", "#6f6be0"],
+      "icon": "thermometer",
+      "title": "The hottest and coldest park days",
+      "facts": [
+        {"value": "116°F / 47°C", "label": "Mountains of Elsrum, August 22", "note": "Thirteen people played anyway."},
+        {"value": "-14°F / -26°C", "label": "Northern Fields, January 25", "note": "That was the day's high."}
+      ] },
+
+    { "type": "facts",
+      "seconds": 9,
+      "colors": ["#0c1420", "#22384f", "#4f86a8"],
+      "icon": "storm",
+      "title": "Rain, snow and wind",
+      "facts": [
+        {"value": "7.76 in / 197 mm", "label": "of rain at Skyfire Bay, August 15", "note": "Yes, that's Hilo, Hawaii."},
+        {"value": "9.9 in / 25 cm", "label": "of snow at Biting Winds, January 25"},
+        {"value": "64 mph / 103 km/h", "label": "gusts at Jade Hill, March 13"}
+      ] },
+
+    { "type": "facts",
+      "seconds": 9,
+      "colors": ["#2e0f08", "#7a2c12", "#e0702a"],
+      "icon": "shield",
+      "title": "You played anyway",
+      "facts": [
+        {"value": "181 players", "label": "Wyvern's Keep, July 19", "note": "Felt like 104°F / 40°C"},
+        {"value": "63 players", "label": "Wolven Fang, February 8", "note": "High of 2°F / -17°C"},
+        {"value": "75 players", "label": "Monster's Vale, April 4", "note": "Through 1.26 in / 32 mm of rain"}
+      ] },
+
+    { "type": "facts",
+      "seconds": 9,
+      "colors": ["#04241c", "#0a4f3c", "#3fae7f"],
+      "icon": "storm",
+      "title": "The parks that suffered most",
+      "facts": [
+        {"value": "81%", "label": "bad-weather days at Fool's Demise and Redhill", "note": "Rain, extreme heat, deep cold or high wind"},
+        {"value": "71%", "label": "rainy days at Skyfire Bay"},
+        {"value": "8%", "label": "bad-weather days at West Valley Watch and Crimson Wood", "note": "The luckiest parks"}
+      ] },
+
+    { "type": "facts",
+      "seconds": 9.5,
+      "colors": ["#120f33", "#322c80", "#6f6be0"],
+      "icon": "tent",
+      "title": "Worst weather at an event",
+      "facts": [
+        {"value": "-16°F / -27°C", "label": "WindChill, Viridian Outlands", "note": "It lived up to its name."},
+        {"value": "106°F / 41°C", "label": "feels-like at Crystal Groves' Summer Midreign"},
+        {"value": "2.07 in / 53 mm", "label": "of rain at Celestial Kingdom's June Coronation"},
+        {"value": "4.8 in / 12 cm", "label": "of snow at Emerald Hills' Winter End Reign"}
+      ] },
+
+    { "type": "section",
+      "seconds": 8,
+      "colors": ["#24022a", "#55085c", "#b54bb8"],
+      "icon": "people",
+      "title": "Thank you, officers",
+      "sub": "You gave up part of your weekends to enter these numbers. The bots can knock all they want. This is yours." },
+
     { "type": "closing",
-      "seconds": 7,
+      "seconds": 9,
       "colors": ["#2a0f0a", "#8f1d1f", "#f15523"],
       "title": "Thank you for playing",
       "sub": "See you on the field in 2027",
