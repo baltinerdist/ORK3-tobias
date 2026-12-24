@@ -197,11 +197,11 @@
       "sub": "signing in for the very first time" },
 
     { "type": "closing",
-      "seconds": 5.5,
+      "seconds": 7,
       "colors": ["#2a0f0a", "#8f1d1f", "#f15523"],
       "title": "Thank you for playing",
       "sub": "See you on the field in 2027",
       "foot": "ork.amtgard.com",
-      "credit": "Music by AtlasAudio from Pixabay" }
+      "credits": ["Wrapped template by RakshitKhajuria", "at github.com/RakshitKhajuria/github-wrapped", "Music by AtlasAudio from Pixabay"] }
   ]
 }
