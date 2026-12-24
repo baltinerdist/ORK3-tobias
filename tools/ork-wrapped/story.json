@@ -151,13 +151,13 @@
       "kicker": "What you played",
       "title": "Top classes",
       "items": [
-        {"name": "Color", "value": 24646},
         {"name": "Assassin", "value": 18880},
         {"name": "Monk", "value": 17813},
         {"name": "Barbarian", "value": 16720},
-        {"name": "Warrior", "value": 16646}
+        {"name": "Warrior", "value": 16646},
+        {"name": "Scout", "value": 16124}
       ],
-      "sub": "By sign-ins. Some kingdoms' rules push Color and Warrior higher." },
+      "sub": "By sign-ins, not counting Color. Some kingdoms' rules push Warrior higher." },
 
     { "type": "rank",
       "seconds": 6,
