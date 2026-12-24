@@ -22,7 +22,7 @@ Anything still empty is left out of the video, so a missing number never shows a
 
 `rank` items take `{"name": "...", "note": "...", "value": 123}` (`note` and `value` optional, five fit well). `names` items are plain strings, and the big number is the length of the list.
 
-`section` is a chapter card. `facts` is a headline over two to four `{"value", "label", "note"}` entries whose values are text, shown exactly as written. Both take an `icon` name from `ICONS` in `index.html`.
+`section` is a chapter card. `facts` is a headline over two to four `{"value", "label", "note"}` entries whose values are text, shown exactly as written. Add `"grid": true` for up to eight in two columns, each with an optional `kicker`. Both take an `icon` name from `ICONS` in `index.html`.
 
 ## Music shorter than the video
 

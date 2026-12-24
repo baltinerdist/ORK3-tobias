@@ -215,17 +215,6 @@
       ] },
 
     { "type": "facts",
-      "seconds": 7,
-      "colors": ["#04241c", "#0a4f3c", "#3fae7f"],
-      "icon": "robot",
-      "title": "The robots showed up too",
-      "facts": [
-        {"value": "54 million", "label": "knocks at the front door"},
-        {"value": "11.6 million", "label": "bots turned away"}
-      ],
-      "sub": "We keep the door shut so you don't have to wait." },
-
-    { "type": "facts",
       "seconds": 6.5,
       "colors": ["#120f33", "#322c80", "#6f6be0"],
       "icon": "phone",
@@ -285,18 +274,6 @@
 
     { "type": "facts",
       "seconds": 6.5,
-      "colors": ["#05202f", "#0c4a6b", "#3fa0cf"],
-      "icon": "server",
-      "title": "Open 99.94% of the year",
-      "facts": [
-        {"value": "99.94%", "label": "the ORK"},
-        {"value": "99.96%", "label": "the Wiki"},
-        {"value": "100%", "label": "amtgard.com"}
-      ],
-      "sub": "Checked every five minutes, all year." },
-
-    { "type": "facts",
-      "seconds": 6.5,
       "colors": ["#201004", "#54290a", "#c4803a"],
       "icon": "key",
       "title": "Signed, sealed, logged in",
@@ -306,47 +283,31 @@
       ] },
 
     { "type": "facts",
-      "seconds": 8,
+      "seconds": 7,
       "colors": ["#1a0330", "#3d0866", "#8a4fd6"],
       "icon": "flag",
       "title": "The biggest days on the field",
       "facts": [
         {"value": "2,127", "label": "players on Sunday, May 3", "note": "across 131 parks"},
-        {"value": "3,620", "label": "players that weekend", "note": "Friday to Sunday"},
-        {"value": "359", "label": "at Inland Ocean on April 25", "note": "the day Polaris invaded"}
+        {"value": "3,620", "label": "players that weekend", "note": "Friday to Sunday"}
       ] },
 
     { "type": "facts",
-      "seconds": 8,
-      "colors": ["#120f33", "#322c80", "#6f6be0"],
-      "icon": "thermometer",
-      "title": "The hottest and coldest park days",
-      "facts": [
-        {"value": "116°F / 47°C", "label": "Mountains of Elsrum, August 22", "note": "Thirteen people played anyway."},
-        {"value": "-14°F / -26°C", "label": "Northern Fields, January 25", "note": "That was the day's high."}
-      ] },
-
-    { "type": "facts",
-      "seconds": 8,
+      "seconds": 11,
       "colors": ["#0c1420", "#22384f", "#4f86a8"],
       "icon": "storm",
-      "title": "Rain, snow and wind",
+      "title": "Notable weather",
       "facts": [
-        {"value": "7.76 in / 197 mm", "label": "of rain at Skyfire Bay, August 15", "note": "Yes, that's Hilo, Hawaii."},
-        {"value": "9.9 in / 25 cm", "label": "of snow at Biting Winds, January 25"},
-        {"value": "64 mph / 103 km/h", "label": "gusts at Jade Hill, March 13"}
-      ] },
-
-    { "type": "facts",
-      "seconds": 8,
-      "colors": ["#2e0f08", "#7a2c12", "#e0702a"],
-      "icon": "shield",
-      "title": "You played anyway",
-      "facts": [
-        {"value": "181 players", "label": "Wyvern's Keep, July 19", "note": "Felt like 104°F / 40°C"},
-        {"value": "63 players", "label": "Wolven Fang, February 8", "note": "High of 2°F / -17°C"},
-        {"value": "75 players", "label": "Monster's Vale, April 4", "note": "Through 1.26 in / 32 mm of rain"}
-      ] },
+        {"kicker": "Hottest", "value": "116°F / 47°C", "label": "Mountains of Elsrum", "note": "Aug 22, 13 players"},
+        {"kicker": "Coldest", "value": "-14°F / -26°C", "label": "Northern Fields", "note": "Jan 25, the day's high"},
+        {"kicker": "Wettest", "value": "7.76 in / 197 mm", "label": "Skyfire Bay, Hawaii", "note": "Aug 15"},
+        {"kicker": "Snowiest", "value": "9.9 in / 25 cm", "label": "Biting Winds", "note": "Jan 25"},
+        {"kicker": "Windiest", "value": "64 mph / 103 km/h", "label": "Jade Hill", "note": "Mar 13, peak gusts"},
+        {"kicker": "Top crowd in heat", "value": "104°F / 40°C", "label": "Wyvern's Keep", "note": "Jul 19, feels-like, 181 players"},
+        {"kicker": "Top crowd in cold", "value": "2°F / -17°C", "label": "Wolven Fang", "note": "Feb 8, high, 63 players"},
+        {"kicker": "Top crowd in rain", "value": "1.26 in / 32 mm", "label": "Monster's Vale", "note": "Apr 4, 75 players"}
+      ],
+      "grid": true },
 
     { "type": "facts",
       "seconds": 8,
@@ -376,7 +337,7 @@
       "colors": ["#24022a", "#55085c", "#b54bb8"],
       "icon": "people",
       "title": "Thank you, officers",
-      "sub": "You gave up part of your weekends to enter these numbers. The bots can knock all they want. This is yours." },
+      "sub": "You gave up part of your weekends to enter these numbers. This is yours." },
 
     { "type": "closing",
       "seconds": 9.7,
