@@ -283,13 +283,14 @@
       ] },
 
     { "type": "facts",
-      "seconds": 7,
+      "seconds": 8,
       "colors": ["#1a0330", "#3d0866", "#8a4fd6"],
       "icon": "flag",
       "title": "The biggest days on the field",
       "facts": [
         {"value": "2,127", "label": "players on Sunday, May 3", "note": "across 131 parks"},
-        {"value": "3,620", "label": "players that weekend", "note": "Friday to Sunday"}
+        {"value": "3,620", "label": "players that weekend", "note": "Friday to Sunday"},
+        {"value": "359", "label": "at Inland Ocean on April 25", "note": "the day Polaris invaded"}
       ] },
 
     { "type": "facts",
@@ -303,7 +304,7 @@
         {"kicker": "Wettest", "value": "7.76 in / 197 mm", "label": "Skyfire Bay, Hawaii", "note": "Aug 15"},
         {"kicker": "Snowiest", "value": "9.9 in / 25 cm", "label": "Biting Winds", "note": "Jan 25"},
         {"kicker": "Windiest", "value": "64 mph / 103 km/h", "label": "Jade Hill", "note": "Mar 13, peak gusts"},
-        {"kicker": "Top crowd in heat", "value": "104°F / 40°C", "label": "Wyvern's Keep", "note": "Jul 19, feels-like, 181 players"},
+        {"kicker": "Top crowd in heat", "value": "104°F / 40°C", "label": "Wyvern's Keep", "note": "Feels-like, 181 players"},
         {"kicker": "Top crowd in cold", "value": "2°F / -17°C", "label": "Wolven Fang", "note": "Feb 8, high, 63 players"},
         {"kicker": "Top crowd in rain", "value": "1.26 in / 32 mm", "label": "Monster's Vale", "note": "Apr 4, 75 players"}
       ],
@@ -340,7 +341,7 @@
       "sub": "You gave up part of your weekends to enter these numbers. This is yours." },
 
     { "type": "closing",
-      "seconds": 9.7,
+      "seconds": 8.7,
       "colors": ["#2a0f0a", "#8f1d1f", "#f15523"],
       "title": "Thank you for playing",
       "sub": "See you on the field in 2027",
