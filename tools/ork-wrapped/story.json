@@ -292,29 +292,6 @@
       ],
       "grid": true },
 
-    { "type": "facts",
-      "seconds": 8,
-      "colors": ["#04241c", "#0a4f3c", "#3fae7f"],
-      "icon": "storm",
-      "title": "The parks that suffered most",
-      "facts": [
-        {"value": "81%", "label": "bad-weather days at Fool's Demise and Redhill", "note": "Rain, extreme heat, deep cold or high wind"},
-        {"value": "71%", "label": "rainy days at Skyfire Bay"},
-        {"value": "8%", "label": "bad-weather days at West Valley Watch and Crimson Wood", "note": "The luckiest parks"}
-      ] },
-
-    { "type": "facts",
-      "seconds": 8.5,
-      "colors": ["#120f33", "#322c80", "#6f6be0"],
-      "icon": "tent",
-      "title": "Worst weather at an event",
-      "facts": [
-        {"value": "-16°F / -27°C", "label": "WindChill, Viridian Outlands", "note": "It lived up to its name."},
-        {"value": "106°F / 41°C", "label": "feels-like at Crystal Groves' Summer Midreign"},
-        {"value": "2.07 in / 53 mm", "label": "of rain at Celestial Kingdom's June Coronation"},
-        {"value": "4.8 in / 12 cm", "label": "of snow at Emerald Hills' Winter End Reign"}
-      ] },
-
     { "type": "section",
       "seconds": 7,
       "colors": ["#24022a", "#55085c", "#b54bb8"],
@@ -357,7 +334,7 @@
       "points": ["A full website builder for Amtgard", "Kingdoms and parks, too!"] },
 
     { "type": "closing",
-      "seconds": 10.8,
+      "seconds": 11.9,
       "colors": ["#2a0f0a", "#8f1d1f", "#f15523"],
       "title": "Thank you for playing",
       "sub": "See you on the field in 2027",
