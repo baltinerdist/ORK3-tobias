@@ -8,7 +8,7 @@
  *   node tools/ork-wrapped/render.js --story x.json  use another story file
  */
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const FPS = 30, HERE = __dirname, ROOT = path.resolve(HERE, '../..'), OUT = path.join(HERE, 'build');
 const args = process.argv.slice(2), has = f => args.includes(f);
@@ -44,6 +44,14 @@ function ffmpeg(a) {
         p.on('close', c => c ? fail(new Error('ffmpeg exited ' + c)) : ok());
     });
     return p;
+}
+
+// Gain that brings a track to -14 LUFS, the usual streaming level. A flat gain keeps its dynamics.
+function gainFor(file) {
+    const r = spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-af', 'loudnorm=print_format=json', '-f', 'null', '-'], { encoding: 'utf8' });
+    const lufs = parseFloat((/"input_i"\s*:\s*"([^"]+)"/.exec(r.stderr) || [])[1]);
+    if (!Number.isFinite(lufs)) throw new Error('could not measure the loudness of ' + file);
+    return (-14 - lufs).toFixed(1);
 }
 
 async function main() {
@@ -94,7 +102,7 @@ async function main() {
         const list = path.join(OUT, 'parts.txt'), out = path.join(OUT, 'ork-wrapped.mp4');
         fs.writeFileSync(list, parts.map(p => `file '${path.basename(p)}'`).join('\n'));
         const join = ffmpeg(['-f', 'concat', '-i', list,
-            ...(audio ? ['-stream_loop', '-1', '-i', audio, '-map', '0:v', '-map', '1:a', '-af', `afade=t=out:st=${total - 2}:d=2`, '-c:a', 'aac', '-t', String(total)] : []),
+            ...(audio ? ['-stream_loop', '-1', '-i', audio, '-map', '0:v', '-map', '1:a', '-af', `volume=${gainFor(audio)}dB,alimiter=limit=0.84:level=false,afade=t=out:st=${total - 3}:d=3`, '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-t', String(total)] : []),
             '-c:v', 'copy', '-movflags', '+faststart', out]);
         await join.done;
         [...parts, list].forEach(f => fs.unlinkSync(f));
