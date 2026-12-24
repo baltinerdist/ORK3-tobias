@@ -204,33 +204,25 @@
       "sub": "The ORK's year, from the server room to the sky" },
 
     { "type": "facts",
-      "seconds": 7,
+      "seconds": 8.5,
       "colors": ["#2e0f08", "#7a2c12", "#e0702a"],
       "icon": "people",
       "title": "You showed up",
       "facts": [
         {"value": "60,000", "label": "people, give or take"},
         {"value": "245,000", "label": "visits"},
-        {"value": "2 million", "label": "pages read"}
+        {"value": "2 million", "label": "pages read"},
+        {"value": "3,518", "label": "players logged in since mid-August", "note": "1,707 of you in December alone"}
       ] },
 
     { "type": "facts",
-      "seconds": 6.5,
+      "seconds": 8.5,
       "colors": ["#120f33", "#322c80", "#6f6be0"],
       "icon": "phone",
-      "title": "The ORK fits in your pocket",
+      "title": "How you used the ORK",
       "facts": [
         {"value": "2 of 3", "label": "visits came from a phone"},
-        {"value": "5.5 min", "label": "per visit on a phone"},
-        {"value": "9 min", "label": "per visit on a desktop"}
-      ] },
-
-    { "type": "facts",
-      "seconds": 6.5,
-      "colors": ["#24022a", "#55085c", "#b54bb8"],
-      "icon": "calendar",
-      "title": "Sunday is ORK day",
-      "facts": [
+        {"value": "5.5 min", "label": "per visit on a phone", "note": "9 minutes on a desktop"},
         {"value": "Sunday", "label": "busiest day of the week"},
         {"value": "Friday", "label": "quietest, with 40% fewer visits"}
       ] },
@@ -270,16 +262,6 @@
         {"value": "178,000", "label": "visits from a search engine"},
         {"value": "10,000", "label": "from a social post"},
         {"value": "46", "label": "from an AI assistant"}
-      ] },
-
-    { "type": "facts",
-      "seconds": 6.5,
-      "colors": ["#201004", "#54290a", "#c4803a"],
-      "icon": "key",
-      "title": "Signed, sealed, logged in",
-      "facts": [
-        {"value": "3,518", "label": "players logged in to the ORK", "note": "since we started counting in mid-August"},
-        {"value": "1,707", "label": "of you in December alone"}
       ] },
 
     { "type": "facts",
@@ -341,7 +323,7 @@
       "sub": "You gave up part of your weekends to enter these numbers. This is yours." },
 
     { "type": "closing",
-      "seconds": 8.7,
+      "seconds": 11.4,
       "colors": ["#2a0f0a", "#8f1d1f", "#f15523"],
       "title": "Thank you for playing",
       "sub": "See you on the field in 2027",
