@@ -204,7 +204,7 @@
       "sub": "The ORK's year, from the server room to the sky" },
 
     { "type": "facts",
-      "seconds": 8.5,
+      "seconds": 9.5,
       "colors": ["#2e0f08", "#7a2c12", "#e0702a"],
       "icon": "people",
       "title": "You showed up",
@@ -216,7 +216,7 @@
       ] },
 
     { "type": "facts",
-      "seconds": 8.5,
+      "seconds": 9.5,
       "colors": ["#120f33", "#322c80", "#6f6be0"],
       "icon": "phone",
       "title": "How you used the ORK",
@@ -323,7 +323,7 @@
       "sub": "You gave up part of your weekends to enter these numbers. This is yours." },
 
     { "type": "closing",
-      "seconds": 11.4,
+      "seconds": 9.4,
       "colors": ["#2a0f0a", "#8f1d1f", "#f15523"],
       "title": "Thank you for playing",
       "sub": "See you on the field in 2027",
