@@ -1,0 +1,194 @@
+{
+  "year": 2026,
+  "slides": [
+    { "type": "intro",
+      "seconds": 4,
+      "colors": ["#2a0f0a", "#8f1d1f", "#f15523"],
+      "kicker": "The Online Record Keeper",
+      "title": "2026 Wrapped",
+      "sub": "We kept your records. Here's ours." },
+
+    { "type": "roll",
+      "seconds": 5,
+      "colors": ["#1b1030", "#4b1f7a", "#c2418f"],
+      "value": 9,
+      "unit": "releases this year",
+      "items": ["Dragon", "Owl", "Mask", "Rose", "Walker", "Hydra", "Crown", "Garber", "Dragon II"] },
+
+    { "type": "release",
+      "seconds": 5,
+      "colors": ["#3a0d0d", "#a3201f", "#f7941d"],
+      "art": "profile",
+      "name": "Dragon",
+      "date": "April",
+      "headline": "Everything got a new face",
+      "points": ["Player, park and kingdom pages, rebuilt", "One calendar for events and park days", "RSVP before you pack the car"],
+      "stats": [
+        {"value": null, "label": "events scheduled a month", "source": "Dragon > Activity Impact > Events scheduled / month (after)"}
+      ] },
+
+    { "type": "release",
+      "seconds": 5,
+      "colors": ["#0b1026", "#1f2a5c", "#4d5fb3"],
+      "art": "dark",
+      "name": "Owl",
+      "date": "April",
+      "headline": "Then we turned off the lights",
+      "points": ["Dark mode, everywhere", "Follows your device, or your mood"],
+      "stats": [
+        {"value": null, "label": "RSVPs to events", "source": "Owl > Event RSVP > Total RSVPs"}
+      ] },
+
+    { "type": "release",
+      "seconds": 5,
+      "colors": ["#2b0a3d", "#7b2cbf", "#ff6fb5"],
+      "art": "nameplate",
+      "name": "Mask",
+      "date": "May",
+      "headline": "You made it yours",
+      "points": ["Design My Profile: fonts, colors, bio", "Milestones for the moments that matter", "+1 the award recs you agree with"],
+      "stats": [
+        {"value": null, "label": "players designed a profile", "source": "Mask > Nameplate & Profile Story > Any design row"},
+        {"value": null, "label": "milestones recorded", "source": "Mask > Personal Milestones > Total milestones"}
+      ] },
+
+    { "type": "release",
+      "seconds": 5,
+      "colors": ["#3d0a1e", "#b3154a", "#ff7a7a"],
+      "art": "qr",
+      "name": "Rose",
+      "date": "July",
+      "headline": "Scan. Sign in. Go fight.",
+      "points": ["QR code sign-in at the park", "New players register on the spot", "Plan a whole event on one page"],
+      "stats": [
+        {"value": null, "label": "sign-in links created", "source": "Rose > Day-of Sign-In & Self-Registration > Sign-in links created"},
+        {"value": null, "label": "players joined by QR", "source": "Rose > Day-of Sign-In & Self-Registration > Self-reg links redeemed"}
+      ] },
+
+    { "type": "release",
+      "seconds": 5,
+      "colors": ["#06281f", "#0f6b4f", "#5fd08a"],
+      "art": "quiz",
+      "name": "Walker",
+      "date": "July",
+      "headline": "Pencils down",
+      "points": ["Reeve's and Corpora tests, in the ORK", "Graded the moment you finish"],
+      "stats": [
+        {"value": null, "label": "tests taken", "source": "Walker > Taking the Test > Tests taken"},
+        {"value": null, "label": "pass rate", "source": "Walker > Taking the Test > Pass rate", "suffix": "%"}
+      ] },
+
+    { "type": "release",
+      "seconds": 5,
+      "colors": ["#04222e", "#0b5f78", "#3cc7c4"],
+      "art": "devices",
+      "name": "Hydra",
+      "date": "August",
+      "headline": "Six heads. All signed in.",
+      "points": ["Stay signed in on six devices", "A sturdier engine under the hood", "A new logo by Dex of Felfrost"],
+      "stats": [
+        {"value": null, "label": "players on 2+ devices", "source": "Hydra > Multi-Device Sessions > Players with 2+ sessions"}
+      ] },
+
+    { "type": "release",
+      "seconds": 5,
+      "colors": ["#2e1c02", "#9a6508", "#f3c13a"],
+      "art": "court",
+      "name": "Crown",
+      "date": "October",
+      "headline": "Court is in order",
+      "points": ["Plan it, run it, record it", "Every award rec in one queue", "Court reports anyone can read"],
+      "stats": [
+        {"value": null, "label": "courts planned", "source": "Crown > Court Planner > Courts planned"},
+        {"value": null, "label": "awards given at court", "source": "Crown > Running & Recording Court > Awards granted through a court"}
+      ] },
+
+    { "type": "release",
+      "seconds": 5,
+      "colors": ["#0c1d3f", "#1d4fa8", "#56b4f5"],
+      "art": "poll",
+      "name": "Garber",
+      "date": "November",
+      "headline": "We started asking",
+      "points": ["Surveys for parks, kingdoms, all of Amtgard", "You choose how much of you is shared"],
+      "stats": [
+        {"value": null, "label": "survey responses", "source": "Garber > Survey Responses & Trends > Responses submitted"},
+        {"value": null, "label": "surveys created", "source": "Garber > Surveys Created > Surveys created"}
+      ] },
+
+    { "type": "release",
+      "seconds": 5.5,
+      "colors": ["#2a1408", "#7a3b14", "#e0a458"],
+      "art": "scroll",
+      "name": "Dragon II",
+      "date": "December",
+      "headline": "Your awards, on parchment",
+      "points": ["Print certificates from your own record", "16 ladder orders, 25 lettering hands", "Built on Valory Fox's Arcanyst"],
+      "stats": [
+        {"value": null, "label": "certificates printed", "source": "Dragon II > Certificates Printed > Certificates sent to print"}
+      ] },
+
+    { "type": "bars",
+      "seconds": 5.5,
+      "colors": ["#1a0b0b", "#5c1a14", "#d9481c"],
+      "value": 2546,
+      "unit": "code changes",
+      "sub": "Busiest month: October, with 395",
+      "labels": ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"],
+      "data": [6, 67, 238, 264, 358, 174, 301, 166, 329, 395, 175, 73] },
+
+    { "type": "number",
+      "seconds": 4.5,
+      "colors": ["#06281f", "#0f6b4f", "#5fd08a"],
+      "kicker": "Out on the field, you signed in",
+      "value": null,
+      "unit": "times",
+      "sub": "" },
+
+    { "type": "rank",
+      "seconds": 6,
+      "colors": ["#0c1d3f", "#1d4fa8", "#56b4f5"],
+      "kicker": "What you played",
+      "title": "Top classes",
+      "items": [],
+      "sub": "" },
+
+    { "type": "rank",
+      "seconds": 6,
+      "colors": ["#3d0a1e", "#b3154a", "#ff7a7a"],
+      "kicker": "Where you gathered",
+      "title": "Largest events",
+      "items": [],
+      "sub": "" },
+
+    { "type": "names",
+      "seconds": 6,
+      "colors": ["#04222e", "#0b5f78", "#3cc7c4"],
+      "kicker": "New on the map",
+      "unit": "parks founded",
+      "items": [] },
+
+    { "type": "number",
+      "seconds": 4.5,
+      "colors": ["#2e1c02", "#9a6508", "#f3c13a"],
+      "kicker": "Your monarchs handed out",
+      "value": null,
+      "unit": "awards",
+      "sub": "" },
+
+    { "type": "number",
+      "seconds": 4.5,
+      "colors": ["#2b0a3d", "#7b2cbf", "#ff6fb5"],
+      "kicker": "And we welcomed",
+      "value": null,
+      "unit": "new players",
+      "sub": "" },
+
+    { "type": "closing",
+      "seconds": 4.5,
+      "colors": ["#2a0f0a", "#8f1d1f", "#f15523"],
+      "title": "Thank you for playing",
+      "sub": "See you on the field in 2027",
+      "foot": "ork.amtgard.com" }
+  ]
+}

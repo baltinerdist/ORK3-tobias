@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>ORK Wrapped</title>
+<style>
+@font-face{font-family:Gotisch;src:url(/fonts/GrenzeGotisch-Regular.woff2)}
+@font-face{font-family:Grenze;font-weight:600;src:url(/fonts/Grenze-SemiBold.woff2)}
+@font-face{font-family:Averia;src:url(/fonts/AveriaSerifLibre-Regular.woff2)}
+@font-face{font-family:Averia;font-weight:700;src:url(/fonts/AveriaSerifLibre-Bold.woff2)}
+@font-face{font-family:Uncial;src:url(/fonts/UncialAntiqua-Regular.woff2)}
+@font-face{font-family:Vibes;src:url(/fonts/GreatVibes-Regular.woff2)}
+*{box-sizing:border-box;margin:0}
+html,body{background:#000;overflow:hidden}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;color:#fff;font-family:Averia,serif;transform-origin:0 0}
+.slide{position:absolute;inset:0;overflow:hidden;display:none}
+.orb{position:absolute;border-radius:50%}
+.body{position:absolute;inset:150px 84px 130px}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.kicker{font-size:50px;opacity:.9}
+.title{font:600 172px/.95 Grenze;margin:28px 0}
+.sub{font-size:48px;line-height:1.3;color:#ffe9d2}
+.num{font:600 330px/.9 Grenze;font-variant-numeric:tabular-nums}
+.unit{font:600 84px/1.05 Grenze}
+.rname{font:190px/1 Gotisch}
+.rdate{font-size:44px;color:#ffe9d2;margin-top:4px}
+.art{position:relative;height:690px;margin:24px 0 28px}
+.head{font:600 92px/1 Grenze;margin-bottom:34px;text-wrap:balance}
+.pt{font-size:43px;line-height:1.3;margin-top:16px;padding-left:46px;position:relative}
+.pt:before{content:"";position:absolute;left:4px;top:20px;width:18px;height:18px;background:#fff;transform:rotate(45deg)}
+#bars{position:absolute;top:56px;left:60px;right:60px;display:flex;gap:9px;z-index:99}
+#bars i{flex:1;height:7px;border-radius:4px;background:#ffffff40;overflow:hidden}
+#bars b{display:block;height:100%;background:#fff;width:0}
+.stats{position:absolute;left:0;right:0;bottom:-60px;display:flex;gap:28px}
+.stat{flex:1;background:#fff;color:#2d1410;border-radius:30px;padding:22px 34px 28px}
+.sv{font:600 118px/1 Grenze;font-variant-numeric:tabular-nums}
+.sl{font-size:37px;line-height:1.2;margin-top:6px}
+.rank{display:flex;align-items:center;gap:34px;margin-top:22px;padding:22px 36px;border-radius:28px;background:#ffffff24}
+.rank.first{background:#fff;color:#2d1410}
+.rk{font:92px/1 Gotisch;width:66px;text-align:center;flex:none}
+.rn{flex:1;min-width:0;font:600 62px/1.05 Grenze;overflow-wrap:anywhere}
+.rn small{display:block;font:36px/1.2 Averia;opacity:.85;margin-top:6px}
+.rv{font:600 70px/1 Grenze;font-variant-numeric:tabular-nums}
+.card{position:absolute;background:#fff;color:#2d2320;border-radius:28px;box-shadow:0 24px 60px #0006;overflow:hidden}
+.ln{position:absolute;border-radius:9px;background:#d9cfc6}
+</style>
+<div id="stage"><div id="bars"></div></div>
+<script>
+const W=1080,H=1920,WIPE=.5;
+const stage=document.getElementById('stage');
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const out=x=>1-Math.pow(1-clamp(x),4);
+const back=x=>{x=clamp(x);return 1+2.2*Math.pow(x-1,3)+1.2*Math.pow(x-1,2)};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+// a(kind, delay): an entrance, evaluated from the slide's own clock
+const a=(k,d)=>`data-a="${k}" data-d="${d}"`;
+const enter={
+  up:(e,p)=>{e.style.opacity=clamp(p*2);e.style.transform=`translateY(${(1-out(p))*90}px)`},
+  pop:(e,p)=>{e.style.opacity=clamp(p*3);e.style.transform=`scale(${Math.max(0,back(p))})`},
+  left:(e,p)=>{e.style.opacity=clamp(p*2);e.style.transform=`translateX(${(1-out(p))*-120}px)`},
+  slam:(e,p)=>{e.style.opacity=clamp(p*3);e.style.transform=`scale(${1+(1-out(p))*1.1})`},
+};
+const ln=(x,y,w,h=18,c='#d9cfc6')=>`<div class="ln" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${c}"></div>`;
+
+// Each piece of art: html(), and an optional tick(root, seconds)
+const ART={
+  profile:{html:()=>`<div class="card" ${a('up',.5)} style="left:96px;top:10px;width:720px;height:660px">
+      <div style="height:230px;background:linear-gradient(100deg,#a3201f,#f7941d)"></div>
+      <div style="position:absolute;left:44px;top:130px;width:180px;height:180px;border-radius:50%;background:#2d2320;border:10px solid #fff"></div>
+      ${ln(250,254,330,34,'#2d2320')}${ln(250,304,210)}
+      ${[0,1,2].map(i=>`<div ${a('pop',1+i*.15)} style="position:absolute;left:${44+i*218}px;top:360px;width:196px;height:120px;border-radius:18px;background:${['#fde3cf','#fbd3cc','#fdeac0'][i]}">${ln(28,30,90,32,'#a3201f')}${ln(28,78,130,14,'#c9a893')}</div>`).join('')}
+      ${ln(44,520,630)}${ln(44,560,560)}${ln(44,600,600)}</div>`},
+  dark:{html:()=>{const p=(bg,c,l,acc)=>`<div style="position:absolute;inset:0;background:${bg}">${ln(44,48,300,40,c)}${ln(44,118,632,150,l)}${ln(44,296,302,150,l)}${ln(374,296,302,150,l)}${ln(44,486,560,20,c)}${ln(44,530,480,20,l)}${ln(44,584,210,48,acc)}</div>`;
+      return `<div class="card" ${a('up',.4)} style="left:96px;top:10px;width:720px;height:660px">${p('#fff','#2d3748','#e2e8f0','#2b6cb0')}<div data-k="night" style="position:absolute;inset:0">${p('#12172b','#e2e8f0','#2a3354','#90cdf4')}</div></div>
+      <div data-k="orb" style="position:absolute;width:150px;height:150px;border-radius:50%"></div>`},
+    tick:(r,t)=>{const p=out((t-1.3)/1.5)*.999,x=816-p*720;
+      r.querySelector('[data-k=night]').style.clipPath=`inset(0 0 0 ${(1-p)*100}%)`;
+      const o=r.querySelector('[data-k=orb]').style;o.left='740px';o.top=-70+(p<.5?p*2*-60:(1-p)*2*-60)+'px';o.opacity=clamp((t-.7)*3);
+      o.background=p<.5?'#ffd35c':'#e9edff';o.boxShadow=p<.5?'0 0 70px #ffd35c99':'inset -34px -12px 0 #aab4e6'}},
+  nameplate:{html:()=>`<div ${a('pop',.4)} style="position:absolute;inset:110px 0 110px"><div data-k="plate" style="height:100%;border-radius:36px;display:flex;align-items:center;justify-content:center;box-shadow:0 24px 60px #0006;border:8px solid #fff"><span data-k="nm" style="line-height:1.2;white-space:nowrap">Your Persona</span></div></div>`,
+    tick:(r,t)=>{const s=[['Averia','#4a5568','#a0aec0',120],['Gotisch','#7a0f1d','#f0703a',160],['Uncial','#064e3b','#34d399',108],['Vibes','#3b0764','#f472b6',168]];
+      const i=Math.min(3,Math.floor(clamp((t-.9)/.65,0,9))),[f,c1,c2,z]=s[i],n=r.querySelector('[data-k=nm]').style;
+      r.querySelector('[data-k=plate]').style.background=`linear-gradient(110deg,${c1},${c2})`;n.fontFamily=f;n.fontSize=z+'px'}},
+  qr:{html:()=>{const N=21,q=[];let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+      const eye=(x,y)=>[[0,0],[N-7,0],[0,N-7]].some(([a,b])=>x>=a-1&&x<=a+7&&y>=b-1&&y<=b+7);
+      for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!eye(x,y)&&rnd()<.48)q.push(`<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`);
+      for(const[x,y]of[[0,0],[N-7,0],[0,N-7]])q.push(`<path fill-rule="evenodd" d="M${x} ${y}h7v7h-7zM${x+1} ${y+1}v5h5v-5zM${x+2} ${y+2}h3v3h-3z"/>`);
+      return `<div class="card" ${a('pop',.35)} style="left:156px;top:40px;width:600px;height:600px;padding:52px"><svg viewBox="0 0 21 21" width="496" height="496" fill="#5a0d2a">${q.join('')}</svg><div data-k="scan" style="position:absolute;left:24px;right:24px;height:12px;border-radius:6px;background:#ff3d6e;box-shadow:0 0 40px 10px #ff3d6e88"></div></div>
+      <div ${a('pop',2.2)} style="position:absolute;left:640px;top:480px;width:210px;height:210px;border-radius:50%;background:#22a06b;border:12px solid #fff"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4 8-9"/></svg></div>`},
+    tick:(r,t)=>{const s=r.querySelector('[data-k=scan]').style;s.top=40+Math.abs(Math.sin((t-.8)*1.9))*510+'px';s.opacity=t>.8&&t<2.3?1:0}},
+  quiz:{html:()=>`<div class="card" ${a('up',.4)} style="left:76px;top:20px;width:760px;height:640px">${ln(48,52,560,34,'#1f3d33')}${ln(48,104,400,22)}
+      ${[0,1,2].map(i=>`<div data-k="o${i}" style="position:absolute;left:48px;top:${176+i*142}px;width:664px;height:116px;border-radius:22px;border:6px solid #d9e4de"><div data-k="r${i}" style="position:absolute;left:28px;top:26px;width:52px;height:52px;border-radius:50%;border:6px solid #9db5aa"></div>${ln(112,42,[380,470,320][i],22,'#9db5aa')}</div>`).join('')}</div>
+      <div ${a('slam',2.2)} style="position:absolute;right:0;top:440px"><div style="font:600 130px/1 Grenze;color:#0f6b4f;border:12px solid #0f6b4f;background:#fff;border-radius:22px;padding:14px 38px 26px;transform:rotate(-9deg)">Passed</div></div>`,
+    tick:(r,t)=>{const on=t>1.5,o=r.querySelector('[data-k=o1]').style,d=r.querySelector('[data-k=r1]').style;o.borderColor=on?'#22a06b':'#d9e4de';o.background=on?'#e3f7ec':'#fff';d.background=on?'#22a06b':'#fff';d.borderColor=on?'#22a06b':'#9db5aa'}},
+  devices:{html:()=>[[10,60,150,270],[200,10,400,270],[650,40,220,290],[20,390,260,250],[330,340,380,270],[750,390,140,250]].map(([x,y,w,h],i)=>`<div ${a('pop',.4+i*.28)} style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:26px;background:#04222e;border:9px solid #fff"><svg style="position:absolute;inset:0;margin:auto;width:110px;height:110px" viewBox="0 0 24 24" fill="none" stroke="#5ff0d8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4 8-9"/></svg></div>`).join('')},
+  court:{html:()=>['#c9302c','#2f7fd1','#2d9d5c','#8a4fc9'].map((c,i)=>`<div data-k="c${i}" ${a('left',.4+i*.14)}><div data-k="m${i}" class="card" style="left:56px;width:800px;height:140px">${`<div style="position:absolute;left:30px;top:30px;width:80px;height:80px;border-radius:50%;background:${c}"></div>`}${ln(144,40,[380,300,430,340][i],26,'#2d2320')}${ln(144,84,[240,330,210,280][i])}<div data-k="t${i}" style="position:absolute;right:34px;top:36px;width:68px;height:68px;border-radius:50%;background:#22a06b"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4 8-9"/></svg></div></div></div>`).join(''),
+    tick:(r,t)=>{const p=out((t-1.4)/.6),row=[0+2*p,1-p,2-p,3];row.forEach((y,i)=>{r.querySelector(`[data-k=m${i}]`).style.top=18+y*168+'px';r.querySelector(`[data-k=m${i}]`).style.zIndex=i?1:2;r.querySelector(`[data-k=t${i}]`).style.transform=`scale(${Math.max(0,back((t-2.2-Math.round([2,0,1,3][i])*.25)/.35))})`})}},
+  poll:{html:()=>`<div class="card" ${a('up',.4)} style="left:56px;top:20px;width:800px;height:640px">${ln(50,54,560,36,'#12305f')}${[.82,.56,.38,.2].map((v,i)=>`<div style="position:absolute;left:50px;top:${146+i*118}px;width:700px;height:82px;border-radius:18px;background:#e6eef9;overflow:hidden"><div data-w="${v}" style="height:100%;border-radius:18px;background:${['#1d4fa8','#3b82d6','#56b4f5','#9ad3fb'][i]}"></div></div>`).join('')}</div>`,
+    tick:(r,t)=>r.querySelectorAll('[data-w]').forEach((e,i)=>e.style.width=out((t-.9-i*.18)/1.3)*e.dataset.w*100+'%')},
+  scroll:{html:()=>`<div data-k="sheet" style="position:absolute;left:116px;top:30px;width:680px;height:630px;overflow:hidden;background:#f6e6c4;color:#4a2510;text-align:center"><div style="height:630px;padding:56px 50px;border:14px double #a8652a;margin:0 14px"><div style="font:104px/1 Gotisch;color:#9c1f1c">Order of the Dragon</div><div style="font-size:36px;margin:34px 0 14px">is hereby awarded to</div><div style="font:92px/1.1 Vibes">Your Persona</div><div style="width:96px;height:96px;border-radius:50%;background:#b3201d;border:9px dotted #d9534a;margin:26px auto 0"></div></div></div>
+      ${['a','b'].map(k=>`<div data-k="${k}" style="position:absolute;left:76px;width:760px;height:44px;border-radius:22px;background:linear-gradient(#c98a4b,#7a4318)"></div>`).join('')}`,
+    tick:(r,t)=>{const h=out((t-.5)/1.6)*630,q=k=>r.querySelector(`[data-k=${k}]`).style;q('sheet').height=h+'px';q('a').top='8px';q('b').top=8+h+'px';for(const k of'ab')q(k).opacity=clamp((t-.3)*4)}},
+};
+
+// Filled-in stats only; a null value is a slot still waiting for its number.
+const stats=l=>{const v=(l||[]).filter(x=>x.value!==null);return v.length?`<div class="stats">${v.map((x,i)=>`<div class="stat" ${a('pop',2.3+i*.3)}><div class="sv"><span data-count="${+x.value}" data-d="${2.3+i*.3}"></span>${esc(x.suffix)}</div><div class="sl">${esc(x.label)}</div></div>`).join('')}</div>`:''};
+const TYPES={
+  intro:s=>`<div class="body center"><img src="/images/logo-ork-wide-ondark.svg" ${a('pop',.15)} style="width:820px;margin-bottom:70px"><div class="kicker" ${a('up',.7)}>${esc(s.kicker)}</div><div class="title" ${a('slam',1)}>${esc(s.title)}</div><div class="sub" ${a('up',1.6)}>${esc(s.sub)}</div></div>`,
+  roll:s=>`<div class="body center"><div class="num" ${a('slam',.3)}>${esc(s.value)}</div><div class="unit" ${a('up',.6)}>${esc(s.unit)}</div><div style="margin-top:64px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 52px">${s.items.map((n,i)=>`<div ${a('pop',1.1+i*.2)} style="font:128px/1.12 Gotisch;color:${i%2?'#ffd7ea':'#fff'}">${esc(n)}</div>`).join('')}</div></div>`,
+  release:s=>`<div class="body"><div class="rname" ${a('left',.1)}>${esc(s.name)}</div><div class="rdate" ${a('left',.25)}>${esc(s.date)}</div><div class="art">${ART[s.art].html()}</div><div class="head" ${a('up',.8)}>${esc(s.headline)}</div>${s.points.map((p,i)=>`<div class="pt" ${a('left',1.3+i*.35)}>${esc(p)}</div>`).join('')}${stats(s.stats)}</div>`,
+  number:s=>`<div class="body center"><div class="kicker" ${a('up',.2)}>${esc(s.kicker)}</div><div class="num" data-count="${+s.value}" ${a('pop',.5)} style="font-size:${s.value>=1e6?230:290}px;margin:36px 0"></div><div class="unit" ${a('up',.9)}>${esc(s.unit)}</div><div class="sub" ${a('up',1.8)} style="margin-top:60px">${esc(s.sub)}</div></div>`,
+  bars:s=>{const m=Math.max(...s.data);return `<div class="body center"><div class="num" data-count="${+s.value}" ${a('pop',.2)}></div><div class="unit" ${a('up',.5)}>${esc(s.unit)}</div><div style="display:flex;align-items:flex-end;gap:16px;width:100%;height:640px;margin:90px 0 60px">${s.data.map((v,i)=>`<div style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end"><div data-h="${v/m}" data-d="${.8+i*.08}" style="border-radius:12px 12px 0 0;background:${v===m?'#ffd35c':'#ffffffb8'}"></div><div style="font-size:36px;margin-top:14px">${esc(s.labels[i])}</div></div>`).join('')}</div><div class="sub" ${a('up',2.3)}>${esc(s.sub)}</div></div>`},
+  // Ranked list: counts down from last place to first.
+  rank:s=>{const n=s.items.length;return `<div class="body" style="display:flex;flex-direction:column;justify-content:center"><div class="kicker" ${a('up',.15)}>${esc(s.kicker)}</div><div class="head" ${a('up',.3)} style="font-size:128px;margin:10px 0 36px">${esc(s.title)}</div>${s.items.map((x,i)=>`<div class="rank${i?'':' first'}" ${a(i?'left':'slam',.8+(n-1-i)*.4)}><div class="rk">${i+1}</div><div class="rn">${esc(x.name)}${x.note?`<small>${esc(x.note)}</small>`:''}</div>${x.value==null?'':`<div class="rv">${fmt(x.value)}</div>`}</div>`).join('')}${s.sub?`<div class="sub" ${a('up',1.2+n*.4)} style="margin-top:50px">${esc(s.sub)}</div>`:''}</div>`},
+  // Big count over a wall of names, e.g. new parks. Type shrinks as the list grows.
+  names:s=>{const n=s.items.length,z=n>40?36:n>24?44:n>12?56:72;return `<div class="body center"><div class="kicker" ${a('up',.15)}>${esc(s.kicker)}</div><div class="num" ${a('slam',.4)} style="font-size:270px;margin-top:20px">${n}</div><div class="unit" ${a('up',.7)}>${esc(s.unit)}</div><div style="margin-top:60px;display:flex;flex-wrap:wrap;justify-content:center;gap:${z*.3}px ${z*.8}px">${s.items.map((x,i)=>`<div ${a('pop',1+i*Math.min(.15,2/n))} style="font:600 ${z}px/1.1 Grenze">${esc(x)}</div>`).join('')}</div></div>`},
+  closing:s=>`<div class="body center"><div class="title" ${a('slam',.2)} style="font-size:176px">${esc(s.title)}</div><div class="sub" ${a('up',.9)} style="font-size:56px">${esc(s.sub)}</div><img src="/images/logo-ork-wide-ondark.svg" ${a('pop',1.3)} style="width:520px;margin:110px 0 40px"><div class="kicker" ${a('up',1.7)}>${esc(s.foot)}</div></div>`,
+};
+
+let S=[],total=0;
+function seek(t){
+  t=clamp(t,0,total-1e-4);
+  S.forEach((s,i)=>{
+    const u=t-s.start,live=u>=0&&u<s.seconds+WIPE;
+    s.el.style.display=live?'block':'none';
+    document.getElementById('b'+i).style.width=clamp(u/s.seconds)*100+'%';
+    if(!live)return;
+    const w=i?out(u/WIPE):1;
+    s.el.style.clipPath=w<1?`circle(${w*2300}px at ${i%2?W:0}px ${H}px)`:'none';
+    s.orbs.forEach((o,j)=>o.style.transform=`translate(${Math.sin(u*.5+j*2+i)*90}px,${Math.cos(u*.4+j*3+i)*110}px)`);
+    s.anim.forEach(e=>enter[e.dataset.a](e,(u-e.dataset.d)/.65));
+    s.counts.forEach(e=>e.textContent=fmt(out((u-(e.dataset.d||.5))/1.4)*e.dataset.count));
+    s.hs.forEach(e=>e.style.height=out((u-e.dataset.d)/.8)*570*e.dataset.h+'px');
+    if(s.art&&ART[s.art].tick)ART[s.art].tick(s.el,u);
+  });
+}
+(async()=>{
+  const story=await(await fetch('story.json')).json();
+  // A slide whose number or list has not been filled in never reaches the video.
+  S=story.slides.filter(s=>s.value!==null&&!(s.items&&!s.items.length));
+  S.forEach((s,i)=>{
+    s.start=total;total+=s.seconds;
+    const el=s.el=document.createElement('div'),[c0,c1,c2]=s.colors;el.className='slide';el.style.zIndex=i;
+    el.style.background=`linear-gradient(165deg,${c0},${c1})`;
+    el.innerHTML=[[900,-260,-200,c2,.75],[1000,420,1180,c2,.6]].map(([z,x,y,c,o])=>`<div class="orb" style="width:${z}px;height:${z}px;left:${x}px;top:${y}px;background:radial-gradient(closest-side,${c},transparent);opacity:${o}"></div>`).join('')+TYPES[s.type](s);
+    stage.append(el);s.orbs=el.querySelectorAll('.orb');s.anim=el.querySelectorAll('[data-a]');s.counts=el.querySelectorAll('[data-count]');s.hs=el.querySelectorAll('[data-h]');
+  });
+  document.getElementById('bars').innerHTML=S.map((_,i)=>`<i><b id="b${i}"></b></i>`).join('');
+  await Promise.all(['Gotisch','Averia','Uncial','Vibes','600 20px Grenze','700 20px Averia'].map(f=>document.fonts.load(f.includes('px')?f:'20px '+f)));
+  await Promise.all([...document.images].map(i=>i.decode()));
+  window.wrapped={seek,total,starts:S.map(s=>s.start),seconds:S.map(s=>s.seconds)};
+  seek(0);
+  if(!location.search.includes('render')){
+    const fit=()=>stage.style.transform=`scale(${Math.min(innerWidth/W,innerHeight/H)})`;fit();addEventListener('resize',fit);
+    const t0=performance.now();(function loop(n){seek(((n-t0)/1000)%total);requestAnimationFrame(loop)})(t0);
+  }
+})();
+</script>
+</html>
