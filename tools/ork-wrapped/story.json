@@ -24,7 +24,7 @@
       "headline": "Everything got a new face",
       "points": ["Player, park and kingdom pages, rebuilt", "One calendar for events and park days", "RSVP before you pack the car"],
       "stats": [
-        {"value": null, "label": "events scheduled a month", "source": "Dragon > Activity Impact > Events scheduled / month (after)"}
+        {"value": 154.8, "label": "events scheduled a month", "source": "Dragon > Activity Impact > Events scheduled / month (after)"}
       ] },
 
     { "type": "release",
@@ -36,7 +36,7 @@
       "headline": "Then we turned off the lights",
       "points": ["Dark mode, everywhere", "Follows your device, or your mood"],
       "stats": [
-        {"value": null, "label": "RSVPs to events", "source": "Owl > Event RSVP > Total RSVPs"}
+        {"value": 2499, "label": "RSVPs to events", "source": "Owl > Event RSVP > Total RSVPs"}
       ] },
 
     { "type": "release",
@@ -48,8 +48,8 @@
       "headline": "You made it yours",
       "points": ["Design My Profile: fonts, colors, bio", "Milestones for the moments that matter", "+1 the award recs you agree with"],
       "stats": [
-        {"value": null, "label": "players designed a profile", "source": "Mask > Nameplate & Profile Story > Any design row"},
-        {"value": null, "label": "milestones recorded", "source": "Mask > Personal Milestones > Total milestones"}
+        {"value": 5367, "label": "award recs seconded", "source": "Mask > Recommendation Seconds > Recommendations seconded"},
+        {"value": 416, "label": "milestones recorded", "source": "Mask > Personal Milestones > Total milestones"}
       ] },
 
     { "type": "release",
@@ -61,8 +61,8 @@
       "headline": "Scan. Sign in. Go fight.",
       "points": ["QR code sign-in at the park", "New players register on the spot", "Plan a whole event on one page"],
       "stats": [
-        {"value": null, "label": "sign-in links created", "source": "Rose > Day-of Sign-In & Self-Registration > Sign-in links created"},
-        {"value": null, "label": "players joined by QR", "source": "Rose > Day-of Sign-In & Self-Registration > Self-reg links redeemed"}
+        {"value": 429, "label": "sign-in links created", "source": "Rose > Day-of Sign-In & Self-Registration > Sign-in links created"},
+        {"value": 96, "label": "players joined by QR", "source": "Rose > Day-of Sign-In & Self-Registration > Self-reg links redeemed"}
       ] },
 
     { "type": "release",
@@ -74,8 +74,8 @@
       "headline": "Pencils down",
       "points": ["Reeve's and Corpora tests, in the ORK", "Graded the moment you finish"],
       "stats": [
-        {"value": null, "label": "tests taken", "source": "Walker > Taking the Test > Tests taken"},
-        {"value": null, "label": "pass rate", "source": "Walker > Taking the Test > Pass rate", "suffix": "%"}
+        {"value": 1285, "label": "tests taken", "source": "Walker > Taking the Test > Tests taken"},
+        {"value": 87, "label": "pass rate", "source": "Walker > Taking the Test > Pass rate", "suffix": "%"}
       ] },
 
     { "type": "release",
@@ -87,7 +87,7 @@
       "headline": "Six heads. All signed in.",
       "points": ["Stay signed in on six devices", "A sturdier engine under the hood", "A new logo by Dex of Felfrost"],
       "stats": [
-        {"value": null, "label": "players on 2+ devices", "source": "Hydra > Multi-Device Sessions > Players with 2+ sessions"}
+        {"value": 1379, "label": "players signed in 2+ places at once", "source": "Hydra > Multi-Device Sessions > Players with 2+ sessions"}
       ] },
 
     { "type": "release",
@@ -99,8 +99,8 @@
       "headline": "Court is in order",
       "points": ["Plan it, run it, record it", "Every award rec in one queue", "Court reports anyone can read"],
       "stats": [
-        {"value": null, "label": "courts planned", "source": "Crown > Court Planner > Courts planned"},
-        {"value": null, "label": "awards given at court", "source": "Crown > Running & Recording Court > Awards granted through a court"}
+        {"value": 88, "label": "courts planned", "source": "Crown > Court Planner > Courts planned"},
+        {"value": 1345, "label": "awards given at court", "source": "Crown > Running & Recording Court > Awards granted through a court"}
       ] },
 
     { "type": "release",
@@ -112,8 +112,8 @@
       "headline": "We started asking",
       "points": ["Surveys for parks, kingdoms, all of Amtgard", "You choose how much of you is shared"],
       "stats": [
-        {"value": null, "label": "survey responses", "source": "Garber > Survey Responses & Trends > Responses submitted"},
-        {"value": null, "label": "surveys created", "source": "Garber > Surveys Created > Surveys created"}
+        {"value": 438, "label": "survey responses", "source": "Garber > Survey Responses & Trends > Responses submitted"},
+        {"value": 16, "label": "surveys created", "source": "Garber > Surveys Created > Surveys created"}
       ] },
 
     { "type": "release",
@@ -125,7 +125,7 @@
       "headline": "Your awards, on parchment",
       "points": ["Print certificates from your own record", "16 ladder orders, 25 lettering hands", "Built on Valory Fox's Arcanyst"],
       "stats": [
-        {"value": null, "label": "certificates printed", "source": "Dragon II > Certificates Printed > Certificates sent to print"}
+        {"value": 1604, "label": "certificates sent to print", "source": "Dragon II > Certificates Printed > Certificates sent to print"}
       ] },
 
     { "type": "bars",
@@ -141,48 +141,60 @@
       "seconds": 4.5,
       "colors": ["#06281f", "#0f6b4f", "#5fd08a"],
       "kicker": "Out on the field, you signed in",
-      "value": null,
+      "value": 224863,
       "unit": "times",
-      "sub": "" },
+      "sub": "19,714 different players" },
 
     { "type": "rank",
       "seconds": 6,
       "colors": ["#0c1d3f", "#1d4fa8", "#56b4f5"],
       "kicker": "What you played",
       "title": "Top classes",
-      "items": [],
-      "sub": "" },
+      "items": [
+        {"name": "Color", "value": 24646},
+        {"name": "Assassin", "value": 18880},
+        {"name": "Monk", "value": 17813},
+        {"name": "Barbarian", "value": 16720},
+        {"name": "Warrior", "value": 16646}
+      ],
+      "sub": "By sign-ins. Some kingdoms' rules push Color and Warrior higher." },
 
     { "type": "rank",
       "seconds": 6,
       "colors": ["#3d0a1e", "#b3154a", "#ff7a7a"],
       "kicker": "Where you gathered",
       "title": "Largest events",
-      "items": [],
-      "sub": "" },
+      "items": [
+        {"name": "Spring War", "note": "Celestial Kingdom / Wetlands", "value": 486},
+        {"name": "NLCC (Spring)", "note": "Northern Lights", "value": 273},
+        {"name": "Gathering of the Kingdoms", "note": "Burning Lands", "value": 272},
+        {"name": "Olympiad", "note": "Northreach / Blackspire / Northern Lights", "value": 253},
+        {"name": "NLCC Fall End Reign", "note": "Northern Lights", "value": 250}
+      ],
+      "sub": "By players signed in" },
 
     { "type": "names",
       "seconds": 6,
       "colors": ["#04222e", "#0b5f78", "#3cc7c4"],
       "kicker": "New on the map",
-      "unit": "parks founded",
-      "items": [] },
+      "unit": "new parks",
+      "items": ["Aconitum", "Ashfall Reach", "Badger's Borough", "Borealis Gardens", "Castle Fern", "Cryptid Zoo", "Drake-Moss Moors", "Emerald Pastures", "Evergreen Ridge", "Everspring Hollow", "Fae Lake", "Frostfel", "Frostvein", "Hammer's Reach", "Jolly Peaks", "Keg's Landing", "Koi Springs", "North Star Fjord", "Obsidian Spearhead", "Puffcap Hollow", "Redhill", "Watchers Keep", "Woodland Chasm"] },
 
     { "type": "number",
       "seconds": 4.5,
       "colors": ["#2e1c02", "#9a6508", "#f3c13a"],
-      "kicker": "Your monarchs handed out",
-      "value": null,
+      "kicker": "You earned",
+      "value": 31565,
       "unit": "awards",
-      "sub": "" },
+      "sub": "shared by 6,285 players" },
 
     { "type": "number",
       "seconds": 4.5,
       "colors": ["#2b0a3d", "#7b2cbf", "#ff6fb5"],
       "kicker": "And we welcomed",
-      "value": null,
+      "value": 8802,
       "unit": "new players",
-      "sub": "" },
+      "sub": "signing in for the very first time" },
 
     { "type": "closing",
       "seconds": 4.5,
