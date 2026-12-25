@@ -96,7 +96,7 @@ class Note extends Ork3
     }
 
     /** The highest level $viewer reaches over a park and its kingdom: 0 none, else a LEVEL_*. */
-    private function authority(int $viewer, int $kingdomId, int $parkId): int
+    public function authority(int $viewer, int $kingdomId, int $parkId): int
     {
         if ($this->isAdmin($viewer)) {
             return self::LEVEL_ADMIN;
@@ -106,7 +106,7 @@ class Note extends Ork3
     }
 
     /** @return array{MundaneId: int, ParkId: int, KingdomId: int}|null the player's home, read live */
-    private function home(int $mundaneId): ?array
+    public function home(int $mundaneId): ?array
     {
         if ($mundaneId <= 0) {
             return null;
@@ -373,7 +373,7 @@ class Note extends Ork3
      *
      * @return array{role: string, park_id: int, kingdom_id: int, label: string}
      */
-    private function office(int $viewer, int $level, int $kingdomId, int $parkId): array
+    public function office(int $viewer, int $level, int $kingdomId, int $parkId): array
     {
         $admin = ['role' => '', 'park_id' => 0, 'kingdom_id' => 0, 'label' => 'ORK Admin'];
         if ($level === self::LEVEL_ADMIN) {

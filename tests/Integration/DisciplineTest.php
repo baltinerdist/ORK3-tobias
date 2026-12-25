@@ -1,0 +1,323 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Disciplinary records (class.Discipline.php) and suspension history
+ * (class.Suspension.php): officers only, never the subject or anyone involved whatever
+ * office they hold, and no way out by moving or merging.
+ */
+final class DisciplineTest extends TestCase
+{
+    private const PARK    = Discipline::LEVEL_PARK;
+    private const KINGDOM = Discipline::LEVEL_KINGDOM;
+
+    private LegendFixture $fixture;
+    private int $park = 0;
+    private int $kingdom = 0;
+    private int $newPark = 0;
+    private int $newKingdom = 0;
+    private int $player = 0;
+    /** @var array<string, int> */
+    private array $uid = [];
+    /** @var array<string, string> */
+    private array $tokens = [];
+
+    protected function setUp(): void
+    {
+        if (!ork3_test_db_available()) {
+            $this->markTestSkipped('Test database is not available.');
+        }
+        unset($_SESSION['is_authorized_mundane_id']);
+        $this->fixture    = LegendFixture::create();
+        $this->park       = $this->fixture->firstParkId();
+        $this->kingdom    = $this->fixture->kingdomIdForPark($this->park);
+        $this->newPark    = $this->fixture->parkOutsideKingdom($this->kingdom);
+        $this->newKingdom = $this->fixture->kingdomIdForPark($this->newPark);
+        $this->player     = $this->fixture->addPlayer($this->park, 'subject')['mundane_id'];
+        $this->uid        = [
+            'subject' => $this->player,
+            'other'   => $this->fixture->addPlayer($this->park, 'other')['mundane_id'],
+            'park'    => $this->fixture->addParkOfficer($this->park),
+            'king'    => $this->fixture->addKingdomOfficer($this->kingdom, $this->park),
+            'admin'   => $this->fixture->addOrkAdmin($this->park),
+            'newpark' => $this->fixture->addParkOfficer($this->newPark, 'newpark'),
+            'newking' => $this->fixture->addKingdomOfficer($this->newKingdom, $this->newPark, 'newking'),
+        ];
+        foreach ($this->uid as $who => $id) {
+            $this->tokens[$who] = $this->fixture->addSession($id);
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->fixture)) {
+            $pdo = $this->fixture->pdo();
+            $p   = DB_PREFIX;
+            $ids = implode(',', array_map('intval', $this->uid)) ?: '0';
+            foreach (['discipline_entry', 'discipline_involved'] as $table) {
+                $pdo->exec("DELETE FROM {$p}$table WHERE discipline_id IN (SELECT discipline_id FROM {$p}discipline WHERE mundane_id IN ($ids))");
+            }
+            $pdo->exec("DELETE FROM {$p}discipline WHERE mundane_id IN ($ids)");
+            $pdo->exec("DELETE FROM {$p}suspension WHERE mundane_id IN ($ids)");
+            $pdo->exec("DELETE FROM {$p}danger_audit WHERE by_whom_id IN ($ids)");
+            $this->fixture->cleanup();
+        }
+    }
+
+    // ---- Helpers -----------------------------------------------------------
+
+    private function d(): Discipline
+    {
+        return Ork3::$Lib->discipline;
+    }
+
+    private function fields(array $more = []): array
+    {
+        return $more + [
+            'MundaneId' => $this->player, 'Title' => 'Matter', 'Level' => self::PARK, 'ConductItems' => [6], 'ConductOther' => '',
+            'Kind' => 'incident', 'HappenedOn' => '2026-12-01', 'Body' => 'What happened',
+        ];
+    }
+
+    private function mustCreate(string $who = 'park', array $more = []): int
+    {
+        $r = $this->d()->create($this->uid[$who], $this->fields($more));
+        $this->assertSame(0, $r['Status'], (string) json_encode($r));
+
+        return (int) $r['Detail'];
+    }
+
+    /** @return list<string>|null titles, or null when the page is refused */
+    private function titles(string $who, ?int $player = null): ?array
+    {
+        $page = $this->d()->forPlayer($this->uid[$who] ?? 0, $player ?? $this->player);
+
+        return $page === null ? null : array_column($page['Records'], 'Title');
+    }
+
+    private function record(string $who): array
+    {
+        return $this->d()->forPlayer($this->uid[$who], $this->player)['Records'][0];
+    }
+
+    private function move(int $park, int $kingdom): void
+    {
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "mundane SET park_id = $park, kingdom_id = $kingdom WHERE mundane_id = {$this->player}");
+    }
+
+    private function suspend(array $more = [], ?int $player = null): void
+    {
+        (new Player())->SetPlayerSuspension($more + [
+            'Token' => $this->tokens['king'], 'MundaneId' => $player ?? $this->player, 'Suspended' => 1, 'SuspendedById' => $this->uid['king'],
+            'SuspendedAt' => '2026-12-01', 'SuspendedUntil' => '2099-01-01', 'Suspension' => 'Public words', 'SuspensionPropagates' => 1,
+        ]);
+    }
+
+    private function history(?int $player = null): array
+    {
+        return Ork3::$Lib->suspension->history($player ?? $this->player);
+    }
+
+    // ---- Who sees it -------------------------------------------------------
+
+    public function test_each_level_is_read_by_its_officers_and_no_one_else(): void
+    {
+        $this->mustCreate('park', ['Title' => 'p']);
+        $this->mustCreate('king', ['Title' => 'k', 'Level' => self::KINGDOM]);
+        $this->assertSame(['p'], $this->titles('park'));
+        foreach (['king', 'admin'] as $who) {
+            $this->assertSame(['k', 'p'], $this->titles($who), $who);
+        }
+        foreach (['subject', 'other', 'newpark', 'newking', 'nobody'] as $who) {
+            $this->assertNull($this->titles($who), $who);
+            $this->assertSame(['Show' => false, 'Count' => 0], $this->d()->access($this->uid[$who] ?? 0, $this->player), $who);
+        }
+        $this->assertNotSame(0, $this->d()->create($this->uid['park'], $this->fields(['Level' => self::KINGDOM]))['Status']);
+        $this->assertNotSame(0, $this->d()->create($this->uid['newking'], $this->fields())['Status']);
+    }
+
+    public function test_the_subject_never_sees_it_whatever_office_they_hold(): void
+    {
+        foreach (['king', 'admin'] as $who) {
+            $id = $this->mustCreate($who === 'king' ? 'admin' : 'king', ['MundaneId' => $this->uid[$who]]);
+            $this->assertNull($this->titles($who, $this->uid[$who]), $who);
+            $this->assertSame(['Show' => false, 'Count' => 0], $this->d()->access($this->uid[$who], $this->uid[$who]));
+            $this->assertSame(0, $this->d()->playerOf($this->uid[$who], $id));
+            $this->assertNotContains($id, array_column($this->d()->forPlace($this->uid[$who], $this->kingdom, 0)['Records'], 'DisciplineId'));
+            $missing = $this->d()->remove($this->uid[$who], ['DisciplineId' => 2147480000, 'Reason' => 'x']);
+            $this->assertSame($missing, $this->d()->remove($this->uid[$who], ['DisciplineId' => $id, 'Reason' => 'x']), 'answered as if it did not exist');
+        }
+        $this->assertNotSame(0, $this->d()->create($this->uid['king'], $this->fields(['MundaneId' => $this->uid['king']]))['Status']);
+    }
+
+    public function test_someone_involved_is_blocked_whatever_office_they_hold(): void
+    {
+        $id = $this->mustCreate('park', ['Involved' => [$this->uid['king'], $this->uid['admin']]]);
+        foreach (['king', 'admin'] as $who) {
+            $this->assertSame([], $this->titles($who), 'the same page as for a player with no records');
+            $this->assertSame(['Show' => true, 'Count' => 0], $this->d()->access($this->uid[$who], $this->player));
+            $this->assertSame([], $this->d()->forPlace($this->uid[$who], $this->kingdom, 0)['Records']);
+            foreach (['addEntry', 'update', 'involve', 'remove'] as $write) {
+                $request = $this->fields(['DisciplineId' => $id, 'Reason' => 'x', 'InvolvedId' => $this->uid[$who], 'Remove' => 1, 'RecordStatus' => 'closed']);
+                $this->assertSame($this->d()->$write($this->uid[$who], ['DisciplineId' => 2147480000] + $request), $this->d()->$write($this->uid[$who], $request), "$who $write");
+            }
+        }
+        $this->assertSame(['Matter'], $this->titles('park'));
+    }
+
+    public function test_naming_someone_later_blocks_them_and_only_a_kingdom_undoes_it(): void
+    {
+        $id = $this->mustCreate('king');
+        $this->assertNotSame(0, $this->d()->involve($this->uid['king'], ['DisciplineId' => $id, 'InvolvedId' => $this->uid['king']])['Status'], 'not yourself');
+        $this->assertNotSame(0, $this->d()->involve($this->uid['king'], ['DisciplineId' => $id, 'InvolvedId' => $this->player])['Status'], 'not the subject');
+        $this->assertSame(0, $this->d()->involve($this->uid['king'], ['DisciplineId' => $id, 'InvolvedId' => $this->uid['park']])['Status']);
+        $this->assertSame([], $this->titles('park'));
+        $this->assertSame(0, $this->d()->involve($this->uid['king'], ['DisciplineId' => $id, 'InvolvedId' => $this->uid['other']])['Status']);
+        $undo = ['DisciplineId' => $id, 'InvolvedId' => $this->uid['park'], 'Remove' => 1];
+        $this->assertSame(0, $this->d()->involve($this->uid['king'], $undo)['Status']);
+        $this->assertSame(['Matter'], $this->titles('park'));
+        $this->assertNotSame(0, $this->d()->involve($this->uid['park'], ['InvolvedId' => $this->uid['other']] + $undo)['Status']);
+        $this->assertSame(['incident', 'change', 'change', 'change'], array_column($this->record('king')['Entries'], 'Kind'));
+    }
+
+    // ---- Moving, writing, removing -----------------------------------------
+
+    public function test_it_follows_a_move_in_full_and_the_old_officers_keep_it(): void
+    {
+        $id = $this->mustCreate('park', ['Title' => 'p']);
+        $this->mustCreate('king', ['Title' => 'k', 'Level' => self::KINGDOM]);
+        $this->move($this->newPark, $this->newKingdom);
+        $this->assertSame(['p'], $this->titles('newpark'));
+        $this->assertSame(['p'], $this->titles('park'));
+        $this->assertSame(['k', 'p'], $this->titles('newking'));
+        $this->assertSame(['k', 'p'], $this->titles('king'));
+        $this->assertSame(['p'], array_column($this->d()->forPlace($this->uid['newpark'], 0, $this->newPark)['Records'], 'Title'));
+        $this->assertSame(0, $this->d()->addEntry($this->uid['newpark'], $this->fields(['DisciplineId' => $id]))['Status']);
+        foreach (['newpark', 'newking'] as $who) {
+            $this->assertNotSame(0, $this->d()->update($this->uid[$who], ['DisciplineId' => $id, 'RecordStatus' => 'closed'])['Status'], $who);
+            $this->assertNotSame(0, $this->d()->remove($this->uid[$who], ['DisciplineId' => $id, 'Reason' => 'x'])['Status'], $who);
+        }
+        $this->assertNotSame(0, $this->d()->create($this->uid['king'], $this->fields())['Status'], 'no longer their player');
+        $this->assertSame(0, $this->d()->remove($this->uid['king'], ['DisciplineId' => $id, 'Reason' => 'x'])['Status']);
+    }
+
+    public function test_only_the_kingdom_removes_with_a_reason_and_the_log_keeps_the_text(): void
+    {
+        $id = $this->mustCreate('park', ['Involved' => [$this->uid['other']]]);
+        $this->assertNotSame(0, $this->d()->remove($this->uid['park'], ['DisciplineId' => $id, 'Reason' => 'x'])['Status']);
+        $this->assertNotSame(0, $this->d()->remove($this->uid['king'], ['DisciplineId' => $id, 'Reason' => ' '])['Status']);
+        $this->assertSame(0, $this->d()->remove($this->uid['king'], ['DisciplineId' => $id, 'Reason' => 'Unfounded'])['Status']);
+        $this->assertSame([], $this->titles('king'));
+        $log = $this->fixture->value('danger_audit', 'prior_state', "method_call = 'Discipline::Remove' AND entity_id = $id");
+        $this->assertStringContainsString('What happened', (string) $log);
+
+        $seen = fn (int $viewer) => Ork3::$Lib->dangeraudit->ListAuditLog(['ViewerId' => $viewer, 'EntityType' => 'Discipline', 'EntityId' => $id])['rows'];
+        $this->assertCount(2, $seen($this->uid['admin']));
+        $this->assertCount(0, $seen($this->player), 'the subject');
+        $this->assertCount(0, $seen($this->uid['other']), 'someone involved');
+    }
+
+    public function test_changes_are_written_into_the_record_under_the_office_held(): void
+    {
+        $id = $this->mustCreate('park');
+        $this->assertSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $id, 'RecordStatus' => 'closed'])['Status']);
+        $this->assertNotSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $id, 'Level' => self::KINGDOM])['Status']);
+        $this->assertSame(0, $this->d()->update($this->uid['king'], ['DisciplineId' => $id, 'Level' => self::KINGDOM])['Status']);
+        $this->assertSame([], $this->titles('park'));
+        $record = $this->record('king');
+        $this->assertSame(['What happened', 'Closed the record.', 'Changed who can see this to: Kingdom officers only.'], array_column($record['Entries'], 'Body'));
+        $this->assertSame('closed', $record['Status']);
+        $this->assertNotSame('', $record['Entries'][0]['Office']);
+    }
+
+    // ---- Code of Conduct ---------------------------------------------------
+
+    public function test_a_record_cites_the_code_or_says_what_else(): void
+    {
+        foreach ([[], ['ConductItems' => [8]], ['ConductItems' => [1, 0]], ['ConductOther' => '  ']] as $bad) {
+            $this->assertNotSame(0, $this->d()->create($this->uid['park'], $this->fields($bad + ['ConductItems' => []]))['Status'], (string) json_encode($bad));
+        }
+        $id   = $this->mustCreate('park', ['ConductItems' => ['6', '1'], 'ConductOther' => 'Kingdom alcohol policy']);
+        $code = CodeOfConduct::version();
+        $this->assertCount(7, $code['Items']);
+        $this->assertSame(
+            ['Source' => $code['Source'], 'Items' => [1 => $code['Items'][1], 6 => $code['Items'][6]], 'Other' => 'Kingdom alcohol policy'],
+            $this->record('park')['Conduct']
+        );
+        $this->assertSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $id, 'ConductItems' => [3], 'ConductOther' => ''])['Status']);
+        $record = $this->record('park');
+        $this->assertSame([3], array_keys($record['Conduct']['Items']));
+        $this->assertSame('Changed the Code of Conduct items from item 1, 6 and other (Kingdom alcohol policy) to item 3.', end($record['Entries'])['Body']);
+        $this->assertNotSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $id, 'ConductOther' => ''])['Status'], 'cannot end up citing nothing');
+    }
+
+    // ---- Suspensions -------------------------------------------------------
+
+    public function test_a_suspension_keeps_its_history_when_edited_lifted_and_expired(): void
+    {
+        $this->suspend();
+        $this->suspend(['Suspension' => 'Reworded']);
+        $this->assertCount(1, $this->history(), 'an edit is the same suspension');
+        $this->assertSame(['Reworded', '2026-12-01', '2099-01-01', ''], array_map(fn ($k) => $this->history()[0][$k], ['Reason', 'StartedOn', 'PlannedUntil', 'EndedHow']));
+        $this->suspend(['Suspended' => 0]);
+        $this->assertSame(['Reworded', 'lifted'], [$this->history()[0]['Reason'], $this->history()[0]['EndedHow']]);
+        $this->suspend(['Suspension' => 'Second']);
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "mundane SET suspended_until = '2026-12-02' WHERE mundane_id = {$this->player}");
+        Ork3::$Lib->suspension->expire();
+        $this->assertSame([['Second', 'expired', '2026-12-02'], ['Reworded', 'lifted']], [array_map(fn ($k) => $this->history()[0][$k], ['Reason', 'EndedHow', 'EndedOn']), [$this->history()[1]['Reason'], $this->history()[1]['EndedHow']]]);
+        $this->assertSame(0, (int) $this->fixture->value('mundane', 'suspended', "mundane_id = {$this->player}"));
+    }
+
+    public function test_a_record_links_only_to_its_own_players_suspension(): void
+    {
+        $this->suspend();
+        $this->suspend([], $this->uid['other']);
+        $theirs = $this->history($this->uid['other'])[0]['SuspensionId'];
+        $this->assertNotSame(0, $this->d()->create($this->uid['park'], $this->fields(['SuspensionId' => $theirs]))['Status']);
+        $own = $this->history()[0]['SuspensionId'];
+        $this->mustCreate('park', ['SuspensionId' => $own]);
+        $this->assertSame($own, $this->record('park')['SuspensionId']);
+        $this->suspend(['Suspended' => 0]);
+        $this->assertSame($own, $this->record('park')['SuspensionId'], 'the link outlives the suspension');
+    }
+
+    public function test_a_merge_is_no_way_out_of_a_record_or_a_suspension(): void
+    {
+        $this->mustCreate('park');
+        $elsewhere = $this->mustCreate('king', ['Title' => 'about another', 'MundaneId' => $this->uid['park'], 'Involved' => [$this->player]]);
+        $this->suspend();
+        $to = $this->uid['other'];
+        $r  = (new Player())->MergePlayer(['Token' => $this->tokens['admin'], 'FromMundaneId' => $this->player, 'ToMundaneId' => $to]);
+        $this->assertSame(0, $r['Status'] ?? null, (string) json_encode($r));
+        $this->assertSame(['Matter'], $this->titles('park', $to));
+        $this->assertSame(1, $this->fixture->count('discipline_involved', "discipline_id = $elsewhere AND mundane_id = $to"));
+        $this->assertSame(1, (int) $this->fixture->value('mundane', 'suspended', "mundane_id = $to"));
+        $this->assertSame('Public words', $this->fixture->value('mundane', 'suspension', "mundane_id = $to"));
+        $this->assertSame([''], array_column($this->history($to), 'EndedHow'), 'still running');
+    }
+
+    public function test_the_backfill_opens_one_row_for_each_current_suspension(): void
+    {
+        $this->suspend();
+        $pdo = $this->fixture->pdo();
+        $sql = (string) file_get_contents(__DIR__ . '/../../db-migrations/2026-12-29b-suspension-history-backfill.sql');
+        $pdo->exec('DELETE FROM ' . DB_PREFIX . "suspension WHERE mundane_id = {$this->player}");
+        $pdo->exec($sql);
+        $pdo->exec($sql);
+        $this->assertSame(['Public words'], array_column($this->history(), 'Reason'));
+    }
+
+    public function test_nothing_reaches_the_public_api(): void
+    {
+        $this->mustCreate('park', ['Title' => 'UNIQUE-SECRET', 'Body' => 'UNIQUE-SECRET']);
+        $gateway = (string) file_get_contents(__DIR__ . '/../../orkservice/Json/index.php');
+        $this->assertDoesNotMatchRegularExpression("/'(Discipline|Suspension|Note)'/", $gateway);
+        foreach (['subject', 'admin'] as $who) {
+            $request = ['Token' => $this->tokens[$who], 'MundaneId' => $this->player];
+            $this->assertStringNotContainsString('UNIQUE-SECRET', (string) json_encode([(new Player())->GetPlayer($request), (new Player())->GetNotes($request)]));
+        }
+    }
+}

@@ -1326,6 +1326,14 @@
 			<div class="pk-tab-panel" id="pk-tab-admin" style="display:none">
 				<?php if (!empty($CanAdminPark) || !empty($CanIssueScrolls)): ?>
 				<div class="kn-report-cols">
+					<?php if (empty($CanAdminPark) && !empty($CanManagePark)): ?>
+					<div class="kn-report-group">
+						<h5><i class="fas fa-users-cog"></i> Players</h5>
+						<ul>
+							<li><a href="<?= UIR ?>Discipline/park/<?= $park_id ?>">Disciplinary Records</a></li>
+						</ul>
+					</div>
+					<?php endif; ?>
 					<?php if (!empty($CanAdminPark)): ?>
 					<div class="kn-report-group">
 						<h5><i class="fas fa-users-cog"></i> Players</h5>
@@ -1334,6 +1342,7 @@
 							<li><a href="#" onclick="pkOpenMovePlayerModal();return false;">Move Player</a></li>
 							<?php if (!empty($CanMergePlayers)): ?><li><a href="#" onclick="pkOpenMergePlayerModal();return false;">Merge Players</a></li><?php endif; ?>
 							<li><a href="<?= UIR ?>Reports/suspended/Park&id=<?= $park_id ?>">Suspensions</a></li>
+							<li><a href="<?= UIR ?>Discipline/park/<?= $park_id ?>">Disciplinary Records</a></li>
 						</ul>
 					</div>
 					<div class="kn-report-group">

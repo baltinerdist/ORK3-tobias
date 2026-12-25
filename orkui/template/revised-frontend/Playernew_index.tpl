@@ -1351,6 +1351,9 @@ html[data-theme="dark"] .pna-notif-clearall { color: #718096; }
 			<?php endif; ?>
 		</div>
 		<div class="pn-hero-actions">
+			<?php if (!empty($DisciplineAccess['Show'])): // officers only, never on your own profile ?>
+				<a class="pn-btn pn-btn-white" href="<?= UIR ?>Discipline/player/<?= (int)$Player['MundaneId'] ?>"><i class="fas fa-clipboard-list"></i> Disciplinary Records<?= $DisciplineAccess['Count'] > 0 ? ' (' . (int)$DisciplineAccess['Count'] . ')' : '' ?></a>
+			<?php endif; ?>
 			<?php if ($isOwnProfile || $ViewerIsOrkAdmin): ?>
 				<button class="pn-btn pn-btn-white" id="pn-design-btn" onclick="pnOpenDesignModal()"><i class="fas fa-palette"></i> <?= $isOwnProfile ? 'Design My Profile' : 'Edit Profile Design' ?></button>
 			<?php endif; ?>

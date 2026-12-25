@@ -2153,7 +2153,7 @@ class Controller_Admin extends Controller
         $bywhom_filter = (int)($this->request->ByWhomId ?? 0);
         $entity_filter = (int)($this->request->EntityId ?? 0);
         $entity_type_filter = trim($this->request->EntityType ?? '');
-        if (!in_array($entity_type_filter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit'], true)) {
+        if (!in_array($entity_type_filter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit', 'Discipline'], true)) {
             $entity_type_filter = '';
         }
 

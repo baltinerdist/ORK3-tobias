@@ -17,6 +17,12 @@ $_actionLabels = [
 	'Player::MergePlayer'          => 'Players Merged',
 	'Player::MovePlayer'           => 'Player Moved',
 	'Player::SetPlayerSuspension'  => 'Suspension Changed',
+	'Discipline::Create'           => 'Disciplinary Record Opened',
+	'Discipline::AddEntry'         => 'Disciplinary Entry Added',
+	'Discipline::Update'           => 'Disciplinary Record Changed',
+	'Discipline::Involve'          => 'Involved Person Named',
+	'Discipline::Uninvolve'        => 'Involved Person Removed',
+	'Discipline::Remove'           => 'Disciplinary Record Removed',
 	'Player::AddNote'              => 'Note Added',
 	'Player::EditNote'             => 'Note Edited',
 	'Player::RemoveNote'           => 'Note Deleted',
@@ -1721,6 +1727,7 @@ html[data-theme="dark"] .al-table         { color:#e2e8f0; }
 							<option value="Park"    <?=$_etf==='Park'    ? 'selected' : ''?>>Park</option>
 							<option value="Kingdom" <?=$_etf==='Kingdom' ? 'selected' : ''?>>Kingdom</option>
 							<option value="Unit"    <?=$_etf==='Unit'    ? 'selected' : ''?>>Unit</option>
+							<option value="Discipline" <?=$_etf==='Discipline' ? 'selected' : ''?>>Disciplinary record</option>
 						</select>
 						<input class="al-form-input al-player-text" id="alEntityText" type="text" autocomplete="off"
 						       placeholder="Search name or paste ID…"
@@ -1803,6 +1810,7 @@ html[data-theme="dark"] .al-table         { color:#e2e8f0; }
 								case 'Park':    $_eMap = $_parkMap;    $_eUrl = UIR . 'Park/profile/';    break;
 								case 'Kingdom': $_eMap = $_kingdomMap; $_eUrl = UIR . 'Kingdom/profile/'; break;
 								case 'Event':   $_eMap = $_eventMap;   $_eUrl = UIR . 'Event/view/';      break;
+								case 'Discipline': $_eMap = [];       $_eUrl = UIR . 'Discipline/record/';  break;
 								case 'Unit':    $_eMap = $_unitMap;    $_eUrl = UIR . 'Unit/index/';       break;
 								default:        $_eMap = $_mundaneMap; $_eUrl = UIR . 'Player/profile/';  break;
 							}

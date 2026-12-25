@@ -125,7 +125,7 @@ class Dangeraudit extends Ork3
         $byWhomFilter = (int) ($filters['ByWhomId'] ?? 0);
         $entityFilter = (int) ($filters['EntityId'] ?? 0);
         $entityTypeFilter = trim($filters['EntityType'] ?? '');
-        if (!in_array($entityTypeFilter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit'], true)) {
+        if (!in_array($entityTypeFilter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit', 'Discipline'], true)) {
             $entityTypeFilter = '';
         }
 
@@ -167,6 +167,8 @@ class Dangeraudit extends Ork3
                   OR (da.entity = 'Unit' AND (NOT EXISTS (SELECT 1 FROM " . DB_PREFIX . 'unit nu WHERE nu.unit_id = da.entity_id)
                     OR EXISTS (SELECT 1 FROM ' . DB_PREFIX . "unit_mundane num WHERE num.unit_id = da.entity_id AND num.mundane_id = {$viewerId} AND num.active = 'Active')
                     OR EXISTS (SELECT 1 FROM " . DB_PREFIX . "authorization nua WHERE nua.unit_id = da.entity_id AND nua.mundane_id = {$viewerId})))))";
+            // Nor disciplinary records on them, or that name them as involved.
+            $where .= " AND NOT (da.entity = 'Discipline' AND da.entity_id IN (" . Discipline::hiddenFrom($viewerId) . '))';
         }
 
         $this->db->Clear();

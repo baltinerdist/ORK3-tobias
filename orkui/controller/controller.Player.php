@@ -464,6 +464,8 @@ class Controller_Player extends Controller
         $this->data['Notes']         = [];  // loaded via AJAX on Notes tab click
         // Whether the Notes tab shows, and what this viewer may write in it.
         $this->data['NoteAccess']    = $this->Player->note_access($uid, $id);
+        $this->load_model('Discipline');
+        $this->data['DisciplineAccess'] = $this->Discipline->access($uid, (int)$id);
         $this->data['Dues']          = $this->Player->get_dues($id, 1, true);
         $this->data['AllDues']       = [];  // loaded via AJAX when dues modal opens
         $this->data['Units']         = $this->Unit->get_unit_list(['MundaneId' => $id, 'IncludeCompanies' => 1, 'IncludeHouseHolds' => 1, 'IncludeEvents' => 1, 'ActiveOnly' => 1, 'Lightweight' => 1]);

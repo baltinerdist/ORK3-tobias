@@ -1,0 +1,45 @@
+/* Disciplinary records (Discipline_player.tpl, Discipline_list.tpl). Form fields come
+   from note-panel.css. Global --ork-* tokens only, which carry their own dark values. */
+.dr-wrap { max-width:960px; margin:0 auto; text-align:left; color:var(--ork-text); }
+.dr-wrap h2, .dr-wrap h3 { margin:0; padding:0; color:var(--ork-text); background:none !important; border:none; border-radius:0; text-shadow:none; }
+.dr-wrap h2 { margin:24px 0 10px; font-size:18px; }
+.dr-wrap h3 { font-size:16px; }
+.dr-wrap a { color:var(--ork-link); }
+.dr-wrap .rp-header a { color:inherit; }
+.dr-card { margin:0 0 16px; padding:16px 18px; background:var(--ork-card-bg); border:1px solid var(--ork-border); border-radius:10px; overflow-wrap:anywhere; }
+.dr-card:target { outline:2px solid var(--ork-link); }
+.dr-top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:6px 12px; }
+.dr-tags { display:flex; flex-wrap:wrap; gap:6px; }
+.dr-tag { padding:1px 9px; font-size:12px; font-weight:600; border-radius:10px; background:#edf2f7; color:#2d3748; }
+.dr-tag-open { background:#fefcbf; color:#744210; }
+.dr-tag-kingdom { background:#fed7d7; color:#822727; }
+.dr-meta { margin-top:4px; font-size:13px; line-height:1.5; color:var(--ork-text-muted); }
+.dr-conduct { margin:10px 0 0; padding:0 0 0 14px; border-left:3px solid var(--ork-border); font-size:13px; line-height:1.5; list-style:none; color:var(--ork-text-secondary); }
+.dr-entries { margin:14px 0 0; padding:0; list-style:none; }
+.dr-entries li { padding:10px 0; border-top:1px solid var(--ork-divider); font-size:14px; line-height:1.5; }
+.dr-body { margin-top:3px; white-space:pre-line; color:var(--ork-text-secondary); }
+.dr-entry-change { color:var(--ork-text-muted); }
+.dr-acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.dr-acts button, .dr-open { padding:7px 12px; font-size:13px; font-weight:600; background:var(--ork-card-bg); color:var(--ork-text); border:1px solid var(--ork-border); border-radius:6px; cursor:pointer; }
+.dr-wrap button { font-family:inherit; }
+.dr-open { margin-top:14px; }
+.dr-acts button.dr-danger { color:var(--ork-red-danger); }
+.dr-form { margin-top:14px; padding:14px; background:var(--ork-bg-inset); border-radius:8px; }
+.dr-form[hidden] { display:none; }
+.dr-two { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+.dr-code { margin:0 0 12px; padding:12px 14px; border:1px solid var(--ork-border); border-radius:8px; }
+.dr-code legend { padding:0 6px; font-size:13px; font-weight:600; color:var(--ork-text); }
+.ork-note-form .dr-check { display:flex; gap:9px; align-items:flex-start; margin:0; padding:5px 0; font-size:14px; font-weight:400; line-height:1.45; cursor:pointer; }
+.ork-note-form .dr-check input { width:auto; margin:3px 0 0; flex:none; }
+.dr-people { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; }
+.dr-people:empty { display:none; }
+.dr-person { display:inline-flex; gap:6px; align-items:center; padding:2px 10px; font-size:13px; background:var(--ork-card-bg); border:1px solid var(--ork-border); border-radius:12px; }
+.dr-person button { padding:0; font-size:15px; line-height:1; background:none; border:none; color:var(--ork-text-muted); cursor:pointer; }
+.dr-results { margin:-8px 0 12px; font-size:13px; border:1px solid var(--ork-border); border-radius:6px; background:var(--ork-card-bg); }
+.dr-results:empty { display:none; }
+.dr-results button { display:block; width:100%; padding:8px 10px; font-size:14px; text-align:left; background:none; border:none; color:var(--ork-text); cursor:pointer; }
+.dr-results button:hover, .dr-results button:focus { background:var(--ork-bg-inset); }
+.dr-table { overflow-x:auto; overflow-wrap:normal; }
+.dr-table table { width:100%; min-width:560px; border-collapse:collapse; font-size:14px; }
+.dr-table th, .dr-table td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--ork-divider); color:var(--ork-text); background:none; }
+@media (max-width:600px) { .dr-two { grid-template-columns:1fr; } }

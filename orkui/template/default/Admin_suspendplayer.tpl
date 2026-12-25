@@ -124,7 +124,7 @@
 			<span><input type='text' value='<?=$Admin_suspendplayer['Suspendator'] ?>' name='Suspendator' id='Suspendator' /></span>
 		</div>
 		<div>
-			<span>Comment:</span>
+			<span>Public comment (put details in Disciplinary Records):</span>
 			<span><input type='text' value='<?=$Admin_suspendplayer['Suspension'] ?>' name='Suspension' /></span>
 		</div>
 		<div>

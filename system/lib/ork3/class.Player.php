@@ -2600,6 +2600,10 @@ class Player extends Ork3
             $this->db->query($sql);
             $sql = "update " . DB_PREFIX ."event set mundane_id = '" . mysql_real_escape_string($toMundane['id']) . "' where mundane_id = '" . mysql_real_escape_string($fromMundane['id']) . "'";
             $this->db->query($sql);
+            if (!Ork3::$Lib->suspension->mergePlayer((int) $fromMundane['id'], (int) $toMundane['id'])
+                || !Ork3::$Lib->discipline->mergePlayer((int) $fromMundane['id'], (int) $toMundane['id'])) {
+                return ProcessingError('The merge was stopped before the player was removed: disciplinary records could not be moved.');
+            }
             $sql = "delete from " . DB_PREFIX ."mundane where mundane_id = '" . mysql_real_escape_string($fromMundane['id']) . "'";
             $this->db->query($sql);
             $sql = "update " . DB_PREFIX ."officer set mundane_id = '" . mysql_real_escape_string($toMundane['id']) . "' where mundane_id = '" . mysql_real_escape_string($fromMundane['id']) . "'";
@@ -2815,8 +2819,7 @@ class Player extends Ork3
 
     public function _ClearSuspensions()
     {
-        $sql = "update " . DB_PREFIX . "mundane set suspended = 0, suspended_by_id = null, suspended_at = null, suspended_until = null, suspension = null, suspension_propagates = 1 where suspended_until < curdate() and suspended_until is not null and suspended_until != '0000-00-00'";
-        $this->db->query($sql);
+        Ork3::$Lib->suspension->expire();
     }
 
     /**
@@ -2876,6 +2879,7 @@ class Player extends Ork3
             if (!$request['Suspended']) {
                 $mid_safe = (int)$this->mundane->mundane_id;
                 $this->db->query("UPDATE " . DB_PREFIX . "mundane SET suspended = 0, suspended_by_id = NULL, suspended_at = NULL, suspended_until = NULL, suspension = NULL, suspension_propagates = 1 WHERE mundane_id = {$mid_safe}");
+                Ork3::$Lib->suspension->sync($mid_safe, (int)$mundane_id);
                 Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $request['MundaneId'], $prior_suspension);
                 return;
             } else {
@@ -2898,6 +2902,7 @@ class Player extends Ork3
                 'SuspensionPropagates' => (int)$this->mundane->suspension_propagates,
             ];
             Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $request['MundaneId'], $prior_suspension, $post_suspension);
+            Ork3::$Lib->suspension->sync((int)$request['MundaneId'], (int)$mundane_id);
         } else {
             return NoAuthorization();
         }
