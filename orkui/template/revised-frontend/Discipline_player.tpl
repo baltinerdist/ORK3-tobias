@@ -8,19 +8,9 @@ $susLabel = function ($s) {
 };
 $susById = array_column($D['Suspensions'], null, 'SuspensionId');
 
-// The Code itself, with a box per item and room for anything it does not cover.
-$codeField = function (array $items, string $other) use ($D) { ?>
-	<fieldset class="dr-code">
-		<legend>Which parts of the Code of Conduct are involved?</legend>
-		<p class="ork-note-hint"><?= drE($D['Code']['Intro']) ?></p>
-		<?php foreach ($D['Code']['Items'] as $n => $text): ?>
-		<label class="dr-check"><input type="checkbox" name="ConductItems[]" value="<?= $n ?>"<?= isset($items[$n]) ? ' checked' : '' ?>><span><strong><?= $n ?>.</strong> <?= drE($text) ?></span></label>
-		<?php endforeach; ?>
-		<label class="dr-check"><input type="checkbox" class="dr-other-box"<?= $other !== '' ? ' checked' : '' ?>><span><strong>Other</strong></span></label>
-		<input type="text" name="ConductOther" maxlength="400" aria-label="Other: what it involves" placeholder="What it involves, such as a kingdom rule or policy" value="<?= drE($other) ?>"<?= $other !== '' ? '' : ' hidden' ?>>
-		<p class="ork-note-hint" style="margin:8px 0 0"><?= drE($D['Code']['Extends']) ?> <em><?= drE($D['Code']['Source']) ?></em></p>
-	</fieldset>
-<?php };
+$codeField = function (array $conductItems, string $conductOther) {
+    include __DIR__ . '/_conduct_field.tpl';
+};
 $entryFields = function (string $id) use ($today) { ?>
 	<div class="dr-two">
 		<div><label for="<?= $id ?>-kind">Type of entry</label>
@@ -147,13 +137,14 @@ $foot = function (string $save) { ?>
 	<?php if ($D['Suspensions'] !== []): ?>
 	<h2>Suspensions</h2>
 	<div class="dr-card dr-table"><table>
-		<thead><tr><th>Started</th><th>Planned end</th><th>Public reason</th><th>Imposed by</th><th>Outcome</th></tr></thead>
+		<thead><tr><th>Started</th><th>Planned end</th><th>Public reason</th><th>Code of Conduct</th><th>Imposed by</th><th>Outcome</th></tr></thead>
 		<tbody><?php foreach ($D['Suspensions'] as $s): $how = ['lifted' => 'Lifted', 'expired' => 'Ran out', 'merged' => 'Ended by a player merge'][$s['EndedHow']] ?? 'Active'; ?>
-			<tr><td><?= drDate($s['StartedOn']) ?></td><td><?= drDate($s['PlannedUntil']) ?: 'Indefinite' ?></td><td><?= drE($s['Reason']) ?></td><td><?= drE($s['ImposedBy']) ?><div class="dr-meta"><?= drE($s['Kingdom']) ?></div></td>
+			<tr><td><?= drDate($s['StartedOn']) ?></td><td><?= drDate($s['PlannedUntil']) ?: 'Indefinite' ?></td><td><?= drE($s['Reason']) ?></td><td><?php foreach ($s['Conduct']['Items'] as $n => $text): ?><span title="<?= drE($text) ?>">Item <?= $n ?></span><br><?php endforeach; ?><?= $s['Conduct']['Other'] !== '' ? 'Other: ' . drE($s['Conduct']['Other']) : '' ?></td><td><?= drE($s['ImposedBy']) ?><div class="dr-meta"><?= drE($s['Kingdom']) ?></div></td>
 			<td><?= $how . ($s['EndedOn'] !== '' ? ', ' . drDate($s['EndedOn']) : '') . ($s['EndedBy'] !== '' ? ' by ' . drE($s['EndedBy']) : '') ?></td></tr>
 		<?php endforeach; ?></tbody>
 	</table></div>
 	<p class="dr-meta">Suspensions that ended before this page existed were not kept.</p>
 	<?php endif; ?>
 </div></div>
+<script src="<?= HTTP_TEMPLATE ?>revised-frontend/script/conduct-field.js?v=<?= filemtime(DIR_TEMPLATE . 'revised-frontend/script/conduct-field.js') ?>"></script>
 <script src="<?= HTTP_TEMPLATE ?>revised-frontend/script/discipline.js?v=<?= filemtime(DIR_TEMPLATE . 'revised-frontend/script/discipline.js') ?>"></script>

@@ -49,23 +49,13 @@
 		}
 	});
 
-	root.addEventListener('change', function (e) {
-		if (!e.target.classList.contains('dr-other-box')) { return; }
-		var text = e.target.closest('fieldset').querySelector('[name=ConductOther]');
-		text.hidden = !e.target.checked;
-		if (e.target.checked) { text.focus(); }
-	});
-
 	root.addEventListener('submit', function (e) {
 		e.preventDefault();
-		var form = e.target, data = new FormData(form), other = form.querySelector('.dr-other-box');
-		if (other) {
-			var text = other.checked ? data.get('ConductOther').trim() : '';
-			if (other.checked && !text) {
-				form.querySelector('.ork-note-error').textContent = 'Say what Other involves, or untick it.';
-				return;
-			}
-			data.set('ConductOther', text);
+		var form = e.target, data = new FormData(form), code = form.querySelector('.dr-code');
+		var problem = code ? window.orkConduct.read(code, data) : '';
+		if (problem) {
+			form.querySelector('.ork-note-error').textContent = problem;
+			return;
 		}
 		post(form.dataset.action, data, form, function (r) {
 			reloadAt(form.dataset.action === 'remove' ? '' : (r.id || recordOf(form)));

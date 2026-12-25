@@ -137,6 +137,7 @@
     "2026-12-27-officer-notes-subjects.sql": { "class": "S", "render": "full", "notes": "ork_note.subject_label: name of the award or recommendation a note is about, kept for deleted awards; ADD COLUMN IF NOT EXISTS, idempotent" },
     "2026-12-28-officer-notes-places.sql": { "class": "S", "render": "full", "notes": "ork_note.subject_type gains park and unit; MODIFY COLUMN appending enum members, idempotent" },
     "2026-12-29-disciplinary-records.sql": { "class": "S", "render": "full", "notes": "ork_suspension history, ork_discipline records, their entries and the people involved; CREATE TABLE IF NOT EXISTS, DDL only, idempotent" },
-    "2026-12-29b-suspension-history-backfill.sql": { "class": "PB", "render": "skip", "notes": "Opens a history row for each player suspended now; re-runnable" }
+    "2026-12-29b-suspension-history-backfill.sql": { "class": "PB", "render": "skip", "notes": "Opens a history row for each player suspended now; re-runnable" },
+    "2026-12-30-suspension-conduct.sql": { "class": "S", "render": "full", "notes": "Code of Conduct items on ork_suspension; ADD COLUMN IF NOT EXISTS, DDL only, idempotent" }
   }
 }

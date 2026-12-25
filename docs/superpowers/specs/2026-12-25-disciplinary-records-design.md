@@ -43,8 +43,17 @@ came from, so it keeps the wording it cited. When the Code changes, add a versio
 never edit an old one. Changing a record's items is written into it as an entry.
 
 The form also quotes the rule that kingdom bans for items 1 through 5 and 7 extend to
-every kingdom. Nothing enforces it: `suspension_propagates` is still set by hand, and
-suspensions themselves do not cite the Code.
+every kingdom. Nothing enforces it: `suspension_propagates` is still set by hand.
+
+**On suspensions.** The three suspension forms ask the same question, and a new
+suspension must answer it. One from before this can be edited without answering. The
+items are stored on `ork_suspension`, not `ork_mundane`, whose suspension columns are
+public. Officers with authority over the player see them on the Disciplinary Records
+page. The player never does: an officer editing their own suspension gets no such field
+and anything sent is ignored, and the change is audited as `Suspension::Cite` under the
+suspension, which the audit log hides from them. An API caller that sends no items
+leaves them as they are. Someone blocked from a record as involved still sees the items
+on a suspension, since a kingdom officer has to be able to impose one.
 
 ## Suspensions before this work
 

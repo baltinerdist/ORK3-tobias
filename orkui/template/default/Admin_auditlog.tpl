@@ -17,6 +17,7 @@ $_actionLabels = [
 	'Player::MergePlayer'          => 'Players Merged',
 	'Player::MovePlayer'           => 'Player Moved',
 	'Player::SetPlayerSuspension'  => 'Suspension Changed',
+	'Suspension::Cite'             => 'Suspension Code Items Set',
 	'Discipline::Create'           => 'Disciplinary Record Opened',
 	'Discipline::AddEntry'         => 'Disciplinary Entry Added',
 	'Discipline::Update'           => 'Disciplinary Record Changed',
@@ -1728,6 +1729,7 @@ html[data-theme="dark"] .al-table         { color:#e2e8f0; }
 							<option value="Kingdom" <?=$_etf==='Kingdom' ? 'selected' : ''?>>Kingdom</option>
 							<option value="Unit"    <?=$_etf==='Unit'    ? 'selected' : ''?>>Unit</option>
 							<option value="Discipline" <?=$_etf==='Discipline' ? 'selected' : ''?>>Disciplinary record</option>
+							<option value="Suspension" <?=$_etf==='Suspension' ? 'selected' : ''?>>Suspension</option>
 						</select>
 						<input class="al-form-input al-player-text" id="alEntityText" type="text" autocomplete="off"
 						       placeholder="Search name or paste ID…"
@@ -1805,6 +1807,8 @@ html[data-theme="dark"] .al-table         { color:#e2e8f0; }
 								$_awardState = @json_decode($_r['PostState'], true) ?: (@json_decode($_r['PriorState'], true) ?: []);
 								if (!empty($_awardState['mundane_id'])) $_displayEntityId = (int)$_awardState['mundane_id'];
 							}
+							// Filed under the suspension; link the player it is on.
+							if ($_displayEntity === 'Suspension') $_displayEntityId = (int)((@json_decode($_r['PostState'], true) ?: [])['mundane_id'] ?? 0);
 							// Pick the right profile URL + name map based on the audit row's entity type.
 							switch ($_displayEntity) {
 								case 'Park':    $_eMap = $_parkMap;    $_eUrl = UIR . 'Park/profile/';    break;

@@ -55,6 +55,7 @@
 			select: function (e, ui) {
 				showLabel('#PlayerName', ui);
 				$('#MundaneId').val(ui.item.value);
+				orkConduct.load(document.querySelector('.form-container .dr-code'), '<?=UIR ?>', ui.item.value, <?=(int)$this->__session->user_id ?>);
 				return false;
 			}
 		});
@@ -94,6 +95,12 @@
 	});
 </script>
 
+<?php include DIR_TEMPLATE . 'revised-frontend/_conduct_assets.tpl'; ?>
+<style>
+	/* This form is a two-column table; stop its nowrap reaching the field. */
+	.form-container .sp-conduct .dr-code { max-width: 560px; min-width: 0; white-space: normal; }
+	.form-container .sp-conduct .dr-check { width: auto; white-space: normal; }
+</style>
 <div class='info-container'>
 	<h3>Suspend Player</h3>
 <?php if (strlen($Error) > 0) : ?>
@@ -126,6 +133,17 @@
 		<div>
 			<span>Public comment (put details in Disciplinary Records):</span>
 			<span><input type='text' value='<?=$Admin_suspendplayer['Suspension'] ?>' name='Suspension' /></span>
+		</div>
+		<div>
+			<span>Code of Conduct:</span>
+			<span class='ork-note-form sp-conduct'>
+			<?php
+				$conductItems = array_flip(array_map('intval', (array)($_POST['ConductItems'] ?? [])));
+				$conductOther = (string)($_POST['ConductOther'] ?? '');
+				$conductHint  = "For officers only. Not shown on the player's profile. Not needed to restore a player.";
+				include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl';
+			?>
+			</span>
 		</div>
 		<div>
 			<span style='vertical-align: middle'><b>Restore (Unsuspend)?</b></span>

@@ -33,4 +33,40 @@ class CodeOfConduct extends Ork3
 
         return ['Version' => $version] + self::VERSIONS[$version];
     }
+
+    /** @return array{Source: string, Items: array<int, string>, Other: string} what a row's conduct_* columns cite, in the words they were chosen from */
+    public static function cited(array $row): array
+    {
+        $code = self::version((string) $row['conduct_version']);
+
+        return [
+            'Source' => $code['Source'],
+            'Items'  => array_intersect_key($code['Items'], array_flip(array_map('intval', explode(',', (string) $row['conduct_items'])))),
+            'Other'  => (string) $row['conduct_other'],
+        ];
+    }
+
+    /** @return array{conduct_version: string, conduct_items: string, conduct_other: string}|array{Status: int} the items a form chose, at least one or Other */
+    public static function chosen(array $request): array
+    {
+        $items = array_values(array_unique(array_map('intval', (array) ($request['ConductItems'] ?? []))));
+        sort($items);
+        $other = trim((string) ($request['ConductOther'] ?? ''));
+        if (array_diff($items, array_keys(self::version()['Items'])) !== [] || ($items === [] && $other === '')) {
+            return InvalidParameter('Choose which part of the Code of Conduct this involves, or choose Other and say what.');
+        }
+        if (mb_strlen($other) > 400) {
+            return InvalidParameter('Keep Other to 400 characters.');
+        }
+
+        return ['conduct_version' => self::CURRENT, 'conduct_items' => implode(',', $items), 'conduct_other' => $other];
+    }
+
+    public static function label(array $row): string
+    {
+        return implode(' and ', array_filter([
+            $row['conduct_items'] !== '' ? 'item ' . str_replace(',', ', ', (string) $row['conduct_items']) : '',
+            $row['conduct_other'] !== '' ? 'other (' . $row['conduct_other'] . ')' : '',
+        ]));
+    }
 }

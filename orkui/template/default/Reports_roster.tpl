@@ -506,6 +506,7 @@ $(function() {
 </script>
 
 <!-- Edit suspension overlay -->
+<?php include DIR_TEMPLATE . 'revised-frontend/_conduct_assets.tpl'; ?>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 <div id="es-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;">
@@ -551,6 +552,10 @@ $(function() {
 			<textarea id="es-comment" maxlength="100" rows="3" placeholder="Visible to everyone, including the player (max 100 characters). Put details in Disciplinary Records."
 				style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--ork-input-border);background:var(--ork-input-bg);border-radius:6px;font-size:.95em;resize:vertical"></textarea>
 			<div id="es-char-count" style="text-align:right;font-size:.8em;color:#a0aec0;margin-top:2px">0 / 100</div>
+		</div>
+
+		<div class="ork-note-form" id="es-conduct">
+			<?php $conductItems = []; $conductOther = ''; $conductHint = 'For officers only. Not shown on the player\'s profile.'; include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl'; ?>
 		</div>
 
 		<div style="margin-bottom:20px">
@@ -660,6 +665,7 @@ $(function() {
 		document.getElementById('es-char-count').textContent  = comment.length + ' / 100';
 
 		document.getElementById('es-propagates').checked = data.propagates === '1';
+		orkConduct.load(document.querySelector('#es-conduct .dr-code'), '<?= UIR ?>', data.mundaneId, <?= (int)$this->__session->user_id ?>);
 
 		document.getElementById('es-overlay').style.display = 'flex';
 	}
@@ -714,13 +720,28 @@ $(function() {
 		fd.append('Suspension',        comment);
 		fd.append('SuspensionPropagates', propagates);
 		fd.append('Suspended', '1'); // 1 = suspend/update
+		var conductProblem = orkConduct.read(document.querySelector('#es-conduct .dr-code'), fd);
+		if (conductProblem) {
+			var cErr = document.getElementById('es-error');
+			cErr.textContent = conductProblem;
+			cErr.style.display = 'block';
+			cErr.scrollIntoView({ block: 'nearest' });
+			btn.innerHTML = '<i class="fas fa-save"></i> Save Changes';
+			btn.disabled  = false;
+			return;
+		}
 
 		fetch(_suspUrl, { method: 'POST', body: fd, redirect: 'follow' })
-			.then(function() { window.location.reload(); })
-			.catch(function() {
+			.then(function(r) { return r.json(); })
+			.then(function(d) {
+				if (d.status !== 0) { throw { shown: d.error }; }
+				window.location.reload();
+			})
+			.catch(function(e) {
 				var err = document.getElementById('es-error');
-				err.textContent = 'An error occurred. Please try again.';
+				err.textContent = (e && e.shown) || 'An error occurred. Please try again.';
 				err.style.display = 'block';
+				err.scrollIntoView({ block: 'nearest' });
 				btn.innerHTML = '<i class="fas fa-save"></i> Save Changes';
 				btn.disabled  = false;
 			});
@@ -802,6 +823,10 @@ $(function() {
 			<textarea id="sp-comment" maxlength="100" rows="3" placeholder="Visible to everyone, including the player (max 100 characters). Put details in Disciplinary Records."
 				style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--ork-input-border);background:var(--ork-input-bg);border-radius:6px;font-size:.95em;resize:vertical"></textarea>
 			<div id="sp-char-count" style="text-align:right;font-size:.8em;color:#a0aec0;margin-top:2px">0 / 100</div>
+		</div>
+
+		<div class="ork-note-form" id="sp-conduct">
+			<?php $conductItems = []; $conductOther = ''; $conductHint = 'For officers only. Not shown on the player\'s profile.'; include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl'; ?>
 		</div>
 
 		<div style="margin-bottom:20px">
@@ -972,7 +997,7 @@ $(function() {
 			var parkId = document.getElementById('sp-park').value;
 			return _searchUrl + (parkId ? '&park_id=' + encodeURIComponent(parkId) : '');
 		},
-		onSelect: function() { updateSubmitBtn(); }
+		onSelect: function(p) { orkConduct.load(document.querySelector('#sp-conduct .dr-code'), '<?= UIR ?>', p ? p.MundaneId : 0, <?= (int)$this->__session->user_id ?>); updateSubmitBtn(); }
 	});
 
 	// Suspended By search
@@ -993,6 +1018,7 @@ $(function() {
 		document.getElementById('sp-char-count').textContent = '0 / 100';
 		document.getElementById('sp-indefinite').checked = false;
 		document.getElementById('sp-propagates').checked = true;
+		orkConduct.load(document.querySelector('#sp-conduct .dr-code'), '<?= UIR ?>', 0, <?= (int)$this->__session->user_id ?>);
 		var untilInput = document.getElementById('sp-until');
 		untilInput.disabled = false;
 		untilInput.style.opacity = '1';
@@ -1053,13 +1079,28 @@ $(function() {
 		fd.append('Suspension',   comment);
 		fd.append('SuspensionPropagates', document.getElementById('sp-propagates').checked ? '1' : '0');
 		fd.append('Suspended', '1'); // 1 = suspend
+		var conductProblem = orkConduct.read(document.querySelector('#sp-conduct .dr-code'), fd);
+		if (conductProblem) {
+			var cErr = document.getElementById('sp-error');
+			cErr.textContent = conductProblem;
+			cErr.style.display = 'block';
+			cErr.scrollIntoView({ block: 'nearest' });
+			btn.innerHTML = '<i class="fas fa-ban"></i> Suspend Player';
+			btn.disabled  = false;
+			return;
+		}
 
 		fetch(_suspUrl, { method: 'POST', body: fd, redirect: 'follow' })
-			.then(function() { window.location.reload(); })
-			.catch(function() {
+			.then(function(r) { return r.json(); })
+			.then(function(d) {
+				if (d.status !== 0) { throw { shown: d.error }; }
+				window.location.reload();
+			})
+			.catch(function(e) {
 				var err = document.getElementById('sp-error');
-				err.textContent = 'An error occurred. Please try again.';
+				err.textContent = (e && e.shown) || 'An error occurred. Please try again.';
 				err.style.display = 'block';
+				err.scrollIntoView({ block: 'nearest' });
 				btn.innerHTML = '<i class="fas fa-ban"></i> Suspend Player';
 				btn.disabled  = false;
 			});

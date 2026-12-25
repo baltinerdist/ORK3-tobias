@@ -1501,6 +1501,7 @@ class Controller_Admin extends Controller
                         'SuspendedUntil' => $this->request->Admin_suspendplayer->SuspendedUntil,
                         'Suspension' => $this->request->Admin_suspendplayer->Suspension,
                     'SuspensionPropagates' => $this->request->Admin_suspendplayer->SuspensionPropagates,
+                        'Conduct' => ['ConductItems' => (array)($_POST['ConductItems'] ?? []), 'ConductOther' => (string)($_POST['ConductOther'] ?? '')],
                     ));
                 if ($r['Status'] == 0) {
                     $this->data['Message'] = "Player has been <b><a href='" . UIR . "Reports/suspended/Kingdom&id=" . $this->session->kingdom_id . "'>" .
@@ -1512,7 +1513,7 @@ class Controller_Admin extends Controller
                     header('Location: '.UIR.'Login');
                     exit;
                 } else {
-                    $this->data['Error'] = trim($r['Detail']) === '' ? $r['Error'] : ($r['Error'].':<p>'.$r['Detail']);
+                    $this->data['Error'] = trim($r['Detail']) === '' ? $r['Error'] : $r['Detail'];
                 }
             } else {
                 $this->request->clear('Admin_suspendplayer');
@@ -2153,7 +2154,7 @@ class Controller_Admin extends Controller
         $bywhom_filter = (int)($this->request->ByWhomId ?? 0);
         $entity_filter = (int)($this->request->EntityId ?? 0);
         $entity_type_filter = trim($this->request->EntityType ?? '');
-        if (!in_array($entity_type_filter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit', 'Discipline'], true)) {
+        if (!in_array($entity_type_filter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit', 'Discipline', 'Suspension'], true)) {
             $entity_type_filter = '';
         }
 
@@ -2352,11 +2353,12 @@ class Controller_Admin extends Controller
                 'SuspendedUntil'       => $until,
                 'Suspension'           => $reason,
                 'SuspensionPropagates' => $propagates,
+                'Conduct'              => ['ConductItems' => (array)($_POST['ConductItems'] ?? []), 'ConductOther' => (string)($_POST['ConductOther'] ?? '')],
             ]);
             // SetPlayerSuspension returns null on success (no explicit return Success() in service layer)
             echo ($r === null || $r['Status'] == 0)
                 ? json_encode(['status' => 0])
-                : json_encode(['status' => $r['Status'] ?? 1, 'error' => rtrim(($r['Error'] ?? 'Error') . ': ' . ($r['Detail'] ?? ''), ': ')]);
+                : json_encode(['status' => $r['Status'] ?? 1, 'error' => ($r['Detail'] ?? '') ?: ($r['Error'] ?? 'Error')]);
 
         } elseif ($action === 'banplayer') {
             $this->load_model('Player');

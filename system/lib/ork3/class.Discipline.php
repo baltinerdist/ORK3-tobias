@@ -153,7 +153,7 @@ class Discipline extends Ork3
             'LevelLabel'   => self::LEVELS[self::level($row)],
             'Origin'       => implode(', ', array_filter([(string) $row['origin_park'], (string) $row['origin_kingdom']])),
             'SuspensionId' => (int) $row['suspension_id'],
-            'Conduct'      => self::cited($row),
+            'Conduct'      => CodeOfConduct::cited($row),
             'Involved'     => $row['involved'],
             'Created'      => substr((string) $row['created'], 0, 10),
             'Modified'     => substr((string) $row['modified'], 0, 10),
@@ -244,6 +244,23 @@ class Discipline extends Ork3
         return ['Name' => (string) $name, 'KingdomId' => $kingdomId, 'ParkId' => $parkId, 'Records' => array_map(fn ($r) => $this->present($viewer, $r), $rows)];
     }
 
+    /**
+     * What a player's running suspension cites, for the suspension form. Null unless $viewer
+     * may set suspensions there, and always for the player: they are never shown it.
+     *
+     * @return array{Items: list<int>, Other: string}|null
+     */
+    public function suspensionConduct(int $viewer, int $mundaneId): ?array
+    {
+        $home = $viewer > 0 ? Ork3::$Lib->note->home($mundaneId) : null;
+        if ($home === null || $this->homeAuthority($viewer, $home) < self::LEVEL_KINGDOM) {
+            return null;
+        }
+        $open = Ork3::$Lib->suspension->open($mundaneId);
+
+        return ['Items' => array_keys($open['Conduct']['Items'] ?? []), 'Other' => $open['Conduct']['Other'] ?? ''];
+    }
+
     /** The player a record is on, for a link that has only the record; 0 when $viewer may not read it. */
     public function playerOf(int $viewer, int $id): int
     {
@@ -320,42 +337,6 @@ class Discipline extends Ork3
         return [$kind, $date->format('Y-m-d'), $body];
     }
 
-    /** @return array{Source: string, Items: array<int, string>, Other: string} what a record cites, in the words of the Code it was chosen from */
-    private static function cited(array $row): array
-    {
-        $code = CodeOfConduct::version((string) $row['conduct_version']);
-
-        return [
-            'Source' => $code['Source'],
-            'Items'  => array_intersect_key($code['Items'], array_flip(array_map('intval', explode(',', (string) $row['conduct_items'])))),
-            'Other'  => (string) $row['conduct_other'],
-        ];
-    }
-
-    /** @return array{conduct_version: string, conduct_items: string, conduct_other: string}|array{Status: int} the Code of Conduct items chosen, at least one or Other */
-    private static function conductFrom(array $request): array
-    {
-        $items = array_values(array_unique(array_map('intval', (array) ($request['ConductItems'] ?? []))));
-        sort($items);
-        $other = trim((string) ($request['ConductOther'] ?? ''));
-        if (array_diff($items, array_keys(CodeOfConduct::version()['Items'])) !== [] || ($items === [] && $other === '')) {
-            return InvalidParameter('Choose which part of the Code of Conduct this involves, or choose Other and say what.');
-        }
-        if (mb_strlen($other) > 400) {
-            return InvalidParameter('Keep Other to 400 characters.');
-        }
-
-        return ['conduct_version' => CodeOfConduct::CURRENT, 'conduct_items' => implode(',', $items), 'conduct_other' => $other];
-    }
-
-    private static function conductLabel(array $row): string
-    {
-        return implode(' and ', array_filter([
-            $row['conduct_items'] !== '' ? 'item ' . str_replace(',', ', ', (string) $row['conduct_items']) : '',
-            $row['conduct_other'] !== '' ? 'other (' . $row['conduct_other'] . ')' : '',
-        ]));
-    }
-
     private function suspensionOf(int $mundaneId, int $suspensionId): ?array
     {
         foreach (Ork3::$Lib->suspension->history($mundaneId) as $s) {
@@ -406,7 +387,7 @@ class Discipline extends Ork3
         if (isset($entry['Status'])) {
             return $entry;
         }
-        $conduct = self::conductFrom($request);
+        $conduct = CodeOfConduct::chosen($request);
         if (isset($conduct['Status'])) {
             return $conduct;
         }
@@ -509,14 +490,14 @@ class Discipline extends Ork3
             $said[] = $suspension === null ? 'Unlinked the suspension.' : 'Linked the suspension from ' . ($suspension['StartedOn'] ?: 'an unrecorded date') . '.';
         }
         if (isset($request['ConductItems']) || isset($request['ConductOther'])) {
-            $conduct = self::conductFrom($request);
+            $conduct = CodeOfConduct::chosen($request);
             if (isset($conduct['Status'])) {
                 return $conduct;
             }
             if (array_diff_assoc($conduct, $row) !== []) {
-                $was  = self::conductLabel($row);
+                $was  = CodeOfConduct::label($row);
                 $set += $conduct;
-                $said[] = "Changed the Code of Conduct items from $was to " . self::conductLabel($conduct) . '.';
+                $said[] = "Changed the Code of Conduct items from $was to " . CodeOfConduct::label($conduct) . '.';
             }
         }
         if ($set === []) {

@@ -125,7 +125,7 @@ class Dangeraudit extends Ork3
         $byWhomFilter = (int) ($filters['ByWhomId'] ?? 0);
         $entityFilter = (int) ($filters['EntityId'] ?? 0);
         $entityTypeFilter = trim($filters['EntityType'] ?? '');
-        if (!in_array($entityTypeFilter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit', 'Discipline'], true)) {
+        if (!in_array($entityTypeFilter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit', 'Discipline', 'Suspension'], true)) {
             $entityTypeFilter = '';
         }
 
@@ -169,6 +169,8 @@ class Dangeraudit extends Ork3
                     OR EXISTS (SELECT 1 FROM " . DB_PREFIX . "authorization nua WHERE nua.unit_id = da.entity_id AND nua.mundane_id = {$viewerId})))))";
             // Nor disciplinary records on them, or that name them as involved.
             $where .= " AND NOT (da.entity = 'Discipline' AND da.entity_id IN (" . Discipline::hiddenFrom($viewerId) . '))';
+            // Nor the Code of Conduct items cited for their own suspension.
+            $where .= " AND NOT (da.entity = 'Suspension' AND da.entity_id IN (SELECT sh.suspension_id FROM " . DB_PREFIX . "suspension sh WHERE sh.mundane_id = {$viewerId}))";
         }
 
         $this->db->Clear();

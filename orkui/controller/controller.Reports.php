@@ -1992,6 +1992,8 @@ class Controller_Reports extends Controller
         }
         $_scopeKingdomAuth = $scopeType === 'kingdom' && valid_id($scopeId)
             && $this->Authorization->has_authority($_uid, AUTH_KINGDOM, (int)$scopeId, AUTH_EDIT);
+        // Their Suspend Player button shows even while no one there is suspended.
+        $_canRemoveAny = $_scopeKingdomAuth;
         foreach ($roster as $player) {
             $mid = (int)$player['MundaneId'];
             $can = $_scopeKingdomAuth

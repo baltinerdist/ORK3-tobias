@@ -24,6 +24,17 @@ class Controller_DisciplineAjax extends Controller
         exit;
     }
 
+    /** GET: the Code of Conduct items a player's running suspension cites, for the suspension forms. */
+    public function suspension_conduct($p = null)
+    {
+        header('Content-Type: application/json');
+        header('Cache-Control: no-store');
+        $this->load_model('Discipline');
+        $conduct = $this->Discipline->suspension_conduct((int) ($this->session->user_id ?? 0), (int) $p);
+        echo json_encode($conduct === null ? ['status' => 3, 'error' => 'Not authorized.'] : ['status' => 0, 'items' => $conduct['Items'], 'other' => $conduct['Other']]);
+        exit;
+    }
+
     public function create($p = null)
     {
         $this->send('create', ['MundaneId', 'Title', 'Level', 'SuspensionId', 'ConductItems', 'ConductOther', 'Kind', 'HappenedOn', 'Body', 'Involved']);

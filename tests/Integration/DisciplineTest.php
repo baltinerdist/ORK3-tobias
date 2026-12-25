@@ -271,6 +271,62 @@ final class DisciplineTest extends TestCase
         $this->assertSame(0, (int) $this->fixture->value('mundane', 'suspended', "mundane_id = {$this->player}"));
     }
 
+    private function cites(string $who = 'king', ?int $player = null): ?array
+    {
+        return $this->d()->suspensionConduct($this->uid[$who] ?? 0, $player ?? $this->player);
+    }
+
+    private function setSuspension(string $who, int $player, ?array $conduct, array $more = []): ?array
+    {
+        return (new Player())->SetPlayerSuspension($more + [
+            'Token' => $this->tokens[$who], 'MundaneId' => $player, 'Suspended' => 1, 'SuspendedById' => $this->uid['king'],
+            'SuspendedAt' => '2026-12-01', 'SuspendedUntil' => '2099-01-01', 'Suspension' => 'Public words',
+        ] + ($conduct === null ? [] : ['Conduct' => $conduct]));
+    }
+
+    public function test_the_suspension_form_must_cite_the_code_and_edits_keep_or_change_it(): void
+    {
+        $none = ['ConductItems' => [], 'ConductOther' => ''];
+        $this->assertNotSame(0, $this->setSuspension('king', $this->player, $none)['Status']);
+        $this->assertSame(0, (int) $this->fixture->value('mundane', 'suspended', "mundane_id = {$this->player}"), 'a refusal saves nothing');
+        $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => ['3', '1'], 'ConductOther' => 'SECRET-RULE']));
+        $this->assertSame(['Items' => [1, 3], 'Other' => 'SECRET-RULE'], $this->cites());
+        $this->assertNotSame(0, $this->setSuspension('king', $this->player, $none)['Status'], 'cannot be blanked');
+        $this->assertNull($this->setSuspension('king', $this->player, null), 'a caller that does not send them leaves them');
+        $this->assertSame([1, 3], $this->cites()['Items']);
+        $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => [6], 'ConductOther' => '']));
+        $this->assertSame(['Items' => [6], 'Other' => ''], $this->cites());
+        $this->suspend(['Suspended' => 0, 'Conduct' => $none]);
+        $this->assertSame(['lifted', [6]], [$this->history()[0]['EndedHow'], array_keys($this->history()[0]['Conduct']['Items'])], 'kept in the history');
+
+        $this->suspend(['Suspension' => 'from before items were asked for']);
+        $this->assertNull($this->setSuspension('king', $this->player, $none), 'an old one can be edited without inventing a reason');
+    }
+
+    public function test_suspension_items_are_never_shown_to_the_player_or_the_public(): void
+    {
+        foreach (['king', 'admin'] as $subject) {
+            $by = $subject === 'king' ? 'admin' : 'king';
+            $id = $this->uid[$subject];
+            $this->assertNull($this->setSuspension($by, $id, ['ConductItems' => [3], 'ConductOther' => 'SECRET-RULE']));
+            $this->assertNull($this->cites($subject, $id));
+            $this->assertNull($this->setSuspension($subject, $id, ['ConductItems' => [5], 'ConductOther' => '']), 'saved as if there were no such field');
+            $this->assertSame(['Items' => [3], 'Other' => 'SECRET-RULE'], $this->cites($by, $id));
+        }
+        foreach (['park', 'other', 'newking', 'nobody'] as $who) {
+            $this->assertNull($this->cites($who, $this->uid['king']), $who);
+        }
+        $log = fn (string $who) => (string) json_encode(Ork3::$Lib->dangeraudit->ListAuditLog(['ViewerId' => $this->uid[$who], 'PerPage' => 500])['rows']);
+        $pdo = $this->fixture->pdo();
+        $this->assertStringContainsString('SECRET-RULE', $log('other'));
+        $pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE entity = 'Suspension' AND by_whom_id IN (" . implode(',', $this->uid) . ") AND entity_id NOT IN (SELECT suspension_id FROM " . DB_PREFIX . "suspension WHERE mundane_id = {$this->uid['admin']})");
+        $this->assertStringNotContainsString('SECRET-RULE', $log('admin'));
+        $public = [(new Player())->GetPlayer(['Token' => $this->tokens['admin'], 'MundaneId' => $this->uid['admin']]),
+            (new Report())->GetPlayerRoster(['Token' => $this->tokens['admin'], 'Type' => AUTH_KINGDOM, 'Id' => $this->kingdom, 'Suspended' => true])];
+        $this->assertStringContainsString('Public words', (string) json_encode($public));
+        $this->assertStringNotContainsString('SECRET-RULE', (string) json_encode($public));
+    }
+
     public function test_a_record_links_only_to_its_own_players_suspension(): void
     {
         $this->suspend();
