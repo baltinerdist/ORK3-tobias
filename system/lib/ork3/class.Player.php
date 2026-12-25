@@ -11,7 +11,6 @@ class Player extends Ork3
     {
         parent::__construct();
         $this->mundane = new yapo($this->db, DB_PREFIX . 'mundane');
-        $this->notes = new yapo($this->db, DB_PREFIX . 'mundane_note');
         $this->dues = new yapo($this->db, DB_PREFIX . 'dues');
         $this->pronoun = new yapo($this->db, DB_PREFIX . 'pronoun');
         $this->selfreg_link = new yapo($this->db, DB_PREFIX . 'selfreg_link');
@@ -33,22 +32,6 @@ class Player extends Ork3
             $this->_customTitleAwardId = (int)$r->award_id;
         }
         return $this->_customTitleAwardId;
-    }
-
-    /**
-     * @return bool True when the player has at least one note (T-PLR-02).
-     */
-    public function GetNotesCount($mundaneId)
-    {
-        if (!valid_id($mundaneId)) {
-            return false;
-        }
-        $this->db->Clear();
-        $rs = $this->db->DataSet(
-            'SELECT COUNT(*) AS n FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_id = ' . (int) $mundaneId
-        );
-
-        return ($rs && $rs->Next()) ? ((int) $rs->n > 0) : false;
     }
 
     /**
@@ -736,225 +719,56 @@ class Player extends Ork3
         return $facedetails;
     }
 
+    // Notes. These are the public (JSON API) names; every rule about who may see
+    // or change a note lives in class.Note.php. The viewer is always the token's
+    // owner, never a field of the request.
+
+    private function _noteViewer(array $request): int
+    {
+        return (int) Ork3::$Lib->authorization->IsAuthorized($request['Token'] ?? '');
+    }
+
     /**
-     * A player's notes, for the player and the officers over them. Token
-     * required: this is reachable by name through the JSON gateway, so the
-     * check has to live here and not in the page that shows the Notes tab.
+     * The notes on a player that the caller may read.
      *
      * @return array list of notes, or an error response (has a 'Status' key)
      */
     public function GetNotes($request)
     {
-        $refused = $this->_authorizePlayerProfileViewer($request, (int) ($request['MundaneId'] ?? 0));
-        if ($refused !== null) {
-            return $refused;
-        }
-        $notes = array();
-        if (valid_id($request['MundaneId'])) {
-            $this->notes->clear();
-            $this->notes->mundane_id = (int) $request['MundaneId'];
-            if ($this->notes->find()) {
-                do {
-                    $notes[] = array(
-                            'NoteId' => $this->notes->mundane_note_id,
-                            'Note' => $this->notes->note,
-                            'Description' => $this->notes->description,
-                            'GivenBy' => $this->notes->given_by,
-                            'Date' => $this->notes->date,
-                            'DateComplete' => $this->notes->date_complete,
-                        );
-                } while ($this->notes->next());
-            }
-        }
-        return $notes;
+        $viewer = $this->_noteViewer($request);
+
+        return $viewer > 0 ? Ork3::$Lib->note->forPlayer($viewer, (int) ($request['MundaneId'] ?? 0)) : BadToken();
     }
 
-    /** The loaded note row as a plain snapshot, for the audit log. */
-    private function _noteState(): array
-    {
-        return array(
-            'mundane_note_id' => $this->notes->mundane_note_id,
-            'mundane_id'      => $this->notes->mundane_id,
-            'note'            => $this->notes->note,
-            'description'     => $this->notes->description,
-            'given_by'        => $this->notes->given_by,
-            'date'            => $this->notes->date,
-            'date_complete'   => $this->notes->date_complete,
-        );
-    }
-
+    /** Level: 0 shared with the player (default), 1 park officers, 2 kingdom officers, 3 ORK Admin. */
     public function AddNote($request)
     {
-        if (Legend::blocksEdit((int) Ork3::$Lib->authorization->IsAuthorized($request['Token']), (int) $request['MundaneId'])) {
-            return NoAuthorization(Legend::REFUSED);
-        }
-        $thePlayer = $this->player_info($request['MundaneId']);
+        $viewer = $this->_noteViewer($request);
 
-        if (($mundane_id = Ork3::$Lib->authorization->IsAuthorized($request['Token'])) > 0
-                && Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_PARK, $thePlayer['ParkId'], AUTH_EDIT)) {
-            // Notes are an officer-facing record: they are how a park's monarchy
-            // documents a player. The guard used to also accept
-            // "|| $mundane_id == $request['MundaneId']", which let any
-            // non-officer author, edit and delete notes on their own profile
-            // through the endpoint even though the UI never offers the
-            // controls ($canEditNotes is officer-only). Self-service is
-            // limited to ClearNotes, which is a deliberate, advertised feature
-            // for closing out historically imported notes.
-            $this->notes->clear();
-            $this->notes->mundane_id = $request['MundaneId'];
-            $this->notes->note = $request['Note'];
-            $this->notes->description = $request['Description'];
-            // Always name an author: ClearNotes reads a blank given_by as a
-            // historical import, which the player may delete themselves.
-            $this->notes->given_by = trim((string) ($request['GivenBy'] ?? '')) ?: (string) $mundane_id;
-            // strtotime('') is false, and date('Y-m-d', false) is 1969-12-31 -- a
-            // blank completion date was being stored as the epoch and shown to
-            // users in the notes table (16,550 rows already carry it). EditNote
-            // already guarded this correctly; the two paths now agree.
-            $this->notes->date = $request['Date'] ? date('Y-m-d', strtotime($request['Date'])) : '';
-            $this->notes->date_complete = $request['DateComplete'] ? date('Y-m-d', strtotime($request['DateComplete'])) : '';
-            $this->notes->save();
-            $note_id = $this->notes->mundane_note_id;
-            Ork3::$Lib->dangeraudit->audit(__CLASS__ . '::' . __FUNCTION__, $request, 'Player', (int) $request['MundaneId'], null, $this->_noteState());
-            return Success($note_id);
-        } else {
-            return NoAuthorization();
-        }
+        return $viewer > 0 ? Ork3::$Lib->note->add($viewer, $request) : NoAuthorization();
     }
 
     public function RemoveNote($request)
     {
-        $note = new stdClass();
+        $viewer = $this->_noteViewer($request);
 
-        logtrace("RemoveNote", $request);
-        if (valid_id($request['NotesId'])) {
-            $this->notes->clear();
-            $this->notes->mundane_note_id = $request['NotesId'];
-            $this->notes->mundane_id = $request['MundaneId'];
-            if ($this->notes->find()) {
-                $thePlayer = $this->player_info($this->notes->mundane_id);
-                if (Legend::blocksEdit((int) Ork3::$Lib->authorization->IsAuthorized($request['Token']), (int) $this->notes->mundane_id)) {
-                    return NoAuthorization(Legend::REFUSED);
-                }
-
-                // Officer-only: see AddNote.
-                if (($mundane_id = Ork3::$Lib->authorization->IsAuthorized($request['Token'])) > 0
-                        && Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_PARK, $thePlayer['ParkId'], AUTH_EDIT)) {
-
-                    $note->mundane_note_id = $this->notes->mundane_note_id;
-                    $note->mundane_id = $this->notes->mundane_id;
-                    $note->note = $this->notes->note;
-                    $note->description = $this->notes->description;
-                    $note->given_by = $this->notes->given_by;
-                    $note->date = $this->notes->date;
-                    $note->date_complete = $this->notes->date_complete;
-
-                    Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $note->mundane_id, $note);
-
-                    $this->notes->delete();
-                    return Success();
-                }
-                return NoAuthorization();
-            }
-            return InvalidParameter('Cannot find Note.');
-        }
-        return InvalidParameter('A note must be selected.');
+        return $viewer > 0 ? Ork3::$Lib->note->remove($viewer, $request) : NoAuthorization();
     }
 
+    /** Leaves the note's level alone when Level is not sent. */
     public function EditNote($request)
     {
-        if (!valid_id($request['NotesId'])) {
-            return InvalidParameter('A note must be selected.');
-        }
-        $this->notes->clear();
-        $this->notes->mundane_note_id = $request['NotesId'];
-        $this->notes->mundane_id      = $request['MundaneId'];
-        if (!$this->notes->find()) {
-            return InvalidParameter('Cannot find Note.');
-        }
-        $thePlayer = $this->player_info($this->notes->mundane_id);
-        if (Legend::blocksEdit((int) Ork3::$Lib->authorization->IsAuthorized($request['Token']), (int) $this->notes->mundane_id)) {
-            return NoAuthorization(Legend::REFUSED);
-        }
-        // Officer-only: see AddNote.
-        if (($mundane_id = Ork3::$Lib->authorization->IsAuthorized($request['Token'])) > 0
-            && Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_PARK, $thePlayer['ParkId'], AUTH_EDIT)) {
-            $prior = $this->_noteState();
-            $this->notes->note         = $request['Note'];
-            $this->notes->description  = $request['Description'];
-            // Same epoch trap AddNote guards against: strtotime('') is false and
-            // date('Y-m-d', false) is 1969-12-31. date_complete was already
-            // guarded here, but `date` was not, so clearing a note's date in the
-            // edit form still stamped the epoch. The two fields -- and the two
-            // methods -- now agree.
-            $this->notes->date         = ($request['Date'] ? date('Y-m-d', strtotime($request['Date'])) : '');
-            $this->notes->date_complete = ($request['DateComplete'] ? date('Y-m-d', strtotime($request['DateComplete'])) : '');
-            $this->notes->save();
-            $note_id = $this->notes->mundane_note_id;
-            Ork3::$Lib->dangeraudit->audit(__CLASS__ . '::' . __FUNCTION__, $request, 'Player', (int) $prior['mundane_id'], $prior, $this->_noteState());
-            return Success($note_id);
-        }
-        return NoAuthorization();
+        $viewer = $this->_noteViewer($request);
+
+        return $viewer > 0 ? Ork3::$Lib->note->edit($viewer, $request) : NoAuthorization();
     }
 
-    /**
-     * Bulk-delete a player's notes. An officer clears everything on a player;
-     * anyone closing out their OWN tab, officer or not, clears only the
-     * historical imports, so a note an officer wrote about them survives.
-     * The importer never recorded an author and AddNote always does, so a
-     * blank given_by is what marks an import.
-     *
-     * @return array Success, with the number of notes left as Detail
-     */
+    /** Your own tab: historical imports only. An officer: every note they may change. */
     public function ClearNotes($request)
     {
-        if (Legend::blocksEdit((int) Ork3::$Lib->authorization->IsAuthorized($request['Token']), (int) $request['MundaneId'])) {
-            return NoAuthorization(Legend::REFUSED);
-        }
-        if (!valid_id($request['MundaneId'])) {
-            return InvalidParameter('Invalid player ID.');
-        }
-        $uid = Ork3::$Lib->authorization->IsAuthorized($request['Token']);
-        if ($uid <= 0) {
-            return NoAuthorization();
-        }
-        $thePlayer = $this->player_info($request['MundaneId']);
-        $isOwn  = $uid === (int)$request['MundaneId'];
-        $isAdmin = Ork3::$Lib->authorization->HasAuthority($uid, AUTH_PARK, $thePlayer['ParkId'], AUTH_EDIT);
-        if (!$isOwn && !$isAdmin) {
-            return NoAuthorization();
-        }
+        $viewer = $this->_noteViewer($request);
 
-        // Capture what is about to be wiped. RemoveNote audits a single-note
-        // deletion; ClearNotes -- a bulk wipe of officer-visible history -- wrote
-        // nothing at all, which was the sharpest asymmetry in the audit trail.
-        $_mid = (int)$request['MundaneId'];
-        $prior_notes = array();
-        $this->db->Clear();
-        $_where = ' WHERE mundane_id = ' . $_mid . ($isOwn ? " AND given_by IN ('', '0')" : '');
-        $rs = $this->db->DataSet('SELECT * FROM ' . DB_PREFIX . 'mundane_note' . $_where);
-        if ($rs) {
-            while ($rs->Next()) {
-                $prior_notes[] = $rs->CurrentFieldSet();
-            }
-        }
-        // Without this Clear() the leftover bind params from the SELECT above are
-        // handed to the placeholder-free DELETE, which then fails silently under
-        // PDO's ERRMODE_WARNING and the notes are never removed.
-        $this->db->Clear();
-        $this->db->query('DELETE FROM ' . DB_PREFIX . 'mundane_note' . $_where);
-
-        Ork3::$Lib->dangeraudit->audit(
-            __CLASS__ . '::' . __FUNCTION__,
-            $request,
-            'Player',
-            $_mid,
-            ['notes' => $prior_notes, 'count' => count($prior_notes)],
-            null
-        );
-        $this->db->Clear();
-        $rs = $this->db->DataSet('SELECT COUNT(*) AS n FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_id = ' . $_mid);
-        return Success(($rs && $rs->Next()) ? (int) $rs->n : 0);
+        return $viewer > 0 ? Ork3::$Lib->note->clear($viewer, $request) : NoAuthorization();
     }
 
     public function SetPlayerReconciledCredits($request)
@@ -2797,6 +2611,7 @@ class Player extends Ork3
             $this->db->query($sql);
             $sql = "update " . DB_PREFIX ."unit_mundane set mundane_id = '" . mysql_real_escape_string($toMundane['id']) . "' where mundane_id = '" . mysql_real_escape_string($fromMundane['id']) . "'";
             $this->db->query($sql);
+            Ork3::$Lib->note->mergePlayer((int) $fromMundane['id'], (int) $toMundane['id']);
             $sql = "update " . DB_PREFIX ."mundane_note set mundane_id = '" . mysql_real_escape_string($toMundane['id']) . "' where mundane_id = '" . mysql_real_escape_string($fromMundane['id']) . "'";
             $this->db->query($sql);
             $sql = "DELETE FROM " . DB_PREFIX . "event_rsvp

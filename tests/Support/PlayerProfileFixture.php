@@ -110,11 +110,11 @@ final class PlayerProfileFixture
     public function insertNote(int $mundaneId, string $body = 'Imported note'): int
     {
         $stmt = $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . 'mundane_note
-             (mundane_id, note, description, given_by, date, date_complete)
-             VALUES (?, ?, ?, ?, CURDATE(), CURDATE())'
+            'INSERT INTO ' . DB_PREFIX . 'note
+             (subject_type, subject_id, mundane_id, level, title, body, note_date, is_import)
+             VALUES (\'player\', ?, ?, 0, ?, ?, CURDATE(), 1)'
         );
-        $stmt->execute([$mundaneId, $body, $body, 'T09 fixture']);
+        $stmt->execute([$mundaneId, $mundaneId, $body, $body]);
         $id = (int) $this->pdo->lastInsertId();
         $this->noteIds[] = $id;
 
@@ -227,7 +227,7 @@ final class PlayerProfileFixture
     public function cleanup(): void
     {
         foreach ($this->noteIds as $id) {
-            $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_note_id = ' . (int) $id);
+            $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'note WHERE note_id = ' . (int) $id);
         }
 
         foreach ($this->awardIds as $id) {

@@ -481,7 +481,7 @@ class Controller_PlayerAjax extends Controller
                 'Description'  => $desc,
                 'Date'         => $date,
                 'DateComplete' => $dateComp,
-                'GivenBy'      => (int)$this->session->user_id,
+                'Level'        => $_POST['Level'] ?? null,
             ]);
             echo ($r['Status'] == 0)
                 ? json_encode(['status' => 0, 'notesId' => (int)($r['Detail'] ?? 0)])
@@ -516,10 +516,6 @@ class Controller_PlayerAjax extends Controller
                 echo json_encode(['status' => 1, 'error' => 'Note title is required.']);
                 exit;
             }
-            if (!strlen($date)) {
-                echo json_encode(['status' => 1, 'error' => 'Date is required.']);
-                exit;
-            }
             $r = $this->Player->edit_note([
                 'Token'        => $this->session->token,
                 'NotesId'      => $notes_id,
@@ -528,6 +524,7 @@ class Controller_PlayerAjax extends Controller
                 'Description'  => $desc,
                 'Date'         => $date,
                 'DateComplete' => $dateComp,
+                'Level'        => $_POST['Level'] ?? null,
             ]);
             echo ($r['Status'] == 0)
                 ? json_encode(['status' => 0])

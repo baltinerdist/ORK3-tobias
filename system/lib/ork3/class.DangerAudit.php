@@ -104,6 +104,7 @@ class Dangeraudit extends Ork3
      *   ByWhomId?: int,
      *   EntityId?: int,
      *   EntityType?: string,
+     *   ViewerId?: int,
      *   Page?: int,
      *   PerPage?: int
      * } $filters
@@ -154,6 +155,13 @@ class Dangeraudit extends Ork3
         }
         if ($entityFilter > 0 && $entityTypeFilter !== '') {
             $where .= " AND da.entity = '" . mysql_real_escape_string($entityTypeFilter) . "'";
+        }
+
+        // Nobody sees officer notes about themselves, an ORK admin included, and
+        // these rows carry the text (class.Note.php).
+        $viewerId = (int) ($filters['ViewerId'] ?? 0);
+        if ($viewerId > 0) {
+            $where .= " AND NOT (da.entity_id = {$viewerId} AND da.method_call IN ('Player::AddNote', 'Player::EditNote', 'Player::RemoveNote', 'Player::ClearNotes'))";
         }
 
         $this->db->Clear();

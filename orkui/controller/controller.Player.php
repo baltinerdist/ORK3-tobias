@@ -462,9 +462,8 @@ class Controller_Player extends Controller
         $this->data['PronounList']    = $this->Pronoun->fetch_pronoun_list();
         $this->data['Details']       = $this->Player->fetch_player_details($id);
         $this->data['Notes']         = [];  // loaded via AJAX on Notes tab click
-        // Count-only check so the Notes tab visibility (and the infobox copy)
-        // can be accurate on initial PHP render without fetching note bodies.
-        $this->data['HasNotes']      = $this->Player->has_notes($id);
+        // Whether the Notes tab shows, and what this viewer may write in it.
+        $this->data['NoteAccess']    = $this->Player->note_access($uid, $id);
         $this->data['Dues']          = $this->Player->get_dues($id, 1, true);
         $this->data['AllDues']       = [];  // loaded via AJAX when dues modal opens
         $this->data['Units']         = $this->Unit->get_unit_list(['MundaneId' => $id, 'IncludeCompanies' => 1, 'IncludeHouseHolds' => 1, 'IncludeEvents' => 1, 'ActiveOnly' => 1, 'Lightweight' => 1]);

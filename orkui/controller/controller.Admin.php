@@ -2165,6 +2165,7 @@ class Controller_Admin extends Controller
             'ByWhomId' => $bywhom_filter,
             'EntityId' => $entity_filter,
             'EntityType' => $entity_type_filter,
+            'ViewerId' => $_uid,
             'Page' => $page,
             'PerPage' => $per_page,
         ]);

@@ -46,7 +46,7 @@ final class LegendEditAuthorityTest extends TestCase
         if (isset($this->fixture)) {
             $pdo = $this->fixture->pdo();
             $pdo->exec('DELETE FROM ' . DB_PREFIX . 'awards WHERE mundane_id = ' . (int) $this->legend);
-            $pdo->exec('DELETE FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_id = ' . (int) $this->legend);
+            $pdo->exec('DELETE FROM ' . DB_PREFIX . 'note WHERE mundane_id = ' . (int) $this->legend);
             $this->fixture->cleanup();
         }
     }
@@ -159,7 +159,7 @@ final class LegendEditAuthorityTest extends TestCase
     {
         $pdo = $this->fixture->pdo();
         $pdo->exec('UPDATE ' . DB_PREFIX . 'mundane SET has_image = 1, has_heraldry = 1, has_banner = 1 WHERE mundane_id = ' . $this->legend);
-        $noteId = $this->fixture->pdo()->exec('INSERT INTO ' . DB_PREFIX . "mundane_note (mundane_id, note, description, given_by, date, date_complete) VALUES ({$this->legend}, 'n', 'd', 'x', CURDATE(), CURDATE())");
+        $noteId = $this->fixture->pdo()->exec('INSERT INTO ' . DB_PREFIX . "note (subject_id, mundane_id, level, title, body, author_name) VALUES ({$this->legend}, {$this->legend}, 0, 'n', 'd', 'x')");
         $noteId = (int) $pdo->lastInsertId();
         $duesId = $this->fixture->addDues($this->legend, $this->kingdom, $this->park);
         $base = ['Token' => $this->tokens['park'], 'MundaneId' => $this->legend];
@@ -179,7 +179,7 @@ final class LegendEditAuthorityTest extends TestCase
         $this->assertRefused((new Banner())->RemoveBanner($base + ['Type' => 'Player', 'Id' => $this->legend]));
         $this->assertRefused(Ork3::$Lib->treasury->RemoveLastDuesPaid($base));
 
-        $this->assertSame(1, $this->fixture->count('mundane_note', 'mundane_note_id = ' . $noteId), 'note intact');
+        $this->assertSame(1, $this->fixture->count('note', 'deleted_at IS NULL AND note_id = ' . $noteId), 'note intact');
         $this->assertSame(0, (int) $this->fixture->value('dues', 'revoked', 'dues_id = ' . $duesId), 'dues intact');
         $this->assertSame(1, (int) $this->fixture->value('mundane', 'has_banner', 'mundane_id = ' . $this->legend), 'banner intact');
         $this->assertSame(1, (int) $this->fixture->value('mundane', 'has_image', 'mundane_id = ' . $this->legend), 'image intact');
@@ -191,7 +191,7 @@ final class LegendEditAuthorityTest extends TestCase
         $this->assertSame(0, $this->player()->SetRestriction(['Token' => $this->tokens['king']] + $base + ['Restricted' => 1])['Status']);
         $this->assertSame(0, $this->player()->EditNote(['Token' => $this->tokens['king']] + $base + ['NotesId' => $noteId, 'Note' => 'k', 'Description' => 'y', 'Date' => '', 'DateComplete' => ''])['Status']);
         $this->assertSame(0, $this->player()->RevokeDues(['Token' => $this->tokens['king']] + $base + ['DuesId' => $duesId])['Status']);
-        $pdo->exec('DELETE FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_note_id = ' . $noteId);
+        $pdo->exec('DELETE FROM ' . DB_PREFIX . 'note WHERE note_id = ' . $noteId);
     }
 
     // ---- Awards ------------------------------------------------------------

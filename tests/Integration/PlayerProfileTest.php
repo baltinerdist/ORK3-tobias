@@ -64,10 +64,10 @@ final class PlayerProfileTest extends TestCase
     {
         $parkId = $this->fixture->firstParkId();
         $player = $this->fixture->createPlayer($parkId, 'notes-empty');
-        $this->assertFalse($this->playerDomain->GetNotesCount($player['mundane_id']));
+        $this->assertFalse(Ork3::$Lib->note->access($player['mundane_id'], $player['mundane_id'])['Show']);
 
         $this->fixture->insertNote($player['mundane_id']);
-        $this->assertTrue($this->playerDomain->GetNotesCount($player['mundane_id']));
+        $this->assertTrue(Ork3::$Lib->note->access($player['mundane_id'], $player['mundane_id'])['Show']);
     }
 
     public function testGetOfficerRoles(): void

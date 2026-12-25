@@ -1,6 +1,6 @@
 # Officer Notes — Design
 
-Date: 2026-12-25 · Status: draft, not built
+Date: 2026-12-25 · Status: phase 1 (player notes) built; phases 2 and 3 not started
 
 ## Intent
 
@@ -19,7 +19,7 @@ notes and shows every one of them to the player.
 | Origin's access | The park or kingdom that wrote a note keeps seeing it after the player leaves | Proposed |
 | Changing a note | Officers of the origin, and ORK admins. Officers who received it by a move may read it and add their own, not alter it | Proposed |
 | Subject | Never sees an officer-only note about themselves, whatever office they hold, ORK Admin included | Proposed |
-| Own notes | Nobody edits or deletes a note about themselves, except closing out historical imports | Proposed |
+| Own notes | Nobody writes, edits or deletes a note about themselves, except closing out historical imports | Proposed |
 | Level choice | Any level up to the author's own authority over the player | Proposed |
 | Delete | Soft delete, audited | Proposed |
 
@@ -79,8 +79,12 @@ recorded), `author_office_role`, `author_office_park_id`,
 `editor_*`, `title`, `body`, `note_date`, `is_import`, `created`, `modified`,
 `deleted_at`, `deleted_by`.
 
-- Origin is fixed when the note is written and never changes on a move. A
-  kingdom note has no origin park; an ORK Admin note has neither.
+- Origin is fixed when the note is written and never changes on a move. Every
+  level stores both ids, so a level can be corrected later; the label leaves the
+  park off a kingdom note and reads "ORK Admin" on an ORK Admin note.
+- A note with no recorded origin may be changed by the player's current officers.
+- `date_complete`, `author_name` (free-text "given by") and `legacy_note_id` carry
+  the rest of the old rows over.
 - `author_office_label` is the text shown; the role and ids are kept so notes
   can be filtered by office later.
 - Home is read live from `ork_mundane`, so a move needs no write to notes.
@@ -95,6 +99,13 @@ One domain class owns the read and write rules, and pages, the JSON API, counts
 and exports all go through it. `RecommendationVisibility` is the model. A note on
 a Monarchy Only recommendation also requires permission to see that
 recommendation. Public award notes and recommendation reasons stay where they are.
+
+The audit log keeps note text and is open to ORK admins only, so its reader leaves
+out note rows about the admin who is looking. A note somebody may not read is
+answered exactly like one that does not exist. API clients that send no `Level`
+write Shared notes, as before; the profile form makes the officer choose.
+
+Closing out your own tab clears shared imports that no officer has edited.
 
 ## Build order
 

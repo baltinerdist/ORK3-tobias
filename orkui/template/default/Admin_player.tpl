@@ -597,10 +597,10 @@
 		<tbody>
 <?php if (is_array($Notes)) foreach ($Notes as $key => $note) : ?>
     		<tr>
-				<td><?=$note['Note'] ?></td>
-    			<td><?=$note['Description'] ?></td>
+				<td><?=htmlspecialchars($note['Note']) ?></td>
+    			<td><?=htmlspecialchars($note['Description']) ?></td>
     			<td class='form-informational-field' style='text-wrap: nowrap'><?=$note['Date'] . (strtotime($note['DateComplete'])>0?(" - " . $note['DateComplete']):"") ?></td>
-    			<td class='deletion'><a class="confirm-delete-note" href='<?=UIR ?>Admin/player/<?=$Player['MundaneId'] ?>/deletenote/<?=$note['NoteId'] ?>'>&times;</a></td>
+    			<td class='deletion'><?php if ($note['CanEdit']): ?><a class="confirm-delete-note" href='<?=UIR ?>Admin/player/<?=$Player['MundaneId'] ?>/deletenote/<?=$note['NoteId'] ?>'>&times;</a><?php endif ?></td>
 			</tr>
 <?php endforeach ?>
 		</tbody>

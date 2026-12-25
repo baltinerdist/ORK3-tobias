@@ -125,7 +125,9 @@
 	$canManageAwards = !empty($canManageAwards);
 	// Add Award stays on $canManageAwards; changing an award already given also needs this.
 	$canEditAwards = !empty($canEditAwards);
-	$canEditNotes  = $canEditAdmin; // AddNote/RemoveNote require AUTH_EDIT, same as canEditAdmin
+	// Note::access. Officer covers officers of a former park or kingdom, who can work on
+	// the notes they wrote without having any other authority here.
+	$noteAccess    = ($NoteAccess ?? []) + ['Show' => false, 'Officer' => false, 'CanAdd' => false, 'Levels' => []];
 	$canEditImages  = $isOwnProfile || $canEditAdmin;
 	$canEditAccount = $isOwnProfile || $canEditAdmin;
 
@@ -1757,7 +1759,7 @@ html[data-theme="dark"] .pna-notif-clearall { color: #718096; }
 			<?php if ($_showRecs): ?><li data-tab="recommendations">
 					<i class="fas fa-star"></i><span class="pn-tab-label"> Recommendations</span> <span class="pn-tab-count" id="pn-recs-tab-count"></span>
 				</li><?php endif; ?>
-				<?php if (($canViewAdmin && !$isOwnProfile) || ($LoggedIn && $isOwnProfile && !empty($HasNotes))): ?>
+				<?php if ($noteAccess['Show']): ?>
 				<li data-tab="history">
 					<i class="fas fa-sticky-note"></i><span class="pn-tab-label"> Notes</span> <span class="pn-tab-count" id="pn-notes-tab-count"></span>
 				</li>
@@ -2900,12 +2902,12 @@ html[data-theme="dark"] .pna-notif-clearall { color: #718096; }
 				<div class="pn-notes-infobox">
 					<i class="fas fa-info-circle pn-notes-infobox-icon"></i>
 					<div>
-						<div id="pn-notes-infobox-has" style="display:<?= !empty($HasNotes) ? '' : 'none' ?>">This tab contains historically imported notes about your profile from previous versions of the ORK. If these notes are still relevant, such as containing a title or award not listed in the other tabs, reach out to your local Monarch or Prime Minister to reconcile those notes. Once all notes have been reconciled, <a href="#" id="pn-clear-notes-link">click here to close out your notes tab</a>. This cannot be undone. Notes written by an officer are kept.</div>
-						<div id="pn-notes-infobox-none" style="display:<?= !empty($HasNotes) ? 'none' : '' ?>">You have no historically imported notes on your profile — there is nothing here to reconcile. This tab is hidden from the public view of your profile and is only visible to you and to your park or kingdom officers.</div>
+						<div id="pn-notes-infobox-has" style="display:<?= $noteAccess['Show'] ? '' : 'none' ?>">This tab contains notes your officers have shared with you, and historically imported notes from previous versions of the ORK. If the imported notes are still relevant, such as containing a title or award not listed in the other tabs, reach out to your local Monarch or Prime Minister to reconcile those notes. Once the imported notes have been reconciled, <a href="#" id="pn-clear-notes-link">click here to close out your notes tab</a>. This cannot be undone. Notes written by an officer are kept.</div>
+						<div id="pn-notes-infobox-none" style="display:<?= $noteAccess['Show'] ? 'none' : '' ?>">You have no historically imported notes on your profile — there is nothing here to reconcile. This tab is hidden from the public view of your profile and is only visible to you and to your park or kingdom officers.</div>
 					</div>
 				</div>
 				<?php endif; ?>
-				<?php if ($canEditAdmin): ?>
+				<?php if ($noteAccess['CanAdd']): ?>
 				<div class="pn-notes-toolbar">
 					<button class="pn-btn pn-btn-primary pn-btn-sm" onclick="pnOpenAddNoteModal()"><i class="fas fa-plus"></i> Add Note</button>
 				</div>
@@ -4609,6 +4611,8 @@ var PnConfig = {
 	recError:       <?= !empty($recError) ? 'true' : 'false' ?>,
 	canEditImages:  <?= !empty($canEditImages)  ? 'true' : 'false' ?>,
 	canEditAccount: <?= !empty($canEditAccount) ? 'true' : 'false' ?>,
+	noteOfficer:    <?= $noteAccess['Officer'] ? 'true' : 'false' ?>,
+	noteLevels:     <?= json_encode($noteAccess['Levels']) ?>,
 	canEditAdmin:   <?= !empty($canEditAdmin)   ? 'true' : 'false' ?>,
 	canManageAwards:<?= !empty($canManageAwards) ? 'true' : 'false' ?>,
 	isLegend:       <?= $isLegend ? 'true' : 'false' ?>,
@@ -7701,7 +7705,7 @@ function pnOpenTestChooser() {
 </div>
 <?php endif; ?>
 
-<?php if ($canEditNotes): ?>
+<?php if ($noteAccess['Officer']): ?>
 <!-- Add Note Modal -->
 <div class="pn-overlay" id="pn-addnote-overlay">
 	<div class="pn-modal-box" style="width:480px;max-width:calc(100vw - 40px);">
@@ -7711,6 +7715,11 @@ function pnOpenTestChooser() {
 		</div>
 		<div class="pn-modal-body">
 			<div id="pn-addnote-feedback" style="display:none"></div>
+			<div class="pn-acct-field">
+				<label for="pn-note-level">Who can see this <span class="required-indicator">*</span></label>
+				<select id="pn-note-level"></select>
+				<div class="pn-note-level-hint" id="pn-note-level-hint" aria-live="polite"></div>
+			</div>
 			<div class="pn-acct-field">
 				<label for="pn-note-title">Note Title <span class="required-indicator">*</span></label>
 				<input type="text" id="pn-note-title" maxlength="200" placeholder="e.g. Promotion, Warning, Waypoint Import" />
@@ -8456,33 +8465,46 @@ $(function() {
 			if (_ihas)  _ihas.style.display  = notes.length > 0 ? '' : 'none';
 			if (_inone) _inone.style.display = notes.length > 0 ? 'none' : '';
 			if (!notes.length) { body.innerHTML = '<div class="pn-empty" id="pn-history-empty">No notes</div>'; return; }
-			var esc = function(s) { return $('<div>').text(s || '').html(); };
-			var html = '<table class="pn-table display" id="pn-history-table"><thead><tr><th data-sorttype="text">Note</th><th data-sorttype="text">Description</th><th data-sorttype="date">Date</th>'
-				+ (PnConfig.canEditAdmin ? '<th class="pn-nosort" style="width:60px"></th>' : '') + '</tr></thead><tbody>';
+			var esc = function(s) { return $('<div>').text(s || '').html().replace(/"/g, '&quot;'); };
+			var by = function(id, name, office) {
+				return (id ? '<a href="' + PnConfig.uir + 'Player/profile/' + parseInt(id) + '">' + esc(name || ('Player #' + id)) + '</a>' : esc(name))
+					+ (office ? ' (' + esc(office) + ')' : '');
+			};
+			var canEditAny = notes.some(function(n) { return n.CanEdit; });
+			var html = '<table class="pn-table display" id="pn-history-table"><thead><tr><th data-sorttype="text">Note</th><th data-sorttype="text">Description</th>'
+				+ (PnConfig.noteOfficer ? '<th data-sorttype="text">Visible To</th>' : '')
+				+ '<th data-sorttype="text">From</th><th data-sorttype="text">Entered By</th><th data-sorttype="date">Date</th>'
+				+ (canEditAny ? '<th class="pn-nosort" style="width:60px"></th>' : '') + '</tr></thead><tbody>';
 			notes.forEach(function(n) {
 				var nid = parseInt(n.NoteId) || 0;
-				var dt = esc(n.Date || '');
-				var dc = (n.DateComplete && n.DateComplete !== '0000-00-00') ? (' - ' + esc(n.DateComplete)) : '';
+				var dc = n.DateComplete ? (' - ' + esc(n.DateComplete)) : '';
+				var entered = n.EnteredBy ? by(n.EnteredById, n.EnteredBy, n.EnteredByOffice) : (n.IsImport ? 'Imported' : 'Not recorded');
+				if (n.EditedById) entered += '<div class="pn-note-edited">Edited by ' + by(n.EditedById, n.EditedBy, n.EditedByOffice) + '</div>';
 				html += '<tr data-notes-id="' + nid + '">'
 					+ '<td>' + esc(n.Note) + '</td>'
-					+ '<td>' + esc(n.Description) + '</td>'
-					+ '<td class="pn-col-nowrap" data-order="' + esc(n.Date || '') + '">' + dt + dc + '</td>';
-				if (PnConfig.canEditAdmin) {
-					html += '<td class="pn-award-actions-cell">'
-						+ '<button class="pn-award-action-btn pn-award-edit-btn pn-note-edit-btn"'
+					+ '<td class="pn-note-body">' + esc(n.Description) + '</td>'
+					+ (PnConfig.noteOfficer ? '<td><span class="pn-note-level pn-note-level-' + parseInt(n.Level) + '">' + esc(n.LevelLabel) + '</span></td>' : '')
+					+ '<td>' + esc(n.Origin) + '</td>'
+					+ '<td>' + entered + '</td>'
+					+ '<td class="pn-col-nowrap" data-order="' + esc(n.Date) + '">' + esc(n.Date) + dc + '</td>';
+				if (canEditAny) {
+					html += '<td class="pn-award-actions-cell">' + (n.CanEdit
+						? '<button class="pn-award-action-btn pn-award-edit-btn pn-note-edit-btn"'
 						+ ' data-notes-id="' + nid + '"'
-						+ ' data-note="' + esc(n.Note).replace(/"/g, '&quot;') + '"'
-						+ ' data-desc="' + esc(n.Description).replace(/"/g, '&quot;') + '"'
+						+ ' data-note="' + esc(n.Note) + '"'
+						+ ' data-desc="' + esc(n.Description) + '"'
 						+ ' data-date="' + esc(n.Date) + '"'
 						+ ' data-date-complete="' + esc(n.DateComplete) + '"'
+						+ ' data-level="' + parseInt(n.Level) + '"'
+						+ ' data-levels="' + esc(JSON.stringify(n.Levels)) + '"'
 						+ ' title="Edit note"><i class="fas fa-pencil-alt"></i></button> '
 						+ '<button class="pn-award-action-btn pn-award-del-btn pn-note-del-btn" data-notes-id="' + nid + '" title="Delete note"><i class="fas fa-trash"></i></button>'
-						+ '</td>';
+						: '') + '</td>';
 				}
 				html += '</tr>';
 			});
 			body.innerHTML = html + '</tbody></table>';
-			pnInitDataTable('#pn-history-table', { order: [[2, 'desc']], filename: 'Notes' });
+			pnInitDataTable('#pn-history-table', { order: [[PnConfig.noteOfficer ? 5 : 4, 'desc']], filename: 'Notes' });
 		}).fail(function() { body.innerHTML = '<div class="pn-empty">Unable to load notes.</div>'; });
 	}
 

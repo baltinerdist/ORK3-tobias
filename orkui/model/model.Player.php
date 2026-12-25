@@ -408,9 +408,10 @@ class Model_Player extends Model
         return $this->_player()->getCustomTitleAwardId();
     }
 
-    public function has_notes($mundane_id)
+    /** What the profile's Notes tab offers $viewer: ['Show', 'Officer', 'CanAdd', 'Levels']. */
+    public function note_access($viewer, $mundane_id)
     {
-        return $this->_player()->GetNotesCount($mundane_id);
+        return Ork3::$Lib->note->access((int)$viewer, (int)$mundane_id);
     }
 
     public function get_officer_roles($mundane_id)

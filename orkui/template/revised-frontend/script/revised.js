@@ -15238,7 +15238,7 @@ function setupPronounPicker(cfg) {
 
 // ---- Playernew: Add / Edit / Delete Notes ----
 (function() {
-    if (typeof PnConfig === 'undefined' || !PnConfig.canEditAdmin) return;
+    if (typeof PnConfig === 'undefined' || !PnConfig.noteOfficer) return;
 
     function gid(id) { return document.getElementById(id); }
 
@@ -15256,6 +15256,31 @@ function setupPronounPicker(cfg) {
     }
 
     var editNoteId = 0; // 0 = add mode, >0 = edit mode
+
+    var NOTE_LEVEL_HINTS = {
+        0: 'The player can read this note, and so can their park and kingdom officers.',
+        1: 'Park and kingdom officers can read this. The player cannot. If the player moves, officers at their new park and kingdom can read it too.',
+        2: 'Kingdom officers can read this. The player and park officers cannot. If the player moves, officers of their new kingdom can read it too.',
+        3: 'Only ORK admins can read this.'
+    };
+
+    // No level is preselected on a new note: who can read it is a deliberate choice.
+    function pnSetNoteLevels(levels, selected) {
+        var $sel = $('#pn-note-level').empty();
+        if (selected === null) $sel.append($('<option>').val('').text('Choose...'));
+        levels.forEach(function(l) { $sel.append($('<option>').val(l.Level).text(l.Label)); });
+        $sel.val(selected === null ? '' : String(selected));
+        pnShowNoteLevelHint();
+    }
+    function pnShowNoteLevelHint() {
+        $('#pn-note-level-hint').text(NOTE_LEVEL_HINTS[$('#pn-note-level').val()] || '');
+    }
+
+    // Imports can have no date, so an edit does not ask for one.
+    function pnValidateNoteForm() {
+        var ok = $.trim($('#pn-note-title').val()) && $('#pn-note-level').val() !== '' && (editNoteId || $.trim($('#pn-note-date').val()));
+        $('#pn-addnote-save').prop('disabled', !ok);
+    }
 
     window.pnOpenAddNoteModal = function(noteData) {
         editNoteId = (noteData && noteData.notesId) ? parseInt(noteData.notesId) : 0;
@@ -15281,10 +15306,8 @@ function setupPronounPicker(cfg) {
         }
         var overlay = gid('pn-addnote-overlay');
         if (overlay) { overlay.classList.add('pn-open'); document.body.style.overflow = 'hidden'; }
-        // Re-evaluate save button state after fields are populated
-        var title = (gid('pn-note-title') || {}).value || '';
-        var date  = (gid('pn-note-date')  || {}).value || '';
-        var sb = gid('pn-addnote-save'); if (sb) sb.disabled = !title.trim() || !date;
+        pnSetNoteLevels(noteData ? noteData.levels : PnConfig.noteLevels, noteData ? noteData.level : null);
+        pnValidateNoteForm();
     };
 
     function pnCloseAddNoteModal() {
@@ -15299,13 +15322,8 @@ function setupPronounPicker(cfg) {
             if ($(e.target).is('#pn-addnote-overlay')) pnCloseAddNoteModal();
         });
 
-        // Enable save only when Title and Date are filled
-        function pnValidateNoteForm() {
-            var title = $.trim($('#pn-note-title').val());
-            var date  = $.trim($('#pn-note-date').val());
-            $('#pn-addnote-save').prop('disabled', !title || !date);
-        }
-        $(document).on('input change', '#pn-note-title, #pn-note-date', pnValidateNoteForm);
+        $(document).on('input change', '#pn-note-title, #pn-note-date, #pn-note-level', pnValidateNoteForm);
+        $(document).on('change', '#pn-note-level', pnShowNoteLevelHint);
 
         // Open edit modal from edit button
         $(document).on('click', '.pn-note-edit-btn', function() {
@@ -15316,6 +15334,8 @@ function setupPronounPicker(cfg) {
                 desc:         $(btn).attr('data-desc'),
                 date:         $(btn).attr('data-date'),
                 dateComplete: $(btn).attr('data-date-complete') || '',
+                level:        $(btn).attr('data-level'),
+                levels:       JSON.parse($(btn).attr('data-levels')),
             });
         });
 
@@ -15328,7 +15348,7 @@ function setupPronounPicker(cfg) {
                 if (fb) { fb.textContent = 'Note title is required.'; fb.style.display = ''; fb.className = 'pn-form-error'; }
                 return;
             }
-            if (!date) {
+            if (!date && !editNoteId) {
                 if (fb) { fb.textContent = 'Date is required.'; fb.style.display = ''; fb.className = 'pn-form-error'; }
                 return;
             }
@@ -15343,6 +15363,7 @@ function setupPronounPicker(cfg) {
                 + '&Description=' + encodeURIComponent(desc)
                 + '&Date=' + encodeURIComponent(date)
                 + '&DateComplete=' + encodeURIComponent(dateComp);
+            body += '&Level=' + encodeURIComponent($('#pn-note-level').val());
             if (isEdit) body += '&NotesId=' + encodeURIComponent(editNoteId);
             fetch(PnConfig.uir + 'PlayerAjax/player/' + PnConfig.playerId + '/' + (isEdit ? 'editnote' : 'addnote'), {
                 method: 'POST',
@@ -15381,7 +15402,7 @@ function setupPronounPicker(cfg) {
             var self = this;
             pnConfirm({
                 title: 'Delete Note?',
-                message: 'This note will be permanently removed. This cannot be undone.',
+                message: 'This note will be removed for everyone who can see it.',
                 confirmText: 'Delete',
                 danger: true,
             }, function() {

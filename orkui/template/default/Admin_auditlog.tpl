@@ -880,7 +880,7 @@ function _auditDetail($method, $params, $prior, $post, $parkMap, $kingdomMap, $m
 		case 'Player::AddNote':
 		case 'Player::EditNote':
 			$html = '<table class="al-diff-table"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>';
-			foreach (['note' => 'Title', 'description' => 'Description', 'date' => 'Date', 'date_complete' => 'Date Complete'] as $_k => $_lbl) {
+			foreach (['note' => 'Title', 'description' => 'Description', 'level' => 'Visible To', 'origin' => 'From', 'date' => 'Date', 'date_complete' => 'Date Complete'] as $_k => $_lbl) {
 				$_old = (string)($b[$_k] ?? '');
 				$_new = (string)($a[$_k] ?? '');
 				if ($_old === '' && $_new === '') continue;
