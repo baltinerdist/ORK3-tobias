@@ -1,0 +1,178 @@
+/* UI Lab (temporary, DEV only). Each block works only while <html> has its uix-<id> class. */
+
+/* ---- contrast ---- (mostly done in ui-lab.js; this darkens the teal links through their own token) */
+html.uix-contrast:not([data-theme="dark"]) { --ork-accent-mid-lightness: 31%; }
+
+/* ---- links ---- */
+html.uix-links #theme_container td a:not([class*="btn"]),
+html.uix-links [class*="officer-list"] a,
+html.uix-links [class*="officers-inline"] a {
+    text-decoration: underline !important;
+    text-decoration-thickness: 1px !important;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent) !important;
+}
+html.uix-links #theme_container td a:hover,
+html.uix-links [class*="officer-list"] a:hover { text-decoration-color: currentColor !important; }
+
+/* ---- measure ---- */
+html.uix-measure #theme_container p,
+html.uix-measure [class*="description"]:not(input):not(textarea):not(td):not(th),
+html.uix-measure [class*="about-text"],
+html.uix-measure .wn-item-body { max-width: 70ch; line-height: 1.6 !important; text-align: left !important; }
+
+/* ---- tables ---- */
+html.uix-tables #theme_container table.dataTable tbody tr,
+html.uix-tables #theme_container table.dataTable tbody tr > td {
+    background-color: transparent !important;
+    box-shadow: none !important;
+}
+html.uix-tables #theme_container table.dataTable tbody tr > td {
+    border-top: 0 !important;
+    border-bottom: 1px solid var(--ork-border, #e2e8f0) !important;
+}
+html.uix-tables #theme_container table.dataTable tbody tr:hover > td { background-color: var(--ork-bg-tertiary, #edf2f7) !important; }
+
+/* ---- navlabels ---- */
+@media (min-width: 1180px) {
+    html.uix-navlabels #newmenu [data-uix-label] { width: auto !important; display: inline-flex !important; align-items: center; gap: 6px; padding-left: 9px !important; padding-right: 9px !important; }
+    html.uix-navlabels #newmenu [data-uix-label]::after { content: attr(data-uix-label); font: 13px/1 "Open Sans", Helvetica, Arial, sans-serif; white-space: nowrap; order: 1; }
+    html.uix-navlabels #newmenu .nav-home-label { display: none !important; }
+}
+
+/* ---- tabs ---- */
+html.uix-tabs :is(.pn-tab-nav, .kn-tab-nav, .pk-tab-nav) { overflow-x: auto !important; scrollbar-width: none; }
+html.uix-tabs :is(.pn-tab-nav, .kn-tab-nav, .pk-tab-nav)::-webkit-scrollbar { display: none; }
+html.uix-tabs .uix-more { mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent); }
+@media (max-width: 768px) {
+    html.uix-tabs :is(.pn-tab-nav, .kn-tab-nav, .pk-tab-nav) { flex-wrap: nowrap !important; }
+    html.uix-tabs :is(.pn-tab-nav, .kn-tab-nav, .pk-tab-nav) li { flex: 0 0 auto !important; flex-direction: column; gap: 4px !important; min-width: 76px; padding: 10px 10px 8px !important; }
+    html.uix-tabs :is(.pn-tab-label, .kn-tab-label, .pk-tab-label) { display: block !important; font-size: 12px; line-height: 1.2; white-space: nowrap; }
+    html.uix-tabs :is(.pn-active-tab-label, .kn-active-tab-label, .pk-active-tab-label) { display: none !important; }
+}
+
+/* ---- clickable ---- */
+html.uix-clickable :is(.pn-stat-card-link, .kn-stat-card-link, .pk-stat-card-link) { position: relative; }
+html.uix-clickable :is(.pn-stat-card-link, .kn-stat-card-link, .pk-stat-card-link)::after {
+    content: "\2192"; position: absolute; right: 14px; bottom: 10px; font-size: 16px; line-height: 1; color: var(--ork-text-secondary, #4a5568);
+}
+html.uix-clickable .pn-stat-card:not(.pn-stat-card-link) .pn-stat-number,
+html.uix-clickable .kn-stat-card:not(.kn-stat-card-link) .kn-stat-number,
+html.uix-clickable .pk-stat-card:not(.pk-stat-card-link) .pk-stat-number { color: var(--ork-text, #2d3748) !important; }
+html.uix-clickable .kn-park-tile-body::after {
+    content: "View park \2192"; display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ork-border, #e2e8f0);
+    font-size: 12px; font-weight: 600; color: var(--ork-blue-primary, #2c5282);
+}
+
+/* ---- keyboard ---- */
+html.uix-keyboard :is(a, button, input, select, textarea, [tabindex]):focus-visible { outline: 3px solid #3182ce !important; outline-offset: 2px !important; }
+html.uix-keyboard :is(.pn-tab-nav, .kn-tab-nav, .pk-tab-nav) li:focus-visible { outline-offset: -3px !important; }
+html.uix-keyboard #newmenu :focus-visible { outline-color: #90cdf4 !important; }
+
+/* ---- shortcut ---- */
+.uix-kbd { display: none; margin-left: 6px; padding: 2px 6px; border: 1px solid rgba(255, 255, 255, .45); border-radius: 4px; font: 600 12px/1.2 "Open Sans", Helvetica, Arial, sans-serif; color: #e2e8f0; order: 2; }
+@media (min-width: 769px) { html.uix-shortcut .uix-kbd { display: inline-block; } }
+
+/* ---- hero ---- */
+html.uix-hero #theme_container button, html.uix-hero #theme_container input[type="submit"] { font-family: inherit; }
+html.uix-hero :is(.pn-btn, .kn-btn, .pk-btn, .cp-action-title) { font-family: "Open Sans", Helvetica, Arial, sans-serif !important; }
+@media (min-width: 769px) {
+    html.uix-hero :is(.pn-hero-actions, .kn-hero-actions, .pk-hero-actions) { display: flex; flex-direction: column; align-items: stretch !important; gap: 8px; }
+    html.uix-hero :is(.pn-hero-actions, .kn-hero-actions, .pk-hero-actions) > * { justify-content: flex-start; text-align: left; margin: 0 !important; }
+    html.uix-hero :is(.pn-hero-actions, .kn-hero-actions, .pk-hero-actions) > * > i { width: 1.4em; text-align: center; }
+}
+html.uix-hero :is(.kn-hero-actions, .pk-hero-actions) > :first-child,
+html.uix-hero .pn-hero-actions > #pn-recommend-btn { background: #fff !important; color: #1a202c !important; border: 1px solid #fff !important; text-shadow: none !important; order: -1; }
+html.uix-hero .pn-hero-actions > :not(#pn-recommend-btn) { background: rgba(255, 255, 255, .12) !important; color: #fff !important; border: 1px solid rgba(255, 255, 255, .5) !important; }
+
+/* ---- danger ---- */
+html.uix-danger button[onclick*="RevokeAll"] { background: transparent !important; color: #c53030 !important; border: 1px solid #e0a3a3 !important; font-weight: 600; }
+html.uix-danger button[onclick*="RevokeAll"]:hover { background: #c53030 !important; color: #fff !important; }
+html[data-theme="dark"].uix-danger button[onclick*="RevokeAll"]:not(:hover) { color: #feb2b2 !important; border-color: #9b2c2c !important; }
+html.uix-danger .pn-award-revoke-btn:not(:hover) { color: var(--ork-text-muted, #718096) !important; }
+html.uix-danger :is(.pn-award-del-btn, .pn-award-revoke-btn):hover { color: #c53030 !important; }
+
+/* ---- empty ---- */
+.uix-next { display: none; }
+html.uix-empty .uix-next {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 7px 14px; cursor: pointer;
+    border: 1px solid var(--ork-border, #cbd5e0); border-radius: 6px; background: var(--ork-card-bg, #fff); color: var(--ork-blue-primary, #2c5282);
+    font: 600 13px/1.3 "Open Sans", Helvetica, Arial, sans-serif;
+}
+html.uix-empty .uix-next:hover { background: var(--ork-bg-tertiary, #edf2f7); }
+html.uix-empty .uix-has-next { padding: 14px 0 8px !important; font-style: normal !important; text-align: center; }
+html.uix-empty .uix-has-next > .uix-next { display: flex; width: max-content; margin-left: auto; margin-right: auto; }
+
+/* ---- forms ---- */
+html.uix-forms .form-container :is(input[type="text"], input[type="password"], select, textarea),
+html.uix-forms .dataTables_wrapper :is(input[type="search"], select) {
+    min-height: 36px; padding: 6px 10px !important; box-sizing: border-box; letter-spacing: normal !important; font: 14px/1.4 "Open Sans", Helvetica, Arial, sans-serif !important;
+    background-color: var(--ork-card-bg, #fff) !important; color: var(--ork-text, #2d3748) !important; border: 1px solid #8492a6 !important; border-radius: 6px !important;
+}
+html.uix-forms .form-container :is(input[type="text"], input[type="password"], textarea):enabled { min-width: 230px; }
+html.uix-forms .form-container :is(input[type="text"], select, textarea):disabled { background-color: var(--ork-bg-tertiary, #edf2f7) !important; }
+html.uix-forms .form-container > div > span:first-child { padding-right: 16px; }
+html.uix-forms .form-container > div:has(.required-field) > span:first-child::after { content: " (required)"; font-size: 12px; font-weight: 600; color: #c53030; }
+html[data-theme="dark"].uix-forms .form-container > div:has(.required-field) > span:first-child::after { color: #feb2b2; }
+html.uix-forms .form-container input[type="submit"] {
+    min-height: 38px; padding: 8px 18px; margin-top: 8px; border: 0; border-radius: 6px; background: #2c5282 !important; color: #fff !important; cursor: pointer;
+    font: 600 14px/1.3 "Open Sans", Helvetica, Arial, sans-serif;
+}
+html.uix-forms .form-container input[type="submit"]:disabled { opacity: .5; background: #718096 !important; }
+html.uix-forms .info-container { padding: 16px; }
+html.uix-forms .info-container h3 { background: none !important; border: 0 !important; padding: 0 0 10px !important; text-shadow: none !important; }
+html.uix-forms .dataTables_wrapper .dt-button {
+    background: var(--ork-card-bg, #fff) !important; border: 1px solid var(--ork-border, #cbd5e0) !important; border-radius: 6px !important; color: var(--ork-text, #2d3748) !important; box-shadow: none !important;
+}
+
+/* ---- whatsnew ---- */
+html.uix-whatsnew .wn-footer { justify-content: space-between; }
+html.uix-whatsnew .wn-all-versions { animation: none !important; box-shadow: none !important; background: none !important; border-color: transparent !important; color: #2b6cb0 !important; padding: 10px 0; text-decoration: underline; text-underline-offset: 3px; }
+html[data-theme="dark"].uix-whatsnew .wn-all-versions { color: #90cdf4 !important; }
+html.uix-whatsnew .wn-dismiss { background: #2b6cb0; font-weight: 600; white-space: nowrap; }
+
+/* ---- avatars ---- */
+html.uix-avatars .uix-noimg { position: relative; container-type: normal; }
+html.uix-avatars .uix-noimg > img { opacity: 0 !important; }
+html.uix-avatars .uix-noimg::before {
+    content: attr(data-uix-initials); position: absolute; inset: 0; margin: auto; width: 72px; height: 72px; display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; background: hsl(var(--uix-hue, 210) 35% 32%); color: #fff; font: 700 24px/1 "Open Sans", Helvetica, Arial, sans-serif; letter-spacing: .02em;
+}
+html.uix-avatars .kn-park-tile-img-wrap.uix-noimg::before { width: 56px; height: 56px; font-size: 19px; inset: auto 0 8px; }
+html.uix-avatars .pn-avatar.uix-noimg::before { width: 100%; height: 100%; font-size: 36px; }
+@media (max-width: 768px) { html.uix-avatars .pn-avatar.uix-noimg::before { font-size: 22px; } }
+
+/* ---- the lab's own panel ---- */
+#uix, #uix * { box-sizing: border-box; font-family: "Open Sans", Helvetica, Arial, sans-serif; letter-spacing: normal; text-transform: none; text-shadow: none; }
+#uix { --l-bg: #fff; --l-fg: #1f2733; --l-mut: #525f73; --l-line: #d5dbe5; --l-soft: #f3f5f9; --l-acc: #5b21b6; position: fixed; z-index: 10400; right: 16px; bottom: 16px; font-size: 14px; line-height: 1.45; color: var(--l-fg); }
+html[data-theme="dark"] #uix { --l-bg: #1f2530; --l-fg: #edf0f5; --l-mut: #b4bdcb; --l-line: #3d4656; --l-soft: #2a3240; --l-acc: #c4b5fd; }
+#uix [hidden] { display: none !important; }
+#uix button { cursor: pointer; font-size: 13px; font-weight: 600; min-height: 36px; padding: 6px 12px; border: 1px solid var(--l-line); border-radius: 8px; background: var(--l-bg); color: var(--l-fg); }
+#uix button:hover { background: var(--l-soft); }
+#uix :focus-visible { outline: 3px solid #8b5cf6; outline-offset: 2px; }
+#uix .uix-bar { display: flex; gap: 8px; justify-content: flex-end; }
+#uix .uix-bar button { box-shadow: 0 4px 16px rgba(15, 23, 42, .22); min-height: 44px; }
+#uix .uix-open { background: #5b21b6; border-color: #5b21b6; color: #fff; }
+#uix .uix-open:hover { background: #4c1d95; }
+#uix [aria-pressed="true"] { background: #fde68a !important; border-color: #b45309; color: #451a03; }
+#uix .uix-panel { width: min(420px, calc(100vw - 32px)); max-height: min(72vh, 680px); display: flex; flex-direction: column; margin-bottom: 10px; background: var(--l-bg); border: 1px solid var(--l-line); border-radius: 12px; box-shadow: 0 16px 48px rgba(15, 23, 42, .3); overflow: hidden; }
+#uix .uix-head { padding: 14px 16px; border-bottom: 1px solid var(--l-line); }
+#uix .uix-head p { margin: 2px 0 10px; text-align: left; color: var(--l-mut); font-size: 13px; }
+#uix .uix-h { margin: 0; padding: 0; border: 0; background: none; font-size: 16px; font-weight: 700; color: var(--l-fg); }
+#uix .uix-row { display: flex; flex-wrap: wrap; gap: 8px; }
+#uix .uix-list { overflow: auto; padding: 0 16px 14px; }
+#uix .uix-area { margin: 16px 0 2px; padding: 0; border: 0; background: none; font-size: 13px; font-weight: 700; color: var(--l-acc); }
+#uix .uix-item { display: grid; grid-template-columns: 22px 1fr; gap: 0 10px; padding: 10px 0; border-bottom: 1px solid var(--l-line); }
+#uix .uix-item input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: #6d28d9; }
+#uix .uix-item label { font-weight: 600; cursor: pointer; color: var(--l-fg); width: auto; padding: 0; text-align: left; }
+#uix .uix-item div { grid-column: 2; font-size: 13px; color: var(--l-mut); }
+#uix a { color: var(--l-acc); text-decoration: underline; text-underline-offset: 2px; margin-right: 12px; font-size: 13px; }
+#uix .uix-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--l-acc); text-decoration: underline; text-underline-offset: 2px; }
+#uix dialog { width: min(860px, calc(100vw - 32px)); max-height: 86vh; padding: 0; border: 1px solid var(--l-line); border-radius: 12px; background: var(--l-bg); color: var(--l-fg); overflow: hidden; }
+#uix dialog[open] { display: flex; flex-direction: column; }
+#uix dialog::backdrop { background: rgba(15, 23, 42, .55); }
+#uix table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#uix th, #uix td { padding: 8px 10px 8px 0; text-align: left; vertical-align: top; border: 0; border-bottom: 1px solid var(--l-line); background: none; color: var(--l-fg); }
+#uix td:nth-child(2) { white-space: nowrap; font-weight: 600; }
+@media (max-width: 600px) { #uix td:nth-child(2) { white-space: normal; } }
+@media print { #uix { display: none; } }

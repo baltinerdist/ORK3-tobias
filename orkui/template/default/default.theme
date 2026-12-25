@@ -208,6 +208,11 @@ if (($_SERVER['HTTP_HOST'] ?? '') === 'staging.amtgard.com') {
 	html[data-theme="dark"] .ork-site-footer { background: var(--ork-bg-secondary); }
 
 	</style>
+<?php if ($ork_env_label === 'DEV'): // TEMPORARY: UI review preview, see template/ui-lab/README.md. Never on PROD or STAGING. ?>
+		<link rel="stylesheet" href="<?=HTTP_TEMPLATE;?>ui-lab/ui-lab.css?v=<?=filemtime(DIR_TEMPLATE.'ui-lab/ui-lab.css')?>">
+		<script src="<?=HTTP_TEMPLATE;?>ui-lab/inventory.js?v=<?=filemtime(DIR_TEMPLATE.'ui-lab/inventory.js')?>"></script>
+		<script src="<?=HTTP_TEMPLATE;?>ui-lab/ui-lab.js?v=<?=filemtime(DIR_TEMPLATE.'ui-lab/ui-lab.js')?>"></script>
+<?php endif; ?>
 </head>
 	<body<?php if (!empty($ViewerDyslexiaFonts)) echo ' class="ork-dyslexia-font"'; ?>>
 		<!-- Google Tag Manager (noscript) -->
