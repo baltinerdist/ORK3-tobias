@@ -133,6 +133,7 @@
     "2026-11-30-court-note-people.sql": { "class": "S", "render": "full", "notes": "ork_court_note_person: the players a court note is about (court_note_id, mundane_id, sort_order); CREATE TABLE IF NOT EXISTS, DDL only, idempotent" },
     "2026-12-05-account-recovery.sql": { "class": "S", "render": "full", "notes": "Account Helper: ork_account_recovery (recovery_id, mundane_id, token_hash CHAR(64) unique, created_by, created_at, expires_at, used_at) for in-person QR account recovery codes; CREATE TABLE IF NOT EXISTS, DDL only, idempotent" },
     "2026-12-26-officer-notes.sql": { "class": "S", "render": "full", "notes": "ork_note: levelled notes on players (later awards, recommendations, attendance) with origin and the author's office at the time; CREATE TABLE IF NOT EXISTS, DDL only, idempotent" },
-    "2026-12-26b-officer-notes-backfill.sql": { "class": "PB", "render": "skip", "notes": "Copies ork_mundane_note into ork_note as Shared, keyed on legacy_note_id; re-runnable, old table left in place" }
+    "2026-12-26b-officer-notes-backfill.sql": { "class": "PB", "render": "skip", "notes": "Copies ork_mundane_note into ork_note as Shared, keyed on legacy_note_id; re-runnable, old table left in place" },
+    "2026-12-27-officer-notes-subjects.sql": { "class": "S", "render": "full", "notes": "ork_note.subject_label: name of the award or recommendation a note is about, kept for deleted awards; ADD COLUMN IF NOT EXISTS, idempotent" }
   }
 }

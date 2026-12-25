@@ -1,6 +1,6 @@
 # Officer Notes — Design
 
-Date: 2026-12-25 · Status: phase 1 (player notes) built; phases 2 and 3 not started
+Date: 2026-12-25 · Status: phases 1 (player notes) and 2 (awards, recommendations) built; phase 3 (attendance) not started
 
 ## Intent
 
@@ -106,6 +106,21 @@ answered exactly like one that does not exist. API clients that send no `Level`
 write Shared notes, as before; the profile form makes the officer choose.
 
 Closing out your own tab clears shared imports that no officer has edited.
+
+## Awards and recommendations
+
+- Officers open an award's notes from its details dialog, and a recommendation's
+  from the Recommendations Manager or the profile's Recommendations tab. The
+  player's Notes tab lists all of them too, with an About column.
+- **A recommendation's note is never shown to the player**, who may not know the
+  recommendation exists, so Shared is not offered. Its lowest level is the
+  recommendation's own: a kingdom-level Monarchy Only one takes kingdom notes up.
+- Recommendations of one player for the same award and rank share their notes,
+  open or closed, because the Manager shows them as one row. A granted
+  recommendation's notes also appear on the award.
+- A note outlives its award. After a delete it stays on the Notes tab, named from
+  `subject_label`, a copy of the award's name taken when the note was written.
+- Clearing a player's notes in bulk leaves notes on awards and recommendations.
 
 ## Build order
 

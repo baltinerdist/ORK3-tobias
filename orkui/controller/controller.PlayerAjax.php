@@ -477,6 +477,8 @@ class Controller_PlayerAjax extends Controller
             $r = $this->Player->add_note([
                 'Token'        => $this->session->token,
                 'MundaneId'    => $player_id,
+                'SubjectType'  => (string)($_POST['SubjectType'] ?? ''),
+                'SubjectId'    => (int)($_POST['SubjectId'] ?? 0),
                 'Note'         => $note,
                 'Description'  => $desc,
                 'Date'         => $date,
@@ -1001,7 +1003,25 @@ class Controller_PlayerAjax extends Controller
             $this->load_model('Scrollery');
             $info['CanPrint'] = $this->Scrollery->award_is_printable($awards_id, $viewer);
         }
+        // Whether the modal has an officer notes section for this viewer (note-panel.js fills it).
+        $this->load_model('Player');
+        $info['ShowNotes'] = $viewer > 0 && $this->Player->subject_notes($viewer, 'award', $awards_id)['Show'];
         echo json_encode(['status' => 0, 'info' => $info]);
+        exit;
+    }
+
+    /** Officer notes on one award or recommendation: PlayerAjax/subject_notes/{award|recommendation}/{id}. */
+    public function subject_notes($p = null)
+    {
+        header('Content-Type: application/json');
+        if (!isset($this->session->user_id)) {
+            echo json_encode(['status' => 5, 'error' => 'Not logged in']);
+            exit;
+        }
+        $parts = explode('/', (string)($p ?? ''));
+        $this->load_model('Player');
+        $panel = $this->Player->subject_notes((int)$this->session->user_id, $parts[0], (int)($parts[1] ?? 0));
+        echo json_encode($panel['Show'] ? ['status' => 0] + $panel : ['status' => 3, 'error' => 'You are not authorized to view these notes.']);
         exit;
     }
 
@@ -1024,7 +1044,13 @@ class Controller_PlayerAjax extends Controller
             'RequestedBy' => (int)$this->session->user_id,
             'Token' => $this->session->token,
         ]);
-        echo json_encode(['status' => 0, 'recs' => is_array($recs) ? $recs : []]);
+        $recs = is_array($recs) ? $recs : [];
+        $this->load_model('Player');
+        echo json_encode([
+            'status'     => 0,
+            'recs'       => $recs,
+            'noteCounts' => (object)$this->Player->recommendation_note_counts((int)$this->session->user_id, array_column($recs, 'RecommendationsId')),
+        ]);
         exit;
     }
 

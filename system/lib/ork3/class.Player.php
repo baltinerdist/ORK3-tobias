@@ -740,7 +740,11 @@ class Player extends Ork3
         return $viewer > 0 ? Ork3::$Lib->note->forPlayer($viewer, (int) ($request['MundaneId'] ?? 0)) : BadToken();
     }
 
-    /** Level: 0 shared with the player (default), 1 park officers, 2 kingdom officers, 3 ORK Admin. */
+    /**
+     * Level: 0 shared with the player (default), 1 park officers, 2 kingdom officers, 3 ORK Admin.
+     * SubjectType 'award' or 'recommendation' with SubjectId puts the note on one of the
+     * player's awards or recommendations; a recommendation's note cannot be shared.
+     */
     public function AddNote($request)
     {
         $viewer = $this->_noteViewer($request);

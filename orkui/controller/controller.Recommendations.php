@@ -151,6 +151,7 @@ class Controller_Recommendations extends Controller
         // to print yet (rows() fills GrantedPrintable for the closed views).
         $this->data['TrackingDefs']     = $this->Court->tracking_status_definitions();
         $this->data['GrantedPrintable'] = [];
+        $this->data['NoteCounts']       = $this->rmNoteCounts($page['Groups'], $uid);
         // Parks in the kingdom (kingdom-scope park filter + abbrev lookup); DB in lib.
         $this->data['Parks']    = $this->rmParkMap($kingdom_id);
 
@@ -265,6 +266,7 @@ class Controller_Recommendations extends Controller
         // Granted rows offer View/Print scroll only where this viewer may print it.
         $GrantedPrintable = $this->rmGrantedPrintable($page['Groups'], $uid);
         $TrackingDefs     = $this->Court->tracking_status_definitions();
+        $NoteCounts       = $this->rmNoteCounts($page['Groups'], $uid);
 
         $html = '';
         foreach ($page['Groups'] as $group) {
@@ -690,6 +692,12 @@ class Controller_Recommendations extends Controller
 
     // awards_id => true for the granted rows' awards this viewer may print (the
     // Scrollery render gate, Model_Scrollery::printable_awards_ids). Batched per page.
+    private function rmNoteCounts(array $groups, int $uid): array
+    {
+        $this->load_model('Player');
+        return $this->Player->recommendation_note_counts($uid, array_column($groups, 'RepRecId'));
+    }
+
     private function rmGrantedPrintable(array $groups, int $uid)
     {
         $ids = [];

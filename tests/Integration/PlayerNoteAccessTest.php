@@ -59,6 +59,8 @@ final class PlayerNoteAccessTest extends TestCase
         if (isset($this->fixture)) {
             $ids = implode(',', array_map('intval', $this->uid)) ?: '0';
             $this->fixture->pdo()->exec('DELETE FROM ' . DB_PREFIX . "note WHERE mundane_id IN ($ids)");
+            $this->fixture->pdo()->exec('DELETE FROM ' . DB_PREFIX . "recommendations WHERE mundane_id IN ($ids)");
+            $this->fixture->pdo()->exec('DELETE FROM ' . DB_PREFIX . "awards WHERE mundane_id IN ($ids) OR stripped_from IN ($ids)");
             $this->fixture->pdo()->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE entity = 'Player' AND entity_id IN ($ids)");
             $this->fixture->cleanup();
         }
@@ -290,6 +292,144 @@ final class PlayerNoteAccessTest extends TestCase
         $note = $this->note('park', (int) $r['Detail']);
         $this->assertSame($this->uid['park'], $note['EnteredById']);
         $this->assertStringNotContainsString('Emperor', $note['EnteredByOffice']);
+    }
+
+    // ---- Notes on awards and recommendations -------------------------------
+
+    private function row(string $table, array $fields): int
+    {
+        $pdo = $this->fixture->pdo();
+        $pdo->exec("SET SESSION sql_mode = ''");
+        $pdo->prepare('INSERT INTO ' . DB_PREFIX . "$table (`" . implode('`, `', array_keys($fields)) . '`) VALUES (' . implode(', ', array_fill(0, count($fields), '?')) . ')')
+            ->execute(array_values($fields));
+
+        return (int) $pdo->lastInsertId();
+    }
+
+    private function award(): int
+    {
+        return $this->row('awards', ['mundane_id' => $this->player, 'custom_name' => 'Order of Testing', 'rank' => 3, 'date' => '2026-01-01', 'note' => '', 'revocation' => '']);
+    }
+
+    private function rec(int $monarchyOnly = 0, array $more = []): int
+    {
+        return $this->row('recommendations', $more + ['mundane_id' => $this->player, 'kingdomaward_id' => 990001, 'award_id' => 0, 'rank' => 4, 'recommended_by_id' => $this->uid['stranger'], 'date_recommended' => '2026-01-01', 'reason' => 'r', 'monarchy_only' => $monarchyOnly]);
+    }
+
+    private function on(string $who, string $type, int $id, ?int $level, string $title = 'n'): array
+    {
+        return $this->add($who, $title, $level, ['SubjectType' => $type, 'SubjectId' => $id]);
+    }
+
+    /** @return list<string>|false titles, or false when there is no panel */
+    private function panel(string $who, string $type, int $id): array|false
+    {
+        $panel = Ork3::$Lib->note->forSubject($this->uid[$who] ?? 0, $type, $id);
+
+        return $panel['Show'] ? array_column($panel['Notes'], 'Note') : false;
+    }
+
+    public function test_notes_on_an_award_follow_the_same_levels(): void
+    {
+        $award = $this->award();
+        $this->assertFalse($this->panel('self', 'award', $award), 'no empty section for the player');
+        foreach ([['park', self::SHARED, 'shared'], ['park', self::PARK, 'parknote'], ['king', self::KINGDOM, 'kingnote'], ['admin', self::ADMIN, 'adminnote']] as [$who, $level, $title]) {
+            $this->assertSame(0, $this->on($who, 'award', $award, $level, $title)['Status']);
+        }
+        $this->assertSame(['shared'], $this->panel('self', 'award', $award));
+        $this->assertSame(['shared', 'parknote'], $this->panel('park', 'award', $award));
+        $this->assertSame(['shared', 'parknote', 'kingnote'], $this->panel('king', 'award', $award));
+        $this->assertFalse($this->panel('stranger', 'award', $award));
+        $this->assertFalse($this->panel('newking', 'award', $award));
+        $this->assertFalse($this->panel('anonymous', 'award', $award));
+        $this->assertNotSame(0, $this->on('stranger', 'award', $award, self::SHARED)['Status']);
+        $this->assertNotSame(0, $this->on('park', 'award', $award, self::KINGDOM)['Status']);
+        $this->assertSame(['shared', 'parknote'], $this->reads('park'), 'they are on the Notes tab too');
+        $this->assertSame(['Award: Order of Testing 3'], array_unique(array_column((new Player())->GetNotes($this->request('admin')), 'About')));
+
+        $this->move();
+        $this->assertSame(['shared', 'parknote'], $this->panel('newpark', 'award', $award));
+        $this->assertFalse(Ork3::$Lib->note->forSubject($this->uid['park'], 'award', $award)['CanAdd']);
+    }
+
+    public function test_an_award_note_outlives_the_award(): void
+    {
+        $award = $this->award();
+        $this->on('park', 'award', $award, self::PARK, 'why');
+        $pdo = $this->fixture->pdo();
+        $pdo->exec('UPDATE ' . DB_PREFIX . "awards SET stripped_from = mundane_id, mundane_id = 0, revoked = 1 WHERE awards_id = $award");
+        $this->assertSame(['why'], $this->panel('park', 'award', $award), 'revoked');
+        $this->assertSame(0, $this->on('park', 'award', $award, self::PARK, 'after')['Status']);
+        $pdo->exec('DELETE FROM ' . DB_PREFIX . "awards WHERE awards_id = $award");
+        $this->assertFalse($this->panel('park', 'award', $award));
+        $note = (new Player())->GetNotes($this->request('park'))[0];
+        $this->assertSame(['why', 'Award: Order of Testing 3', true], [$note['Note'], $note['About'], $note['CanEdit']]);
+    }
+
+    public function test_a_recommendation_note_is_never_for_the_player(): void
+    {
+        $rec = $this->rec();
+        $this->assertNotSame(0, $this->on('park', 'recommendation', $rec, self::SHARED)['Status']);
+        $this->assertSame([1], array_column(Ork3::$Lib->note->forSubject($this->uid['park'], 'recommendation', $rec)['Levels'], 'Level'));
+        $r = $this->on('park', 'recommendation', $rec, null, 'hold off');
+        $this->assertSame(0, $r['Status']);
+        $this->assertSame(self::PARK, $this->note('park', (int) $r['Detail'])['Level'], 'no level sent takes the lowest allowed, not Shared');
+        $this->assertNotSame(0, $this->edit('park', (int) $r['Detail'], ['Level' => self::SHARED])['Status']);
+
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "note SET level = 0 WHERE note_id = {$r['Detail']}");
+        $this->assertSame([], $this->reads('self'), 'not even if the row says shared');
+        $this->assertFalse($this->panel('self', 'recommendation', $rec));
+        $this->assertFalse($this->panel('stranger', 'recommendation', $rec), 'nor for who recommended them');
+    }
+
+    public function test_a_monarchy_only_recommendation_hides_its_notes(): void
+    {
+        $rec = $this->rec(RecommendationVisibility::LEVEL_KINGDOM);
+        $missing = $this->on('park', 'recommendation', 999999999, self::PARK);
+        $this->assertSame($missing, $this->on('park', 'recommendation', $rec, self::PARK), 'a hidden recommendation answers as a missing one');
+        $this->assertFalse($this->panel('park', 'recommendation', $rec));
+        $this->assertSame([2], array_column(Ork3::$Lib->note->forSubject($this->uid['king'], 'recommendation', $rec)['Levels'], 'Level'));
+
+        // A park note written while the recommendation was open is hidden along with it.
+        $open = $this->rec(0, ['rank' => 5]);
+        $this->assertSame(0, $this->on('park', 'recommendation', $open, self::PARK, 'was open')['Status']);
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "recommendations SET monarchy_only = 2 WHERE recommendations_id = $open");
+        $this->assertSame([], $this->reads('park'));
+        $this->assertSame([], Ork3::$Lib->note->recommendationCounts($this->uid['park'], [$open]));
+        $this->assertSame(['was open'], $this->reads('king'));
+    }
+
+    public function test_recommendations_for_one_honor_share_notes_and_hand_them_to_the_award(): void
+    {
+        $old   = $this->rec(0, ['deleted_by' => $this->uid['king'], 'resolution' => 'dismissed']);
+        $new   = $this->rec();
+        $other = $this->rec(0, ['rank' => 9]);
+        $this->on('park', 'recommendation', $old, self::PARK, 'dismissed because');
+        $this->on('king', 'recommendation', $new, self::KINGDOM, 'ready now');
+        $this->assertSame(['dismissed because', 'ready now'], $this->panel('king', 'recommendation', $new));
+        $this->assertSame([], $this->panel('king', 'recommendation', $other));
+        $counts = fn (string $who) => Ork3::$Lib->note->recommendationCounts($this->uid[$who], [$old, $new, $other]);
+        $this->assertEquals([$old => 2, $new => 2], $counts('king'));
+        $this->assertEquals([$old => 1, $new => 1], $counts('park'));
+        $this->assertSame([], $counts('stranger'));
+
+        $award = $this->award();
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "recommendations SET granted_awards_id = $award, resolution = 'granted' WHERE recommendations_id = $new");
+        $this->on('park', 'award', $award, self::PARK, 'given');
+        $this->assertSame(['ready now', 'given'], $this->panel('king', 'award', $award));
+        $this->assertSame(['given'], $this->panel('park', 'award', $award));
+    }
+
+    public function test_a_note_must_be_on_something_of_this_players(): void
+    {
+        $award = $this->award();
+        $this->assertNotSame(0, $this->add('park', 'n', self::PARK, ['MundaneId' => $this->uid['stranger'], 'SubjectType' => 'award', 'SubjectId' => $award])['Status']);
+        $this->assertNotSame(0, $this->on('park', 'attendance', 1, self::PARK)['Status']);
+        $this->assertNotSame(0, $this->on('park', 'award', 0, self::PARK)['Status']);
+        $this->on('park', 'award', $award, self::PARK, 'kept');
+        $this->mustAdd('park', 'cleared', self::PARK);
+        (new Player())->ClearNotes($this->request('park'));
+        $this->assertSame(['kept'], $this->reads('park'), 'clearing the player\'s notes leaves award notes');
     }
 
     // ---- Close-out, delete, audit, merge -----------------------------------

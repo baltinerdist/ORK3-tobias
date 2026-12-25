@@ -408,6 +408,18 @@ class Model_Player extends Model
         return $this->_player()->getCustomTitleAwardId();
     }
 
+    /** The officer notes panel for an 'award' or 'recommendation': ['Show', 'MundaneId', 'CanAdd', 'Levels', 'Notes']. */
+    public function subject_notes($viewer, $type, $id)
+    {
+        return Ork3::$Lib->note->forSubject((int)$viewer, (string)$type, (int)$id);
+    }
+
+    /** Recommendation id => notes $viewer may read; ids with none are absent. */
+    public function recommendation_note_counts($viewer, array $rec_ids)
+    {
+        return Ork3::$Lib->note->recommendationCounts((int)$viewer, $rec_ids);
+    }
+
     /** What the profile's Notes tab offers $viewer: ['Show', 'Officer', 'CanAdd', 'Levels']. */
     public function note_access($viewer, $mundane_id)
     {

@@ -53,4 +53,5 @@ $aiRm = ($aiShell ?? '') === 'rm';
 	</div>
 </div>
 <?php } ?>
+<?php /* The Officer Notes section, and the notes dialog on the same pages. */ include __DIR__ . '/_note_dialog.tpl'; ?>
 <script src="<?= HTTP_TEMPLATE ?>revised-frontend/script/award-info-modal.js?v=<?= filemtime(DIR_TEMPLATE . 'revised-frontend/script/award-info-modal.js') ?>"></script>

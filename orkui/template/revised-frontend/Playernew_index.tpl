@@ -8471,7 +8471,10 @@ $(function() {
 					+ (office ? ' (' + esc(office) + ')' : '');
 			};
 			var canEditAny = notes.some(function(n) { return n.CanEdit; });
+			// Notes on the player's awards and recommendations are listed here too.
+			var anyAbout = notes.some(function(n) { return n.About; });
 			var html = '<table class="pn-table display" id="pn-history-table"><thead><tr><th data-sorttype="text">Note</th><th data-sorttype="text">Description</th>'
+				+ (anyAbout ? '<th data-sorttype="text">About</th>' : '')
 				+ (PnConfig.noteOfficer ? '<th data-sorttype="text">Visible To</th>' : '')
 				+ '<th data-sorttype="text">From</th><th data-sorttype="text">Entered By</th><th data-sorttype="date">Date</th>'
 				+ (canEditAny ? '<th class="pn-nosort" style="width:60px"></th>' : '') + '</tr></thead><tbody>';
@@ -8483,6 +8486,7 @@ $(function() {
 				html += '<tr data-notes-id="' + nid + '">'
 					+ '<td>' + esc(n.Note) + '</td>'
 					+ '<td class="pn-note-body">' + esc(n.Description) + '</td>'
+					+ (anyAbout ? '<td>' + (esc(n.About) || 'Player') + '</td>' : '')
 					+ (PnConfig.noteOfficer ? '<td><span class="pn-note-level pn-note-level-' + parseInt(n.Level) + '">' + esc(n.LevelLabel) + '</span></td>' : '')
 					+ '<td>' + esc(n.Origin) + '</td>'
 					+ '<td>' + entered + '</td>'
@@ -8504,7 +8508,7 @@ $(function() {
 				html += '</tr>';
 			});
 			body.innerHTML = html + '</tbody></table>';
-			pnInitDataTable('#pn-history-table', { order: [[PnConfig.noteOfficer ? 5 : 4, 'desc']], filename: 'Notes' });
+			pnInitDataTable('#pn-history-table', { order: [[4 + (PnConfig.noteOfficer ? 1 : 0) + (anyAbout ? 1 : 0), 'desc']], filename: 'Notes' });
 		}).fail(function() { body.innerHTML = '<div class="pn-empty">Unable to load notes.</div>'; });
 	}
 
@@ -8607,6 +8611,10 @@ $(function() {
 					+ '<td class="pk-rec-notes">' + reasonCell + '</td>';
 				if (hasActions) {
 					var actions = '';
+					var noteCount = (r.noteCounts || {})[recId] || 0;
+					if (noteCount || PnConfig.noteLevels.length) {
+						actions += '<button type="button" class="pn-award-action-btn ork-note-btn" data-note-subject="recommendation" data-note-id="' + recId + '" data-note-name="' + attr(rec.Persona + ' \u2014 ' + rec.AwardName) + '" data-tip="Officer notes" aria-label="Officer notes"><i class="fas fa-sticky-note" aria-hidden="true"></i><span class="ork-note-n">' + (noteCount || '') + '</span></button> ';
+					}
 					if (secCount > 0) {
 						actions += '<span class="rs-seconds-badge" data-rstip="' + secCount + ' supporting ' + (secCount === 1 ? 'second' : 'seconds') + '"><i class="fas fa-thumbs-up"></i>' + secCount + '</span>';
 					}
@@ -8635,6 +8643,8 @@ $(function() {
 		if (e.target && e.target.id === 'pn-deleted-recs') window.pnReloadRecs();
 	});
 	window.pnReloadNotes = function() { pnNotesLoaded = false; pnLoadNotes(); };
+	// A note changed on an award or recommendation (note-panel.js): refetch if already shown.
+	document.addEventListener('ornnotes:changed', function() { if (pnNotesLoaded) window.pnReloadNotes(); });
 
 	// Hook tab clicks to trigger lazy loading
 	$(document).on('click', '.pn-tab-nav li', function() {

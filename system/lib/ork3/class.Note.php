@@ -11,7 +11,9 @@
  * whichever gives more; changing a note takes authority over the ORIGIN.
  *
  * "Officer" is RecommendationVisibility::officerLevel, shared with Monarchy Only
- * recommendations. $viewer must come from a validated token. This class is not
+ * recommendations. A note on a recommendation also takes permission to see that
+ * recommendation, and is never shown to the player it is about: they may not know
+ * it exists. $viewer must come from a validated token. This class is not
  * whitelisted in orkservice/Json.
  */
 class Note extends Ork3
@@ -28,6 +30,28 @@ class Note extends Ork3
         self::LEVEL_ADMIN   => 'ORK Admin',
     ];
 
+    private const HINTS = [
+        self::LEVEL_SHARED  => 'The player can read this note, and so can their park and kingdom officers.',
+        self::LEVEL_PARK    => 'Park and kingdom officers can read this. The player cannot. If the player moves, officers at their new park and kingdom can read it too.',
+        self::LEVEL_KINGDOM => 'Kingdom officers can read this. The player and park officers cannot. If the player moves, officers of their new kingdom can read it too.',
+        self::LEVEL_ADMIN   => 'Only ORK admins can read this.',
+    ];
+
+    public const ON_PLAYER         = 'player';
+    public const ON_AWARD          = 'award';
+    public const ON_RECOMMENDATION = 'recommendation';
+
+    /** The award or recommendation behind a note: aliases sa and sr, whichever applies, and its name. */
+    private const SUBJECT_NAMES = '
+               LEFT JOIN ' . DB_PREFIX . 'kingdomaward ska ON ska.kingdomaward_id = COALESCE(sa.kingdomaward_id, sr.kingdomaward_id)
+               LEFT JOIN ' . DB_PREFIX . 'award saw ON saw.award_id = COALESCE(sa.award_id, sr.award_id)
+               LEFT JOIN ' . DB_PREFIX . 'award sal ON sal.award_id = sa.alias_award_id';
+    private const SUBJECT_LABEL = "CONCAT(COALESCE(NULLIF(sa.custom_name, ''), ska.name, sal.name, saw.name),
+                    IF(COALESCE(sa.rank, sr.rank, 0) > 0, CONCAT(' ', COALESCE(sa.rank, sr.rank)), ''))";
+
+    /** @var array<int, bool> */
+    private array $adminMemo = [];
+
     private const NOT_FOUND  = 'Cannot find Note.';
     private const NOT_ORIGIN = 'Only officers of the park or kingdom that wrote this note, or an ORK admin, may change it.';
     private const ABOUT_SELF = 'You cannot write, change or delete notes about yourself.';
@@ -42,7 +66,8 @@ class Note extends Ork3
 
     private function isAdmin(int $viewer): bool
     {
-        return $viewer > 0 && (bool) Ork3::$Lib->authorization->HasAuthority($viewer, AUTH_ADMIN, 0, AUTH_EDIT);
+        return $viewer > 0
+            && ($this->adminMemo[$viewer] ??= (bool) Ork3::$Lib->authorization->HasAuthority($viewer, AUTH_ADMIN, 0, AUTH_EDIT));
     }
 
     /** The highest level $viewer reaches over a park and its kingdom: 0 none, else a LEVEL_*. */
@@ -79,7 +104,7 @@ class Note extends Ork3
 
     private function canRead(int $viewer, array $note, array $home): bool
     {
-        if ($viewer <= 0) {
+        if ($viewer <= 0 || !$this->canSeeSubject($viewer, $note, $home)) {
             return false;
         }
         // Checked first: no office, ORK Admin included, shows a player an officer-only note about themselves.
@@ -92,6 +117,31 @@ class Note extends Ork3
             || $this->originAuthority($viewer, $note, $home) >= $need;
     }
 
+    /** Whether $viewer may know the thing a note is on exists. Only recommendations hide. */
+    private function canSeeSubject(int $viewer, array $row, array $home): bool
+    {
+        if ($row['subject_type'] !== self::ON_RECOMMENDATION) {
+            return true;
+        }
+
+        return $viewer !== $home['MundaneId'] && Ork3::$Lib->recommendationvisibility->canSee($viewer, [
+            'MundaneId'       => $home['MundaneId'],
+            'KingdomId'       => $home['KingdomId'],
+            'ParkId'          => $home['ParkId'],
+            'RecommendedById' => (int) $row['rec_by'],
+            'MonarchyOnly'    => (int) ($row['rec_monarchy_only'] ?? RecommendationVisibility::LEVEL_KINGDOM),
+            'PassedToLocal'   => (int) $row['rec_passed'],
+        ]);
+    }
+
+    /** The lowest level a note on this subject may take: a recommendation's note is no more open than it is. */
+    private static function floor(array $row): int
+    {
+        return $row['subject_type'] === self::ON_RECOMMENDATION
+            ? max(self::LEVEL_PARK, RecommendationVisibility::effectiveLevel((int) $row['rec_monarchy_only'], (int) $row['rec_passed'] > 0))
+            : self::LEVEL_SHARED;
+    }
+
     private function canChange(int $viewer, array $note, array $home): bool
     {
         return $viewer > 0
@@ -100,13 +150,13 @@ class Note extends Ork3
             && !Legend::blocksEdit($viewer, $home['MundaneId']);
     }
 
-    /** @return list<array{Level: int, Label: string}> the levels an authority may write at */
-    private static function levelsUpTo(int $authority): array
+    /** @return list<array{Level: int, Label: string, Hint: string}> the levels an authority may write at */
+    private static function levelsUpTo(int $authority, int $floor = self::LEVEL_SHARED): array
     {
         $out = [];
         foreach (self::LABELS as $level => $label) {
-            if ($authority > 0 && $level <= $authority) {
-                $out[] = ['Level' => $level, 'Label' => $label];
+            if ($authority > 0 && $level >= $floor && $level <= $authority) {
+                $out[] = ['Level' => $level, 'Label' => $label, 'Hint' => self::HINTS[$level]];
             }
         }
 
@@ -197,19 +247,55 @@ class Note extends Ork3
 
     // ---- Reading -----------------------------------------------------------
 
-    /** @return list<array<string, mixed>> live notes on a player, unfiltered: callers must apply canRead */
-    private function load(int $mundaneId, int $noteId = 0): array
+    /**
+     * The award or recommendation a note may be put on, or null when there is no such
+     * record or it has no player.
+     *
+     * @return array<string, mixed>|null subject_type, subject_id, mundane_id, label and the rec_* fields canSeeSubject reads
+     */
+    private function subject(string $type, int $id): ?array
+    {
+        if ($id <= 0 || !in_array($type, [self::ON_AWARD, self::ON_RECOMMENDATION], true)) {
+            return null;
+        }
+        $this->db->Clear();
+        // A revoked award has given up its mundane_id and keeps the player in stripped_from.
+        $rs = $this->db->DataSet(
+            'SELECT COALESCE(sr.mundane_id, NULLIF(sa.mundane_id, 0), sa.stripped_from, 0) AS mundane_id, ' . self::SUBJECT_LABEL . ' AS label,
+                    sr.recommended_by_id AS rec_by, sr.monarchy_only AS rec_monarchy_only, sr.passed_to_local AS rec_passed
+               FROM (SELECT ' . $id . ' AS id) q
+               LEFT JOIN ' . DB_PREFIX . 'awards sa ON sa.awards_id = q.id AND ' . (int) ($type === self::ON_AWARD) . '
+               LEFT JOIN ' . DB_PREFIX . 'recommendations sr ON sr.recommendations_id = q.id AND ' . (int) ($type === self::ON_RECOMMENDATION)
+            . self::SUBJECT_NAMES
+        );
+        if (!$rs || !$rs->Next() || (int) $rs->mundane_id <= 0) {
+            return null;
+        }
+
+        return ['subject_type' => $type, 'subject_id' => $id] + (array) $rs->CurrentFieldSet();
+    }
+
+    /**
+     * @param string $where extra SQL, built from ints only
+     *
+     * @return list<array<string, mixed>> live notes about a player, whatever they are on, unfiltered: callers must apply canRead
+     */
+    private function load(int $mundaneId, int $noteId = 0, string $where = ''): array
     {
         $this->db->Clear();
         $rs = $this->db->DataSet(
-            'SELECT n.*, a.persona AS author_persona, e.persona AS editor_persona, p.name AS origin_park, k.name AS origin_kingdom
+            'SELECT n.*, a.persona AS author_persona, e.persona AS editor_persona, p.name AS origin_park, k.name AS origin_kingdom,
+                    ' . self::SUBJECT_LABEL . ' AS live_label, sr.recommended_by_id AS rec_by, sr.monarchy_only AS rec_monarchy_only,
+                    sr.passed_to_local AS rec_passed
                FROM ' . DB_PREFIX . 'note n
                LEFT JOIN ' . DB_PREFIX . 'mundane a ON a.mundane_id = n.author_id AND n.author_id > 0
                LEFT JOIN ' . DB_PREFIX . 'mundane e ON e.mundane_id = n.editor_id AND n.editor_id > 0
                LEFT JOIN ' . DB_PREFIX . 'park p ON p.park_id = n.origin_park_id AND n.origin_park_id > 0
                LEFT JOIN ' . DB_PREFIX . "kingdom k ON k.kingdom_id = n.origin_kingdom_id AND n.origin_kingdom_id > 0
-              WHERE n.subject_type = 'player' AND n.mundane_id = " . $mundaneId . ' AND n.deleted_at IS NULL'
-            . ($noteId > 0 ? ' AND n.note_id = ' . $noteId : '') . '
+               LEFT JOIN " . DB_PREFIX . "awards sa ON n.subject_type = 'award' AND sa.awards_id = n.subject_id
+               LEFT JOIN " . DB_PREFIX . "recommendations sr ON n.subject_type = 'recommendation' AND sr.recommendations_id = n.subject_id" . self::SUBJECT_NAMES . '
+              WHERE n.mundane_id = ' . $mundaneId . ' AND n.deleted_at IS NULL'
+            . ($noteId > 0 ? ' AND n.note_id = ' . $noteId : '') . ($where !== '' ? ' AND (' . $where . ')' : '') . '
               ORDER BY n.note_id'
         );
         $rows = [];
@@ -222,10 +308,10 @@ class Note extends Ork3
         return $rows;
     }
 
-    private function readable(int $viewer, array $home): array
+    private function readable(int $viewer, array $home, string $where = ''): array
     {
         return array_values(array_filter(
-            $this->load($home['MundaneId']),
+            $this->load($home['MundaneId'], 0, $where),
             fn ($note) => $this->canRead($viewer, $note, $home)
         ));
     }
@@ -243,6 +329,17 @@ class Note extends Ork3
         return implode(', ', array_filter([$park, (string) $note['origin_kingdom']]));
     }
 
+    /** What a note is on: '' for the player themselves, else 'Award: Order of the Rose 3'. */
+    private static function aboutLabel(array $note): string
+    {
+        if ($note['subject_type'] === self::ON_PLAYER) {
+            return '';
+        }
+        $name = (string) ($note['live_label'] ?? '') ?: (string) $note['subject_label'];
+
+        return ucfirst($note['subject_type']) . ($name !== '' ? ': ' . $name : '');
+    }
+
     /** The API's shape. Note, Description, GivenBy, Date and DateComplete predate this class. */
     private function present(int $viewer, array $note, array $home): array
     {
@@ -250,6 +347,9 @@ class Note extends Ork3
 
         return [
             'NoteId'          => (int) $note['note_id'],
+            'SubjectType'     => (string) $note['subject_type'],
+            'SubjectId'       => (int) $note['subject_id'],
+            'About'           => self::aboutLabel($note),
             'Note'            => (string) $note['title'],
             'Description'     => (string) $note['body'],
             'GivenBy'         => (int) $note['author_id'] > 0 ? (string) $note['author_id'] : (string) $note['author_name'],
@@ -266,11 +366,94 @@ class Note extends Ork3
             'EditedBy'        => (string) ($note['editor_persona'] ?? ''),
             'EditedByOffice'  => (string) $note['editor_office_label'],
             'CanEdit'         => $canChange,
-            'Levels'          => $canChange ? self::levelsUpTo($this->originAuthority($viewer, $note, $home)) : [],
+            'Levels'          => $canChange ? self::levelsUpTo($this->originAuthority($viewer, $note, $home), min($note['level'], self::floor($note))) : [],
         ];
     }
 
-    /** Notes on a player that $viewer may read, or an error response (has a 'Status' key). */
+    /**
+     * The notes on one award or recommendation, for its details panel. An award also
+     * brings the notes from the recommendations it was granted from. A recommendation
+     * brings those on every recommendation of the same player for the same award and
+     * rank, open or closed: the Recommendations Manager shows them as one row, and why
+     * an earlier one was dismissed is what the next officer needs.
+     *
+     * @return array{Show: bool, MundaneId: int, CanAdd: bool, Levels: list<array{Level: int, Label: string, Hint: string}>, Notes: list<array<string, mixed>>}
+     */
+    public function forSubject(int $viewer, string $type, int $id): array
+    {
+        $none    = ['Show' => false, 'MundaneId' => 0, 'CanAdd' => false, 'Levels' => [], 'Notes' => []];
+        $subject = $viewer > 0 ? $this->subject($type, $id) : null;
+        $home    = $subject !== null ? $this->home((int) $subject['mundane_id']) : null;
+        if ($home === null || !$this->canSeeSubject($viewer, $subject, $home)) {
+            return $none;
+        }
+        $recs  = 'SELECT s.recommendations_id FROM ' . DB_PREFIX . 'recommendations s';
+        $notes = $this->readable($viewer, $home, $type === self::ON_AWARD
+            ? "(n.subject_type = 'award' AND n.subject_id = $id) OR (n.subject_type = 'recommendation' AND n.subject_id IN ($recs WHERE s.granted_awards_id = $id))"
+            : "n.subject_type = 'recommendation' AND n.subject_id IN ($recs JOIN " . DB_PREFIX . 'recommendations t ON ' . self::SAME_HONOR . " WHERE t.recommendations_id = $id)");
+        $authority = $viewer === $home['MundaneId'] ? 0 : $this->authority($viewer, $home['KingdomId'], $home['ParkId']);
+        if ($notes === [] && $authority <= 0) {
+            return $none;
+        }
+        $levels = Legend::blocksEdit($viewer, $home['MundaneId']) ? [] : self::levelsUpTo($authority, self::floor($subject));
+
+        return [
+            'Show'      => true,
+            'MundaneId' => $home['MundaneId'],
+            'CanAdd'    => $levels !== [],
+            'Levels'    => $levels,
+            'Notes'     => array_map(fn ($note) => $this->present($viewer, $note, $home), $notes),
+        ];
+    }
+
+    /** Recommendations s and t are for the same player, award and rank. */
+    private const SAME_HONOR = 's.mundane_id = t.mundane_id
+            AND (s.recommendations_id = t.recommendations_id OR (t.kingdomaward_id > 0 AND s.kingdomaward_id = t.kingdomaward_id AND s.rank = t.rank))';
+
+    /**
+     * How many notes forSubject would show $viewer for each recommendation. Ones with
+     * none they may read are left out, never reported as zero-but-hidden.
+     *
+     * @param list<int> $recIds
+     *
+     * @return array<int, int> recommendation id => count
+     */
+    public function recommendationCounts(int $viewer, array $recIds): array
+    {
+        $ids = array_filter(array_map('intval', $recIds), fn ($id) => $id > 0);
+        if ($viewer <= 0 || $ids === []) {
+            return [];
+        }
+        $this->db->Clear();
+        $rs = $this->db->DataSet(
+            'SELECT t.recommendations_id AS rec_id, t.mundane_id, n.note_id
+               FROM ' . DB_PREFIX . 'recommendations t
+               JOIN ' . DB_PREFIX . 'recommendations s ON ' . self::SAME_HONOR . '
+               JOIN ' . DB_PREFIX . "note n ON n.subject_type = 'recommendation' AND n.subject_id = s.recommendations_id AND n.deleted_at IS NULL
+              WHERE t.recommendations_id IN (" . implode(',', $ids) . ')'
+        );
+        $byPlayer = [];
+        while ($rs && $rs->Next()) {
+            $byPlayer[(int) $rs->mundane_id][] = [(int) $rs->rec_id, (int) $rs->note_id];
+        }
+        $counts = [];
+        foreach ($byPlayer as $mundaneId => $pairs) {
+            $home = $this->home($mundaneId);
+            if ($home === null) {
+                continue;
+            }
+            $readable = array_flip(array_map('intval', array_column($this->readable($viewer, $home, "n.subject_type = 'recommendation'"), 'note_id')));
+            foreach ($pairs as [$recId, $noteId]) {
+                if (isset($readable[$noteId])) {
+                    $counts[$recId] = ($counts[$recId] ?? 0) + 1;
+                }
+            }
+        }
+
+        return $counts;
+    }
+
+    /** Every note about a player that $viewer may read, or an error response (has a 'Status' key). */
     public function forPlayer(int $viewer, int $mundaneId): array
     {
         $home = $this->home($mundaneId);
@@ -324,6 +507,7 @@ class Note extends Ork3
         return [
             'note_id'       => (int) $note['note_id'],
             'mundane_id'    => (int) $note['mundane_id'],
+            'about'         => self::aboutLabel($note),
             'note'          => $note['title'],
             'description'   => $note['body'],
             'given_by'      => (int) $note['author_id'] ?: $note['author_name'],
@@ -339,12 +523,21 @@ class Note extends Ork3
         Ork3::$Lib->dangeraudit->audit('Player::' . $method, $request, 'Player', $mundaneId, $prior, $post);
     }
 
+    /** On the player, or on one of their awards or recommendations when SubjectType and SubjectId are sent. */
     public function add(int $viewer, array $request): array
     {
         $mundaneId = (int) ($request['MundaneId'] ?? 0);
         $home = $this->home($mundaneId);
         if ($home === null) {
             return InvalidParameter('Player not found.');
+        }
+        $type    = (string) ($request['SubjectType'] ?? '') ?: self::ON_PLAYER;
+        $subject = ['subject_type' => self::ON_PLAYER, 'subject_id' => $mundaneId, 'label' => ''];
+        if ($type !== self::ON_PLAYER) {
+            $subject = $this->subject($type, (int) ($request['SubjectId'] ?? 0));
+            if ($subject === null || (int) $subject['mundane_id'] !== $mundaneId || !$this->canSeeSubject($viewer, $subject, $home)) {
+                return InvalidParameter('Cannot find what this note is about.');
+            }
         }
         if ($viewer === $mundaneId) {
             return NoAuthorization(self::ABOUT_SELF);
@@ -357,8 +550,9 @@ class Note extends Ork3
             return NoAuthorization();
         }
         // Clients that predate levels send none and expect what notes always were: shared.
-        $level = self::requestedLevel($request['Level'] ?? null, self::LEVEL_SHARED);
-        if ($level === null) {
+        $floor = self::floor($subject);
+        $level = self::requestedLevel($request['Level'] ?? null, $floor);
+        if ($level === null || $level < $floor) {
             return InvalidParameter('Choose who can see this note.');
         }
         if ($level > $authority) {
@@ -367,7 +561,8 @@ class Note extends Ork3
         $office = $this->office($viewer, $level, $home['KingdomId'], $home['ParkId']);
         $now    = date('Y-m-d H:i:s');
         $fields = [
-            'subject_type' => 'player', 'subject_id' => $mundaneId, 'mundane_id' => $mundaneId, 'level' => $level,
+            'subject_type' => $subject['subject_type'], 'subject_id' => (int) $subject['subject_id'],
+            'subject_label' => mb_substr((string) $subject['label'], 0, 160), 'mundane_id' => $mundaneId, 'level' => $level,
             'origin_park_id' => $home['ParkId'], 'origin_kingdom_id' => $home['KingdomId'], 'author_id' => $viewer,
             'author_office_role' => $office['role'], 'author_office_park_id' => $office['park_id'],
             'author_office_kingdom_id' => $office['kingdom_id'], 'author_office_label' => $office['label'],
@@ -426,7 +621,7 @@ class Note extends Ork3
             return $error;
         }
         $level = self::requestedLevel($request['Level'] ?? null, $note['level']);
-        if ($level === null) {
+        if ($level === null || $level < min($note['level'], self::floor($note))) {
             return InvalidParameter('Choose who can see this note.');
         }
         if ($level > $this->originAuthority($viewer, $note, $home)) {
@@ -483,7 +678,8 @@ class Note extends Ork3
     /**
      * Delete a player's notes in bulk. Anyone closing out their OWN tab, officer or
      * not, clears only shared historical imports no officer has touched; an officer
-     * clears every note on the player they may change.
+     * clears every note on the player they may change. Notes on the player's awards and
+     * recommendations stay.
      *
      * @return array Success, with the number of notes $viewer can still read as Detail
      */
@@ -504,7 +700,7 @@ class Note extends Ork3
         $readable = $this->readable($viewer, $home);
         $going    = array_values(array_filter($readable, fn ($note) => $self
             ? ((int) $note['is_import'] === 1 && (int) $note['editor_id'] === 0)
-            : $this->canChange($viewer, $note, $home)));
+            : ($note['subject_type'] === self::ON_PLAYER && $this->canChange($viewer, $note, $home))));
         if (!$this->softDelete($viewer, $going)) {
             return ProcessingError('The notes could not be deleted.');
         }

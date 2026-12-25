@@ -15257,23 +15257,16 @@ function setupPronounPicker(cfg) {
 
     var editNoteId = 0; // 0 = add mode, >0 = edit mode
 
-    var NOTE_LEVEL_HINTS = {
-        0: 'The player can read this note, and so can their park and kingdom officers.',
-        1: 'Park and kingdom officers can read this. The player cannot. If the player moves, officers at their new park and kingdom can read it too.',
-        2: 'Kingdom officers can read this. The player and park officers cannot. If the player moves, officers of their new kingdom can read it too.',
-        3: 'Only ORK admins can read this.'
-    };
-
     // No level is preselected on a new note: who can read it is a deliberate choice.
     function pnSetNoteLevels(levels, selected) {
         var $sel = $('#pn-note-level').empty();
         if (selected === null) $sel.append($('<option>').val('').text('Choose...'));
-        levels.forEach(function(l) { $sel.append($('<option>').val(l.Level).text(l.Label)); });
+        levels.forEach(function(l) { $sel.append($('<option>').val(l.Level).text(l.Label).attr('data-hint', l.Hint)); });
         $sel.val(selected === null ? '' : String(selected));
         pnShowNoteLevelHint();
     }
     function pnShowNoteLevelHint() {
-        $('#pn-note-level-hint').text(NOTE_LEVEL_HINTS[$('#pn-note-level').val()] || '');
+        $('#pn-note-level-hint').text($('#pn-note-level option:selected').attr('data-hint') || '');
     }
 
     // Imports can have no date, so an edit does not ask for one.
