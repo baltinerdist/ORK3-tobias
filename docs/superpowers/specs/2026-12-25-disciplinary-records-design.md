@@ -55,6 +55,16 @@ suspension, which the audit log hides from them. An API caller that sends no ite
 leaves them as they are. Someone blocked from a record as involved still sees the items
 on a suspension, since a kingdom officer has to be able to impose one.
 
+## Disciplinary Authority
+
+Who conducted the action: any combination of park officers, kingdom officers, a vote of
+the Althing, the Board of Directors and a Disciplinary Committee, or Other in words
+(`class.DisciplinaryAuthority.php`). It is not who typed it in, nor "Imposed by", which
+stays one person. Suspension forms require it, with the same exception for old ones and
+the same visibility as the Code of Conduct items. A record requires it only when linked
+to a suspension that does not already say; if the record has none of its own, its page
+shows the suspension's.
+
 ## Suspensions before this work
 
 Read from the code on 2026-12-25:

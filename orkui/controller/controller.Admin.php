@@ -1501,7 +1501,7 @@ class Controller_Admin extends Controller
                         'SuspendedUntil' => $this->request->Admin_suspendplayer->SuspendedUntil,
                         'Suspension' => $this->request->Admin_suspendplayer->Suspension,
                     'SuspensionPropagates' => $this->request->Admin_suspendplayer->SuspensionPropagates,
-                        'Conduct' => ['ConductItems' => (array)($_POST['ConductItems'] ?? []), 'ConductOther' => (string)($_POST['ConductOther'] ?? '')],
+                        'Cites' => array_intersect_key($_POST, array_flip(['ConductItems', 'ConductOther', 'AuthorityBodies', 'AuthorityOther'])),
                     ));
                 if ($r['Status'] == 0) {
                     $this->data['Message'] = "Player has been <b><a href='" . UIR . "Reports/suspended/Kingdom&id=" . $this->session->kingdom_id . "'>" .
@@ -2353,7 +2353,7 @@ class Controller_Admin extends Controller
                 'SuspendedUntil'       => $until,
                 'Suspension'           => $reason,
                 'SuspensionPropagates' => $propagates,
-                'Conduct'              => ['ConductItems' => (array)($_POST['ConductItems'] ?? []), 'ConductOther' => (string)($_POST['ConductOther'] ?? '')],
+                'Cites'                => array_intersect_key($_POST, array_flip(['ConductItems', 'ConductOther', 'AuthorityBodies', 'AuthorityOther'])),
             ]);
             // SetPlayerSuspension returns null on success (no explicit return Success() in service layer)
             echo ($r === null || $r['Status'] == 0)

@@ -18,9 +18,9 @@ class Model_Discipline extends Model
         return Ork3::$Lib->discipline->forPlace($viewer, $kingdomId, $parkId);
     }
 
-    public function suspension_conduct(int $viewer, int $mundaneId): ?array
+    public function suspension_cites(int $viewer, int $mundaneId): ?array
     {
-        return Ork3::$Lib->discipline->suspensionConduct($viewer, $mundaneId);
+        return Ork3::$Lib->discipline->suspensionCites($viewer, $mundaneId);
     }
 
     public function player_of(int $viewer, int $id): int

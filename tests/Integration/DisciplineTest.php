@@ -213,6 +213,7 @@ final class DisciplineTest extends TestCase
         $this->assertSame([], $this->titles('king'));
         $log = $this->fixture->value('danger_audit', 'prior_state', "method_call = 'Discipline::Remove' AND entity_id = $id");
         $this->assertStringContainsString('What happened', (string) $log);
+        $this->assertSame($this->uid['king'], (int) $this->fixture->value('danger_audit', 'by_whom_id', "method_call = 'Discipline::Remove' AND entity_id = $id"), 'who removed it');
 
         $seen = fn (int $viewer) => Ork3::$Lib->dangeraudit->ListAuditLog(['ViewerId' => $viewer, 'EntityType' => 'Discipline', 'EntityId' => $id])['rows'];
         $this->assertCount(2, $seen($this->uid['admin']));
@@ -273,7 +274,7 @@ final class DisciplineTest extends TestCase
 
     private function cites(string $who = 'king', ?int $player = null): ?array
     {
-        return $this->d()->suspensionConduct($this->uid[$who] ?? 0, $player ?? $this->player);
+        return $this->d()->suspensionCites($this->uid[$who] ?? 0, $player ?? $this->player);
     }
 
     private function setSuspension(string $who, int $player, ?array $conduct, array $more = []): ?array
@@ -281,7 +282,7 @@ final class DisciplineTest extends TestCase
         return (new Player())->SetPlayerSuspension($more + [
             'Token' => $this->tokens[$who], 'MundaneId' => $player, 'Suspended' => 1, 'SuspendedById' => $this->uid['king'],
             'SuspendedAt' => '2026-12-01', 'SuspendedUntil' => '2099-01-01', 'Suspension' => 'Public words',
-        ] + ($conduct === null ? [] : ['Conduct' => $conduct]));
+        ] + ($conduct === null ? [] : ['Cites' => $conduct + ['AuthorityBodies' => ['kingdom']]]));
     }
 
     public function test_the_suspension_form_must_cite_the_code_and_edits_keep_or_change_it(): void
@@ -290,13 +291,13 @@ final class DisciplineTest extends TestCase
         $this->assertNotSame(0, $this->setSuspension('king', $this->player, $none)['Status']);
         $this->assertSame(0, (int) $this->fixture->value('mundane', 'suspended', "mundane_id = {$this->player}"), 'a refusal saves nothing');
         $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => ['3', '1'], 'ConductOther' => 'SECRET-RULE']));
-        $this->assertSame(['Items' => [1, 3], 'Other' => 'SECRET-RULE'], $this->cites());
+        $this->assertSame(['conduct' => ['items' => ['1', '3'], 'other' => 'SECRET-RULE'], 'authority' => ['items' => ['kingdom'], 'other' => '']], $this->cites());
         $this->assertNotSame(0, $this->setSuspension('king', $this->player, $none)['Status'], 'cannot be blanked');
         $this->assertNull($this->setSuspension('king', $this->player, null), 'a caller that does not send them leaves them');
-        $this->assertSame([1, 3], $this->cites()['Items']);
+        $this->assertSame(['1', '3'], $this->cites()['conduct']['items']);
         $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => [6], 'ConductOther' => '']));
-        $this->assertSame(['Items' => [6], 'Other' => ''], $this->cites());
-        $this->suspend(['Suspended' => 0, 'Conduct' => $none]);
+        $this->assertSame(['items' => ['6'], 'other' => ''], $this->cites()['conduct']);
+        $this->suspend(['Suspended' => 0, 'Cites' => $none]);
         $this->assertSame(['lifted', [6]], [$this->history()[0]['EndedHow'], array_keys($this->history()[0]['Conduct']['Items'])], 'kept in the history');
 
         $this->suspend(['Suspension' => 'from before items were asked for']);
@@ -308,10 +309,11 @@ final class DisciplineTest extends TestCase
         foreach (['king', 'admin'] as $subject) {
             $by = $subject === 'king' ? 'admin' : 'king';
             $id = $this->uid[$subject];
-            $this->assertNull($this->setSuspension($by, $id, ['ConductItems' => [3], 'ConductOther' => 'SECRET-RULE']));
+            $this->assertNull($this->setSuspension($by, $id, ['ConductItems' => [3], 'ConductOther' => 'SECRET-RULE', 'AuthorityOther' => 'SECRET-BODY']));
             $this->assertNull($this->cites($subject, $id));
             $this->assertNull($this->setSuspension($subject, $id, ['ConductItems' => [5], 'ConductOther' => '']), 'saved as if there were no such field');
-            $this->assertSame(['Items' => [3], 'Other' => 'SECRET-RULE'], $this->cites($by, $id));
+            $this->assertSame(['items' => ['3'], 'other' => 'SECRET-RULE'], $this->cites($by, $id)['conduct']);
+            $this->assertSame(['items' => ['kingdom'], 'other' => 'SECRET-BODY'], $this->cites($by, $id)['authority']);
         }
         foreach (['park', 'other', 'newking', 'nobody'] as $who) {
             $this->assertNull($this->cites($who, $this->uid['king']), $who);
@@ -320,11 +322,47 @@ final class DisciplineTest extends TestCase
         $pdo = $this->fixture->pdo();
         $this->assertStringContainsString('SECRET-RULE', $log('other'));
         $pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE entity = 'Suspension' AND by_whom_id IN (" . implode(',', $this->uid) . ") AND entity_id NOT IN (SELECT suspension_id FROM " . DB_PREFIX . "suspension WHERE mundane_id = {$this->uid['admin']})");
-        $this->assertStringNotContainsString('SECRET-RULE', $log('admin'));
+        $this->assertStringNotContainsString('SECRET', $log('admin'));
         $public = [(new Player())->GetPlayer(['Token' => $this->tokens['admin'], 'MundaneId' => $this->uid['admin']]),
             (new Report())->GetPlayerRoster(['Token' => $this->tokens['admin'], 'Type' => AUTH_KINGDOM, 'Id' => $this->kingdom, 'Suspended' => true])];
         $this->assertStringContainsString('Public words', (string) json_encode($public));
-        $this->assertStringNotContainsString('SECRET-RULE', (string) json_encode($public));
+        $this->assertDoesNotMatchRegularExpression('/SECRET|uthority_|Cites/', (string) json_encode($public));
+    }
+
+    public function test_a_suspension_must_say_who_conducted_it(): void
+    {
+        $code = ['ConductItems' => [1], 'ConductOther' => ''];
+        foreach ([[], ['mob'], [['park']]] as $bad) {
+            $this->assertNotSame(0, $this->setSuspension('king', $this->player, ['AuthorityBodies' => $bad] + $code)['Status'], (string) json_encode($bad));
+        }
+        $this->assertSame(0, (int) $this->fixture->value('mundane', 'suspended', "mundane_id = {$this->player}"));
+        $this->assertNull($this->setSuspension('king', $this->player, ['AuthorityBodies' => ['board', 'park', 'althing'], 'AuthorityOther' => 'Event staff'] + $code));
+        $this->assertSame('Park officers, Vote of the Althing, Board of Directors, Event staff', DisciplinaryAuthority::label($this->history()[0]['Authority']));
+        $this->assertNotSame(0, $this->setSuspension('king', $this->player, ['AuthorityBodies' => []] + $code)['Status'], 'cannot be blanked');
+
+        $old = $this->uid['other'];
+        $this->suspend([], $old);
+        $this->assertNull($this->setSuspension('king', $old, ['AuthorityBodies' => []] + $code), 'one from before it was asked for');
+        $this->assertSame([[1], ''], [array_keys($this->history($old)[0]['Conduct']['Items']), DisciplinaryAuthority::label($this->history($old)[0]['Authority'])]);
+    }
+
+    public function test_a_record_needs_an_authority_only_when_its_suspension_has_none(): void
+    {
+        $this->mustCreate('park', ['Title' => 'no suspension']);
+        $this->suspend();
+        $link = ['SuspensionId' => $this->history()[0]['SuspensionId']];
+        $this->assertNotSame(0, $this->d()->create($this->uid['park'], $this->fields($link))['Status']);
+        $id = $this->mustCreate('park', $link + ['AuthorityBodies' => ['committee']]);
+        $this->assertSame('Disciplinary Committee', DisciplinaryAuthority::label($this->record('park')['Authority']));
+        $this->assertNotSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $id, 'AuthorityOther' => ''])['Status']);
+        $this->assertSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $id, 'AuthorityBodies' => ['althing', 'park']])['Status']);
+        $this->assertSame('Changed the Disciplinary Authority from Disciplinary Committee to Park officers, Vote of the Althing.', array_slice($this->record('park')['Entries'], -1)[0]['Body']);
+        $this->assertSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $id, 'RecordStatus' => 'closed'])['Status']);
+
+        $bare = $this->mustCreate('park', ['Title' => 'linked later']);
+        $this->assertNotSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $bare] + $link)['Status']);
+        $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => [1]]));
+        $this->assertSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $bare] + $link)['Status'], 'the suspension says it');
     }
 
     public function test_a_record_links_only_to_its_own_players_suspension(): void
@@ -334,7 +372,7 @@ final class DisciplineTest extends TestCase
         $theirs = $this->history($this->uid['other'])[0]['SuspensionId'];
         $this->assertNotSame(0, $this->d()->create($this->uid['park'], $this->fields(['SuspensionId' => $theirs]))['Status']);
         $own = $this->history()[0]['SuspensionId'];
-        $this->mustCreate('park', ['SuspensionId' => $own]);
+        $this->mustCreate('park', ['SuspensionId' => $own, 'AuthorityBodies' => ['kingdom']]);
         $this->assertSame($own, $this->record('park')['SuspensionId']);
         $this->suspend(['Suspended' => 0]);
         $this->assertSame($own, $this->record('park')['SuspensionId'], 'the link outlives the suspension');

@@ -5,7 +5,7 @@
 $_code = CodeOfConduct::version();
 $_e    = fn ($text) => htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
 ?>
-<fieldset class="dr-code">
+<fieldset class="dr-code" data-cites="conduct">
 	<legend>Which parts of the Code of Conduct are involved?</legend>
 	<?php if (!empty($conductHint)): ?><p class="ork-note-hint"><strong><?= $_e($conductHint) ?></strong></p><?php endif; ?>
 	<p class="ork-note-hint"><?= $_e($_code['Intro']) ?></p>

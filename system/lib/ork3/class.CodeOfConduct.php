@@ -46,10 +46,15 @@ class CodeOfConduct extends Ork3
         ];
     }
 
+    public static function isBlank(array $request): bool
+    {
+        return empty($request['ConductItems']) && trim((string) ($request['ConductOther'] ?? '')) === '';
+    }
+
     /** @return array{conduct_version: string, conduct_items: string, conduct_other: string}|array{Status: int} the items a form chose, at least one or Other */
     public static function chosen(array $request): array
     {
-        $items = array_values(array_unique(array_map('intval', (array) ($request['ConductItems'] ?? []))));
+        $items = array_values(array_unique(array_map(fn ($n) => is_scalar($n) ? (int) $n : 0, (array) ($request['ConductItems'] ?? []))));
         sort($items);
         $other = trim((string) ($request['ConductOther'] ?? ''));
         if (array_diff($items, array_keys(self::version()['Items'])) !== [] || ($items === [] && $other === '')) {

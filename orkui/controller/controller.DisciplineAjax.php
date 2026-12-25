@@ -24,20 +24,20 @@ class Controller_DisciplineAjax extends Controller
         exit;
     }
 
-    /** GET: the Code of Conduct items a player's running suspension cites, for the suspension forms. */
-    public function suspension_conduct($p = null)
+    /** GET: the Code of Conduct items and Disciplinary Authority on a player's running suspension, for the suspension forms. */
+    public function suspension_cites($p = null)
     {
         header('Content-Type: application/json');
         header('Cache-Control: no-store');
         $this->load_model('Discipline');
-        $conduct = $this->Discipline->suspension_conduct((int) ($this->session->user_id ?? 0), (int) $p);
-        echo json_encode($conduct === null ? ['status' => 3, 'error' => 'Not authorized.'] : ['status' => 0, 'items' => $conduct['Items'], 'other' => $conduct['Other']]);
+        $cites = $this->Discipline->suspension_cites((int) ($this->session->user_id ?? 0), (int) $p);
+        echo json_encode($cites === null ? ['status' => 3, 'error' => 'Not authorized.'] : ['status' => 0] + $cites);
         exit;
     }
 
     public function create($p = null)
     {
-        $this->send('create', ['MundaneId', 'Title', 'Level', 'SuspensionId', 'ConductItems', 'ConductOther', 'Kind', 'HappenedOn', 'Body', 'Involved']);
+        $this->send('create', ['MundaneId', 'Title', 'Level', 'SuspensionId', 'ConductItems', 'ConductOther', 'AuthorityBodies', 'AuthorityOther', 'Kind', 'HappenedOn', 'Body', 'Involved']);
     }
 
     public function entry($p = null)
@@ -47,7 +47,7 @@ class Controller_DisciplineAjax extends Controller
 
     public function update($p = null)
     {
-        $this->send('update', ['DisciplineId', 'RecordStatus', 'Level', 'SuspensionId', 'ConductItems', 'ConductOther']);
+        $this->send('update', ['DisciplineId', 'RecordStatus', 'Level', 'SuspensionId', 'ConductItems', 'ConductOther', 'AuthorityBodies', 'AuthorityOther']);
     }
 
     public function involve($p = null)

@@ -55,7 +55,7 @@
 			select: function (e, ui) {
 				showLabel('#PlayerName', ui);
 				$('#MundaneId').val(ui.item.value);
-				orkConduct.load(document.querySelector('.form-container .dr-code'), '<?=UIR ?>', ui.item.value, <?=(int)$this->__session->user_id ?>);
+				orkConduct.load(document.querySelector('.form-container'), '<?=UIR ?>', ui.item.value, <?=(int)$this->__session->user_id ?>);
 				return false;
 			}
 		});
@@ -142,6 +142,17 @@
 				$conductOther = (string)($_POST['ConductOther'] ?? '');
 				$conductHint  = "For officers only. Not shown on the player's profile. Not needed to restore a player.";
 				include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl';
+			?>
+			</span>
+		</div>
+		<div>
+			<span>Disciplinary Authority:</span>
+			<span class='ork-note-form sp-conduct'>
+			<?php
+				$authorityItems = array_flip(array_filter((array)($_POST['AuthorityBodies'] ?? []), 'is_string'));
+				$authorityOther = (string)($_POST['AuthorityOther'] ?? '');
+				$authorityHint  = 'For officers only.';
+				include DIR_TEMPLATE . 'revised-frontend/_authority_field.tpl';
 			?>
 			</span>
 		</div>

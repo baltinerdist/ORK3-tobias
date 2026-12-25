@@ -51,8 +51,8 @@
 
 	root.addEventListener('submit', function (e) {
 		e.preventDefault();
-		var form = e.target, data = new FormData(form), code = form.querySelector('.dr-code');
-		var problem = code ? window.orkConduct.read(code, data) : '';
+		var form = e.target, data = new FormData(form);
+		var problem = window.orkConduct.read(form, data);
 		if (problem) {
 			form.querySelector('.ork-note-error').textContent = problem;
 			return;

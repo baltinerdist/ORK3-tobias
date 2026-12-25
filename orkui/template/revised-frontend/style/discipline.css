@@ -40,6 +40,6 @@
 .dr-results button { display:block; width:100%; padding:8px 10px; font-size:14px; text-align:left; background:none; border:none; color:var(--ork-text); cursor:pointer; }
 .dr-results button:hover, .dr-results button:focus { background:var(--ork-bg-inset); }
 .dr-table { overflow-x:auto; overflow-wrap:normal; }
-.dr-table table { width:100%; min-width:560px; border-collapse:collapse; font-size:14px; }
+.dr-table table { width:100%; min-width:680px; border-collapse:collapse; font-size:14px; }
 .dr-table th, .dr-table td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--ork-divider); color:var(--ork-text); background:none; }
 @media (max-width:600px) { .dr-two { grid-template-columns:1fr; } }

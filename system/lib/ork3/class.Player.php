@@ -2846,14 +2846,15 @@ class Player extends Ork3
     }
 
     /**
-     * $request['Conduct'] (ConductItems, ConductOther) is what the suspension form chose from
-     * the Code of Conduct. It is for officers only and never for the player suspended, so it
-     * is taken out before $request reaches the audit log or a message.
+     * $request['Cites'] is what the suspension form chose from the Code of Conduct
+     * (ConductItems, ConductOther) and as Disciplinary Authority (AuthorityBodies,
+     * AuthorityOther). It is for officers only and never for the player suspended, so it is
+     * taken out before $request reaches the audit log or a message.
      */
     public function SetPlayerSuspension($request)
     {
-        $conduct = $request['Conduct'] ?? null;
-        unset($request['Conduct']);
+        $cites = $request['Cites'] ?? null;
+        unset($request['Cites']);
         $this->mundane->clear();
         $this->mundane->mundane_id = $request['MundaneId'];
         if (!$this->mundane->find()) {
@@ -2882,10 +2883,10 @@ class Player extends Ork3
         if (($mundane_id = Ork3::$Lib->authorization->IsAuthorized($request['Token'])) > 0
                 && (Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_KINGDOM, $this->mundane->kingdom_id, AUTH_EDIT)
                     || Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_ADMIN, 0, AUTH_ADMIN))) {
-            // Someone editing their own suspension is not shown the items and cannot set them.
+            // Someone editing their own suspension is not shown these and cannot set them.
             $cited = [];
-            if ($request['Suspended'] && is_array($conduct) && (int)$mundane_id !== (int)$request['MundaneId']) {
-                $cited = Ork3::$Lib->suspension->conductFrom((int)$request['MundaneId'], $conduct);
+            if ($request['Suspended'] && is_array($cites) && (int)$mundane_id !== (int)$request['MundaneId']) {
+                $cited = Ork3::$Lib->suspension->citedFrom((int)$request['MundaneId'], $cites);
                 if (isset($cited['Status'])) {
                     return $cited;
                 }
@@ -2918,8 +2919,8 @@ class Player extends Ork3
             ];
             Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $request['MundaneId'], $prior_suspension, $post_suspension);
             Ork3::$Lib->suspension->sync((int)$request['MundaneId'], (int)$mundane_id);
-            if ($cited !== [] && !Ork3::$Lib->suspension->cite((int)$request['MundaneId'], $cited)) {
-                return ProcessingError('The suspension was saved, but the Code of Conduct items were not. Edit it to try again.');
+            if ($cited !== [] && !Ork3::$Lib->suspension->cite((int)$request['MundaneId'], $cited, (int)$mundane_id)) {
+                return ProcessingError('The suspension was saved, but not the Code of Conduct items and Disciplinary Authority. Edit it to try again.');
             }
         } else {
             return NoAuthorization();

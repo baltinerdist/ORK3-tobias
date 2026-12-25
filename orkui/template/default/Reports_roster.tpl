@@ -556,6 +556,7 @@ $(function() {
 
 		<div class="ork-note-form" id="es-conduct">
 			<?php $conductItems = []; $conductOther = ''; $conductHint = 'For officers only. Not shown on the player\'s profile.'; include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl'; ?>
+			<?php $authorityItems = []; $authorityOther = ''; $authorityHint = 'For officers only.'; include DIR_TEMPLATE . 'revised-frontend/_authority_field.tpl'; ?>
 		</div>
 
 		<div style="margin-bottom:20px">
@@ -665,7 +666,7 @@ $(function() {
 		document.getElementById('es-char-count').textContent  = comment.length + ' / 100';
 
 		document.getElementById('es-propagates').checked = data.propagates === '1';
-		orkConduct.load(document.querySelector('#es-conduct .dr-code'), '<?= UIR ?>', data.mundaneId, <?= (int)$this->__session->user_id ?>);
+		orkConduct.load(document.querySelector('#es-conduct'), '<?= UIR ?>', data.mundaneId, <?= (int)$this->__session->user_id ?>);
 
 		document.getElementById('es-overlay').style.display = 'flex';
 	}
@@ -720,7 +721,7 @@ $(function() {
 		fd.append('Suspension',        comment);
 		fd.append('SuspensionPropagates', propagates);
 		fd.append('Suspended', '1'); // 1 = suspend/update
-		var conductProblem = orkConduct.read(document.querySelector('#es-conduct .dr-code'), fd);
+		var conductProblem = orkConduct.read(document.querySelector('#es-conduct'), fd);
 		if (conductProblem) {
 			var cErr = document.getElementById('es-error');
 			cErr.textContent = conductProblem;
@@ -827,6 +828,7 @@ $(function() {
 
 		<div class="ork-note-form" id="sp-conduct">
 			<?php $conductItems = []; $conductOther = ''; $conductHint = 'For officers only. Not shown on the player\'s profile.'; include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl'; ?>
+			<?php $authorityItems = []; $authorityOther = ''; $authorityHint = 'For officers only.'; include DIR_TEMPLATE . 'revised-frontend/_authority_field.tpl'; ?>
 		</div>
 
 		<div style="margin-bottom:20px">
@@ -997,7 +999,7 @@ $(function() {
 			var parkId = document.getElementById('sp-park').value;
 			return _searchUrl + (parkId ? '&park_id=' + encodeURIComponent(parkId) : '');
 		},
-		onSelect: function(p) { orkConduct.load(document.querySelector('#sp-conduct .dr-code'), '<?= UIR ?>', p ? p.MundaneId : 0, <?= (int)$this->__session->user_id ?>); updateSubmitBtn(); }
+		onSelect: function(p) { orkConduct.load(document.querySelector('#sp-conduct'), '<?= UIR ?>', p ? p.MundaneId : 0, <?= (int)$this->__session->user_id ?>); updateSubmitBtn(); }
 	});
 
 	// Suspended By search
@@ -1018,7 +1020,7 @@ $(function() {
 		document.getElementById('sp-char-count').textContent = '0 / 100';
 		document.getElementById('sp-indefinite').checked = false;
 		document.getElementById('sp-propagates').checked = true;
-		orkConduct.load(document.querySelector('#sp-conduct .dr-code'), '<?= UIR ?>', 0, <?= (int)$this->__session->user_id ?>);
+		orkConduct.load(document.querySelector('#sp-conduct'), '<?= UIR ?>', 0, <?= (int)$this->__session->user_id ?>);
 		var untilInput = document.getElementById('sp-until');
 		untilInput.disabled = false;
 		untilInput.style.opacity = '1';
@@ -1079,7 +1081,7 @@ $(function() {
 		fd.append('Suspension',   comment);
 		fd.append('SuspensionPropagates', document.getElementById('sp-propagates').checked ? '1' : '0');
 		fd.append('Suspended', '1'); // 1 = suspend
-		var conductProblem = orkConduct.read(document.querySelector('#sp-conduct .dr-code'), fd);
+		var conductProblem = orkConduct.read(document.querySelector('#sp-conduct'), fd);
 		if (conductProblem) {
 			var cErr = document.getElementById('sp-error');
 			cErr.textContent = conductProblem;

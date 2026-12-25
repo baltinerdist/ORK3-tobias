@@ -76,44 +76,53 @@ class Suspension extends Ork3
     }
 
     /**
-     * Check the Code of Conduct items a suspension form sent, before anything is saved.
-     * Leaving them blank is allowed only on a suspension from before they were asked for.
+     * Check what a suspension form sent for officers only, before anything is saved: the
+     * Code of Conduct items and the Disciplinary Authority. Either may be left blank only on
+     * a running suspension that has none, from before they were asked for.
      *
-     * @return array the conduct_* values, [] to leave them as they are, or a refusal with a Status
+     * @return array the columns to set, [] to leave them as they are, or a refusal with a Status
      */
-    public function conductFrom(int $mundaneId, array $request): array
+    public function citedFrom(int $mundaneId, array $request): array
     {
-        $blank = empty($request['ConductItems']) && trim((string) ($request['ConductOther'] ?? '')) === '';
-        $open  = $blank ? $this->open($mundaneId) : null;
+        $open  = $this->open($mundaneId);
+        $lacks = fn (string $what) => $open !== null && $open[$what]['Items'] === [] && $open[$what]['Other'] === '';
+        $set   = [];
+        if (!CodeOfConduct::isBlank($request) || !$lacks('Conduct')) {
+            $set = CodeOfConduct::chosen($request);
+        }
+        if (!isset($set['Status']) && (!DisciplinaryAuthority::isBlank($request) || !$lacks('Authority'))) {
+            $authority = DisciplinaryAuthority::chosen($request, true);
+            $set       = isset($authority['Status']) ? $authority : $set + $authority;
+        }
 
-        return $open !== null && $open['Conduct']['Items'] === [] && $open['Conduct']['Other'] === '' ? [] : CodeOfConduct::chosen($request);
+        return $set;
     }
 
     /**
-     * Save what a player's running suspension cites. Audited on its own, under the
-     * suspension, so ListAuditLog can hide it from the player, ORK Admin included.
+     * Save what citedFrom() returned on a player's running suspension. Audited on its own,
+     * under the suspension, so ListAuditLog can hide it from the player, ORK Admin included.
      */
-    public function cite(int $mundaneId, array $conduct): bool
+    public function cite(int $mundaneId, array $set, int $actorId): bool
     {
         $this->db->Clear();
-        $rs = $this->db->DataSet('SELECT suspension_id, conduct_version, conduct_items, conduct_other FROM ' . DB_PREFIX . "suspension
-              WHERE mundane_id = $mundaneId AND ended_how = '' ORDER BY suspension_id DESC LIMIT 1");
+        $rs = $this->db->DataSet('SELECT * FROM ' . DB_PREFIX . "suspension WHERE mundane_id = $mundaneId AND ended_how = '' ORDER BY suspension_id DESC LIMIT 1");
         if (!$rs || !$rs->Next()) {
             return false;
         }
-        $id    = (int) $rs->suspension_id;
-        $prior = ['conduct_version' => (string) $rs->conduct_version, 'conduct_items' => (string) $rs->conduct_items, 'conduct_other' => (string) $rs->conduct_other];
-        if ($prior === $conduct) {
+        $row   = (array) $rs->CurrentFieldSet();
+        $id    = (int) $row['suspension_id'];
+        $prior = array_map('strval', array_intersect_key($row, $set));
+        if (array_diff_assoc($set, $prior) === []) {
             return true;
         }
         $this->db->Clear();
-        foreach ($conduct as $name => $value) {
+        foreach ($set as $name => $value) {
             $this->db->$name = $value;
         }
-        $ok = $this->db->ExecuteChecked('UPDATE ' . DB_PREFIX . "suspension SET conduct_version = :conduct_version, conduct_items = :conduct_items, conduct_other = :conduct_other WHERE suspension_id = $id");
+        $ok = $this->db->ExecuteChecked('UPDATE ' . DB_PREFIX . 'suspension SET ' . implode(', ', array_map(fn ($f) => "$f = :$f", array_keys($set))) . " WHERE suspension_id = $id");
         $this->db->Clear();
         if ($ok) {
-            Ork3::$Lib->dangeraudit->audit('Suspension::Cite', ['MundaneId' => $mundaneId], 'Suspension', $id, $prior, $conduct + ['mundane_id' => $mundaneId]);
+            Ork3::$Lib->dangeraudit->audit('Suspension::Cite', ['by_whom_id' => $actorId, 'MundaneId' => $mundaneId], 'Suspension', $id, $prior, $set + ['mundane_id' => $mundaneId]);
         }
 
         return (bool) $ok;
@@ -156,6 +165,7 @@ class Suspension extends Ork3
                 'SuspensionId' => (int) $rs->suspension_id, 'Kingdom' => (string) $rs->kingdom, 'Reason' => (string) $rs->reason,
                 'StartedOn' => (string) $rs->started_on, 'PlannedUntil' => (string) $rs->planned_until, 'ImposedBy' => (string) $rs->imposed_by,
                 'Conduct' => CodeOfConduct::cited(['conduct_version' => $rs->conduct_version, 'conduct_items' => $rs->conduct_items, 'conduct_other' => $rs->conduct_other]),
+                'Authority' => DisciplinaryAuthority::cited(['authority_bodies' => $rs->authority_bodies, 'authority_other' => $rs->authority_other]),
                 'EndedHow' => (string) $rs->ended_how, 'EndedOn' => (string) $rs->ended_on, 'EndedBy' => (string) $rs->ended_by,
             ];
         }

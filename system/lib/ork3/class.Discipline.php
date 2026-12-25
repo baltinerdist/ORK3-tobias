@@ -154,6 +154,7 @@ class Discipline extends Ork3
             'Origin'       => implode(', ', array_filter([(string) $row['origin_park'], (string) $row['origin_kingdom']])),
             'SuspensionId' => (int) $row['suspension_id'],
             'Conduct'      => CodeOfConduct::cited($row),
+            'Authority'    => DisciplinaryAuthority::cited($row),
             'Involved'     => $row['involved'],
             'Created'      => substr((string) $row['created'], 0, 10),
             'Modified'     => substr((string) $row['modified'], 0, 10),
@@ -245,20 +246,22 @@ class Discipline extends Ork3
     }
 
     /**
-     * What a player's running suspension cites, for the suspension form. Null unless $viewer
-     * may set suspensions there, and always for the player: they are never shown it.
+     * The Code of Conduct items and Disciplinary Authority on a player's running suspension,
+     * for the suspension form. Null unless $viewer may set suspensions there, and always for
+     * the player: they are never shown them.
      *
-     * @return array{Items: list<int>, Other: string}|null
+     * @return array{conduct: array, authority: array}|null each with items and other
      */
-    public function suspensionConduct(int $viewer, int $mundaneId): ?array
+    public function suspensionCites(int $viewer, int $mundaneId): ?array
     {
         $home = $viewer > 0 ? Ork3::$Lib->note->home($mundaneId) : null;
         if ($home === null || $this->homeAuthority($viewer, $home) < self::LEVEL_KINGDOM) {
             return null;
         }
         $open = Ork3::$Lib->suspension->open($mundaneId);
+        $of   = fn (string $what) => ['items' => array_map('strval', array_keys($open[$what]['Items'] ?? [])), 'other' => $open[$what]['Other'] ?? ''];
 
-        return ['Items' => array_keys($open['Conduct']['Items'] ?? []), 'Other' => $open['Conduct']['Other'] ?? ''];
+        return ['conduct' => $of('Conduct'), 'authority' => $of('Authority')];
     }
 
     /** The player a record is on, for a link that has only the record; 0 when $viewer may not read it. */
@@ -289,9 +292,9 @@ class Discipline extends Ork3
     }
 
     /** Rows are filed under the record, not the player, so ListAuditLog can hide them from its subject and those involved. */
-    private function audit(string $method, array $request, int $id, $prior, $post): void
+    private function audit(int $viewer, string $method, array $request, int $id, $prior, $post): void
     {
-        Ork3::$Lib->dangeraudit->audit('Discipline::' . $method, $request, 'Discipline', $id, $prior, $post);
+        Ork3::$Lib->dangeraudit->audit('Discipline::' . $method, ['by_whom_id' => $viewer] + $request, 'Discipline', $id, $prior, $post);
     }
 
     /** The office an entry is written under: from the player's home if they have authority there, else the origin. */
@@ -348,6 +351,14 @@ class Discipline extends Ork3
         return null;
     }
 
+    /** A record that comes with a suspension must say who conducted it, unless the suspension already does. */
+    private function needsAuthority(int $mundaneId, int $suspensionId): bool
+    {
+        $suspension = $suspensionId > 0 ? $this->suspensionOf($mundaneId, $suspensionId) : null;
+
+        return $suspension !== null && DisciplinaryAuthority::label($suspension['Authority']) === '';
+    }
+
     /** The people to name as involved, or a refusal. An officer who is involved asks another to write the record. */
     private function involvedFrom(int $viewer, int $mundaneId, array $ids): array
     {
@@ -399,11 +410,15 @@ class Discipline extends Ork3
         if ($suspensionId > 0 && $this->suspensionOf($mundaneId, $suspensionId) === null) {
             return InvalidParameter('Cannot find that suspension.');
         }
+        $by = DisciplinaryAuthority::chosen($request, $this->needsAuthority($mundaneId, $suspensionId));
+        if (isset($by['Status'])) {
+            return $by;
+        }
         $now = date('Y-m-d H:i:s');
         $row = [
             'mundane_id' => $mundaneId, 'title' => $title, 'status' => 'open', 'level' => $level, 'origin_park_id' => $home['ParkId'],
             'origin_kingdom_id' => $home['KingdomId'], 'suspension_id' => $suspensionId, 'created' => $now, 'modified' => $now,
-        ] + $conduct;
+        ] + $conduct + $by;
         $id = 0;
         $this->db->BeginTrans();
         try {
@@ -422,7 +437,7 @@ class Discipline extends Ork3
 
             return ProcessingError('The record could not be saved.');
         }
-        $this->audit('Create', $request, $id, null, $row + ['involved' => $involved]);
+        $this->audit($viewer, 'Create', $request, $id, null, $row + ['involved' => $involved]);
 
         return Success($id);
     }
@@ -443,14 +458,14 @@ class Discipline extends Ork3
         if (!$this->addEntryRow($viewer, $row, ...$entry)) {
             return ProcessingError('The entry could not be saved.');
         }
-        $this->audit('AddEntry', $request, (int) $row['discipline_id'], null, ['kind' => $entry[0], 'happened_on' => $entry[1], 'body' => $entry[2]]);
+        $this->audit($viewer, 'AddEntry', $request, (int) $row['discipline_id'], null, ['kind' => $entry[0], 'happened_on' => $entry[1], 'body' => $entry[2]]);
 
         return Success();
     }
 
     /**
-     * Close or reopen a record, change who can see it or which Code of Conduct items it
-     * cites, or link a suspension. Each change is written into the record as an entry.
+     * Close or reopen a record, change who can see it or which Code of Conduct items or
+     * Disciplinary Authority it names, or link a suspension. Each change is written into the record as an entry.
      */
     public function update(int $viewer, array $request): array
     {
@@ -500,6 +515,22 @@ class Discipline extends Ork3
                 $said[] = "Changed the Code of Conduct items from $was to " . CodeOfConduct::label($conduct) . '.';
             }
         }
+        $suspensionId = (int) ($set['suspension_id'] ?? $row['suspension_id']);
+        if (isset($request['AuthorityBodies']) || isset($request['AuthorityOther']) || isset($set['suspension_id'])) {
+            $sent = isset($request['AuthorityBodies']) || isset($request['AuthorityOther']);
+            $by   = DisciplinaryAuthority::chosen(
+                $sent ? $request : ['AuthorityBodies' => array_filter(explode(',', (string) $row['authority_bodies'])), 'AuthorityOther' => $row['authority_other']],
+                $this->needsAuthority((int) $row['mundane_id'], $suspensionId)
+            );
+            if (isset($by['Status'])) {
+                return $by;
+            }
+            if (array_diff_assoc($by, $row) !== []) {
+                $label  = fn (array $r) => DisciplinaryAuthority::label(DisciplinaryAuthority::cited($r)) ?: 'none';
+                $set   += $by;
+                $said[] = 'Changed the Disciplinary Authority from ' . $label($row) . ' to ' . $label($by) . '.';
+            }
+        }
         if ($set === []) {
             return Success();
         }
@@ -508,7 +539,7 @@ class Discipline extends Ork3
             || !$this->addEntryRow($viewer, $row, 'change', null, implode(' ', $said))) {
             return ProcessingError('The change could not be saved.');
         }
-        $this->audit('Update', $request, (int) $row['discipline_id'], array_intersect_key($row, $set), $set);
+        $this->audit($viewer, 'Update', $request, (int) $row['discipline_id'], array_intersect_key($row, $set), $set);
 
         return Success();
     }
@@ -549,7 +580,7 @@ class Discipline extends Ork3
         if (!$ok || !$this->addEntryRow($viewer, $row, 'change', null, $undo ? "Removed $name from those involved. They may see this record if their office allows." : "Named $name as involved. They cannot see this record.")) {
             return ProcessingError('The change could not be saved.');
         }
-        $this->audit($undo ? 'Uninvolve' : 'Involve', $request, $id, null, ['mundane_id' => $who, 'persona' => $name]);
+        $this->audit($viewer, $undo ? 'Uninvolve' : 'Involve', $request, $id, null, ['mundane_id' => $who, 'persona' => $name]);
 
         return Success();
     }
@@ -579,7 +610,7 @@ class Discipline extends Ork3
         )) {
             return ProcessingError('The record could not be removed.');
         }
-        $this->audit('Remove', $request, $id, $prior, ['removed_reason' => $reason]);
+        $this->audit($viewer, 'Remove', $request, $id, $prior, ['removed_reason' => $reason]);
 
         return Success();
     }
