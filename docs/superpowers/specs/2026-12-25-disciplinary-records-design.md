@@ -1,6 +1,6 @@
 # Disciplinary Records — Design
 
-Date: 2026-12-25 · Status: draft, not started; open questions below
+Date: 2026-12-25 · Status: designed, not started
 
 ## Intent
 
@@ -16,6 +16,10 @@ domain class, page and permissions, with no Shared level to pick by mistake.
 | Subject | Never shown to the person it is about | Agreed |
 | Suspension | Optional. A record can follow one or exist without one | Agreed |
 | Separate system | Not a kind of note; not listed on the Notes tab | Agreed |
+| Park officers | May write records and read their own park's | Agreed |
+| Moving | Records follow the player in full, so moving is no way out of them | Agreed |
+| Removal | Kingdom officers may remove a record; every removal is logged | Agreed |
+| Involved officers | An officer involved in a matter is blocked from it | Agreed |
 | History | Append-only: corrections are added, never written over | Proposed |
 | Entered By | Author and office frozen at the time, as for notes | Proposed |
 
@@ -57,15 +61,30 @@ public wording, label it that way on the form, and put the detail in a record.
 A matter can start with no suspension and be linked to one later. Past
 suspensions can be backfilled only as far as the audit log recorded them.
 
-## Open questions
+## Who can read and write
 
-1. Can park officers read and write these, or kingdom officers and up only?
-   Proposed: park officers write and read their own park's; kingdom reads all of
-   its parks'; a kingdom-only choice hides one from the park.
-2. When the player moves, does the new kingdom see the records? Proposed: they see
-   that records exist and which kingdom holds them, and that kingdom shares the
-   detail. The alternative is to follow the player in full, as notes do.
-3. How long are records kept, and can one be removed as unfounded? Proposed: no
-   expiry; only an ORK admin can remove one, and the removal is audited.
-4. Should an officer who is involved but not the subject, such as the person who
-   complained, be shut out of a matter? Proposed: name them on it and hide it.
+Home and origin mean the same as for officer notes, and home is read live.
+
+- **Park officers** write records on their park's players and read those of the
+  home and origin park. **Kingdom officers** do the same for every park in the
+  kingdom, and may mark a matter kingdom-only (proposed), which hides it from
+  park officers. ORK admins read everything.
+- **After a move** the new park and kingdom see each matter in full at its level,
+  marked with where it came from. The old ones keep their access. The new officers
+  can add entries. A kingdom-only matter reaches the new kingdom, not the new park.
+- **Removal** takes a matter off every page and needs a reason. It is a soft delete
+  with an audit row holding who, when, why and the prior text. Only officers of the
+  origin kingdom, or an ORK admin, may do it (proposed): if the new kingdom could,
+  a move would again be a way out. Park officers cannot remove.
+- **Involved officers** are named on the matter, for example the person who
+  complained. They are treated like the subject: no read, write or removal, and no
+  hint that it exists, whatever office they hold, ORK Admin included. The author
+  names them; naming someone later cuts off access they already had. An author
+  cannot name themselves, so an officer who is involved asks another to write it.
+- The page tells officers that records can include unproven complaints. Status and
+  entry type are always shown beside the text.
+
+## Risk to accept
+
+Records follow in full, so a one-sided or unproven complaint does too. Status,
+corrections and logged removal are the remedies.
