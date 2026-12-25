@@ -59,6 +59,8 @@ final class PlayerNoteAccessTest extends TestCase
         if (isset($this->fixture)) {
             $ids = implode(',', array_map('intval', $this->uid)) ?: '0';
             $this->fixture->pdo()->exec('DELETE FROM ' . DB_PREFIX . "note WHERE mundane_id IN ($ids)");
+            $this->fixture->pdo()->exec('DELETE FROM ' . DB_PREFIX . "attendance WHERE mundane_id IN ($ids)");
+            $this->fixture->pdo()->exec('DELETE FROM ' . DB_PREFIX . "event WHERE name = 'Note Test Coronation'");
             $this->fixture->pdo()->exec('DELETE FROM ' . DB_PREFIX . "recommendations WHERE mundane_id IN ($ids)");
             $this->fixture->pdo()->exec('DELETE FROM ' . DB_PREFIX . "awards WHERE mundane_id IN ($ids) OR stripped_from IN ($ids)");
             $this->fixture->pdo()->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE entity = 'Player' AND entity_id IN ($ids)");
@@ -430,6 +432,113 @@ final class PlayerNoteAccessTest extends TestCase
         $this->mustAdd('park', 'cleared', self::PARK);
         (new Player())->ClearNotes($this->request('park'));
         $this->assertSame(['kept'], $this->reads('park'), 'clearing the player\'s notes leaves award notes');
+    }
+
+    // ---- Notes on attendance -----------------------------------------------
+
+    /** The player signed in at a park; the new park, in the other kingdom, unless told otherwise. */
+    private function attended(?int $parkId = null, int $eventId = 0): int
+    {
+        $parkId ??= $this->newPark;
+
+        return $this->row('attendance', ['mundane_id' => $this->player, 'class_id' => 1, 'date' => '2026-10-03', 'park_id' => $parkId, 'kingdom_id' => $this->fixture->kingdomIdForPark($parkId), 'event_id' => $eventId, 'credits' => 1, 'persona' => '', 'flavor' => '', 'note' => '']);
+    }
+
+    private function buttons(string $who, array $ids, bool $checkHome = true): array
+    {
+        return Ork3::$Lib->note->attendanceButtons($this->uid[$who] ?? 0, $ids, $checkHome);
+    }
+
+    public function test_a_visited_park_can_note_its_own_attendance_and_the_note_says_so(): void
+    {
+        $visit = $this->attended();
+        $r = $this->on('newpark', 'attendance', $visit, self::PARK, 'left early');
+        $this->assertSame(0, $r['Status'], (string) json_encode($r));
+        $note = $this->note('park', (int) $r['Detail']);
+        $park = (string) $this->fixture->value('park', 'name', 'park_id = ' . $this->newPark);
+        $kingdom = (string) $this->fixture->value('kingdom', 'name', 'kingdom_id = ' . $this->newKingdom);
+        $this->assertSame(["$park, $kingdom", "$park authorized editor", "Attendance: 2026-10-03 at $park", false], [$note['Origin'], $note['EnteredByOffice'], $note['About'], $note['CanEdit']]);
+        $this->assertTrue($this->note('newpark', (int) $r['Detail'])['CanEdit'], 'who wrote it can change it');
+
+        // The home reads it like any other; the player and outsiders do not.
+        $this->assertSame(['left early'], $this->panel('king', 'attendance', $visit));
+        $this->assertSame(['left early'], $this->panel('newking', 'attendance', $visit));
+        $this->assertFalse($this->panel('self', 'attendance', $visit));
+        $this->assertFalse($this->panel('stranger', 'attendance', $visit));
+        $this->assertFalse($this->panel('anonymous', 'attendance', $visit));
+
+        // Hosting covers that record only.
+        $this->assertNotSame(0, $this->add('newpark', 'n', self::PARK)['Status'], 'not the player');
+        $this->assertNotSame(0, $this->on('newpark', 'award', $this->award(), self::PARK)['Status'], 'not their awards');
+        $this->assertNotSame(0, $this->on('newpark', 'attendance', $this->attended($this->park), self::PARK)['Status'], 'not attendance elsewhere');
+        $this->assertNotSame(0, $this->on('newpark', 'attendance', $visit, self::KINGDOM)['Status'], 'nor above their level');
+        $this->assertNotSame(0, $this->on('self', 'attendance', $visit, self::SHARED)['Status']);
+        $this->assertNotSame(0, $this->on('stranger', 'attendance', $visit, self::SHARED)['Status']);
+    }
+
+    public function test_home_officers_write_attendance_notes_from_home(): void
+    {
+        $visit = $this->attended();
+        $id = (int) $this->on('park', 'attendance', $visit, self::PARK, 'home note')['Detail'];
+        $this->assertStringStartsWith((string) $this->fixture->value('park', 'name', 'park_id = ' . $this->park), $this->note('park', $id)['Origin']);
+        $this->assertSame([], $this->panel('newpark', 'attendance', $visit), 'the host may add one, and is not shown the home officers\' note');
+        $this->assertSame([$visit => 0], $this->buttons('newpark', [$visit]), 'nor told of it');
+        $this->on('king', 'attendance', $visit, self::SHARED, 'thanks for travelling');
+        $this->assertSame(['thanks for travelling'], $this->panel('self', 'attendance', $visit));
+    }
+
+    public function test_attendance_buttons_match_what_the_panel_allows(): void
+    {
+        $here  = $this->attended($this->park);
+        $visit = $this->attended();
+        $this->on('king', 'attendance', $here, self::KINGDOM);
+        $ids = [$here, $visit];
+        $this->assertEquals([$here => 1, $visit => 0], $this->buttons('king', $ids));
+        $this->assertEquals([$here => 0, $visit => 0], $this->buttons('park', $ids));
+        $this->assertEquals([$here => 0], $this->buttons('park', $ids, false), 'a list of many players serves the host');
+        $this->assertEquals([$visit => 0], $this->buttons('newpark', $ids));
+        foreach (['self', 'stranger', 'anonymous'] as $who) {
+            $this->assertSame([], $this->buttons($who, $ids), $who);
+        }
+        $this->on('park', 'attendance', $here, self::SHARED);
+        $this->assertSame([$here => 1], $this->buttons('self', $ids));
+    }
+
+    public function test_an_attendance_note_stays_with_the_player_when_its_record_changes_or_goes(): void
+    {
+        $event = $this->row('event', ['kingdom_id' => $this->kingdom, 'park_id' => $this->park, 'mundane_id' => 0, 'unit_id' => 0, 'name' => 'Note Test Coronation']);
+        $about = 'Attendance: 2026-10-03 at Note Test Coronation';
+        $visit = $this->attended($this->park, $event);
+        $id = (int) $this->on('park', 'attendance', $visit, self::PARK, 'kept')['Detail'];
+        $this->assertSame($about, $this->note('park', $id)['About'], 'an event is named rather than its park');
+
+        // Entered against the wrong person and corrected: the new person does not inherit the note.
+        $pdo = $this->fixture->pdo();
+        $pdo->exec('UPDATE ' . DB_PREFIX . "attendance SET mundane_id = {$this->uid['stranger']}, date = '2026-10-04' WHERE attendance_id = $visit");
+        $this->assertSame([], $this->panel('park', 'attendance', $visit));
+        $this->assertSame([$visit => 0], $this->buttons('park', [$visit]));
+        $this->assertSame($about, $this->note('park', $id)['About']);
+
+        $r = (new Attendance())->RemoveAttendance(['Token' => $this->tokens['park'], 'AttendanceId' => $visit, 'ParkId' => $this->park, 'EventId' => 0, 'EventCalendarDetailId' => 0]);
+        $this->assertSame(0, $r['Status'], (string) json_encode($r));
+        $note = $this->note('park', $id);
+        $this->assertSame([$about, true], [$note['About'], $note['CanEdit']]);
+        $this->assertFalse($this->panel('park', 'attendance', $visit));
+    }
+
+    public function test_a_merge_keeps_attendance_notes_even_when_it_drops_the_record(): void
+    {
+        $dropped = $this->attended();
+        $this->on('park', 'attendance', $dropped, self::PARK, 'follows');
+        $this->fixture->pdo()->exec("SET SESSION sql_mode = ''");
+        $kept = $this->row('attendance', ['mundane_id' => $this->uid['stranger'], 'class_id' => 1, 'date' => '2026-10-03', 'park_id' => $this->park, 'kingdom_id' => $this->kingdom, 'credits' => 1, 'persona' => '', 'flavor' => '', 'note' => '']);
+        $r = (new Player())->MergePlayer(['Token' => $this->tokens['admin'], 'FromMundaneId' => $this->player, 'ToMundaneId' => $this->uid['stranger']]);
+        $this->assertSame(0, $r['Status'] ?? null, (string) json_encode($r));
+        $this->assertSame(0, $this->fixture->count('attendance', "attendance_id = $dropped"));
+        $notes = (new Player())->GetNotes($this->request('park', ['MundaneId' => $this->uid['stranger']]));
+        $this->assertSame(['follows'], array_column($notes, 'Note'));
+        $this->assertStringStartsWith('Attendance: 2026-10-03 at ', $notes[0]['About']);
+        $this->assertSame([], $this->panel('park', 'attendance', $kept), 'it is not moved onto the record that was kept');
     }
 
     // ---- Close-out, delete, audit, merge -----------------------------------

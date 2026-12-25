@@ -11,7 +11,8 @@
  * whichever gives more; changing a note takes authority over the ORIGIN.
  *
  * "Officer" is RecommendationVisibility::officerLevel, shared with Monarchy Only
- * recommendations. A note on a recommendation also takes permission to see that
+ * recommendations. An attendance record also lets the officers of the park or
+ * kingdom that hosted it write a note on it, from there. A note on a recommendation also takes permission to see that
  * recommendation, and is never shown to the player it is about: they may not know
  * it exists. $viewer must come from a validated token. This class is not
  * whitelisted in orkservice/Json.
@@ -40,14 +41,18 @@ class Note extends Ork3
     public const ON_PLAYER         = 'player';
     public const ON_AWARD          = 'award';
     public const ON_RECOMMENDATION = 'recommendation';
+    public const ON_ATTENDANCE     = 'attendance';
 
-    /** The award or recommendation behind a note: aliases sa and sr, whichever applies, and its name. */
+    /** The record behind a note: aliases sa (award), sr (recommendation) and st (attendance), whichever applies, and its name. */
     private const SUBJECT_NAMES = '
                LEFT JOIN ' . DB_PREFIX . 'kingdomaward ska ON ska.kingdomaward_id = COALESCE(sa.kingdomaward_id, sr.kingdomaward_id)
                LEFT JOIN ' . DB_PREFIX . 'award saw ON saw.award_id = COALESCE(sa.award_id, sr.award_id)
-               LEFT JOIN ' . DB_PREFIX . 'award sal ON sal.award_id = sa.alias_award_id';
-    private const SUBJECT_LABEL = "CONCAT(COALESCE(NULLIF(sa.custom_name, ''), ska.name, sal.name, saw.name),
-                    IF(COALESCE(sa.rank, sr.rank, 0) > 0, CONCAT(' ', COALESCE(sa.rank, sr.rank)), ''))";
+               LEFT JOIN ' . DB_PREFIX . 'award sal ON sal.award_id = sa.alias_award_id
+               LEFT JOIN ' . DB_PREFIX . 'event sev ON sev.event_id = st.event_id AND st.event_id > 0
+               LEFT JOIN ' . DB_PREFIX . 'park spk ON spk.park_id = st.park_id AND st.park_id > 0
+               LEFT JOIN ' . DB_PREFIX . 'kingdom skg ON skg.kingdom_id = st.kingdom_id AND st.kingdom_id > 0';
+    private const SUBJECT_LABEL = "IF(st.attendance_id > 0, CONCAT_WS(' at ', st.date, COALESCE(NULLIF(sev.name, ''), spk.name, skg.name)), CONCAT(COALESCE(NULLIF(sa.custom_name, ''), ska.name, sal.name, saw.name),
+                    IF(COALESCE(sa.rank, sr.rank, 0) > 0, CONCAT(' ', COALESCE(sa.rank, sr.rank)), '')))";
 
     /** @var array<int, bool> */
     private array $adminMemo = [];
@@ -100,6 +105,40 @@ class Note extends Ork3
         return (int) $note['origin_kingdom_id'] > 0
             ? $this->authority($viewer, (int) $note['origin_kingdom_id'], (int) $note['origin_park_id'])
             : $this->authority($viewer, $home['KingdomId'], $home['ParkId']);
+    }
+
+    /**
+     * Where $viewer would write a note from, and how far their authority goes there.
+     * The player's home, or for an attendance record the park or kingdom that hosted it
+     * when they are no officer of the home. That place becomes the note's origin.
+     *
+     * @return array{Level: int, KingdomId: int, ParkId: int} Level 0 when they may not write
+     */
+    private function writesFrom(int $viewer, array $subject, array $home): array
+    {
+        $from = ['Level' => 0, 'KingdomId' => $home['KingdomId'], 'ParkId' => $home['ParkId']];
+        if ($viewer <= 0 || $viewer === $home['MundaneId']) {
+            return $from;
+        }
+        $from['Level'] = $this->authority($viewer, $home['KingdomId'], $home['ParkId']);
+        if ($from['Level'] === 0 && $subject['subject_type'] === self::ON_ATTENDANCE) {
+            $host = $this->hostPlace((int) $subject['host_kingdom_id'], (int) $subject['host_park_id']);
+
+            return ['Level' => $this->hostAuthority($viewer, $host)] + $host;
+        }
+
+        return $from;
+    }
+
+    /** @return array{KingdomId: int, ParkId: int} a park counts under the kingdom it is in now, as a player's home does */
+    private function hostPlace(int $kingdomId, int $parkId): array
+    {
+        return ['KingdomId' => Ork3::$Lib->recommendationvisibility->kingdomOfPark($parkId) ?: $kingdomId, 'ParkId' => $parkId];
+    }
+
+    private function hostAuthority(int $viewer, array $host): int
+    {
+        return $host['KingdomId'] > 0 ? $this->authority($viewer, $host['KingdomId'], $host['ParkId']) : 0;
     }
 
     private function canRead(int $viewer, array $note, array $home): bool
@@ -248,24 +287,26 @@ class Note extends Ork3
     // ---- Reading -----------------------------------------------------------
 
     /**
-     * The award or recommendation a note may be put on, or null when there is no such
+     * The award, recommendation or attendance record a note may be put on, or null when there is no such
      * record or it has no player.
      *
-     * @return array<string, mixed>|null subject_type, subject_id, mundane_id, label and the rec_* fields canSeeSubject reads
+     * @return array<string, mixed>|null subject_type, subject_id, mundane_id, label, the rec_* fields canSeeSubject reads and the host_* fields writesFrom reads
      */
     private function subject(string $type, int $id): ?array
     {
-        if ($id <= 0 || !in_array($type, [self::ON_AWARD, self::ON_RECOMMENDATION], true)) {
+        if ($id <= 0 || !in_array($type, [self::ON_AWARD, self::ON_RECOMMENDATION, self::ON_ATTENDANCE], true)) {
             return null;
         }
         $this->db->Clear();
         // A revoked award has given up its mundane_id and keeps the player in stripped_from.
         $rs = $this->db->DataSet(
-            'SELECT COALESCE(sr.mundane_id, NULLIF(sa.mundane_id, 0), sa.stripped_from, 0) AS mundane_id, ' . self::SUBJECT_LABEL . ' AS label,
-                    sr.recommended_by_id AS rec_by, sr.monarchy_only AS rec_monarchy_only, sr.passed_to_local AS rec_passed
+            'SELECT COALESCE(sr.mundane_id, st.mundane_id, NULLIF(sa.mundane_id, 0), sa.stripped_from, 0) AS mundane_id, ' . self::SUBJECT_LABEL . ' AS label,
+                    sr.recommended_by_id AS rec_by, sr.monarchy_only AS rec_monarchy_only, sr.passed_to_local AS rec_passed,
+                    st.kingdom_id AS host_kingdom_id, st.park_id AS host_park_id
                FROM (SELECT ' . $id . ' AS id) q
                LEFT JOIN ' . DB_PREFIX . 'awards sa ON sa.awards_id = q.id AND ' . (int) ($type === self::ON_AWARD) . '
-               LEFT JOIN ' . DB_PREFIX . 'recommendations sr ON sr.recommendations_id = q.id AND ' . (int) ($type === self::ON_RECOMMENDATION)
+               LEFT JOIN ' . DB_PREFIX . 'recommendations sr ON sr.recommendations_id = q.id AND ' . (int) ($type === self::ON_RECOMMENDATION) . '
+               LEFT JOIN ' . DB_PREFIX . 'attendance st ON st.attendance_id = q.id AND ' . (int) ($type === self::ON_ATTENDANCE)
             . self::SUBJECT_NAMES
         );
         if (!$rs || !$rs->Next() || (int) $rs->mundane_id <= 0) {
@@ -277,6 +318,9 @@ class Note extends Ork3
 
     /**
      * @param string $where extra SQL, built from ints only
+     *
+     * An attendance row can be reassigned to someone else; a note does not go with it, so
+     * it then falls back to the name it was written with.
      *
      * @return list<array<string, mixed>> live notes about a player, whatever they are on, unfiltered: callers must apply canRead
      */
@@ -293,7 +337,8 @@ class Note extends Ork3
                LEFT JOIN ' . DB_PREFIX . 'park p ON p.park_id = n.origin_park_id AND n.origin_park_id > 0
                LEFT JOIN ' . DB_PREFIX . "kingdom k ON k.kingdom_id = n.origin_kingdom_id AND n.origin_kingdom_id > 0
                LEFT JOIN " . DB_PREFIX . "awards sa ON n.subject_type = 'award' AND sa.awards_id = n.subject_id
-               LEFT JOIN " . DB_PREFIX . "recommendations sr ON n.subject_type = 'recommendation' AND sr.recommendations_id = n.subject_id" . self::SUBJECT_NAMES . '
+               LEFT JOIN " . DB_PREFIX . "recommendations sr ON n.subject_type = 'recommendation' AND sr.recommendations_id = n.subject_id
+               LEFT JOIN " . DB_PREFIX . "attendance st ON n.subject_type = 'attendance' AND st.attendance_id = n.subject_id AND st.mundane_id = n.mundane_id" . self::SUBJECT_NAMES . '
               WHERE n.mundane_id = ' . $mundaneId . ' AND n.deleted_at IS NULL'
             . ($noteId > 0 ? ' AND n.note_id = ' . $noteId : '') . ($where !== '' ? ' AND (' . $where . ')' : '') . '
               ORDER BY n.note_id'
@@ -371,7 +416,7 @@ class Note extends Ork3
     }
 
     /**
-     * The notes on one award or recommendation, for its details panel. An award also
+     * The notes on one award, recommendation or attendance record, for its panel. An award also
      * brings the notes from the recommendations it was granted from. A recommendation
      * brings those on every recommendation of the same player for the same award and
      * rank, open or closed: the Recommendations Manager shows them as one row, and why
@@ -388,10 +433,12 @@ class Note extends Ork3
             return $none;
         }
         $recs  = 'SELECT s.recommendations_id FROM ' . DB_PREFIX . 'recommendations s';
-        $notes = $this->readable($viewer, $home, $type === self::ON_AWARD
-            ? "(n.subject_type = 'award' AND n.subject_id = $id) OR (n.subject_type = 'recommendation' AND n.subject_id IN ($recs WHERE s.granted_awards_id = $id))"
-            : "n.subject_type = 'recommendation' AND n.subject_id IN ($recs JOIN " . DB_PREFIX . 'recommendations t ON ' . self::SAME_HONOR . " WHERE t.recommendations_id = $id)");
-        $authority = $viewer === $home['MundaneId'] ? 0 : $this->authority($viewer, $home['KingdomId'], $home['ParkId']);
+        $notes = $this->readable($viewer, $home, match ($type) {
+            self::ON_ATTENDANCE => "n.subject_type = 'attendance' AND n.subject_id = $id",
+            self::ON_AWARD      => "(n.subject_type = 'award' AND n.subject_id = $id) OR (n.subject_type = 'recommendation' AND n.subject_id IN ($recs WHERE s.granted_awards_id = $id))",
+            default             => "n.subject_type = 'recommendation' AND n.subject_id IN ($recs JOIN " . DB_PREFIX . 'recommendations t ON ' . self::SAME_HONOR . " WHERE t.recommendations_id = $id)",
+        });
+        $authority = $this->writesFrom($viewer, $subject, $home)['Level'];
         if ($notes === [] && $authority <= 0) {
             return $none;
         }
@@ -436,16 +483,83 @@ class Note extends Ork3
         while ($rs && $rs->Next()) {
             $byPlayer[(int) $rs->mundane_id][] = [(int) $rs->rec_id, (int) $rs->note_id];
         }
+
+        return $this->countReadable($viewer, self::ON_RECOMMENDATION, $byPlayer);
+    }
+
+    /**
+     * Which of these attendance records get a notes button for $viewer, and its count.
+     * A record is listed when they may write on it (count 0 included) or there is a note
+     * they may read. $checkHome also asks about each player's home officers; a list of
+     * many players leaves it out and serves the host's officers.
+     *
+     * @param list<int> $attendanceIds
+     *
+     * @return array<int, int> attendance id => count
+     */
+    public function attendanceButtons(int $viewer, array $attendanceIds, bool $checkHome): array
+    {
+        $ids = array_filter(array_map('intval', $attendanceIds), fn ($id) => $id > 0);
+        if ($viewer <= 0 || $ids === []) {
+            return [];
+        }
+        $in = ' WHERE a.mundane_id > 0 AND a.attendance_id IN (' . implode(',', $ids) . ')';
+        $this->db->Clear();
+        $rs = $this->db->DataSet(
+            'SELECT a.attendance_id, a.mundane_id, n.note_id
+               FROM ' . DB_PREFIX . 'attendance a
+               JOIN ' . DB_PREFIX . "note n ON n.subject_type = 'attendance' AND n.subject_id = a.attendance_id
+                AND n.mundane_id = a.mundane_id AND n.deleted_at IS NULL" . $in
+        );
+        $byPlayer = [];
+        while ($rs && $rs->Next()) {
+            $byPlayer[(int) $rs->mundane_id][] = [(int) $rs->attendance_id, (int) $rs->note_id];
+        }
+        $buttons = $this->countReadable($viewer, self::ON_ATTENDANCE, $byPlayer);
+
+        $this->db->Clear();
+        $rs = $this->db->DataSet('SELECT a.attendance_id, a.mundane_id, a.kingdom_id, a.park_id FROM ' . DB_PREFIX . 'attendance a' . $in);
+        $groups = [];
+        while ($rs && $rs->Next()) {
+            if ((int) $rs->mundane_id !== $viewer) {
+                $groups[(int) $rs->kingdom_id . ':' . (int) $rs->park_id][(int) $rs->attendance_id] = (int) $rs->mundane_id;
+            }
+        }
+        $homes = [];
+        foreach ($groups as $key => $rows) {
+            [$kingdomId, $parkId] = array_map('intval', explode(':', $key));
+            $host = $this->hostAuthority($viewer, $this->hostPlace($kingdomId, $parkId)) > 0;
+            foreach ($rows as $id => $mundaneId) {
+                if (!$host && $checkHome && !isset($homes[$mundaneId])) {
+                    $home = $this->home($mundaneId);
+                    $homes[$mundaneId] = $home !== null && $this->authority($viewer, $home['KingdomId'], $home['ParkId']) > 0;
+                }
+                if ($host || !empty($homes[$mundaneId])) {
+                    $buttons[$id] ??= 0;
+                }
+            }
+        }
+
+        return $buttons;
+    }
+
+    /**
+     * @param array<int, list<array{0: int, 1: int}>> $byPlayer player => [subject id, note id] pairs
+     *
+     * @return array<int, int> subject id => notes $viewer may read, those with none left out
+     */
+    private function countReadable(int $viewer, string $type, array $byPlayer): array
+    {
         $counts = [];
         foreach ($byPlayer as $mundaneId => $pairs) {
             $home = $this->home($mundaneId);
             if ($home === null) {
                 continue;
             }
-            $readable = array_flip(array_map('intval', array_column($this->readable($viewer, $home, "n.subject_type = 'recommendation'"), 'note_id')));
-            foreach ($pairs as [$recId, $noteId]) {
+            $readable = array_flip(array_map('intval', array_column($this->readable($viewer, $home, "n.subject_type = '$type'"), 'note_id')));
+            foreach ($pairs as [$id, $noteId]) {
                 if (isset($readable[$noteId])) {
-                    $counts[$recId] = ($counts[$recId] ?? 0) + 1;
+                    $counts[$id] = ($counts[$id] ?? 0) + 1;
                 }
             }
         }
@@ -523,7 +637,7 @@ class Note extends Ork3
         Ork3::$Lib->dangeraudit->audit('Player::' . $method, $request, 'Player', $mundaneId, $prior, $post);
     }
 
-    /** On the player, or on one of their awards or recommendations when SubjectType and SubjectId are sent. */
+    /** On the player, or on one of their awards, recommendations or attendance records when SubjectType and SubjectId are sent. */
     public function add(int $viewer, array $request): array
     {
         $mundaneId = (int) ($request['MundaneId'] ?? 0);
@@ -545,7 +659,8 @@ class Note extends Ork3
         if (Legend::blocksEdit($viewer, $mundaneId)) {
             return NoAuthorization(Legend::REFUSED);
         }
-        $authority = $this->authority($viewer, $home['KingdomId'], $home['ParkId']);
+        $from      = $this->writesFrom($viewer, $subject, $home);
+        $authority = $from['Level'];
         if ($authority <= 0) {
             return NoAuthorization();
         }
@@ -558,12 +673,12 @@ class Note extends Ork3
         if ($level > $authority) {
             return NoAuthorization('You cannot write a note at that level.');
         }
-        $office = $this->office($viewer, $level, $home['KingdomId'], $home['ParkId']);
+        $office = $this->office($viewer, $level, $from['KingdomId'], $from['ParkId']);
         $now    = date('Y-m-d H:i:s');
         $fields = [
             'subject_type' => $subject['subject_type'], 'subject_id' => (int) $subject['subject_id'],
             'subject_label' => mb_substr((string) $subject['label'], 0, 160), 'mundane_id' => $mundaneId, 'level' => $level,
-            'origin_park_id' => $home['ParkId'], 'origin_kingdom_id' => $home['KingdomId'], 'author_id' => $viewer,
+            'origin_park_id' => $from['ParkId'], 'origin_kingdom_id' => $from['KingdomId'], 'author_id' => $viewer,
             'author_office_role' => $office['role'], 'author_office_park_id' => $office['park_id'],
             'author_office_kingdom_id' => $office['kingdom_id'], 'author_office_label' => $office['label'],
             'title' => (string) ($request['Note'] ?? ''), 'body' => (string) ($request['Description'] ?? ''),
@@ -678,8 +793,8 @@ class Note extends Ork3
     /**
      * Delete a player's notes in bulk. Anyone closing out their OWN tab, officer or
      * not, clears only shared historical imports no officer has touched; an officer
-     * clears every note on the player they may change. Notes on the player's awards and
-     * recommendations stay.
+     * clears every note on the player they may change. Notes on the player's awards,
+     * recommendations and attendance stay.
      *
      * @return array Success, with the number of notes $viewer can still read as Detail
      */

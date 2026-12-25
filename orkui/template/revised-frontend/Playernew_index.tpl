@@ -8257,6 +8257,8 @@ $(function() {
 			if (body) {
 				var canEditAny = !!r.canEditAnyAttendance;
 				var parkAuth   = r.parkEditAuth || {};
+				var noteBtns   = r.noteButtons || {};
+				var hasActions = canEditAny || Object.keys(noteBtns).length > 0;
 				var esc = function(s) { return $('<div>').text(s || '').html(); };
 				var uir = PnConfig.uir;
 				if (!att.length) {
@@ -8268,7 +8270,7 @@ $(function() {
 						+ '<th data-sorttype="text">Class</th><th data-sorttype="numeric">Credits</th>'
 						+ '<th data-sorttype="text">By</th>'
 						+ '<th class="pn-export-only">Online</th>'
-						+ (canEditAny ? '<th class="pn-nosort" style="width:52px;min-width:52px"></th>' : '')
+						+ (hasActions ? '<th class="pn-nosort" style="width:52px;min-width:52px"></th>' : '')
 						+ '</tr></thead><tbody>';
 					att.forEach(function(d) {
 						var pid = parseInt(d.ParkId) || 0;
@@ -8303,8 +8305,14 @@ $(function() {
 							+ '<td class="pn-col-numeric">' + esc(d.Credits) + '</td>'
 							+ '<td>' + byCell + '</td>'
 							+ '<td>' + (isOnline ? 'Yes' : '') + '</td>';
-						if (canEditAny) {
+						if (hasActions) {
 							html += '<td class="pn-award-actions-cell">';
+							var noteCount = noteBtns[d.AttendanceId];
+							if (noteCount !== undefined) {
+								html += '<button type="button" class="pn-award-action-btn ork-note-btn" data-note-subject="attendance" data-note-id="' + parseInt(d.AttendanceId) + '"'
+									+ ' data-note-name="' + (esc(d.Date) + ' \u2014 ' + (esc(d.EventName) || esc(d.ParkName))).replace(/"/g, '&quot;') + '"'
+									+ ' data-tip="Officer notes" aria-label="Officer notes"><i class="fas fa-sticky-note" aria-hidden="true"></i><span class="ork-note-n">' + (noteCount || '') + '</span></button> ';
+							}
 							if (canEditThis) {
 								html += '<button class="pn-award-action-btn pn-award-edit-btn pn-att-edit-btn"'
 									+ ' data-att-id="' + parseInt(d.AttendanceId) + '"'
@@ -8471,7 +8479,7 @@ $(function() {
 					+ (office ? ' (' + esc(office) + ')' : '');
 			};
 			var canEditAny = notes.some(function(n) { return n.CanEdit; });
-			// Notes on the player's awards and recommendations are listed here too.
+			// Notes on the player's awards, recommendations and attendance are listed here too.
 			var anyAbout = notes.some(function(n) { return n.About; });
 			var html = '<table class="pn-table display" id="pn-history-table"><thead><tr><th data-sorttype="text">Note</th><th data-sorttype="text">Description</th>'
 				+ (anyAbout ? '<th data-sorttype="text">About</th>' : '')

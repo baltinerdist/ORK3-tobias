@@ -929,6 +929,7 @@ class Controller_PlayerAjax extends Controller
             'status'               => 0,
             'attendance'           => $attendance,
             'parkEditAuth'         => $parkEditAuth,
+            'noteButtons'          => (object)$this->Player->attendance_note_buttons((int)($this->session->user_id ?? 0), array_column($attendance, 'AttendanceId'), true),
             'canEditAnyAttendance' => !empty(array_filter($parkEditAuth)),
             'total'                => count($attendance),
             'lastClass'            => !empty($attendance[0]['ClassName']) ? $attendance[0]['ClassName'] : '',
@@ -1010,7 +1011,7 @@ class Controller_PlayerAjax extends Controller
         exit;
     }
 
-    /** Officer notes on one award or recommendation: PlayerAjax/subject_notes/{award|recommendation}/{id}. */
+    /** Officer notes on one record: PlayerAjax/subject_notes/{award|recommendation|attendance}/{id}. */
     public function subject_notes($p = null)
     {
         header('Content-Type: application/json');

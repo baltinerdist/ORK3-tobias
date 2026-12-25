@@ -1643,6 +1643,7 @@ html[data-theme="dark"] .ev-ds-action-btn:hover{background:rgba(72,187,120,.2)}
 							<td class="ev-credits-cell"><?= htmlspecialchars($att['Credits']) ?></td>
 							<?php if ($canManageAttendance): ?>
 							<td class="ev-del-cell">
+								<?php if (isset($NoteButtons[(int)$att['AttendanceId']])) : ?><button type="button" class="ork-note-plain ork-note-btn" data-note-subject="attendance" data-note-id="<?=(int)$att['AttendanceId']?>" data-note-name="<?=htmlspecialchars($att['Persona'] . ' — ' . ($att['Date'] ?? $AttendanceDate ?? ''), ENT_QUOTES)?>" data-tip="Officer notes" aria-label="Officer notes for <?=htmlspecialchars($att['Persona'], ENT_QUOTES)?>"><i class="fas fa-sticky-note" aria-hidden="true"></i><span class="ork-note-n"><?=$NoteButtons[(int)$att['AttendanceId']] ?: ''?></span></button><?php endif; ?>
 								<button class="ev-icon-btn" data-tip="Edit class &amp; credits" style="color:#9ca3af;border:none;background:none;padding:2px 4px;font-size:0.8rem;" onclick="evOpenAttEdit(this)"><i class="fas fa-pencil-alt"></i></button>
 								<a class="ev-del-link" data-tip="Remove" href="#"
 									data-del-url="<?= UIR ?>AttendanceAjax/attendance/<?= (int)$att['AttendanceId'] ?>/delete"
@@ -4102,5 +4103,6 @@ if (window.EvBoardImage) EvBoardImage.init();
 if (window.EvBoardEdit) EvBoardEdit.init();
 if (window.EvBoardBulk) EvBoardBulk.init();
 </script>
+<?php include __DIR__ . '/_note_dialog.tpl'; ?>
 
 <?php endif; /* DraftBlocked */ ?>

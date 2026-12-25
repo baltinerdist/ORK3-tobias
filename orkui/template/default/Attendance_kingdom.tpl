@@ -439,6 +439,7 @@ html[data-theme="dark"] .att-edit-btn-cancel { background: var(--ork-bg-secondar
 					<td><?=(int)($row['Online'] ?? 0) === 1 ? 'Yes' : ''?></td>
 <?php if ($CanAddAttendance) : ?>
 					<td style="text-align:center;white-space:nowrap;">
+						<?php if (isset($NoteButtons[(int)$row['AttendanceId']])) : ?><button type="button" class="ork-note-plain ork-note-btn" data-note-subject="attendance" data-note-id="<?=(int)$row['AttendanceId']?>" data-note-name="<?=htmlspecialchars($row['Persona'] . ' — ' . ($row['Date'] ?? $AttendanceDate ?? ''), ENT_QUOTES)?>" title="Officer notes" aria-label="Officer notes for <?=htmlspecialchars($row['Persona'], ENT_QUOTES)?>"><i class="fas fa-sticky-note" aria-hidden="true"></i><span class="ork-note-n"><?=$NoteButtons[(int)$row['AttendanceId']] ?: ''?></span></button><?php endif; ?>
 						<button class="att-edit-btn" title="Edit class &amp; credits" style="background:none;border:none;cursor:pointer;color:#9ca3af;font-size:0.8rem;margin-right:4px;" onclick="attOpenEdit(this)"><i class="fas fa-pencil-alt"></i></button>
 						<a class="att-del-link" href="<?=UIR?>Attendance/kingdom/<?=$Id?>/delete/<?=$row['AttendanceId']?>&AttendanceDate=<?=$AttendanceDate?>" title="Remove">&times;</a>
 					</td>
@@ -453,6 +454,7 @@ html[data-theme="dark"] .att-edit-btn-cancel { background: var(--ork-bg-secondar
 	</div><!-- /rp-body -->
 
 </div><!-- /rp-root -->
+<?php include DIR_TEMPLATE . 'revised-frontend/_note_dialog.tpl'; ?>
 
 <?php if ($CanAddAttendance) : ?>
 <!-- ── Edit Attendance Modal ──────────────────────────── -->

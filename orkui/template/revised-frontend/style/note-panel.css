@@ -32,3 +32,6 @@
 button.ork-note-primary { background:#2c5282; border-color:#2c5282; color:#fff; }
 button.ork-note-primary:disabled { opacity:.5; cursor:default; }
 .ork-note-n:not(:empty) { margin-left:4px; font-size:11px; font-weight:700; }
+/* The button where the page has no icon-button style of its own (attendance lists). */
+.ork-note-plain { padding:2px 4px; font-size:.8rem; background:none; border:none; color:var(--ork-text-muted); cursor:pointer; }
+.ork-note-plain:hover { color:var(--ork-link); }

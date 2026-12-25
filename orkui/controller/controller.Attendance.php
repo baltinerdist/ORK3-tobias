@@ -103,6 +103,8 @@ class Controller_Attendance extends Controller
             $this->data['AttendanceDate'] = isset($this->request->AttendanceDate) ? $this->request->AttendanceDate : date('Y-m-d');
         }
         $this->data['AttendanceReport'] = $this->Attendance->get_kingdom_attendance_for_date($id, $this->data['AttendanceDate']);
+        $this->load_model('Player');
+        $this->data['NoteButtons'] = $this->Player->attendance_note_buttons((int)($this->session->user_id ?? 0), array_column($this->data['AttendanceReport']['Attendance'] ?? [], 'AttendanceId'));
         $_aeKingdom = $this->Attendance->get_active_events_at_scope('kingdom', $id, $this->data['AttendanceDate']);
         $this->data['ActiveEvent'] = !empty($_aeKingdom['Events']) ? $_aeKingdom['Events'][0] : null;
         if ($this->request->exists('Attendance_kingdom')) {
@@ -247,6 +249,8 @@ class Controller_Attendance extends Controller
             $this->data['AttendanceDate'] = isset($this->request->AttendanceDate) ? $this->request->AttendanceDate : date('Y-m-d');
         }
         $this->data['AttendanceReport']  = $this->Attendance->get_attendance_for_date($id, $this->data['AttendanceDate']);
+        $this->load_model('Player');
+        $this->data['NoteButtons'] = $this->Player->attendance_note_buttons((int)($this->session->user_id ?? 0), array_column($this->data['AttendanceReport']['Attendance'] ?? [], 'AttendanceId'));
         $_aePark = $this->Attendance->get_active_events_at_scope('park', $id, $this->data['AttendanceDate']);
         $this->data['ActiveEvent'] = !empty($_aePark['Events']) ? $_aePark['Events'][0] : null;
         $this->data['RecentAttendees']   = $this->Attendance->get_recent_attendees($id);

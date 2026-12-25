@@ -1,6 +1,6 @@
 # Officer Notes — Design
 
-Date: 2026-12-25 · Status: phases 1 (player notes) and 2 (awards, recommendations) built; phase 3 (attendance) not started
+Date: 2026-12-25 · Status: all three phases built (player notes; awards and recommendations; attendance)
 
 ## Intent
 
@@ -20,7 +20,7 @@ notes and shows every one of them to the player.
 | Changing a note | Officers of the origin, and ORK admins. Officers who received it by a move may read it and add their own, not alter it | Proposed |
 | Subject | Never sees an officer-only note about themselves, whatever office they hold, ORK Admin included | Proposed |
 | Own notes | Nobody writes, edits or deletes a note about themselves, except closing out historical imports | Proposed |
-| Level choice | Any level up to the author's own authority over the player | Proposed |
+| Level choice | Any level up to the author's own authority over the player, or over the host for a note on attendance | Proposed |
 | Delete | Soft delete, audited | Proposed |
 
 ## Who can read a note
@@ -122,12 +122,26 @@ Closing out your own tab clears shared imports that no officer has edited.
   `subject_label`, a copy of the award's name taken when the note was written.
 - Clearing a player's notes in bulk leaves notes on awards and recommendations.
 
+## Attendance
+
+- Officers open notes from the park, kingdom and event attendance lists, or the
+  profile's Attendance tab. The Notes tab lists them too.
+- **The host may write.** Officers of the park or kingdom that hosted the
+  attendance may put a note on that record when the player is from elsewhere. The
+  note's origin is the host, so it reads "From" there, the player's home officers
+  can read it, and only the host or an ORK admin can change it. Hosting gives no
+  access to the player's other records, or to notes home officers put on this one.
+- Officers of the player's home write from home, even on attendance elsewhere.
+- **A note stays with the player.** Attendance rows are hard-deleted, reassigned to
+  another player when entered wrongly, and dropped by a merge when both players
+  have the same date. In each case the note stays on the Notes tab under the name
+  it was written with, and never passes to the row's new owner.
+
 ## Build order
 
 1. Table, permission class, migration, and player notes with levels and origin.
 2. Awards and recommendations.
-3. Attendance. Its rows are hard-deleted, so decide then whether a note on a
-   deleted row goes with it or stays on the player.
+3. Attendance.
 
 ## Risk to accept
 

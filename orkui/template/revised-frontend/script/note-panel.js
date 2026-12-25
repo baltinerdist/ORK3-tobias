@@ -1,7 +1,7 @@
 /* ===========================================================
- * Officer notes on one award or recommendation.
+ * Officer notes on one award, recommendation or attendance record.
  *
- *   ornNotes.mount(element, 'award' | 'recommendation', id)
+ *   ornNotes.mount(element, 'award' | 'recommendation' | 'attendance', id)
  *
  * renders the list and the add/edit form into element. Who may read, add or change
  * what is decided by the server (class.Note.php); this only draws the answer. Any

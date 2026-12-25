@@ -742,8 +742,8 @@ class Player extends Ork3
 
     /**
      * Level: 0 shared with the player (default), 1 park officers, 2 kingdom officers, 3 ORK Admin.
-     * SubjectType 'award' or 'recommendation' with SubjectId puts the note on one of the
-     * player's awards or recommendations; a recommendation's note cannot be shared.
+     * SubjectType 'award', 'recommendation' or 'attendance' with SubjectId puts the note on
+     * one of the player's records; a recommendation's note cannot be shared.
      */
     public function AddNote($request)
     {
