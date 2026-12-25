@@ -134,7 +134,7 @@
 			<span><input type='text' value='<?=$Admin_suspendplayer['SuspendedUntil'] ?>' name='SuspendedUntil' id='SuspendedUntil' /></span>
 		</div>
 		<div>
-			<span>Suspended By:</span>
+			<span>Suspended By (the one person answerable for it):</span>
 			<span><input type='text' value='<?=$Admin_suspendplayer['Suspendator'] ?>' name='Suspendator' id='Suspendator' /></span>
 		</div>
 		<div>

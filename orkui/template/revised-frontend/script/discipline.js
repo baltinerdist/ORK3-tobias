@@ -9,6 +9,7 @@
 	function post(action, data, box, done) {
 		var error = box.querySelector('.ork-note-error:not(.dr-field-error)');
 		var buttons = box.querySelectorAll('button');
+		var from = document.activeElement;
 		function busy(on) { buttons.forEach(function (b) { b.disabled = on; }); }
 		error.textContent = '';
 		busy(true);
@@ -21,7 +22,10 @@
 			.catch(function (e) {
 				busy(false);
 				var message = e instanceof SyntaxError || e instanceof TypeError ? 'That could not be saved. Check your connection and try again.' : e.message;
-				error.textContent = box.matches('form') && window.orkConduct.place(box, message) ? 'Not saved yet. See what is marked in red above.' : message;
+				var placed = box.matches('form') && window.orkConduct.place(box, message);
+				error.textContent = placed ? 'Not saved yet. See what is marked in red above.' : message;
+				// The button that had focus was disabled, which drops it.
+				if (!placed && box.contains(from)) { from.focus(); }
 			});
 	}
 	function reloadAt(id) {
@@ -41,7 +45,9 @@
 			form.hidden = !form.hidden;
 			if (!form.hidden) { form.querySelector('input:not([type=hidden]), select, textarea').focus(); }
 		} else if (b.classList.contains('dr-cancel')) {
-			b.closest('.dr-form').hidden = true;
+			var shut = b.closest('.dr-form');
+			shut.hidden = true;
+			root.querySelector('[data-open="' + shut.id + '"]').focus();
 		} else if (b.dataset.post) {
 			if (b.dataset.confirm && !window.confirm(b.dataset.confirm)) { return; }
 			var data = new FormData(), fields = JSON.parse(b.dataset.fields);

@@ -147,13 +147,14 @@ $foot = function (string $save) { ?>
 
 	<?php if ($D['Suspensions'] !== []): ?>
 	<h2>Suspensions</h2>
-	<div class="dr-card dr-table"><table>
-		<thead><tr><th>Started</th><th>Planned end</th><th>Public reason</th><th>Code of Conduct</th><th>Disciplinary Authority</th><th>Imposed by</th><th>Outcome</th></tr></thead>
+	<div class="dr-card dr-table"><table class="ork-cards">
+		<thead><tr><th>Started</th><th>Planned end</th><th>Public reason</th><th>Code of Conduct</th><th>Disciplinary Authority</th><th>Suspended by</th><th>Outcome</th></tr></thead>
 		<tbody><?php foreach ($D['Suspensions'] as $s): $how = ['lifted' => 'Lifted', 'expired' => 'Ran out', 'merged' => 'Ended by a player merge'][$s['EndedHow']] ?? 'Active'; ?>
-			<tr><td><?= drDate($s['StartedOn']) ?></td><td><?= drDate($s['PlannedUntil']) ?: 'Indefinite' ?></td><td><?= drE($s['Reason']) ?></td><td><?php foreach ($s['Conduct']['Items'] as $n => $text): ?><span title="<?= drE($text) ?>">Item <?= $n ?></span><br><?php endforeach; ?><?= $s['Conduct']['Other'] !== '' ? 'Other: ' . drE($s['Conduct']['Other']) : '' ?></td><td><?= drE(DisciplinaryAuthority::label($s['Authority'])) ?></td><td><?= drE($s['ImposedBy']) ?><div class="dr-meta"><?= drE($s['Kingdom']) ?></div></td>
-			<td><?= $how . ($s['EndedOn'] !== '' ? ', ' . drDate($s['EndedOn']) : '') . ($s['EndedBy'] !== '' ? ' by ' . drE($s['EndedBy']) : '') ?></td></tr>
+			<tr><td data-label="Started"><?= drDate($s['StartedOn']) ?></td><td data-label="Planned end"><?= drDate($s['PlannedUntil']) ?: 'Indefinite' ?></td><td data-label="Public reason"><?= drE($s['Reason']) ?></td><td data-label="Code of Conduct"><?php foreach ($s['Conduct']['Items'] as $n => $text): ?><span title="<?= drE($text) ?>"><?= $n ?>. <?= drE($s['Conduct']['Short'][$n]) ?></span><br><?php endforeach; ?><?= $s['Conduct']['Other'] !== '' ? 'Other: ' . drE($s['Conduct']['Other']) : '' ?></td><td data-label="Disciplinary Authority"><?= drE(DisciplinaryAuthority::label($s['Authority'])) ?></td><td data-label="Suspended by"><?= drE($s['ImposedBy']) ?><div class="dr-meta"><?= drE($s['Kingdom']) ?></div></td>
+			<td data-label="Outcome"><?= $how . ($s['EndedOn'] !== '' ? ', ' . drDate($s['EndedOn']) : '') . ($s['EndedBy'] !== '' ? ' by ' . drE($s['EndedBy']) : '') ?></td></tr>
 		<?php endforeach; ?></tbody>
 	</table></div>
+	<p class="dr-meta"><strong>Suspended by</strong> is the one person answerable for the suspension. <strong>Disciplinary Authority</strong> is who decided on it, such as a vote or a group of officers.</p>
 	<p class="dr-meta">Suspensions that ended before this page existed were not kept.</p>
 	<?php endif; ?>
 </div></div>

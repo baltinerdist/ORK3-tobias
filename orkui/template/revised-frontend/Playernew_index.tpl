@@ -7710,14 +7710,14 @@ function pnOpenTestChooser() {
 
 <?php if ($noteAccess['Officer']): ?>
 <!-- Add Note Modal -->
-<div class="pn-overlay" id="pn-addnote-overlay">
+<div class="pn-overlay" id="pn-addnote-overlay" data-keep-focus role="dialog" aria-modal="true" aria-labelledby="pn-addnote-modal-title">
 	<div class="pn-modal-box" style="width:480px;max-width:calc(100vw - 40px);">
 		<div class="pn-modal-header">
 			<h3 class="pn-modal-title"><i class="fas fa-sticky-note pn-modal-title-icon"></i><span id="pn-addnote-modal-title">Add Note</span></h3>
 			<button class="pn-modal-close-btn" id="pn-addnote-close-btn" aria-label="Close">&times;</button>
 		</div>
 		<div class="pn-modal-body">
-			<div id="pn-addnote-feedback" style="display:none"></div>
+			<div id="pn-addnote-feedback" role="alert" style="display:none"></div>
 			<div class="pn-acct-field">
 				<label for="pn-note-level">Who can see this <span class="required-indicator">*</span></label>
 				<select id="pn-note-level"></select>
@@ -7725,7 +7725,8 @@ function pnOpenTestChooser() {
 			</div>
 			<div class="pn-acct-field">
 				<label for="pn-note-title">Note Title <span class="required-indicator">*</span></label>
-				<input type="text" id="pn-note-title" maxlength="200" placeholder="e.g. Promotion, Warning, Waypoint Import" />
+				<input type="text" id="pn-note-title" maxlength="200" placeholder="e.g. Promotion, Field training, Waypoint Import" />
+				<div class="pn-note-level-hint">Warnings and complaints belong in <?php if (!empty($DisciplineAccess['Show'])): ?><a target="_blank" rel="noopener" style="color:var(--ork-link);text-decoration:underline" href="<?= UIR ?>Discipline/player/<?= (int)$Player['MundaneId'] ?>">Disciplinary Records</a><?php else: ?>Disciplinary Records<?php endif; ?>, not in a note.</div>
 			</div>
 			<div class="pn-acct-field">
 				<label for="pn-note-desc">Description</label>
@@ -8484,7 +8485,7 @@ $(function() {
 			var canEditAny = notes.some(function(n) { return n.CanEdit; });
 			// Notes on the player's awards, recommendations and attendance are listed here too.
 			var anyAbout = notes.some(function(n) { return n.About; });
-			var html = '<table class="pn-table display" id="pn-history-table"><thead><tr><th data-sorttype="text">Note</th><th data-sorttype="text">Description</th>'
+			var html = '<table class="pn-table display ork-cards" id="pn-history-table"><thead><tr><th data-sorttype="text">Note</th><th data-sorttype="text">Description</th>'
 				+ (anyAbout ? '<th data-sorttype="text">About</th>' : '')
 				+ (PnConfig.noteOfficer ? '<th data-sorttype="text">Visible To</th>' : '')
 				+ '<th data-sorttype="text">From</th><th data-sorttype="text">Entered By</th><th data-sorttype="date">Date</th>'
@@ -8495,13 +8496,13 @@ $(function() {
 				var entered = n.EnteredBy ? by(n.EnteredById, n.EnteredBy, n.EnteredByOffice) : (n.IsImport ? 'Imported' : 'Not recorded');
 				if (n.EditedById) entered += '<div class="pn-note-edited">Edited by ' + by(n.EditedById, n.EditedBy, n.EditedByOffice) + '</div>';
 				html += '<tr data-notes-id="' + nid + '">'
-					+ '<td>' + esc(n.Note) + '</td>'
+					+ '<td class="ork-card-title">' + esc(n.Note) + '</td>'
 					+ '<td class="pn-note-body">' + esc(n.Description) + '</td>'
-					+ (anyAbout ? '<td>' + (esc(n.About) || 'Player') + '</td>' : '')
-					+ (PnConfig.noteOfficer ? '<td><span class="pn-note-level pn-note-level-' + parseInt(n.Level) + '">' + esc(n.LevelLabel) + '</span></td>' : '')
-					+ '<td>' + esc(n.Origin) + '</td>'
-					+ '<td>' + entered + '</td>'
-					+ '<td class="pn-col-nowrap" data-order="' + esc(n.Date) + '">' + esc(n.Date) + dc + '</td>';
+					+ (anyAbout ? '<td data-label="About">' + (esc(n.About) || 'Player') + '</td>' : '')
+					+ (PnConfig.noteOfficer ? '<td data-label="Visible to"><span class="pn-note-level pn-note-level-' + parseInt(n.Level) + '">' + esc(n.LevelLabel) + '</span></td>' : '')
+					+ '<td data-label="From">' + esc(n.Origin) + '</td>'
+					+ '<td data-label="Entered by">' + entered + '</td>'
+					+ '<td class="pn-col-nowrap" data-label="Date" data-order="' + esc(n.Date) + '">' + esc(n.Date) + dc + '</td>';
 				if (canEditAny) {
 					html += '<td class="pn-award-actions-cell">' + (n.CanEdit
 						? '<button class="pn-award-action-btn pn-award-edit-btn pn-note-edit-btn"'

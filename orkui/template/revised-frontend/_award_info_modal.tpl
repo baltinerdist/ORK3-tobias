@@ -19,7 +19,7 @@ $aiRm = ($aiShell ?? '') === 'rm';
 ?>
 <link rel="stylesheet" href="<?= HTTP_TEMPLATE ?>revised-frontend/style/award-info.css?v=<?= filemtime(DIR_TEMPLATE . 'revised-frontend/style/award-info.css') ?>">
 <?php if ($aiRm) { ?>
-<div class="rm-modal-overlay rm-ai-overlay" id="pn-award-info-overlay" role="dialog" aria-modal="true" aria-labelledby="pn-award-info-title" aria-hidden="true" data-uir="<?= htmlspecialchars(UIR, ENT_QUOTES) ?>" data-ai-toggle-hidden="1" hidden>
+<div class="rm-modal-overlay rm-ai-overlay" id="pn-award-info-overlay" data-keep-focus role="dialog" aria-modal="true" aria-labelledby="pn-award-info-title" aria-hidden="true" data-uir="<?= htmlspecialchars(UIR, ENT_QUOTES) ?>" data-ai-toggle-hidden="1" hidden>
 	<div class="rm-modal pn-ai-box">
 		<div class="rm-ai-head">
 			<h2 class="rm-modal-title" id="pn-award-info-title"><span id="pn-award-info-name">Award Details</span></h2>
@@ -34,7 +34,7 @@ $aiRm = ($aiShell ?? '') === 'rm';
 	</div>
 </div>
 <?php } else { ?>
-<div class="pn-overlay" id="pn-award-info-overlay" role="dialog" aria-modal="true" aria-labelledby="pn-award-info-title" aria-hidden="true" data-uir="<?= htmlspecialchars(UIR, ENT_QUOTES) ?>">
+<div class="pn-overlay" id="pn-award-info-overlay" data-keep-focus role="dialog" aria-modal="true" aria-labelledby="pn-award-info-title" aria-hidden="true" data-uir="<?= htmlspecialchars(UIR, ENT_QUOTES) ?>">
 	<div class="pn-modal-box pn-ai-box">
 		<div class="pn-modal-header">
 			<h3 class="pn-modal-title" id="pn-award-info-title"><i class="fas fa-info-circle pn-modal-title-icon"></i><span id="pn-award-info-name">Award Details</span></h3>

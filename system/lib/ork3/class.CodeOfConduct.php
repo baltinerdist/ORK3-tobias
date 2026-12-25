@@ -44,14 +44,16 @@ class CodeOfConduct extends Ork3
         return ['Version' => $version] + self::VERSIONS[$version];
     }
 
-    /** @return array{Source: string, Items: array<int, string>, Other: string} what a row's conduct_* columns cite, in the words they were chosen from */
+    /** @return array{Source: string, Items: array<int, string>, Short: array<int, string>, Other: string} what a row's conduct_* columns cite, in the words they were chosen from */
     public static function cited(array $row): array
     {
-        $code = self::version((string) $row['conduct_version']);
+        $code  = self::version((string) $row['conduct_version']);
+        $cited = array_flip(array_map('intval', explode(',', (string) $row['conduct_items'])));
 
         return [
             'Source' => $code['Source'],
-            'Items'  => array_intersect_key($code['Items'], array_flip(array_map('intval', explode(',', (string) $row['conduct_items'])))),
+            'Items'  => array_intersect_key($code['Items'], $cited),
+            'Short'  => array_intersect_key($code['Short'], $cited),
             'Other'  => (string) $row['conduct_other'],
         ];
     }

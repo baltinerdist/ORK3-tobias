@@ -15302,6 +15302,7 @@ function setupPronounPicker(cfg) {
         pnSetNoteLevels(noteData ? noteData.levels : PnConfig.noteLevels, noteData ? noteData.level : null);
         pnValidateNoteForm();
         noteAtOpen = pnNoteText();
+        if (overlay) orkDialog.open(overlay, gid('pn-note-level'));
     };
 
     // The text as the form opened, to tell whether closing it would lose any.
@@ -15315,7 +15316,7 @@ function setupPronounPicker(cfg) {
 
     function pnCloseAddNoteModal() {
         var overlay = gid('pn-addnote-overlay');
-        if (overlay) { overlay.classList.remove('pn-open'); document.body.style.overflow = ''; }
+        if (overlay) { overlay.classList.remove('pn-open'); document.body.style.overflow = ''; orkDialog.close(overlay); }
     }
 
     $(document).ready(function() {
@@ -15387,6 +15388,7 @@ function setupPronounPicker(cfg) {
                     btn.innerHTML = isEdit
                         ? '<i class="fas fa-save"></i> Save Changes'
                         : '<i class="fas fa-save"></i> Add Note';
+                    btn.focus();
                 }
             })
             .catch(function() {
@@ -15395,6 +15397,7 @@ function setupPronounPicker(cfg) {
                 btn.innerHTML = isEdit
                     ? '<i class="fas fa-save"></i> Save Changes'
                     : '<i class="fas fa-save"></i> Add Note';
+                btn.focus();
             });
         });
 

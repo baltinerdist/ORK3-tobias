@@ -32,6 +32,18 @@
 button.ork-note-primary, a.ork-note-primary { background:#2c5282; border-color:#2c5282; color:#fff; text-decoration:none; }
 button.ork-note-primary:disabled { opacity:.5; cursor:default; }
 .ork-note-n:not(:empty) { margin-left:4px; font-size:11px; font-weight:700; }
+/* A table that becomes one card per row on a phone. Each cell carries its heading in
+   data-label; .ork-card-title is the row's name. */
+@media (max-width:600px) {
+	table.ork-cards, .ork-cards tbody, .ork-cards tr, .ork-cards td { display:block; width:auto !important; min-width:0 !important; }
+	.ork-cards thead { display:none; }
+	.ork-cards tbody tr { margin:0 0 10px; padding:8px 12px; border:1px solid var(--ork-border); border-radius:8px; background:var(--ork-card-bg); }
+	.ork-cards tbody td { padding:4px 0 !important; text-align:left; white-space:normal; overflow-wrap:anywhere; background:none !important; border:none !important; box-shadow:none !important; }
+	.ork-cards td[data-label]::before { content:attr(data-label); display:block; font-size:12px; font-weight:600; color:var(--ork-text-muted); }
+	.ork-cards td:empty, .ork-cards tr[hidden] { display:none; }
+	.ork-cards td.ork-card-title { font-size:15px; font-weight:600; }
+	.ork-cards td.ork-card-title div { font-weight:400; }
+}
 /* The button where the page has no icon-button style of its own (attendance lists). */
 .ork-note-plain { padding:2px 4px; font-size:.8rem; background:none; border:none; color:var(--ork-text-muted); cursor:pointer; }
 .ork-note-plain:hover { color:var(--ork-link); }

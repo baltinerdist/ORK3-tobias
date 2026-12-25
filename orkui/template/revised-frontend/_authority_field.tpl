@@ -7,7 +7,7 @@ $authorityForm ??= ['items' => [], 'other' => '', 'officers' => [], 'seats' => [
 ?>
 <fieldset class="dr-code" data-cites="authority" data-uir="<?= htmlspecialchars(UIR, ENT_QUOTES, 'UTF-8') ?>" data-form="<?= htmlspecialchars((string) json_encode($authorityForm, JSON_INVALID_UTF8_SUBSTITUTE), ENT_QUOTES, 'UTF-8') ?>">
 	<legend>Disciplinary Authority</legend>
-	<p class="ork-note-hint">Who conducted the disciplinary action? Choose all that apply. <?= htmlspecialchars($authorityHint ?? '', ENT_QUOTES, 'UTF-8') ?></p>
+	<p class="ork-note-hint">Who decided on and carried out the disciplinary action: the officers, vote or board? Choose all that apply. <?= htmlspecialchars($authorityHint ?? '', ENT_QUOTES, 'UTF-8') ?></p>
 	<?php foreach (DisciplinaryAuthority::BODIES as $_key => $_label): ?>
 	<label class="dr-check"><input type="checkbox" name="AuthorityBodies[]" value="<?= $_key ?>"<?= in_array($_key, $authorityForm['items'], true) ? ' checked' : '' ?>><span><?= $_label ?></span></label>
 	<?php if (in_array($_key, DisciplinaryAuthority::NAMED, true)): ?><div class="dr-officers" data-body="<?= $_key ?>" data-roles="<?= htmlspecialchars((string) json_encode(DisciplinaryAuthority::ROLES), ENT_QUOTES, 'UTF-8') ?>" role="group" aria-label="<?= $_label ?>" hidden></div><?php endif; ?>

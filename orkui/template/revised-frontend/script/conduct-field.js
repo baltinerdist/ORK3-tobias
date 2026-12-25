@@ -48,23 +48,34 @@ window.orkConduct = (function () {
 		});
 		showOfficers(field);
 	}
+	var formers = 0;
 	/* Name someone who held an office at the time but is not in it now. */
 	function formerOfficer(field, box, places) {
 		var more = el('details'), office = el('select'), who = el('input', { type: 'search', placeholder: 'Search players', autocomplete: 'off' }), results = el('div', { className: 'dr-results' });
 		var timer = 0, asked = 0;
-		office.setAttribute('aria-label', 'Office they held');
-		who.setAttribute('aria-label', 'Who held it');
+		// The same fields are on a page more than once.
+		var id = 'dr-former-' + (++formers);
+		office.id = id + '-office';
+		who.id = id + '-who';
 		places.forEach(function (p) {
 			JSON.parse(box.dataset.roles).forEach(function (role) { office.append(el('option', { value: p.value + ':' + role, textContent: p.label + ' ' + role })); });
 		});
-		more.append(el('summary', { textContent: 'Add someone who held an office at the time' }), office, who, results);
+		more.append(el('summary', { textContent: 'Add someone who held an office at the time' }),
+			el('label', { htmlFor: office.id, textContent: 'Office they held' }), office,
+			el('label', { htmlFor: who.id, textContent: 'Who held it' }), who, results);
 		function pick(p) {
 			var value = office.value + ':' + Number(p.MundaneId);
 			var there = Array.from(box.querySelectorAll('input[type=checkbox]')).filter(function (i) { return i.value === value; })[0];
-			if (there) { there.checked = true; } else { box.insertBefore(officerBox({ value: value, label: p.Persona + ' (' + office.selectedOptions[0].textContent + ')' }, true), more); }
+			if (!there) {
+				var added = officerBox({ value: value, label: p.Persona + ' (' + office.selectedOptions[0].textContent + ')' }, true);
+				box.insertBefore(added, more);
+				there = added.querySelector('input');
+			}
+			there.checked = true;
 			who.value = '';
 			results.textContent = '';
 			more.open = false;
+			there.focus();
 		}
 		// Enter would otherwise submit the form half written.
 		who.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });

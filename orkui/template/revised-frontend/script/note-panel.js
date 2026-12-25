@@ -61,10 +61,12 @@
                 .then(function(r) { return r.json(); })
                 .then(function(d) { if (d.status !== 0) throw new Error(d.error || 'Could not save.'); })
                 .then(function() {
-                    return load().then(function() { document.dispatchEvent(new CustomEvent('ornnotes:changed')); });
+                    return load().then(function() { settle(); document.dispatchEvent(new CustomEvent('ornnotes:changed')); });
                 });
         }
 
+        // Redrawing takes away the button that had focus, so say where it goes next.
+        function settle() { var b = el.querySelector('[data-act=add], [data-act=edit]'); if (b) b.focus(); }
         function list() {
             var html = state.Notes.length ? '<ul class="ork-note-list">' : '<p class="ork-note-empty">No notes yet.</p>';
             state.Notes.forEach(function(n, i) {
@@ -96,6 +98,7 @@
                 }).join('') + '</select><p class="ork-note-hint" aria-live="polite"></p>'
                 + '<label for="' + p + 't">Note</label><input id="' + p + 't" type="text" maxlength="200" required value="' + esc(note ? note.Note : '') + '">'
                 + '<label for="' + p + 'd">Details (optional)</label><textarea id="' + p + 'd" rows="3" maxlength="1000">' + esc(note ? note.Description : '') + '</textarea>'
+                + (type === 'park' ? '' : '<p class="ork-note-hint">Warnings and complaints about a player belong in Disciplinary Records, not in a note.</p>')
                 + '<p class="ork-note-error" role="alert"></p>'
                 + '<div class="ork-note-btns"><button type="button" data-act="cancel">Cancel</button><button type="submit" class="ork-note-primary">' + (note ? 'Save Changes' : 'Add Note') + '</button></div></form>';
             var f = el.firstChild, sel = f.querySelector('select');
@@ -118,6 +121,7 @@
                 }
                 post(note ? 'editnote' : 'addnote', fields).catch(function(err) {
                     save.disabled = false;
+                    save.focus();
                     f.querySelector('.ork-note-error').textContent = err.message;
                 });
             });
@@ -131,13 +135,13 @@
             var act = b.getAttribute('data-act');
             if (act === 'add') form(null);
             else if (act === 'edit') form(note);
-            else if (act === 'cancel') list();
+            else if (act === 'cancel') { list(); settle(); }
             else if (act === 'delete') {
                 acts.innerHTML = '<span>Delete this note for everyone who can see it?</span><button type="button" data-act="confirm" class="ork-note-danger">Delete</button><button type="button" data-act="cancel">Keep</button>';
                 acts.querySelector('button:last-child').focus();
             } else if (act === 'confirm') {
                 b.disabled = true;
-                post('deletenote', { NotesId: note.NoteId }).catch(function(err) { acts.textContent = err.message; });
+                post('deletenote', { NotesId: note.NoteId }).catch(function(err) { acts.setAttribute('role', 'alert'); acts.textContent = err.message; });
             }
         };
         el.innerHTML = '<p class="ork-note-empty"><i class="fas fa-spinner fa-spin"></i> Loading&hellip;</p>';

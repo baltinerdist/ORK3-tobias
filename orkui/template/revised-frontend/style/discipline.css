@@ -13,7 +13,7 @@
 .dr-tag { padding:1px 9px; font-size:12px; font-weight:600; border-radius:10px; background:#edf2f7; color:#2d3748; }
 .dr-tag-open { background:#fefcbf; color:#744210; }
 .dr-tag-kingdom { background:#fed7d7; color:#822727; }
-.dr-meta { margin-top:4px; font-size:13px; line-height:1.5; color:var(--ork-text-muted); }
+.dr-meta { text-align:left; margin-top:4px; font-size:13px; line-height:1.5; color:var(--ork-text-muted); }
 .dr-conduct { margin:10px 0 0; padding:0 0 0 14px; border-left:3px solid var(--ork-border); font-size:13px; line-height:1.5; list-style:none; color:var(--ork-text-secondary); }
 .dr-entries { margin:14px 0 0; padding:0; list-style:none; }
 .dr-entries li { padding:10px 0; border-top:1px solid var(--ork-divider); font-size:14px; line-height:1.5; }
@@ -52,6 +52,10 @@
 .dr-results:empty { display:none; }
 .dr-results button { display:block; width:100%; padding:8px 10px; font-size:14px; text-align:left; background:none; border:none; color:var(--ork-text); cursor:pointer; }
 .dr-results button:hover, .dr-results button:focus { background:var(--ork-bg-inset); }
+.dr-filters { display:flex; flex-wrap:wrap; gap:0 12px; padding-bottom:4px; }
+.dr-filters select { margin-bottom:12px; }
+.dr-filters div { flex:1 1 220px; }
+.dr-filters div + div { flex:0 1 160px; }
 .dr-table { overflow-x:auto; overflow-wrap:normal; }
 .dr-table table { width:100%; min-width:680px; border-collapse:collapse; font-size:14px; }
 .dr-table th, .dr-table td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--ork-divider); color:var(--ork-text); background:none; }
@@ -63,4 +67,4 @@
 .dr-modal-body { flex:1 1 auto; min-height:0; padding:16px 24px 4px; overflow-y:auto; }
 .dr-modal-foot { flex:none; padding:12px 24px 16px; border-top:1px solid var(--ork-divider); }
 .dr-saved p { margin:0 0 14px; line-height:1.5; }
-@media (max-width:600px) { .dr-two { grid-template-columns:1fr; } }
+@media (max-width:600px) { .dr-table { padding:0; background:none; border:none; } .dr-two { grid-template-columns:1fr; } }

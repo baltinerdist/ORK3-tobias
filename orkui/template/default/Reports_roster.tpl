@@ -247,7 +247,7 @@ $_canRemoveMap = is_array($RosterCanRemoveMap ?? null) ? $RosterCanRemoveMap : [
 					</div>
 					<div class="rp-col-guide-item">
 						<span class="rp-col-guide-name">Suspended By</span>
-						<span class="rp-col-guide-desc">The player responsible for the suspension — may differ from the admin who entered the record.</span>
+						<span class="rp-col-guide-desc">The one person answerable for the suspension. It may not be who entered it, or everyone who decided on it.</span>
 					</div>
 					<div class="rp-col-guide-item">
 						<span class="rp-col-guide-name">Comments</span>
@@ -455,9 +455,9 @@ $(function() {
 
 <?php if ($_canRemoveAny) : ?>
 <!-- Remove suspension overlay -->
-<div id="rm-susp-overlay" style="display:none;position:fixed;inset:0;z-index:var(--z-modal,10100);background:rgba(0,0,0,0.45);align-items:center;justify-content:center;">
+<div id="rm-susp-overlay" data-keep-focus role="dialog" aria-modal="true" aria-labelledby="rm-susp-title" style="display:none;position:fixed;inset:0;z-index:var(--z-modal,10100);background:rgba(0,0,0,0.45);align-items:center;justify-content:center;">
 	<div id="rm-susp-box" style="background:var(--ork-card-bg);color:var(--ork-text);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,0.22);max-width:440px;width:90%;padding:28px 28px 22px;">
-		<div style="font-size:1.08em;font-weight:600;color:var(--ork-text);margin-bottom:10px"><i class="fas fa-ban" style="color:#e53e3e;margin-right:7px"></i>Remove Suspension</div>
+		<div id="rm-susp-title" style="font-size:1.08em;font-weight:600;color:var(--ork-text);margin-bottom:10px"><i class="fas fa-ban" style="color:#e53e3e;margin-right:7px"></i>Remove Suspension</div>
 		<div id="rm-susp-body" style="color:var(--ork-text-secondary);font-size:.97em;margin-bottom:20px">You are about to remove a suspension, this cannot be undone. Are you sure you want to proceed?</div>
 		<div style="display:flex;justify-content:flex-end;gap:10px">
 			<button id="rm-susp-cancel" style="padding:7px 18px;border:1px solid var(--ork-input-border);background:var(--ork-card-bg);color:var(--ork-text-secondary);border-radius:6px;cursor:pointer;font-size:.95em">Cancel</button>
@@ -474,9 +474,11 @@ $(function() {
 		_pendingMid = mid;
 		var overlay = document.getElementById('rm-susp-overlay');
 		overlay.style.display = 'flex';
+		orkDialog.open(overlay, document.getElementById('rm-susp-cancel'));
 	}
 	function hideOverlay() {
 		document.getElementById('rm-susp-overlay').style.display = 'none';
+		orkDialog.close(document.getElementById('rm-susp-overlay'));
 		_pendingMid = null;
 	}
 
@@ -545,7 +547,7 @@ function orkSuspensionSaved(id, player, message) {
 </script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-<div id="es-overlay" class="dr-modal" style="display:none">
+<div id="es-overlay" class="dr-modal" data-keep-focus style="display:none">
 	<div id="es-box" class="dr-modal-box" role="dialog" aria-modal="true" aria-labelledby="es-title">
 		<div class="dr-modal-head" id="es-title"><i class="fas fa-pencil-alt" style="color:var(--ork-text-secondary);margin-right:7px"></i>Edit Suspension</div>
 		<div class="dr-modal-body" id="es-body">
@@ -564,6 +566,7 @@ function orkSuspensionSaved(id, player, message) {
 				<div id="es-by-results" style="display:none;position:absolute;left:0;right:0;top:100%;background:var(--ork-card-bg);border:1px solid var(--ork-input-border);border-top:none;box-shadow:var(--ork-shadow-dropdown);border-radius:0 0 6px 6px;z-index:10;max-height:180px;overflow-y:auto"></div>
 			</div>
 			<input type="hidden" id="es-by-id">
+			<p class="ork-note-hint" style="margin:4px 0 0">The one person answerable for the suspension. Who decided on it goes under Disciplinary Authority.</p>
 		</div>
 
 		<div style="display:flex;gap:14px;margin-bottom:14px">
@@ -709,10 +712,12 @@ function orkSuspensionSaved(id, player, message) {
 		orkConduct.load(document.querySelector('#es-conduct'), '<?= UIR ?>', data.mundaneId, <?= (int)$this->__session->user_id ?>);
 
 		document.getElementById('es-overlay').style.display = 'flex';
+		orkDialog.open(document.getElementById('es-overlay'), document.getElementById('es-by-text'));
 	}
 
 	function closeOverlay() {
 		document.getElementById('es-overlay').style.display = 'none';
+		orkDialog.close(document.getElementById('es-overlay'));
 		var btn = document.getElementById('es-submit');
 		if (!btn) return; // saved already
 		btn.innerHTML = '<i class="fas fa-save"></i> Save Changes';
@@ -780,10 +785,12 @@ function orkSuspensionSaved(id, player, message) {
 			.catch(function(e) {
 				var err = document.getElementById('es-error');
 				var shown = (e && e.shown) || 'An error occurred. Please try again.';
-				err.textContent = orkConduct.place(document.getElementById('es-body'), shown) ? 'Not saved yet. See what is marked in red above.' : shown;
+				var placed = orkConduct.place(document.getElementById('es-body'), shown);
+				err.textContent = placed ? 'Not saved yet. See what is marked in red above.' : shown;
 				err.style.display = 'block';
 				btn.innerHTML = '<i class="fas fa-save"></i> Save Changes';
 				btn.disabled  = false;
+				if (!placed) btn.focus();
 			});
 	});
 
@@ -809,7 +816,7 @@ function orkSuspensionSaved(id, player, message) {
 <!-- Suspend Player overlay -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-<div id="sp-overlay" class="dr-modal" style="display:none">
+<div id="sp-overlay" class="dr-modal" data-keep-focus style="display:none">
 	<div id="sp-box" class="dr-modal-box" role="dialog" aria-modal="true" aria-labelledby="sp-title">
 		<div class="dr-modal-head" id="sp-title"><i class="fas fa-ban" style="color:#e53e3e;margin-right:7px"></i>Suspend Player</div>
 		<div class="dr-modal-body" id="sp-body">
@@ -839,6 +846,7 @@ function orkSuspensionSaved(id, player, message) {
 				<div id="sp-by-results" style="display:none;position:absolute;left:0;right:0;top:100%;background:var(--ork-card-bg);border:1px solid var(--ork-input-border);border-top:none;box-shadow:var(--ork-shadow-dropdown);border-radius:0 0 6px 6px;z-index:10;max-height:180px;overflow-y:auto"></div>
 			</div>
 			<input type="hidden" id="sp-by-id">
+			<p class="ork-note-hint" style="margin:4px 0 0">The one person answerable for the suspension. Who decided on it goes under Disciplinary Authority.</p>
 		</div>
 
 		<div style="display:flex;gap:14px;margin-bottom:14px">
@@ -1073,9 +1081,11 @@ function orkSuspensionSaved(id, player, message) {
 		updateSubmitBtn();
 		var overlay = document.getElementById('sp-overlay');
 		overlay.style.display = 'flex';
+		orkDialog.open(overlay, document.getElementById('sp-player-text'));
 	}
 	function closeOverlay() {
 		document.getElementById('sp-overlay').style.display = 'none';
+		orkDialog.close(document.getElementById('sp-overlay'));
 		var btn = document.getElementById('sp-submit');
 		if (!btn) return; // saved already
 		btn.textContent = 'Suspend Player';
@@ -1142,10 +1152,12 @@ function orkSuspensionSaved(id, player, message) {
 			.catch(function(e) {
 				var err = document.getElementById('sp-error');
 				var shown = (e && e.shown) || 'An error occurred. Please try again.';
-				err.textContent = orkConduct.place(document.getElementById('sp-body'), shown) ? 'Not saved yet. See what is marked in red above.' : shown;
+				var placed = orkConduct.place(document.getElementById('sp-body'), shown);
+				err.textContent = placed ? 'Not saved yet. See what is marked in red above.' : shown;
 				err.style.display = 'block';
 				btn.innerHTML = '<i class="fas fa-ban"></i> Suspend Player';
 				btn.disabled  = false;
+				if (!placed) btn.focus();
 			});
 	});
 })();

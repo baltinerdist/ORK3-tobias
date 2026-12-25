@@ -245,7 +245,7 @@ final class DisciplineTest extends TestCase
         $code = CodeOfConduct::version();
         $this->assertCount(7, $code['Items']);
         $this->assertSame(
-            ['Source' => $code['Source'], 'Items' => [1 => $code['Items'][1], 6 => $code['Items'][6]], 'Other' => 'Kingdom alcohol policy'],
+            ['Source' => $code['Source'], 'Items' => [1 => $code['Items'][1], 6 => $code['Items'][6]], 'Short' => [1 => $code['Short'][1], 6 => $code['Short'][6]], 'Other' => 'Kingdom alcohol policy'],
             $this->record('park')['Conduct']
         );
         $this->assertSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $id, 'ConductItems' => [3], 'ConductOther' => ''])['Status']);
@@ -536,6 +536,16 @@ final class DisciplineTest extends TestCase
         $over();
         $cites = $this->cites();
         $this->assertSame([false, [], []], [$cites['running'], $cites['conduct']['items'], $cites['authority']['items']]);
+    }
+
+    public function test_a_places_list_names_who_conducted_it_from_the_suspension_if_need_be(): void
+    {
+        $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => [1]]));
+        $this->mustCreate('park', ['Title' => 'linked', 'SuspensionId' => $this->history()[0]['SuspensionId']]);
+        $this->mustCreate('park', ['Title' => 'its own', 'AuthorityBodies' => ['althing']]);
+        $this->mustCreate('park', ['Title' => 'neither']);
+        $labels = array_column($this->d()->forPlace($this->uid['park'], 0, $this->park)['Records'], 'AuthorityLabel', 'Title');
+        $this->assertSame(['Board of Directors', 'Vote of the Althing', ''], [$labels['linked'], $labels['its own'], $labels['neither']]);
     }
 
     public function test_a_legends_records_are_locked_to_officers_who_may_not_manage_them(): void

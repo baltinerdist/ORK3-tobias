@@ -248,7 +248,18 @@ class Discipline extends Ork3
             ? 'SELECT name FROM ' . DB_PREFIX . "park WHERE park_id = $parkId"
             : 'SELECT name FROM ' . DB_PREFIX . "kingdom WHERE kingdom_id = $kingdomId")[0]['name'] ?? '';
 
-        return ['Name' => (string) $name, 'KingdomId' => $kingdomId, 'ParkId' => $parkId, 'Records' => array_map(fn ($r) => $this->present($viewer, $r), $rows)];
+        // As on the player's page: a record with no authority of its own shows its suspension's.
+        $theirs = [];
+        $ids    = array_filter(array_unique(array_map(fn ($r) => (int) $r['suspension_id'], $rows)));
+        if ($ids !== []) {
+            foreach ($this->rows('SELECT suspension_id, authority_bodies, authority_officers, authority_other FROM ' . DB_PREFIX . 'suspension WHERE suspension_id IN (' . implode(',', $ids) . ')') as $s) {
+                $theirs[(int) $s['suspension_id']] = DisciplinaryAuthority::label(DisciplinaryAuthority::cited($s));
+            }
+        }
+
+        return ['Name' => (string) $name, 'KingdomId' => $kingdomId, 'ParkId' => $parkId, 'Records' => array_map(fn ($r) => $this->present($viewer, $r) + [
+            'AuthorityLabel' => DisciplinaryAuthority::label(DisciplinaryAuthority::cited($r)) ?: ($theirs[(int) $r['suspension_id']] ?? ''),
+        ], $rows)];
     }
 
     /**
