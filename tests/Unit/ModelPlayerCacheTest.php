@@ -105,7 +105,7 @@ final class ModelPlayerCacheTest extends TestCase
         $this->fixture->insertNote($player['mundane_id'], 'Domain note check');
 
         $playerDomain = new Player();
-        $notes = $playerDomain->GetNotes(['MundaneId' => $player['mundane_id']]);
+        $notes = $playerDomain->GetNotes(['MundaneId' => $player['mundane_id'], 'Token' => $player['token']]);
         $this->assertIsArray($notes);
         $this->assertNotEmpty($notes);
         $this->assertArrayHasKey('Note', $notes[0]);

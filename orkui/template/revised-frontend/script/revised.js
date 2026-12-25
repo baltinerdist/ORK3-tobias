@@ -15454,6 +15454,12 @@ function setupPronounPicker(cfg) {
                 if (data.status === 0) {
                     var overlay = gid('pn-clearnotes-overlay');
                     if (overlay) overlay.classList.remove('pn-open');
+                    // Officer-written notes survive a close-out, and so does the tab.
+                    if (data.remaining > 0) {
+                        btn.disabled = false;
+                        if (typeof window.pnReloadNotes === 'function') window.pnReloadNotes(); else location.reload();
+                        return;
+                    }
                     var tabPanel = gid('pn-tab-history');
                     if (tabPanel) tabPanel.style.display = 'none';
                     var tabLi = document.querySelector('[data-tab=history]');

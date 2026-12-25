@@ -24,9 +24,10 @@ class Model_Player extends Model
         return $this->_player()->EditNote($request);
     }
 
-    public function get_notes($id)
+    /** The player's notes, or an error response (has a 'Status' key) when $token may not read them. */
+    public function get_notes($id, $token)
     {
-        return $this->Player->GetNotes(array('MundaneId' => $id));
+        return $this->Player->GetNotes(array('MundaneId' => $id, 'Token' => (string)$token));
     }
 
     public function update_class_reconciliation($request)

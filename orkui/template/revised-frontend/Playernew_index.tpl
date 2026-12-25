@@ -2900,7 +2900,7 @@ html[data-theme="dark"] .pna-notif-clearall { color: #718096; }
 				<div class="pn-notes-infobox">
 					<i class="fas fa-info-circle pn-notes-infobox-icon"></i>
 					<div>
-						<div id="pn-notes-infobox-has" style="display:<?= !empty($HasNotes) ? '' : 'none' ?>">This tab contains historically imported notes about your profile from previous versions of the ORK. If these notes are still relevant, such as containing a title or award not listed in the other tabs, reach out to your local Monarch or Prime Minister to reconcile those notes. Once all notes have been reconciled, <a href="#" id="pn-clear-notes-link">click here to close out your notes tab</a>. This cannot be undone.</div>
+						<div id="pn-notes-infobox-has" style="display:<?= !empty($HasNotes) ? '' : 'none' ?>">This tab contains historically imported notes about your profile from previous versions of the ORK. If these notes are still relevant, such as containing a title or award not listed in the other tabs, reach out to your local Monarch or Prime Minister to reconcile those notes. Once all notes have been reconciled, <a href="#" id="pn-clear-notes-link">click here to close out your notes tab</a>. This cannot be undone. Notes written by an officer are kept.</div>
 						<div id="pn-notes-infobox-none" style="display:<?= !empty($HasNotes) ? 'none' : '' ?>">You have no historically imported notes on your profile — there is nothing here to reconcile. This tab is hidden from the public view of your profile and is only visible to you and to your park or kingdom officers.</div>
 					</div>
 				</div>
@@ -7747,12 +7747,12 @@ function pnOpenTestChooser() {
 		</div>
 		<div class="pn-modal-body">
 			<div id="pn-clearnotes-feedback" style="display:none"></div>
-			<p style="margin:0 0 12px;font-size:14px;color:var(--ork-text)">This will permanently delete all notes on your profile and remove the Notes tab. This cannot be undone.</p>
+			<p style="margin:0 0 12px;font-size:14px;color:var(--ork-text)">This will permanently delete all historically imported notes on your profile. This cannot be undone. Notes written by an officer are kept; if there are none, the Notes tab is removed.</p>
 			<p style="margin:0;font-size:13px;color:var(--ork-text-muted)">Make sure you have reconciled any relevant information with your Monarch or Prime Minister before continuing.</p>
 		</div>
 		<div class="pn-modal-footer">
 			<button class="pn-btn pn-btn-secondary" id="pn-clearnotes-cancel">Cancel</button>
-			<button class="pn-btn" id="pn-clearnotes-confirm" style="background:#c05621;color:#fff"><i class="fas fa-trash"></i> Delete All Notes</button>
+			<button class="pn-btn" id="pn-clearnotes-confirm" style="background:#c05621;color:#fff"><i class="fas fa-trash"></i> Delete Imported Notes</button>
 		</div>
 	</div>
 </div>
@@ -8445,7 +8445,8 @@ $(function() {
 		var body = document.getElementById('pn-notes-body');
 		if (!body) return;
 		$.getJSON(PnConfig.uir + 'PlayerAjax/notes/' + PnConfig.playerId, function(r) {
-			var notes = (r.status === 0) ? (r.notes || []) : [];
+			if (r.status !== 0) { body.innerHTML = '<div class="pn-empty">Unable to load notes.</div>'; return; }
+			var notes = r.notes || [];
 			var countEl = document.getElementById('pn-notes-tab-count');
 			if (countEl) countEl.textContent = '(' + notes.length + ')';
 			// Infobox is PHP-rendered with notes=0 (lazy load), so swap it here once

@@ -736,12 +736,23 @@ class Player extends Ork3
         return $facedetails;
     }
 
+    /**
+     * A player's notes, for the player and the officers over them. Token
+     * required: this is reachable by name through the JSON gateway, so the
+     * check has to live here and not in the page that shows the Notes tab.
+     *
+     * @return array list of notes, or an error response (has a 'Status' key)
+     */
     public function GetNotes($request)
     {
+        $refused = $this->_authorizePlayerProfileViewer($request, (int) ($request['MundaneId'] ?? 0));
+        if ($refused !== null) {
+            return $refused;
+        }
+        $notes = array();
         if (valid_id($request['MundaneId'])) {
             $this->notes->clear();
-            $this->notes->mundane_id = $request['MundaneId'];
-            $notes = array();
+            $this->notes->mundane_id = (int) $request['MundaneId'];
             if ($this->notes->find()) {
                 do {
                     $notes[] = array(
@@ -756,6 +767,20 @@ class Player extends Ork3
             }
         }
         return $notes;
+    }
+
+    /** The loaded note row as a plain snapshot, for the audit log. */
+    private function _noteState(): array
+    {
+        return array(
+            'mundane_note_id' => $this->notes->mundane_note_id,
+            'mundane_id'      => $this->notes->mundane_id,
+            'note'            => $this->notes->note,
+            'description'     => $this->notes->description,
+            'given_by'        => $this->notes->given_by,
+            'date'            => $this->notes->date,
+            'date_complete'   => $this->notes->date_complete,
+        );
     }
 
     public function AddNote($request)
@@ -779,7 +804,9 @@ class Player extends Ork3
             $this->notes->mundane_id = $request['MundaneId'];
             $this->notes->note = $request['Note'];
             $this->notes->description = $request['Description'];
-            $this->notes->given_by = $request['GivenBy'];
+            // Always name an author: ClearNotes reads a blank given_by as a
+            // historical import, which the player may delete themselves.
+            $this->notes->given_by = trim((string) ($request['GivenBy'] ?? '')) ?: (string) $mundane_id;
             // strtotime('') is false, and date('Y-m-d', false) is 1969-12-31 -- a
             // blank completion date was being stored as the epoch and shown to
             // users in the notes table (16,550 rows already carry it). EditNote
@@ -787,7 +814,9 @@ class Player extends Ork3
             $this->notes->date = $request['Date'] ? date('Y-m-d', strtotime($request['Date'])) : '';
             $this->notes->date_complete = $request['DateComplete'] ? date('Y-m-d', strtotime($request['DateComplete'])) : '';
             $this->notes->save();
-            return Success($this->notes->mundane_note_id);
+            $note_id = $this->notes->mundane_note_id;
+            Ork3::$Lib->dangeraudit->audit(__CLASS__ . '::' . __FUNCTION__, $request, 'Player', (int) $request['MundaneId'], null, $this->_noteState());
+            return Success($note_id);
         } else {
             return NoAuthorization();
         }
@@ -850,6 +879,7 @@ class Player extends Ork3
         // Officer-only: see AddNote.
         if (($mundane_id = Ork3::$Lib->authorization->IsAuthorized($request['Token'])) > 0
             && Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_PARK, $thePlayer['ParkId'], AUTH_EDIT)) {
+            $prior = $this->_noteState();
             $this->notes->note         = $request['Note'];
             $this->notes->description  = $request['Description'];
             // Same epoch trap AddNote guards against: strtotime('') is false and
@@ -860,11 +890,22 @@ class Player extends Ork3
             $this->notes->date         = ($request['Date'] ? date('Y-m-d', strtotime($request['Date'])) : '');
             $this->notes->date_complete = ($request['DateComplete'] ? date('Y-m-d', strtotime($request['DateComplete'])) : '');
             $this->notes->save();
-            return Success($this->notes->mundane_note_id);
+            $note_id = $this->notes->mundane_note_id;
+            Ork3::$Lib->dangeraudit->audit(__CLASS__ . '::' . __FUNCTION__, $request, 'Player', (int) $prior['mundane_id'], $prior, $this->_noteState());
+            return Success($note_id);
         }
         return NoAuthorization();
     }
 
+    /**
+     * Bulk-delete a player's notes. An officer clears everything on a player;
+     * anyone closing out their OWN tab, officer or not, clears only the
+     * historical imports, so a note an officer wrote about them survives.
+     * The importer never recorded an author and AddNote always does, so a
+     * blank given_by is what marks an import.
+     *
+     * @return array Success, with the number of notes left as Detail
+     */
     public function ClearNotes($request)
     {
         if (Legend::blocksEdit((int) Ork3::$Lib->authorization->IsAuthorized($request['Token']), (int) $request['MundaneId'])) {
@@ -890,7 +931,8 @@ class Player extends Ork3
         $_mid = (int)$request['MundaneId'];
         $prior_notes = array();
         $this->db->Clear();
-        $rs = $this->db->DataSet('SELECT * FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_id = ' . $_mid);
+        $_where = ' WHERE mundane_id = ' . $_mid . ($isOwn ? " AND given_by IN ('', '0')" : '');
+        $rs = $this->db->DataSet('SELECT * FROM ' . DB_PREFIX . 'mundane_note' . $_where);
         if ($rs) {
             while ($rs->Next()) {
                 $prior_notes[] = $rs->CurrentFieldSet();
@@ -900,7 +942,7 @@ class Player extends Ork3
         // handed to the placeholder-free DELETE, which then fails silently under
         // PDO's ERRMODE_WARNING and the notes are never removed.
         $this->db->Clear();
-        $this->db->query('DELETE FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_id = ' . $_mid);
+        $this->db->query('DELETE FROM ' . DB_PREFIX . 'mundane_note' . $_where);
 
         Ork3::$Lib->dangeraudit->audit(
             __CLASS__ . '::' . __FUNCTION__,
@@ -910,7 +952,9 @@ class Player extends Ork3
             ['notes' => $prior_notes, 'count' => count($prior_notes)],
             null
         );
-        return Success();
+        $this->db->Clear();
+        $rs = $this->db->DataSet('SELECT COUNT(*) AS n FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_id = ' . $_mid);
+        return Success(($rs && $rs->Next()) ? (int) $rs->n : 0);
     }
 
     public function SetPlayerReconciledCredits($request)

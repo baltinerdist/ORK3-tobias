@@ -114,7 +114,7 @@ final class PlayerAjaxTest extends TestCase
         $player = $this->fixture->createPlayer($parkId, 'ajax-domain');
 
         $this->assertGreaterThanOrEqual(0, $this->playerDomain->getCustomTitleAwardId());
-        $this->assertIsArray($this->playerDomain->GetNotes(['MundaneId' => $player['mundane_id']]));
+        $this->assertSame([], $this->playerDomain->GetNotes(['MundaneId' => $player['mundane_id'], 'Token' => $player['token']]));
     }
 
     private function mirrorMergeAuthorized(

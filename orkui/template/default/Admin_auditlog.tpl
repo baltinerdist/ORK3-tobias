@@ -17,7 +17,10 @@ $_actionLabels = [
 	'Player::MergePlayer'          => 'Players Merged',
 	'Player::MovePlayer'           => 'Player Moved',
 	'Player::SetPlayerSuspension'  => 'Suspension Changed',
+	'Player::AddNote'              => 'Note Added',
+	'Player::EditNote'             => 'Note Edited',
 	'Player::RemoveNote'           => 'Note Deleted',
+	'Player::ClearNotes'           => 'Notes Cleared',
 	'Attendance::SetAttendance'         => 'Attendance Modified',
 	'Attendance::RemoveAttendance'      => 'Attendance Removed',
 	'Attendance::UpdateSelfSigninClass' => 'Sign-In Class Changed',
@@ -256,6 +259,12 @@ function _auditSummary($method, $params, $prior, $post, $kawardMap = [], $parkMa
 			$_actorTag = !empty($p['AdminAction']) ? ' (by Admin)'
 				: (!empty($p['OfficerAction']) ? ' (by Officer)' : '');
 			return ($_self ? 'Withdrew own second' : 'Removed second') . $_who . ($name ? ' on ' . htmlspecialchars($name . $rank) : '') . $_actorTag;
+		case 'Player::AddNote':
+		case 'Player::EditNote':
+			$_snippet = mb_strimwidth(strip_tags((string)($a['note'] ?? '')), 0, 60, '…');
+			return ($method === 'Player::AddNote' ? 'Added note' : 'Edited note') . ($_snippet !== '' ? ': "' . htmlspecialchars($_snippet) . '"' : '');
+		case 'Player::ClearNotes':
+			return 'Cleared ' . (int)($b['count'] ?? 0) . ' note(s)';
 		case 'Player::RemoveNote':
 			$_noteText = $b['note'] ?? $b['Note'] ?? '';
 			$_snippet = $_noteText ? mb_strimwidth(strip_tags($_noteText), 0, 60, '…') : '';
@@ -867,6 +876,26 @@ function _auditDetail($method, $params, $prior, $post, $parkMap, $kingdomMap, $m
 			$html .= '<tr><td class="al-diff-field">Actor</td><td colspan="2">' . htmlspecialchars($_actor) . '</td></tr>';
 			$html .= '</tbody></table>';
 			return $html;
+
+		case 'Player::AddNote':
+		case 'Player::EditNote':
+			$html = '<table class="al-diff-table"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>';
+			foreach (['note' => 'Title', 'description' => 'Description', 'date' => 'Date', 'date_complete' => 'Date Complete'] as $_k => $_lbl) {
+				$_old = (string)($b[$_k] ?? '');
+				$_new = (string)($a[$_k] ?? '');
+				if ($_old === '' && $_new === '') continue;
+				$html .= '<tr' . ($_old !== $_new ? ' class="al-diff-changed"' : '') . '><td class="al-diff-field">' . $_lbl . '</td>'
+				       . '<td class="al-diff-old">' . nl2br(htmlspecialchars($_old)) . '</td><td class="al-diff-new">' . nl2br(htmlspecialchars($_new)) . '</td></tr>';
+			}
+			return $html . '</tbody></table>';
+
+		case 'Player::ClearNotes':
+			$html = '<table class="al-diff-table"><thead><tr><th>Date</th><th>Title</th><th>Description</th></tr></thead><tbody>';
+			foreach ((array)($b['notes'] ?? []) as $_n) {
+				$html .= '<tr><td>' . htmlspecialchars((string)($_n['date'] ?? '')) . '</td><td>' . htmlspecialchars((string)($_n['note'] ?? ''))
+				       . '</td><td>' . nl2br(htmlspecialchars((string)($_n['description'] ?? ''))) . '</td></tr>';
+			}
+			return $html . '</tbody></table>';
 
 		case 'Player::RemoveNote':
 			$html = '<table class="al-diff-table"><tbody>';

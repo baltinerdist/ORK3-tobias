@@ -539,7 +539,7 @@ class Controller_PlayerAjax extends Controller
                 'MundaneId' => $player_id,
             ]);
             echo ($r['Status'] == 0)
-                ? json_encode(['status' => 0])
+                ? json_encode(['status' => 0, 'remaining' => (int)($r['Detail'] ?? 0)])
                 : json_encode(['status' => $r['Status'], 'error' => rtrim(($r['Error'] ?? 'Error') . ': ' . ($r['Detail'] ?? ''), ': ')]);
 
         } elseif ($action === 'moveplayer') {
@@ -958,14 +958,22 @@ class Controller_PlayerAjax extends Controller
     public function notes($p = null)
     {
         header('Content-Type: application/json');
+        if (!isset($this->session->user_id)) {
+            echo json_encode(['status' => 5, 'error' => 'Not logged in']);
+            exit;
+        }
         $mundane_id = (int)($p ?? 0);
         if (!valid_id($mundane_id)) {
             echo json_encode(['status' => 1, 'error' => 'Invalid player ID']);
             exit;
         }
         $this->load_model('Player');
-        $notes = $this->Player->get_notes($mundane_id);
-        echo json_encode(['status' => 0, 'notes' => is_array($notes) ? $notes : []]);
+        $notes = $this->Player->get_notes($mundane_id, $this->session->token ?? '');
+        if (isset($notes['Status'])) {
+            echo json_encode(['status' => 3, 'error' => 'You are not authorized to view these notes.']);
+            exit;
+        }
+        echo json_encode(['status' => 0, 'notes' => $notes]);
         exit;
     }
 
