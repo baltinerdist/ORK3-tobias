@@ -21,6 +21,10 @@ html.uix-measure [class*="description"]:not(input):not(textarea):not(td):not(th)
 html.uix-measure [class*="about-text"],
 html.uix-measure .wn-item-body { max-width: 70ch; line-height: 1.6 !important; text-align: left !important; }
 
+/* ---- bodytext ---- */
+html.uix-bodytext #theme_container :is([class*="description"], [class*="about-text"]):not(input, textarea, label, td, th),
+html.uix-bodytext #theme_container :is([class*="description"], [class*="about-text"]):not(input, textarea, label, td, th) p { font-size: 16px !important; line-height: 1.5; }
+
 /* ---- tables ---- */
 html.uix-tables #theme_container table.dataTable tbody tr,
 html.uix-tables #theme_container table.dataTable tbody tr > td {
@@ -39,6 +43,11 @@ html.uix-tables #theme_container table.dataTable tbody tr:hover > td { backgroun
     html.uix-navlabels #newmenu [data-uix-label]::after { content: attr(data-uix-label); font: 13px/1 "Open Sans", Helvetica, Arial, sans-serif; white-space: nowrap; order: 1; }
     html.uix-navlabels #newmenu .nav-home-label { display: none !important; }
 }
+
+/* ---- crumbs ---- */
+html.uix-crumbs #navmenu li > a:not([aria-current]) { color: #90cdf4; text-decoration: underline; text-decoration-color: rgba(144, 205, 244, .5); text-underline-offset: 4px; }
+html.uix-crumbs #navmenu li > a[aria-current] { color: #fff; font-weight: 700; }
+html.uix-crumbs #newmenu .nav-home-btn[aria-current] { background: rgba(255, 255, 255, .18); }
 
 /* ---- tabs ---- */
 html.uix-tabs :is(.pn-tab-nav, .kn-tab-nav, .pk-tab-nav) { overflow-x: auto !important; scrollbar-width: none; }
@@ -106,7 +115,7 @@ html.uix-empty .uix-has-next > .uix-next { display: flex; width: max-content; ma
 /* ---- forms ---- */
 html.uix-forms .form-container :is(input[type="text"], input[type="password"], select, textarea),
 html.uix-forms .dataTables_wrapper :is(input[type="search"], select) {
-    min-height: 36px; padding: 6px 10px !important; box-sizing: border-box; letter-spacing: normal !important; font: 14px/1.4 "Open Sans", Helvetica, Arial, sans-serif !important;
+    min-height: 38px; padding: 6px 10px !important; box-sizing: border-box; letter-spacing: normal !important; font: 14px/1.4 "Open Sans", Helvetica, Arial, sans-serif !important;
     background-color: var(--ork-card-bg, #fff) !important; color: var(--ork-text, #2d3748) !important; border: 1px solid #8492a6 !important; border-radius: 6px !important;
 }
 html.uix-forms .form-container :is(input[type="text"], input[type="password"], textarea):enabled { min-width: 230px; }
@@ -123,6 +132,21 @@ html.uix-forms .info-container { padding: 16px; }
 html.uix-forms .info-container h3 { background: none !important; border: 0 !important; padding: 0 0 10px !important; text-shadow: none !important; }
 html.uix-forms .dataTables_wrapper .dt-button {
     background: var(--ork-card-bg, #fff) !important; border: 1px solid var(--ork-border, #cbd5e0) !important; border-radius: 6px !important; color: var(--ork-text, #2d3748) !important; box-shadow: none !important;
+}
+
+/* ---- formlabels ---- */
+html.uix-formlabels .form-container:not(table),
+html.uix-formlabels .form-container:not(table) > div { display: block; }
+html.uix-formlabels .form-container:not(table) > div { padding: 0 0 12px; }
+html.uix-formlabels .form-container:not(table) > div > span { display: block; white-space: normal; text-align: left; }
+html.uix-formlabels .form-container:not(table) > div > span:first-child:not(:only-child) { padding: 0 0 4px !important; font-weight: 600; }
+html.uix-formlabels .form-container:not(table) > div > span:empty { display: none; }
+html.uix-formlabels .form-container:not(table) > div > span > :is(input, select, textarea) { margin-left: 0 !important; }
+html.uix-formlabels .form-container:not(table) input[type="submit"] { float: none !important; margin-left: 0 !important; }
+html.uix-formlabels .form-container:not(table) input[type="radio"]:not(:first-of-type) { margin-left: 18px !important; }
+@media (max-width: 768px) {
+    html.uix-formlabels .info-container:has(.form-container) { display: block; width: auto; max-width: 100%; margin: 10px 0; box-sizing: border-box; }
+    html.uix-formlabels .form-container:not(table) > div > span > :is(input[type="text"], input[type="password"], textarea):only-of-type { width: 100% !important; }
 }
 
 /* ---- whatsnew ---- */

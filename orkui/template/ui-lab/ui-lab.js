@@ -2,7 +2,7 @@
    Loaded in <head> by default.theme so the classes are set before first paint. See README.md. */
 (function (w, d) {
     'use strict';
-    var FEATURES = w.UIX_FEATURES, TIPS = w.UIX_TIPS, KEY = 'uix_on';
+    var FEATURES = w.UIX_FEATURES, TIPS = w.UIX_TIPS, KEY = 'uix_on', KNOWN = 'uix_known';
     var root = d.documentElement, original = false, on = load();
     var NAV = '.pn-tab-nav, .kn-tab-nav, .pk-tab-nav';
 
@@ -10,11 +10,15 @@
         var ids = FEATURES.map(function (f) { return f.id; });
         try {
             var s = JSON.parse(w.localStorage.getItem(KEY));
-            if (Array.isArray(s)) { return ids.filter(function (i) { return s.indexOf(i) > -1; }); }
+            var known = JSON.parse(w.localStorage.getItem(KNOWN));
+            // Ideas added since the last visit start on, without disturbing earlier picks.
+            if (Array.isArray(s)) {
+                return FEATURES.filter(function (f) { return s.indexOf(f.id) > -1 || (known ? known.indexOf(f.id) < 0 : f.added); }).map(function (f) { return f.id; });
+            }
         } catch (e) { /* first visit or storage blocked: everything on */ }
         return ids;
     }
-    function save() { try { w.localStorage.setItem(KEY, JSON.stringify(on)); } catch (e) { /* not kept between pages */ } }
+    function save() { try { w.localStorage.setItem(KEY, JSON.stringify(on)); w.localStorage.setItem(KNOWN, JSON.stringify(FEATURES.map(function (f) { return f.id; }))); } catch (e) { /* not kept between pages */ } }
     function active(id) { return !original && on.indexOf(id) > -1; }
     function dark() { return root.getAttribute('data-theme') === 'dark'; }
     function all(sel, fn) { Array.prototype.forEach.call(d.querySelectorAll(sel), fn); }
@@ -166,6 +170,13 @@
             box.style.setProperty('--uix-hue', hue);
         });
 
+        // Only the page you are on is marked: on some pages the trail ends at a parent page.
+        function route(n) { return (n.href || '').split('Route=')[1]; }
+        var here = (w.location.href.split('Route=')[1] || '').split(/[&#]/)[0];
+        all('#navmenu li > a, #newmenu .nav-home-btn', function (n) {
+            if (here && route(n) === here) { attr(n, 'aria-current', 'page', 'crumbs'); }
+        });
+
         var search = d.getElementById('nav-search-toggle');
         if (search && !search.querySelector('.uix-kbd')) {
             var k = el('span', 'uix-kbd', '/'); k.setAttribute('aria-hidden', 'true'); search.appendChild(k);
@@ -265,11 +276,10 @@
     }
     function inventory() {
         var NAMES = { built: 'In the lab', good: 'Already good', later: 'Worth doing later', no: 'Not for the ORK' };
-        var SRC = { ui: 'uidesign.tips, UI', ux: 'uidesign.tips, UX', ad: 'Adham Dannaway' };
+        var SRC = { ui: 'uidesign.tips, UI', ux: 'uidesign.tips, UX', ad: 'Adham Dannaway', up: 'UX Planet' };
         var dlg = ui.dialog = el('dialog'), head = el('div', 'uix-head'), body = el('div', 'uix-list');
         dlg.setAttribute('aria-label', 'All tips reviewed');
         head.appendChild(heading('uix-h', TIPS.length + ' tips reviewed'));
-        head.appendChild(el('p', '', 'The UX Planet article (30 tips) blocked automated reading, so none of its tips are counted here.'));
         head.appendChild(btn('Close', function () { dlg.close(); }));
         ['built', 'later', 'good', 'no'].forEach(function (v) {
             var rows = TIPS.filter(function (t) { return t[2] === v; }), table = el('table');
