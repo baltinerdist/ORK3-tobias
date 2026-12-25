@@ -1508,6 +1508,10 @@ class Controller_Admin extends Controller
                         ($suspended ?
                          "suspended" :
                          "UNsuspended") . "</a></b>";
+                    $suspendedId = (int)$this->request->Admin_suspendplayer->MundaneId;
+                    if ($suspended && $suspendedId !== (int)$this->session->user_id) {
+                        $this->data['Message'] .= ". <a href='" . UIR . "Discipline/player/" . $suspendedId . "#new-record'>Open a disciplinary record</a> to keep the details, for officers only.";
+                    }
                     $this->request->clear('Admin_suspendplayer');
                 } elseif ($r['Status'] == 5) {
                     header('Location: '.UIR.'Login');

@@ -31,6 +31,14 @@
 .dr-code legend { padding:0 6px; font-size:13px; font-weight:600; color:var(--ork-text); }
 .ork-note-form .dr-check { display:flex; gap:9px; align-items:flex-start; margin:0; padding:5px 0; font-size:14px; font-weight:400; line-height:1.45; cursor:pointer; }
 .ork-note-form .dr-check input { width:auto; margin:3px 0 0; flex:none; }
+.dr-when-full { display:none; }
+.dr-full .dr-when-full { display:block; }
+.dr-text { font-size:13px; color:var(--ork-text-secondary); }
+.dr-code .dr-wording { padding:0; font:inherit; color:var(--ork-link); text-decoration:underline; background:none; border:none; cursor:pointer; }
+.dr-field-error { margin:-6px 0 12px; text-align:left; font-weight:600; }
+.dr-notice { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:0 0 12px; padding:8px 12px; font-size:13px; line-height:1.45; color:var(--ork-text); background:var(--ork-bg-inset); border:1px solid var(--ork-border); border-radius:6px; }
+.dr-notice-bad { color:var(--ork-alert-danger-text); background:var(--ork-alert-danger-bg); border-color:var(--ork-alert-danger-border); }
+.dr-notice button { padding:4px 10px; font:inherit; font-weight:600; color:var(--ork-text); background:var(--ork-card-bg); border:1px solid var(--ork-border); border-radius:6px; cursor:pointer; }
 .dr-officers { margin:0 0 6px 6px; padding:2px 0 2px 16px; border-left:2px solid var(--ork-border); }
 .dr-officers[hidden] { display:none; }
 .dr-officers details { margin:4px 0; font-size:13px; }
@@ -47,4 +55,12 @@
 .dr-table { overflow-x:auto; overflow-wrap:normal; }
 .dr-table table { width:100%; min-width:680px; border-collapse:collapse; font-size:14px; }
 .dr-table th, .dr-table td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--ork-divider); color:var(--ork-text); background:none; }
+/* The suspension overlays on the suspended players report (Reports_roster.tpl). Above the
+   site header; the title and the buttons stay put while the form scrolls between them. */
+.dr-modal { position:fixed; inset:0; z-index:var(--z-modal,10100); display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.45); }
+.dr-modal-box { display:flex; flex-direction:column; width:520px; max-width:100%; max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); background:var(--ork-card-bg); color:var(--ork-text); border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); }
+.dr-modal-head { flex:none; padding:18px 24px 14px; font-size:1.08em; font-weight:600; border-bottom:1px solid var(--ork-divider); }
+.dr-modal-body { flex:1 1 auto; min-height:0; padding:16px 24px 4px; overflow-y:auto; }
+.dr-modal-foot { flex:none; padding:12px 24px 16px; border-top:1px solid var(--ork-divider); }
+.dr-saved p { margin:0 0 14px; line-height:1.5; }
 @media (max-width:600px) { .dr-two { grid-template-columns:1fr; } }

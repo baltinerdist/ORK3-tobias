@@ -4,6 +4,7 @@
  * The Amtgard Code of Conduct, word for word from the Rules of Play. A record keeps the
  * version it cited, so when the Circle of Monarchs changes the Code: ADD a version here
  * and point CURRENT at it. Never edit an old one; records still quote it.
+ * 'Short' is ours, not the Code's: names to pick an item by, always beside the full wording.
  */
 class CodeOfConduct extends Ork3
 {
@@ -22,11 +23,20 @@ class CodeOfConduct extends Ork3
                 6 => 'Creating a hostile environment detrimental to the enjoyment of the group as a whole. This includes engaging in online or in person harassment.',
                 7 => 'Violating the Amtgard Youth Policy, which can be found at www.amtgard.com/documents or in the Annexure at the end of this document.',
             ],
+            'Short'  => [
+                1 => 'Speech that threatens people or property',
+                2 => 'Physical violence outside combat',
+                3 => 'Sexual harassment or inappropriate contact',
+                4 => 'Theft or destruction of property',
+                5 => 'Repeatedly not following game rules',
+                6 => 'Hostile environment or harassment',
+                7 => 'Breaking the Youth Policy',
+            ],
             'Extends' => "Any Kingdom level ban placed by a player's Kingdom of residence or Kingdom of physical residence for items 1 through 5 and 7 is automatically extended to all Kingdoms and their Subgroups.",
         ],
     ];
 
-    /** @return array{Version: string, Source: string, Intro: string, Items: array<int, string>, Extends: string} */
+    /** @return array{Version: string, Source: string, Intro: string, Items: array<int, string>, Short: array<int, string>, Extends: string} */
     public static function version(string $version = self::CURRENT): array
     {
         $version = isset(self::VERSIONS[$version]) ? $version : self::CURRENT;

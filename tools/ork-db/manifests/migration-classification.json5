@@ -140,6 +140,7 @@
     "2026-12-29b-suspension-history-backfill.sql": { "class": "PB", "render": "skip", "notes": "Opens a history row for each player suspended now; re-runnable" },
     "2026-12-30-suspension-conduct.sql": { "class": "S", "render": "full", "notes": "Code of Conduct items on ork_suspension; ADD COLUMN IF NOT EXISTS, DDL only, idempotent" },
     "2026-12-31-disciplinary-authority.sql": { "class": "S", "render": "full", "notes": "Disciplinary Authority on ork_suspension and ork_discipline; ADD COLUMN IF NOT EXISTS, DDL only, idempotent" },
-    "2026-12-31b-disciplinary-authority-officers.sql": { "class": "S", "render": "full", "notes": "authority_officers on ork_suspension and ork_discipline; ADD COLUMN IF NOT EXISTS, DDL only, idempotent" }
+    "2026-12-31b-disciplinary-authority-officers.sql": { "class": "S", "render": "full", "notes": "authority_officers on ork_suspension and ork_discipline; ADD COLUMN IF NOT EXISTS, DDL only, idempotent" },
+    "2026-12-31c-notes-suspensions-catch-up.sql": { "class": "PB", "render": "skip", "notes": "Brings copied notes and open suspension history in line with what the old code changed between the two backfill runs; run last after the deploy, re-runnable" }
   }
 }

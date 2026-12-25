@@ -147,7 +147,9 @@ Agreed: notes on parks and on companies, for officers. The rest is proposed.
   handover between officers of that park and roll up to its kingdom; Kingdom notes
   are hidden from the park. After a transfer the new kingdom reads them all, and can
   change the park's own notes, since the park now answers to it, but not the old
-  kingdom's. A park merge re-points the notes to the surviving park.
+  kingdom's. A park merge re-points the notes to the surviving park, and hands it
+  those the old park wrote elsewhere: its officers are gone, so without that nobody
+  at park level could change them. Kingdom notes stay with the kingdom that wrote them.
 - **Companies and households.** A unit has no park or kingdom, so a note belongs
   to the place it was written from: its origin's officers, and those above them,
   read it at its level. It does not spread to every park with a member. An author

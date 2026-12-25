@@ -32,14 +32,14 @@ window.orkConduct = (function () {
 		});
 	}
 	/* form is DisciplinaryAuthority::form(): those chosen, as stored, then who else is in office now. */
-	function drawOfficers(field, form) {
+	function drawOfficers(field, form, none) {
 		field.querySelectorAll('.dr-officers').forEach(function (box) {
 			var mine = function (o) { return o.value.indexOf(box.dataset.body + ':') === 0; };
 			var chosen = form.officers.filter(mine), values = chosen.map(function (o) { return o.value; });
 			var places = form.places.filter(mine);
 			box.textContent = '';
 			if (!places.length && !chosen.length) {
-				box.append(el('p', { className: 'ork-note-hint', textContent: 'Choose the player first.' }));
+				box.append(el('p', { className: 'ork-note-hint', textContent: none || 'Choose the player first.' }));
 				return;
 			}
 			chosen.forEach(function (o) { box.append(officerBox(o, true)); });
@@ -89,6 +89,35 @@ window.orkConduct = (function () {
 		});
 		return more;
 	}
+	/* ---- Messages, each beside the field it is about ---- */
+	function clearErrors(form) { form.querySelectorAll('.dr-field-error').forEach(function (p) { p.remove(); }); }
+	/* Put message after the field at, bring it into view and move there. */
+	function showError(at, message) {
+		var p = el('p', { className: 'ork-note-error dr-field-error', textContent: message });
+		p.setAttribute('role', 'alert');
+		at.after(p);
+		if (at.closest('form, .dr-modal-body').querySelector('.dr-field-error') !== p) { return; }
+		var control = at.matches('input, select, textarea') ? at : at.querySelector('input:not([hidden]):not(:disabled)');
+		if (control) { control.focus({ preventScroll: true }); }
+		(at.offsetHeight > 200 ? p : at).scrollIntoView({ block: 'center' });
+	}
+	/* Show a refusal from the server beside the field it is about. False when it is about neither. */
+	function place(form, message) {
+		var about = /Code of Conduct/.test(message) ? 'conduct' : (/Disciplinary Authority|officers? (who )?conducted|at most \d+ officers|find that office/.test(message) ? 'authority' : '');
+		var field = about && form.querySelector('.dr-code[data-cites=' + about + ']:not([hidden])');
+		if (field) { showError(field, message); }
+		return Boolean(field);
+	}
+
+	/* ---- The full wording of the Code ---- */
+	document.addEventListener('click', function (e) {
+		var b = e.target.closest && e.target.closest('.dr-wording');
+		if (!b) { return; }
+		var open = b.closest('fieldset').classList.toggle('dr-full');
+		b.setAttribute('aria-expanded', open);
+		b.textContent = open ? 'Hide the full wording' : 'Show the full wording';
+	});
+
 	function start() { document.querySelectorAll('.dr-code[data-form]').forEach(function (f) { drawOfficers(f, JSON.parse(f.dataset.form)); }); }
 	if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }
 
@@ -101,14 +130,23 @@ window.orkConduct = (function () {
 		if (field.dataset.form) { drawOfficers(field, form && form.places ? form : { officers: [], seats: [], places: [] }); }
 	}
 
-	/* Put what is chosen in form into data. Returns a message when an Other is ticked and empty. */
+	/* Put what is chosen in form into data. Shows what is missing beside its field and
+	   returns a message for beside the button, or '' when all is well. */
 	function read(form, data) {
-		var problem = '';
+		var wrong = false;
+		clearErrors(form);
+		function no(field, message) { showError(field, message); wrong = true; }
 		fields(form).forEach(function (field) {
+			var problem = '';
 			var p = parts(field), text = p.other.checked ? p.text.value.trim() : '';
 			data.delete(p.boxes[0].name);
 			p.boxes.forEach(function (b) { if (b.checked) { data.append(b.name, b.value); } });
 			data.set(p.text.name, text);
+			if (field.hidden) { return; }
+			if (field.disabled) {
+				if (field.dataset.cites === 'conduct') { no(field, 'This has not loaded yet. Wait a moment, or try again.'); }
+				return;
+			}
 			if (field.dataset.form) {
 				data.delete('AuthorityOfficers[]');
 				field.querySelectorAll('.dr-officers:not([hidden])').forEach(function (box) {
@@ -118,18 +156,58 @@ window.orkConduct = (function () {
 				});
 			}
 			if (p.other.checked && !text) {
-				problem = problem || field.querySelector('legend').textContent + ': fill in Other, or untick it.';
+				problem = problem || 'Fill in Other, or untick it.';
 			}
+			if (field.dataset.required && !p.other.checked && !Array.from(p.boxes).some(function (b) { return b.checked; })) {
+				problem = field.dataset.cites === 'conduct' ? 'Choose which part of the Code of Conduct this involves, or choose Other and say what.' : 'Choose who conducted this action, or choose Other and say who.';
+			}
+			if (problem) { no(field, problem); }
 		});
-		return problem;
+		return wrong ? 'Not saved yet. See what is marked in red above.' : '';
 	}
 
-	/* Show what a player's running suspension has. Hidden when the player is the viewer. */
+	function chosenOfficers(field) {
+		return Array.from(field.querySelectorAll('[name="AuthorityOfficers[]"]:checked')).map(function (b) { return { value: b.value, label: b.nextSibling.textContent }; });
+	}
+	function notice(form, message, retry) {
+		var old = form.querySelector('.dr-notice');
+		if (old) { old.remove(); }
+		if (!message) { return; }
+		var box = el('div', { className: 'dr-notice' + (retry ? ' dr-notice-bad' : '') });
+		box.setAttribute('role', retry ? 'alert' : 'status');
+		box.append(el('span', { textContent: message }));
+		if (retry) {
+			var b = el('button', { type: 'button', textContent: 'Try again' });
+			b.addEventListener('click', retry);
+			box.append(b);
+		}
+		fields(form)[0].before(box);
+	}
+
+	/* Empty the fields, for a form that is opened again. */
+	function reset(form) {
+		clearErrors(form);
+		notice(form, '');
+		form.dataset.fromSaved = '';
+		fields(form).forEach(function (field) { field.keptOfficers = []; set(field, [], ''); });
+	}
+
+	/* The player was chosen, or changed. One who is suspended already brings what that
+	   suspension says. Otherwise what the officer has chosen so far is kept, except officers
+	   of a place the new player does not belong to. Hidden when the player is the viewer. */
 	function load(form, uir, player, viewer) {
 		var asked = form.dataset.citesPlayer = String(player || '');
 		var own = Number(player) === Number(viewer), wait = asked !== '' && !own;
+		clearErrors(form);
+		notice(form, '');
+		// What is there now came from the last player's suspension, not from the officer.
+		if (form.dataset.fromSaved) { reset(form); }
 		fields(form).forEach(function (field) {
-			set(field, [], '');
+			if (field.dataset.form) {
+				var now = chosenOfficers(field);
+				if (now.length) { field.keptOfficers = now; }
+				drawOfficers(field, { officers: [], seats: [], places: [] }, wait ? 'Loading\u2026' : '');
+			}
 			field.hidden = own;
 			field.disabled = wait;
 		});
@@ -138,12 +216,42 @@ window.orkConduct = (function () {
 		fetch(uir + 'DisciplineAjax/suspension_cites/' + Number(player), { credentials: 'same-origin' })
 			.then(function (r) { return r.json(); })
 			.then(function (r) {
-				if (!current() || r.status !== 0) { return; }
-				fields(form).forEach(function (field) { set(field, r[field.dataset.cites].items, r[field.dataset.cites].other, r[field.dataset.cites]); });
+				if (!current()) { return; }
+				if (r.status !== 0) { throw new Error(r.error); }
+				var lost = [], replaced = false, fromSaved = false;
+				fields(form).forEach(function (field) {
+					var saved = r[field.dataset.cites], has = saved.items.length > 0 || saved.other !== '', p = parts(field);
+					var had = p.other.checked || Array.from(p.boxes).some(function (b) { return b.checked; });
+					// The server lets these stay blank only on a suspension from before they were asked for.
+					field.dataset.required = !r.running || has ? '1' : '';
+					field.disabled = false;
+					if (r.running && has) {
+						fromSaved = true;
+						replaced = replaced || had;
+						set(field, saved.items, saved.other, saved);
+					} else if (field.dataset.form) {
+						var kept = (field.keptOfficers || []).filter(function (o) {
+							return Number(o.value.split(':')[3]) !== Number(player) && saved.places.some(function (place) { return o.value.indexOf(place.value + ':') === 0; });
+						});
+						lost = (field.keptOfficers || []).filter(function (o) { return kept.indexOf(o) === -1; }).map(function (o) { return o.label; });
+						drawOfficers(field, { officers: kept, seats: saved.seats, places: saved.places });
+					}
+					field.keptOfficers = [];
+				});
+				form.dataset.fromSaved = fromSaved ? '1' : '';
+				if (replaced) {
+					notice(form, 'This player is already suspended, so what you chose was replaced with what that suspension says.');
+				} else if (lost.length) {
+					notice(form, 'You changed the player. Your choices were kept, except officers who do not go with this player: ' + lost.join(', ') + '.');
+				}
 			})
-			.catch(function () { /* the server refuses to blank what it holds */ })
-			.then(function () { if (current()) { fields(form).forEach(function (field) { field.disabled = false; }); } });
+			.catch(function () {
+				if (!current()) { return; }
+				// Left disabled: a blank form would look as if nothing had been saved.
+				fields(form).forEach(function (field) { if (field.dataset.form) { drawOfficers(field, { officers: [], seats: [], places: [] }, 'Not loaded.'); } });
+				notice(form, 'The Code of Conduct and Disciplinary Authority could not be loaded. If this keeps happening, log in again.', function () { load(form, uir, player, viewer); });
+			});
 	}
 
-	return { read: read, load: load };
+	return { read: read, load: load, reset: reset, showError: showError, clearErrors: clearErrors, place: place };
 })();

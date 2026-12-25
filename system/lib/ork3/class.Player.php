@@ -7,6 +7,8 @@ class Player extends Ork3
     public const REC_RESOLUTION_GRANTED   = 'granted';
     public const REC_RESOLUTION_DISMISSED = 'dismissed';
 
+    private const SUSPENSION_NOT_SAVED = 'The suspension could not be saved. Nothing was changed. Please try again.';
+
     public function __construct()
     {
         parent::__construct();
@@ -2584,6 +2586,11 @@ class Player extends Ork3
                     return ProcessingError('The merge was stopped before the player was removed: memories could not be moved.');
                 }
             }
+            if (!$this->together(fn () => Ork3::$Lib->suspension->mergePlayer($_lf, $_lt)
+                && Ork3::$Lib->discipline->mergePlayer($_lf, $_lt)
+                && Ork3::$Lib->note->mergePlayer($_lf, $_lt))) {
+                return ProcessingError('The merge was stopped before the player was removed: officer notes and disciplinary records could not be moved.');
+            }
 
             $sql = "DELETE FROM
 						" . DB_PREFIX . "attendance
@@ -2600,10 +2607,6 @@ class Player extends Ork3
             $this->db->query($sql);
             $sql = "update " . DB_PREFIX ."event set mundane_id = '" . mysql_real_escape_string($toMundane['id']) . "' where mundane_id = '" . mysql_real_escape_string($fromMundane['id']) . "'";
             $this->db->query($sql);
-            if (!Ork3::$Lib->suspension->mergePlayer((int) $fromMundane['id'], (int) $toMundane['id'])
-                || !Ork3::$Lib->discipline->mergePlayer((int) $fromMundane['id'], (int) $toMundane['id'])) {
-                return ProcessingError('The merge was stopped before the player was removed: disciplinary records could not be moved.');
-            }
             $sql = "delete from " . DB_PREFIX ."mundane where mundane_id = '" . mysql_real_escape_string($fromMundane['id']) . "'";
             $this->db->query($sql);
             $sql = "update " . DB_PREFIX ."officer set mundane_id = '" . mysql_real_escape_string($toMundane['id']) . "' where mundane_id = '" . mysql_real_escape_string($fromMundane['id']) . "'";
@@ -2620,7 +2623,6 @@ class Player extends Ork3
             $this->db->query($sql);
             $sql = "update " . DB_PREFIX ."unit_mundane set mundane_id = '" . mysql_real_escape_string($toMundane['id']) . "' where mundane_id = '" . mysql_real_escape_string($fromMundane['id']) . "'";
             $this->db->query($sql);
-            Ork3::$Lib->note->mergePlayer((int) $fromMundane['id'], (int) $toMundane['id']);
             $sql = "update " . DB_PREFIX ."mundane_note set mundane_id = '" . mysql_real_escape_string($toMundane['id']) . "' where mundane_id = '" . mysql_real_escape_string($fromMundane['id']) . "'";
             $this->db->query($sql);
             $sql = "DELETE FROM " . DB_PREFIX . "event_rsvp
@@ -2817,9 +2819,9 @@ class Player extends Ork3
         }
     }
 
-    public function _ClearSuspensions()
+    public function _ClearSuspensions(): bool
     {
-        Ork3::$Lib->suspension->expire();
+        return Ork3::$Lib->suspension->expire();
     }
 
     /**
@@ -2861,7 +2863,9 @@ class Player extends Ork3
             return InvalidParameter();
         }
 
-        $this->_ClearSuspensions();
+        if (!$this->_ClearSuspensions()) {
+            return ProcessingError(self::SUSPENSION_NOT_SAVED);
+        }
 
         if ($request['MundaneId'] == 1) {
             Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $request['MundaneId'], null);
@@ -2894,8 +2898,15 @@ class Player extends Ork3
             $this->mundane->suspended = $request['Suspended'];
             if (!$request['Suspended']) {
                 $mid_safe = (int)$this->mundane->mundane_id;
-                $this->db->query("UPDATE " . DB_PREFIX . "mundane SET suspended = 0, suspended_by_id = NULL, suspended_at = NULL, suspended_until = NULL, suspension = NULL, suspension_propagates = 1 WHERE mundane_id = {$mid_safe}");
-                Ork3::$Lib->suspension->sync($mid_safe, (int)$mundane_id);
+                $lifted = $this->together(function () use ($mid_safe, $mundane_id): bool {
+                    $this->db->Clear();
+
+                    return $this->db->ExecuteChecked("UPDATE " . DB_PREFIX . "mundane SET suspended = 0, suspended_by_id = NULL, suspended_at = NULL, suspended_until = NULL, suspension = NULL, suspension_propagates = 1 WHERE mundane_id = {$mid_safe}")
+                        && Ork3::$Lib->suspension->sync($mid_safe, (int)$mundane_id);
+                });
+                if (!$lifted) {
+                    return ProcessingError(self::SUSPENSION_NOT_SAVED);
+                }
                 Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $request['MundaneId'], $prior_suspension);
                 return;
             } else {
@@ -2909,7 +2920,16 @@ class Player extends Ork3
                 }
                 $this->mundane->suspension_propagates = isset($request['SuspensionPropagates']) ? (int)(bool)$request['SuspensionPropagates'] : 1;
             }
-            $this->mundane->save();
+            // The player, the history and what was cited are saved together, or not at all.
+            $saved = $this->together(function () use ($request, $cited, $mundane_id): bool {
+                $this->mundane->save();
+
+                return Ork3::$Lib->suspension->sync((int)$request['MundaneId'], (int)$mundane_id)
+                    && ($cited === [] || Ork3::$Lib->suspension->cite((int)$request['MundaneId'], $cited, (int)$mundane_id));
+            });
+            if (!$saved) {
+                return ProcessingError(self::SUSPENSION_NOT_SAVED);
+            }
             $post_suspension = [
                 'Suspended'            => (int)$this->mundane->suspended,
                 'SuspendedById'        => $this->mundane->suspended_by_id,
@@ -2918,10 +2938,6 @@ class Player extends Ork3
                 'SuspensionPropagates' => (int)$this->mundane->suspension_propagates,
             ];
             Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $request['MundaneId'], $prior_suspension, $post_suspension);
-            Ork3::$Lib->suspension->sync((int)$request['MundaneId'], (int)$mundane_id);
-            if ($cited !== [] && !Ork3::$Lib->suspension->cite((int)$request['MundaneId'], $cited, (int)$mundane_id)) {
-                return ProcessingError('The suspension was saved, but not the Code of Conduct items and Disciplinary Authority. Edit it to try again.');
-            }
         } else {
             return NoAuthorization();
         }

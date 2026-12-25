@@ -279,7 +279,7 @@ final class DisciplineTest extends TestCase
 
     private function said(array $cites): array
     {
-        return array_map(fn ($c) => ['items' => $c['items'], 'other' => $c['other']], $cites);
+        return array_map(fn ($c) => ['items' => $c['items'], 'other' => $c['other']], array_diff_key($cites, ['running' => 1]));
     }
 
     /** How the form names an officer. */
@@ -468,6 +468,148 @@ final class DisciplineTest extends TestCase
         $pdo->exec($sql);
         $pdo->exec($sql);
         $this->assertSame(['Public words'], array_column($this->history(), 'Reason'));
+    }
+
+    /** Refuse writes to rows of $table that match $when for as long as $work runs. */
+    private function refusing(string $event, string $table, string $when, callable $work): mixed
+    {
+        $pdo = $this->fixture->pdo();
+        $pdo->exec('DROP TRIGGER IF EXISTS test_refuse');
+        $pdo->exec("CREATE TRIGGER test_refuse BEFORE $event ON " . DB_PREFIX . "$table FOR EACH ROW
+                    IF $when THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused by the test'; END IF");
+        set_error_handler(fn () => true);
+        try {
+            return $work();
+        } finally {
+            restore_error_handler();
+            $pdo->exec('DROP TRIGGER test_refuse');
+        }
+    }
+
+    public function test_a_change_is_saved_with_its_history_entry_or_not_at_all(): void
+    {
+        $id = $this->mustCreate('king', ['Level' => self::KINGDOM, 'Involved' => [$this->uid['other']]]);
+        $this->refusing('INSERT', 'discipline_entry', "NEW.discipline_id = $id", function () use ($id) {
+            $this->assertNotSame(0, $this->d()->update($this->uid['king'], ['DisciplineId' => $id, 'RecordStatus' => 'closed'])['Status']);
+            $this->assertNotSame(0, $this->d()->involve($this->uid['king'], ['DisciplineId' => $id, 'InvolvedId' => $this->uid['other'], 'Remove' => 1])['Status']);
+            $this->assertNotSame(0, $this->d()->involve($this->uid['king'], ['DisciplineId' => $id, 'InvolvedId' => $this->uid['newpark']])['Status']);
+        });
+        $this->assertSame('open', $this->record('king')['Status']);
+        $this->assertSame([$this->uid['other']], array_keys($this->record('king')['Involved']));
+        $this->assertCount(1, $this->record('king')['Entries']);
+        $this->assertSame(0, $this->d()->update($this->uid['king'], ['DisciplineId' => $id, 'RecordStatus' => 'closed'])['Status'], 'and works again after');
+        $this->assertSame('closed', $this->record('king')['Status']);
+    }
+
+    public function test_a_suspension_and_its_history_are_saved_together_or_not_at_all(): void
+    {
+        $suspended = fn () => (int) $this->fixture->value('mundane', 'suspended', "mundane_id = {$this->player}");
+        $mine      = "NEW.mundane_id = {$this->player}";
+        $cites     = ['ConductItems' => [1]];
+
+        $r = $this->refusing('INSERT', 'suspension', $mine, fn () => $this->setSuspension('king', $this->player, $cites));
+        $this->assertNotSame(0, $r['Status']);
+        $this->assertSame([0, []], [$suspended(), $this->history()]);
+
+        $this->assertNull($this->setSuspension('king', $this->player, $cites));
+        $r = $this->refusing('UPDATE', 'suspension', $mine, fn () => $this->setSuspension('king', $this->player, null, ['Suspended' => 0]));
+        $this->assertNotSame(0, $r['Status'], 'a lift that is not in the history is not reported as done');
+        $this->assertSame([1, ''], [$suspended(), $this->history()[0]['EndedHow']]);
+
+        // One that runs out keeps its end date until the history is written, so a later run can finish.
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "mundane SET suspended_until = '2026-12-02' WHERE mundane_id = {$this->player}");
+        $this->assertFalse($this->refusing('UPDATE', 'suspension', $mine, fn () => Ork3::$Lib->suspension->expire()));
+        $this->assertSame([1, ''], [$suspended(), $this->history()[0]['EndedHow']]);
+        $this->assertTrue(Ork3::$Lib->suspension->expire());
+        $this->assertSame([0, 'expired'], [$suspended(), $this->history()[0]['EndedHow']]);
+    }
+
+    public function test_a_suspension_that_ran_out_is_not_shown_as_active_or_offered_again(): void
+    {
+        $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => [1]]));
+        $this->assertTrue($this->cites()['running']);
+        $over = fn () => $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "mundane SET suspended_until = '2026-12-02' WHERE mundane_id = {$this->player}");
+        $over();
+        $this->assertSame(['expired', '2026-12-02'], array_map(fn ($k) => $this->d()->forPlayer($this->uid['king'], $this->player)['Suspensions'][0][$k], ['EndedHow', 'EndedOn']));
+
+        $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => [2]]));
+        $over();
+        $cites = $this->cites();
+        $this->assertSame([false, [], []], [$cites['running'], $cites['conduct']['items'], $cites['authority']['items']]);
+    }
+
+    public function test_a_legends_records_are_locked_to_officers_who_may_not_manage_them(): void
+    {
+        $legend = $this->fixture->addPlayer($this->newPark, 'legend', 2020)['mundane_id'];
+        $this->uid['legend'] = $legend;
+        $id = $this->mustCreate('newking', ['MundaneId' => $legend, 'Level' => self::KINGDOM]);
+        // Opened by the old kingdom, before the player moved and became a Legend.
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "discipline SET origin_park_id = {$this->park}, origin_kingdom_id = {$this->kingdom} WHERE discipline_id = $id");
+        foreach ([
+            'update'  => ['RecordStatus' => 'closed'],
+            'involve' => ['InvolvedId' => $this->uid['other']],
+            'remove'  => ['Reason' => 'x'],
+        ] as $action => $request) {
+            $r = $this->d()->$action($this->uid['king'], $request + ['DisciplineId' => $id]);
+            $this->assertSame(Legend::REFUSED, $r['Detail'], $action);
+        }
+        $this->assertFalse($this->d()->forPlayer($this->uid['king'], $legend)['CanAdd']);
+        $this->assertSame(0, $this->d()->remove($this->uid['admin'], ['DisciplineId' => $id, 'Reason' => 'x'])['Status']);
+    }
+
+    public function test_a_park_merge_hands_the_parks_records_to_the_surviving_park(): void
+    {
+        $pdo = $this->fixture->pdo();
+        $pdo->exec("SET SESSION sql_mode = ''");
+        $pdo->exec('INSERT INTO ' . DB_PREFIX . "park (kingdom_id, name, abbreviation, active) VALUES ({$this->kingdom}, 'Merge Test Park', 'MT', 'Active')");
+        $old = (int) $pdo->lastInsertId();
+        try {
+            $this->move($old, $this->kingdom);
+            $parks = $this->mustCreate('king', ['Title' => 'of the park']);
+            $kings = $this->mustCreate('king', ['Title' => 'of the kingdom', 'Level' => self::KINGDOM]);
+            $note  = (new Player())->AddNote(['Token' => $this->tokens['king'], 'MundaneId' => $this->player, 'Note' => 'n', 'Description' => '', 'Date' => '2026-12-01', 'DateComplete' => '', 'Level' => Note::LEVEL_PARK]);
+            $this->assertSame(0, $note['Status'], (string) json_encode($note));
+
+            $r = (new Park())->MergeParks(['Token' => $this->tokens['admin'], 'FromParkId' => $old, 'ToParkId' => $this->newPark]);
+            $this->assertSame(0, $r['Status'], (string) json_encode($r));
+            foreach (['discipline' => "discipline_id = $parks", 'note' => "mundane_id = {$this->player}"] as $table => $where) {
+                $this->assertSame(
+                    [$this->newPark, $this->newKingdom],
+                    [(int) $this->fixture->value($table, 'origin_park_id', $where), (int) $this->fixture->value($table, 'origin_kingdom_id', $where)],
+                    $table
+                );
+            }
+            $this->assertSame($this->kingdom, (int) $this->fixture->value('discipline', 'origin_kingdom_id', "discipline_id = $kings"), 'a kingdom keeps its own');
+            $this->assertSame(0, $this->d()->update($this->uid['newpark'], ['DisciplineId' => $parks, 'RecordStatus' => 'closed'])['Status']);
+        } finally {
+            $pdo->exec('DELETE FROM ' . DB_PREFIX . "note WHERE mundane_id = {$this->player}");
+            $pdo->exec('DELETE FROM ' . DB_PREFIX . "park WHERE park_id = $old");
+        }
+    }
+
+    public function test_the_catch_up_ends_what_was_lifted_on_the_old_code(): void
+    {
+        $pdo   = $this->fixture->pdo();
+        $sql   = (string) file_get_contents(__DIR__ . '/../../db-migrations/2026-12-31c-notes-suspensions-catch-up.sql');
+        $table = DB_PREFIX . 'mundane';
+        $this->suspend();
+        $this->suspend([], $this->uid['other']);
+        $pdo->exec("UPDATE $table SET suspended = 0, suspended_until = NULL, suspension = NULL WHERE mundane_id = {$this->player}");
+        $pdo->exec("UPDATE $table SET suspension = 'Reworded', suspended_until = '2098-01-01' WHERE mundane_id = {$this->uid['other']}");
+        foreach ([1, 2] as $run) {
+            $this->runScript($sql);
+        }
+        $this->assertSame(['lifted'], array_column($this->history(), 'EndedHow'));
+        $running = $this->history($this->uid['other'])[0];
+        $this->assertSame(['', 'Reworded', '2098-01-01'], [$running['EndedHow'], $running['Reason'], $running['PlannedUntil']]);
+    }
+
+    /** One statement at a time, so an error in a later one is not lost. */
+    private function runScript(string $sql): void
+    {
+        foreach (array_filter(array_map('trim', explode(';', (string) preg_replace('/^--.*$/m', '', $sql)))) as $statement) {
+            $this->fixture->pdo()->exec($statement);
+        }
     }
 
     public function test_nothing_reaches_the_public_api(): void

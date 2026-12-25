@@ -15301,7 +15301,17 @@ function setupPronounPicker(cfg) {
         if (overlay) { overlay.classList.add('pn-open'); document.body.style.overflow = 'hidden'; }
         pnSetNoteLevels(noteData ? noteData.levels : PnConfig.noteLevels, noteData ? noteData.level : null);
         pnValidateNoteForm();
+        noteAtOpen = pnNoteText();
     };
+
+    // The text as the form opened, to tell whether closing it would lose any.
+    var noteAtOpen = '';
+    function pnNoteText() {
+        return ['pn-note-title', 'pn-note-desc'].map(function(id) { return $.trim($('#' + id).val()); }).join('\n');
+    }
+    function pnMayCloseNote() {
+        return pnNoteText() === noteAtOpen || window.confirm('You have not saved this note. Close and lose what you typed?');
+    }
 
     function pnCloseAddNoteModal() {
         var overlay = gid('pn-addnote-overlay');
@@ -15310,9 +15320,10 @@ function setupPronounPicker(cfg) {
 
     $(document).ready(function() {
         // Close
-        $(document).on('click', '#pn-addnote-close-btn, #pn-addnote-cancel', function() { pnCloseAddNoteModal(); });
+        $(document).on('click', '#pn-addnote-cancel', function() { pnCloseAddNoteModal(); });
+        $(document).on('click', '#pn-addnote-close-btn', function() { if (pnMayCloseNote()) pnCloseAddNoteModal(); });
         $(document).on('click', '#pn-addnote-overlay', function(e) {
-            if ($(e.target).is('#pn-addnote-overlay')) pnCloseAddNoteModal();
+            if ($(e.target).is('#pn-addnote-overlay') && pnMayCloseNote()) pnCloseAddNoteModal();
         });
 
         $(document).on('input change', '#pn-note-title, #pn-note-date, #pn-note-level', pnValidateNoteForm);

@@ -1002,13 +1002,32 @@ class Note extends Ork3
     }
 
     /**
-     * Move the notes on a park or unit when it is merged into another. Origins stay, so
-     * whoever wrote a note can still read it. Joins the caller's transaction.
+     * Move the notes on a park or unit when it is merged into another. Joins the caller's
+     * transaction. Where they were written from is moved by mergePark(), for a park.
      */
     public function mergePlace(string $type, int $from, int $to): bool
     {
         return in_array($type, self::PLACES, true)
             && $this->write('UPDATE ' . DB_PREFIX . "note SET subject_id = $to WHERE subject_type = '$type' AND subject_id = $from", []);
+    }
+
+    /**
+     * SQL that hands what park $from wrote to the park it was merged into, whose kingdom is
+     * $kingdomId. Park-level rows and below go with the park. A kingdom-level row belongs to
+     * the kingdom that wrote it, so only the park's name on it changes, and only within that
+     * kingdom. $table has the origin columns and level.
+     */
+    public static function originSql(string $table, int $from, int $to, int $kingdomId): string
+    {
+        return 'UPDATE ' . DB_PREFIX . $table . " SET origin_park_id = $to, origin_kingdom_id = $kingdomId
+                 WHERE origin_park_id = $from AND (level <= " . self::LEVEL_PARK . " OR origin_kingdom_id = $kingdomId)";
+    }
+
+    /** Park $from was merged into $to: move the notes on it, and hand over those written from it, wherever they are. */
+    public function mergePark(int $from, int $to, int $kingdomId): bool
+    {
+        return $this->mergePlace(self::ON_PARK, $from, $to)
+            && $this->write(self::originSql('note', $from, $to, $kingdomId), []);
     }
 
     /** Re-point every note when player $from is merged into $to. */

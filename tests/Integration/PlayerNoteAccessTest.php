@@ -606,6 +606,66 @@ final class PlayerNoteAccessTest extends TestCase
         $this->assertSame([['follows', $this->uid['newpark']]], array_map(fn ($n) => [$n['Note'], $n['EnteredById']], $notes));
     }
 
+    public function test_a_merge_stops_when_the_notes_cannot_be_moved(): void
+    {
+        $this->mustAdd('park', 'stays', self::PARK);
+        $pdo = $this->fixture->pdo();
+        $pdo->exec('DROP TRIGGER IF EXISTS test_refuse');
+        $pdo->exec('CREATE TRIGGER test_refuse BEFORE UPDATE ON ' . DB_PREFIX . "note FOR EACH ROW
+                    IF OLD.mundane_id = {$this->player} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused by the test'; END IF");
+        set_error_handler(fn () => true);
+        try {
+            $r = (new Player())->MergePlayer(['Token' => $this->tokens['admin'], 'FromMundaneId' => $this->player, 'ToMundaneId' => $this->uid['stranger']]);
+        } finally {
+            restore_error_handler();
+            $pdo->exec('DROP TRIGGER test_refuse');
+        }
+        $this->assertNotSame(0, $r['Status']);
+        $this->assertSame(1, $this->fixture->count('mundane', "mundane_id = {$this->player}"), 'the player is still there');
+        $this->assertSame(['stays'], $this->reads('park'));
+    }
+
+    public function test_the_audit_log_hides_a_merged_accounts_notes(): void
+    {
+        $this->mustAdd('king', 'about a duplicate', self::KINGDOM);
+        $rows = fn () => Ork3::$Lib->dangeraudit->ListAuditLog([
+            'Start' => date('Y-m-d', strtotime('-1 day')), 'End' => date('Y-m-d', strtotime('+1 day')), 'Page' => 1, 'PerPage' => 100,
+            'EntityId' => $this->player, 'MethodCall' => 'Player::AddNote', 'ViewerId' => $this->uid['admin'],
+        ])['rows'];
+        $this->assertCount(1, $rows(), 'an admin reads it while it is about someone else');
+        $r = (new Player())->MergePlayer(['Token' => $this->tokens['admin'], 'FromMundaneId' => $this->player, 'ToMundaneId' => $this->uid['admin']]);
+        $this->assertSame(0, $r['Status'] ?? null, (string) json_encode($r));
+        $this->assertCount(0, $rows());
+    }
+
+    public function test_the_catch_up_follows_old_notes_changed_before_the_deploy(): void
+    {
+        $pdo = $this->fixture->pdo();
+        $old = DB_PREFIX . 'mundane_note';
+        $run = function (string $file) use ($pdo): void {
+            $sql = (string) preg_replace('/^--.*$/m', '', (string) file_get_contents(ORK3_ROOT . "/db-migrations/$file.sql"));
+            foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
+                $pdo->exec($statement);
+            }
+        };
+        $pdo->exec("SET SESSION sql_mode = ''");
+        try {
+            foreach (['deleted', 'edited', 'edited here too', 'same'] as $title) {
+                $pdo->exec("INSERT INTO $old (mundane_id, note, description, given_by, date, date_complete) VALUES ({$this->player}, '$title', 'd', '', '2020-02-03', '')");
+            }
+            $run('2026-12-26b-officer-notes-backfill');
+            $pdo->exec("DELETE FROM $old WHERE mundane_id = {$this->player} AND note = 'deleted'");
+            $pdo->exec("UPDATE $old SET note = 'corrected' WHERE mundane_id = {$this->player} AND note LIKE 'edited%'");
+            $pdo->exec('UPDATE ' . DB_PREFIX . "note SET editor_id = {$this->uid['park']} WHERE mundane_id = {$this->player} AND title = 'edited here too'");
+            $run('2026-12-26b-officer-notes-backfill');
+            $run('2026-12-31c-notes-suspensions-catch-up');
+            $run('2026-12-31c-notes-suspensions-catch-up');
+            $this->assertEqualsCanonicalizing(['corrected', 'edited here too', 'same'], $this->reads('park'));
+        } finally {
+            $pdo->exec("DELETE FROM $old WHERE mundane_id = {$this->player}");
+        }
+    }
+
     public function test_the_backfill_copies_old_notes_once_and_guesses_nothing(): void
     {
         $pdo = $this->fixture->pdo();

@@ -7,7 +7,7 @@
 	var uir = root.dataset.uir;
 
 	function post(action, data, box, done) {
-		var error = box.querySelector('.ork-note-error');
+		var error = box.querySelector('.ork-note-error:not(.dr-field-error)');
 		var buttons = box.querySelectorAll('button');
 		function busy(on) { buttons.forEach(function (b) { b.disabled = on; }); }
 		error.textContent = '';
@@ -20,7 +20,8 @@
 			})
 			.catch(function (e) {
 				busy(false);
-				error.textContent = e instanceof SyntaxError || e instanceof TypeError ? 'That could not be saved. Check your connection and try again.' : e.message;
+				var message = e instanceof SyntaxError || e instanceof TypeError ? 'That could not be saved. Check your connection and try again.' : e.message;
+				error.textContent = box.matches('form') && window.orkConduct.place(box, message) ? 'Not saved yet. See what is marked in red above.' : message;
 			});
 	}
 	function reloadAt(id) {
@@ -49,12 +50,18 @@
 		}
 	});
 
+	// From "Open a disciplinary record" after a suspension was saved.
+	if (location.hash === '#new-record' && document.getElementById('dr-new')) {
+		history.replaceState(null, '', location.pathname + location.search);
+		root.querySelector('[data-open=dr-new]').click();
+	}
+
 	root.addEventListener('submit', function (e) {
 		e.preventDefault();
 		var form = e.target, data = new FormData(form);
 		var problem = window.orkConduct.read(form, data);
 		if (problem) {
-			form.querySelector('.ork-note-error').textContent = problem;
+			form.querySelector('.ork-note-error:not(.dr-field-error)').textContent = problem;
 			return;
 		}
 		post(form.dataset.action, data, form, function (r) {

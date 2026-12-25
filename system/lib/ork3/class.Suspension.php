@@ -19,42 +19,46 @@ class Suspension extends Ork3
         return (bool) $ok;
     }
 
-    /** End every suspension whose last day has passed. */
-    public function expire(): void
+    /** End every suspension whose last day has passed, or only $mundaneId's. */
+    public function expire(int $mundaneId = 0): bool
     {
-        $this->run('UPDATE ' . DB_PREFIX . 'suspension s JOIN ' . DB_PREFIX . "mundane m ON m.mundane_id = s.mundane_id
+        $over = self::OVER . ($mundaneId > 0 ? " AND m.mundane_id = $mundaneId" : '');
+
+        // Both or neither: with the player's end date gone, no later run could find the row.
+        return $this->together(fn () => $this->run('UPDATE ' . DB_PREFIX . 'suspension s JOIN ' . DB_PREFIX . "mundane m ON m.mundane_id = s.mundane_id
                        SET s.ended_how = 'expired', s.ended_on = m.suspended_until
-                     WHERE s.ended_how = '' AND " . self::OVER);
-        $this->run('UPDATE ' . DB_PREFIX . 'mundane m
+                     WHERE s.ended_how = '' AND " . $over)
+            && $this->run('UPDATE ' . DB_PREFIX . 'mundane m
                        SET m.suspended = 0, m.suspended_by_id = NULL, m.suspended_at = NULL, m.suspended_until = NULL,
                            m.suspension = NULL, m.suspension_propagates = 1
-                     WHERE ' . self::OVER);
+                     WHERE ' . $over));
     }
 
     /**
      * Bring a player's history in line with ork_mundane after it changed: open a row for a
-     * new suspension, update the open one for an edit, close it when lifted.
+     * new suspension, update the open one for an edit, close it when lifted. False when
+     * the history could not be saved.
      */
-    public function sync(int $mundaneId, int $actorId): void
+    public function sync(int $mundaneId, int $actorId): bool
     {
         $this->db->Clear();
         $rs = $this->db->DataSet('SELECT m.suspended, s.suspension_id FROM ' . DB_PREFIX . 'mundane m
               LEFT JOIN ' . DB_PREFIX . "suspension s ON s.mundane_id = m.mundane_id AND s.ended_how = ''
              WHERE m.mundane_id = $mundaneId ORDER BY s.suspension_id DESC LIMIT 1");
         if (!$rs || !$rs->Next()) {
-            return;
+            return false;
         }
         $suspended = (int) $rs->suspended === 1;
         $openId    = (int) $rs->suspension_id;
         if (!$suspended) {
-            $this->run('UPDATE ' . DB_PREFIX . "suspension SET ended_how = 'lifted', ended_on = CURDATE(), ended_by_id = $actorId WHERE mundane_id = $mundaneId AND ended_how = ''");
-            return;
+            return $this->run('UPDATE ' . DB_PREFIX . "suspension SET ended_how = 'lifted', ended_on = CURDATE(), ended_by_id = $actorId WHERE mundane_id = $mundaneId AND ended_how = ''");
         }
         $now = "IFNULL(m.suspension, '') AS reason, IF(YEAR(m.suspended_at) = 0, NULL, m.suspended_at) AS started_on,
                 IF(YEAR(m.suspended_until) = 0, NULL, m.suspended_until) AS planned_until,
                 IFNULL(m.suspension_propagates, 1) AS propagates, IFNULL(m.suspended_by_id, 0) AS imposed_by_id
                 FROM " . DB_PREFIX . "mundane m WHERE m.mundane_id = $mundaneId";
-        $this->run($openId > 0
+
+        return $this->run($openId > 0
             ? 'UPDATE ' . DB_PREFIX . "suspension s JOIN (SELECT $now) n
                   SET s.reason = n.reason, s.started_on = n.started_on, s.planned_until = n.planned_until,
                       s.propagates = n.propagates, s.imposed_by_id = n.imposed_by_id
@@ -134,10 +138,10 @@ class Suspension extends Ork3
      */
     public function mergePlayer(int $from, int $to): bool
     {
-        $this->expire();
         $m = DB_PREFIX . 'mundane';
 
-        return $this->run('UPDATE ' . DB_PREFIX . "suspension s JOIN $m t ON t.mundane_id = $to AND t.suspended = 1
+        return $this->expire()
+            && $this->run('UPDATE ' . DB_PREFIX . "suspension s JOIN $m t ON t.mundane_id = $to AND t.suspended = 1
                               SET s.ended_how = 'merged', s.ended_on = CURDATE()
                             WHERE s.mundane_id = $from AND s.ended_how = ''")
             && $this->run("UPDATE $m t JOIN $m f ON f.mundane_id = $from AND f.suspended = 1

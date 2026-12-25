@@ -8,7 +8,10 @@ $susLabel = function ($s) {
 };
 $susById = array_column($D['Suspensions'], null, 'SuspensionId');
 
+// The suspension running now, which a new record is most likely about.
+$running   = (int)(array_column($D['Suspensions'], 'SuspensionId', 'EndedHow')[''] ?? 0);
 $codeField = function (array $conductItems, string $conductOther) {
+    $conductRequired = true;
     include __DIR__ . '/_conduct_field.tpl';
 };
 $byField = function (?array $authorityForm) use ($D) {
@@ -50,7 +53,7 @@ $foot = function (string $save) { ?>
 		<input type="hidden" name="MundaneId" value="<?= $D['MundaneId'] ?>">
 		<label for="dr-new-title">Title</label>
 		<input type="text" id="dr-new-title" name="Title" maxlength="200" required>
-		<?php $codeField([], ''); $entryFields('dr-new'); $susField('dr-new', 0); $byField($D['NewForm']); ?>
+		<?php $codeField([], ''); $entryFields('dr-new'); $susField('dr-new', $running); $byField($D['NewForm']); ?>
 		<label for="dr-new-level">Who can see it</label>
 		<select id="dr-new-level" name="Level" style="margin-bottom:12px"><?php foreach ($D['Levels'] as $l => $label): ?><option value="<?= $l ?>"><?= drE($label) ?></option><?php endforeach; ?></select>
 		<label for="dr-new-who">Others involved (optional)</label>
@@ -64,7 +67,7 @@ $foot = function (string $save) { ?>
 
 	<h2>Records</h2>
 	<?php if ($D['Records'] === []): ?><div class="dr-card">No records.</div><?php endif; ?>
-	<?php foreach ($D['Records'] as $r): $id = 'dr-' . $r['DisciplineId']; $canEdit = $r['CanManage'] && $D['CanAdd']; $closed = $r['Status'] === 'closed'; ?>
+	<?php foreach ($D['Records'] as $r): $id = 'dr-' . $r['DisciplineId']; $canEdit = $r['CanManage'] && $D['CanAdd']; $canRemove = $r['CanRemove'] && $D['CanAdd']; $closed = $r['Status'] === 'closed'; ?>
 	<section class="dr-card" id="record-<?= $r['DisciplineId'] ?>">
 		<div class="dr-top">
 			<h3><?= drE($r['Title']) ?></h3>
@@ -91,15 +94,15 @@ $foot = function (string $save) { ?>
 			</li>
 			<?php endforeach; ?>
 		</ol>
-		<?php if ($D['CanAdd'] || $r['CanRemove']): ?>
+		<?php if ($D['CanAdd']): ?>
 		<div class="dr-acts">
-			<?php if ($D['CanAdd']): ?><button type="button" data-open="<?= $id ?>-entry">Add entry</button><?php endif; ?>
+			<button type="button" data-open="<?= $id ?>-entry">Add entry</button>
 			<?php if ($canEdit): ?>
 			<button type="button" data-open="<?= $id ?>-edit">Edit details</button>
 			<button type="button" data-open="<?= $id ?>-people">Others involved</button>
 			<button type="button" data-post="update" data-fields="<?= drE(json_encode(['DisciplineId' => $r['DisciplineId'], 'RecordStatus' => $closed ? 'open' : 'closed'])) ?>"><?= $closed ? 'Reopen' : 'Close' ?> record</button>
 			<?php endif; ?>
-			<?php if ($r['CanRemove']): ?><button type="button" class="dr-danger" data-open="<?= $id ?>-remove">Remove</button><?php endif; ?>
+			<?php if ($canRemove): ?><button type="button" class="dr-danger" data-open="<?= $id ?>-remove">Remove</button><?php endif; ?>
 		</div>
 		<p class="ork-note-error" role="alert"></p>
 		<?php endif; ?>
@@ -130,7 +133,7 @@ $foot = function (string $save) { ?>
 			<div class="ork-note-btns"><button type="button" class="dr-cancel">Done</button></div>
 		</div>
 		<?php endif; ?>
-		<?php if ($r['CanRemove']): ?>
+		<?php if ($canRemove): ?>
 		<form class="dr-form ork-note-form" id="<?= $id ?>-remove" data-action="remove" hidden>
 			<input type="hidden" name="DisciplineId" value="<?= $r['DisciplineId'] ?>">
 			<label for="<?= $id ?>-reason">Why is this record being removed?</label>

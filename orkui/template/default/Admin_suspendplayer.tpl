@@ -90,6 +90,11 @@
 			}
 		});
 		
+		// The server checks all of this too; here it is said beside the field. Nothing is needed to restore a player.
+		$( '.form-container' ).on('submit', function(e) {
+			if (!this.elements.Suspended.checked && orkConduct.read(this, new FormData(this))) { e.preventDefault(); }
+		});
+
 		$( '#SuspendedAt' ).datepicker({dateFormat: 'yy-mm-dd'});
 		$( '#SuspendedUntil' ).datepicker({dateFormat: 'yy-mm-dd'});
 	});
@@ -99,7 +104,8 @@
 <style>
 	/* This form is a two-column table; stop its nowrap reaching the field. */
 	.form-container .sp-conduct .dr-code { max-width: 560px; min-width: 0; white-space: normal; }
-	.form-container .sp-conduct .dr-check { width: auto; white-space: normal; }
+	.form-container .sp-conduct .dr-check, .form-container .sp-conduct .dr-notice span, .form-container .sp-conduct .dr-check span { width: auto; white-space: normal; }
+	.form-container .sp-conduct .dr-notice { max-width: 560px; }
 	.form-container .sp-conduct .dr-officers { width: auto; }
 </style>
 <div class='info-container'>
@@ -141,7 +147,7 @@
 			<?php
 				$conductItems = array_flip(array_map('intval', (array)($_POST['ConductItems'] ?? [])));
 				$conductOther = (string)($_POST['ConductOther'] ?? '');
-				$conductHint  = "For officers only. Not shown on the player's profile. Not needed to restore a player.";
+				$conductHint  = "For officers only; the player is never shown this. Not needed to restore a player.";
 				include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl';
 			?>
 			</span>
@@ -158,7 +164,7 @@
 		</div>
 		<div>
 			<span style='vertical-align: middle'><b>Restore (Unsuspend)?</b></span>
-			<span style='height: 3em;'><input style='transform: scale(3); position: relative; top: 1em; left: 1em;' type='checkbox' value='<?=$Admin_suspendplayer['Suspended'] ?>' name='Suspended' CHECKED /></span>
+			<span style='height: 3em;'><input style='transform: scale(3); position: relative; top: 1em; left: 1em;' type='checkbox' value='1' name='Suspended'<?=isset($Admin_suspendplayer['Suspended']) ? ' checked' : '' ?> /></span>
 		</div>
 		<div>
 			<span></span>

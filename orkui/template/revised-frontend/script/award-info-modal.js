@@ -183,7 +183,7 @@
             });
     }
     function close() {
-        if (!isOpen()) return;
+        if (!isOpen() || (window.ornNotes && !ornNotes.mayClose(ov))) return;
         ov.classList.remove('pn-open');
         if (toggleHidden) ov.hidden = true;
         ov.setAttribute('aria-hidden', 'true');

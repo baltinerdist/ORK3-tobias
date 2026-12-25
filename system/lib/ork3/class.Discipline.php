@@ -206,6 +206,8 @@ class Discipline extends Ork3
                 ];
             }
         }
+        // One that has run out must not be shown as active.
+        Ork3::$Lib->suspension->expire($mundaneId);
         $writable = !Legend::blocksEdit($viewer, $mundaneId);
         $player   = $this->rows('SELECT persona FROM ' . DB_PREFIX . "mundane WHERE mundane_id = $mundaneId")[0];
         $history  = Ork3::$Lib->suspension->history($mundaneId);
@@ -255,7 +257,7 @@ class Discipline extends Ork3
      * the player: they are never shown them. $sent is a form that was refused, to show its
      * choices again in place of what is saved.
      *
-     * @return array{conduct: array, authority: array}|null each with items and other
+     * @return array{running: bool, conduct: array, authority: array}|null each with items and other; running is whether they are suspended now
      */
     public function suspensionCites(int $viewer, int $mundaneId, ?array $sent = null): ?array
     {
@@ -263,6 +265,7 @@ class Discipline extends Ork3
         if ($home === null || $this->homeAuthority($viewer, $home) < self::LEVEL_KINGDOM) {
             return null;
         }
+        Ork3::$Lib->suspension->expire($mundaneId);
         $open = Ork3::$Lib->suspension->open($mundaneId);
         $by   = $open['Authority'] ?? null;
         if ($sent !== null) {
@@ -271,6 +274,7 @@ class Discipline extends Ork3
         }
 
         return [
+            'running'   => $open !== null,
             'conduct'   => ['items' => array_map('strval', array_keys($open['Conduct']['Items'] ?? [])), 'other' => $open['Conduct']['Other'] ?? ''],
             'authority' => Ork3::$Lib->disciplinaryauthority->form([$home], $mundaneId, $by),
         ];
@@ -440,22 +444,17 @@ class Discipline extends Ork3
             'mundane_id' => $mundaneId, 'title' => $title, 'status' => 'open', 'level' => $level, 'origin_park_id' => $home['ParkId'],
             'origin_kingdom_id' => $home['KingdomId'], 'suspension_id' => $suspensionId, 'created' => $now, 'modified' => $now,
         ] + $conduct + $by;
-        $id = 0;
-        $this->db->BeginTrans();
-        try {
-            $ok = $this->insert('discipline', $row);
-            $id = $ok ? (int) $this->db->GetLastInsertId() : 0;
+        $id    = 0;
+        $saved = $this->together(function () use ($viewer, $row, $home, $entry, $involved, $now, &$id): bool {
+            $id = $this->insert('discipline', $row) ? (int) $this->db->GetLastInsertId() : 0;
             $ok = $id > 0 && $this->addEntryRow($viewer, $row + ['discipline_id' => $id, 'home_park_id' => $home['ParkId'], 'home_kingdom_id' => $home['KingdomId']], ...$entry);
             foreach ($involved as $who) {
                 $ok = $ok && $this->insert('discipline_involved', ['discipline_id' => $id, 'mundane_id' => $who, 'added_by' => $viewer, 'created' => $now]);
             }
-            if (!$ok) {
-                throw new RuntimeException('not saved');
-            }
-            $this->db->CommitTrans();
-        } catch (Throwable $e) {
-            $this->db->RollbackTrans();
 
+            return $ok;
+        });
+        if (!$saved) {
             return ProcessingError('The record could not be saved.');
         }
         $this->audit($viewer, 'Create', $request, $id, null, $row + ['involved' => $involved]);
@@ -476,7 +475,7 @@ class Discipline extends Ork3
         if (isset($entry['Status'])) {
             return $entry;
         }
-        if (!$this->addEntryRow($viewer, $row, ...$entry)) {
+        if (!$this->together(fn () => $this->addEntryRow($viewer, $row, ...$entry))) {
             return ProcessingError('The entry could not be saved.');
         }
         $this->audit($viewer, 'AddEntry', $request, (int) $row['discipline_id'], null, ['kind' => $entry[0], 'happened_on' => $entry[1], 'body' => $entry[2]]);
@@ -493,6 +492,9 @@ class Discipline extends Ork3
         $row = $this->find($viewer, (int) ($request['DisciplineId'] ?? 0));
         if ($row === null) {
             return InvalidParameter(self::NOT_FOUND);
+        }
+        if (Legend::blocksEdit($viewer, (int) $row['mundane_id'])) {
+            return NoAuthorization(Legend::REFUSED);
         }
         if (!$this->canManage($viewer, $row)) {
             return NoAuthorization('Only officers of the park or kingdom that opened this record, or an ORK admin, may change it.');
@@ -554,8 +556,8 @@ class Discipline extends Ork3
             return Success();
         }
         $sql = implode(', ', array_map(fn ($f) => "$f = :$f", array_keys($set)));
-        if (!$this->write('UPDATE ' . DB_PREFIX . 'discipline SET ' . $sql . ' WHERE discipline_id = ' . (int) $row['discipline_id'], $set)
-            || !$this->addEntryRow($viewer, $row, 'change', null, implode(' ', $said))) {
+        if (!$this->together(fn () => $this->write('UPDATE ' . DB_PREFIX . 'discipline SET ' . $sql . ' WHERE discipline_id = ' . (int) $row['discipline_id'], $set)
+            && $this->addEntryRow($viewer, $row, 'change', null, implode(' ', $said)))) {
             return ProcessingError('The change could not be saved.');
         }
         $this->audit($viewer, 'Update', $request, (int) $row['discipline_id'], array_intersect_key($row, $set), $set);
@@ -570,6 +572,9 @@ class Discipline extends Ork3
         if ($row === null) {
             return InvalidParameter(self::NOT_FOUND);
         }
+        if (Legend::blocksEdit($viewer, (int) $row['mundane_id'])) {
+            return NoAuthorization(Legend::REFUSED);
+        }
         $undo = !empty($request['Remove']);
         if (!($undo ? $this->canRemove($viewer, $row) : $this->canManage($viewer, $row))) {
             return NoAuthorization($undo ? 'Only kingdom officers may unblock someone.' : 'Only officers of the park or kingdom that opened this record, or an ORK admin, may change it.');
@@ -581,7 +586,7 @@ class Discipline extends Ork3
                 return InvalidParameter('They are not named on this record.');
             }
             $name = $row['involved'][$who];
-            $ok   = $this->write('DELETE FROM ' . DB_PREFIX . "discipline_involved WHERE discipline_id = $id AND mundane_id = $who", []);
+            $save = fn () => $this->write('DELETE FROM ' . DB_PREFIX . "discipline_involved WHERE discipline_id = $id AND mundane_id = $who", []);
         } else {
             $ids = $this->involvedFrom($viewer, (int) $row['mundane_id'], [$who]);
             if (isset($ids['Status'])) {
@@ -594,9 +599,10 @@ class Discipline extends Ork3
                 return Success();
             }
             $name = (string) $this->rows('SELECT persona FROM ' . DB_PREFIX . "mundane WHERE mundane_id = $who")[0]['persona'];
-            $ok   = $this->insert('discipline_involved', ['discipline_id' => $id, 'mundane_id' => $who, 'added_by' => $viewer, 'created' => date('Y-m-d H:i:s')]);
+            $save = fn () => $this->insert('discipline_involved', ['discipline_id' => $id, 'mundane_id' => $who, 'added_by' => $viewer, 'created' => date('Y-m-d H:i:s')]);
         }
-        if (!$ok || !$this->addEntryRow($viewer, $row, 'change', null, $undo ? "Removed $name from those involved. They may see this record if their office allows." : "Named $name as involved. They cannot see this record.")) {
+        $said = $undo ? "Removed $name from those involved. They may see this record if their office allows." : "Named $name as involved. They cannot see this record.";
+        if (!$this->together(fn () => $save() && $this->addEntryRow($viewer, $row, 'change', null, $said))) {
             return ProcessingError('The change could not be saved.');
         }
         $this->audit($viewer, $undo ? 'Uninvolve' : 'Involve', $request, $id, null, ['mundane_id' => $who, 'persona' => $name]);
@@ -610,6 +616,9 @@ class Discipline extends Ork3
         $row = $this->find($viewer, (int) ($request['DisciplineId'] ?? 0));
         if ($row === null) {
             return InvalidParameter(self::NOT_FOUND);
+        }
+        if (Legend::blocksEdit($viewer, (int) $row['mundane_id'])) {
+            return NoAuthorization(Legend::REFUSED);
         }
         if (!$this->canRemove($viewer, $row)) {
             return NoAuthorization('Only officers of the kingdom that opened this record, or an ORK admin, may remove it.');
@@ -639,6 +648,15 @@ class Discipline extends Ork3
     {
         return 'SELECT dh.discipline_id FROM ' . DB_PREFIX . "discipline dh WHERE dh.mundane_id = $viewer
                 UNION SELECT dhi.discipline_id FROM " . DB_PREFIX . "discipline_involved dhi WHERE dhi.mundane_id = $viewer";
+    }
+
+    /**
+     * Park $from was merged into $to, now in $kingdomId: its park officers' records become
+     * the surviving park's to manage. Those of a kingdom stay that kingdom's.
+     */
+    public function mergePark(int $from, int $to, int $kingdomId): bool
+    {
+        return $this->write(Note::originSql('discipline', $from, $to, $kingdomId), []);
     }
 
     /** Records, and any block for being involved, follow a player who is merged into another. */

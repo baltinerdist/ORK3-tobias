@@ -29,7 +29,7 @@
 .ork-note-error:empty { display:none; }
 .ork-note-btns { display:flex; justify-content:flex-end; gap:8px; }
 .ork-note-btns button, .ork-note-primary { padding:8px 14px; font-size:13px; font-weight:600; border:1px solid var(--ork-border); border-radius:6px; background:var(--ork-card-bg); color:var(--ork-text); cursor:pointer; }
-button.ork-note-primary { background:#2c5282; border-color:#2c5282; color:#fff; }
+button.ork-note-primary, a.ork-note-primary { background:#2c5282; border-color:#2c5282; color:#fff; text-decoration:none; }
 button.ork-note-primary:disabled { opacity:.5; cursor:default; }
 .ork-note-n:not(:empty) { margin-left:4px; font-size:11px; font-weight:700; }
 /* The button where the page has no icon-button style of its own (attendance lists). */

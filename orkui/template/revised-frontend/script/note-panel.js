@@ -8,6 +8,11 @@
  * .ork-note-btn opens the same panel in the dialog from _note_dialog.tpl. Fires
  * 'ornnotes:changed' on document after a write. No jQuery and no page config: the
  * Recommendations Manager has neither.
+ *
+ *   ornNotes.mayClose(element)
+ *
+ * is false when a note is being written in element and the officer chose to keep it. Ask
+ * before closing anything a panel is mounted in.
  * =========================================================== */
 (function() {
     if (window.ornNotes) return;
@@ -141,8 +146,14 @@
 
     // ---- Dialog ----
     var trigger = null, overflow = '';
+    function mayClose(root) {
+        var typed = Array.prototype.some.call(root.querySelectorAll('.ork-note-form input, .ork-note-form textarea'), function(i) {
+            return i.value.trim() !== i.defaultValue.trim();
+        });
+        return !typed || window.confirm('You have not saved this note. Close and lose what you typed?');
+    }
     function close() {
-        if (ov.hidden) return;
+        if (ov.hidden || !mayClose(ov)) return;
         ov.hidden = true;
         document.body.style.overflow = overflow;
         if (trigger && document.body.contains(trigger)) trigger.focus();
@@ -170,5 +181,5 @@
     ov.addEventListener('click', function(e) { if (downOnSelf && e.target === ov) close(); });
     document.addEventListener('keydown', function(e) { if (e.key === 'Escape') close(); });
 
-    window.ornNotes = { mount: mount };
+    window.ornNotes = { mount: mount, mayClose: mayClose };
 })();

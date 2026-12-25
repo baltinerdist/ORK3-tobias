@@ -97,10 +97,14 @@ forms say so, and the detail goes in a record.
 - `ork_discipline_involved`: the people blocked from a record.
 
 The backfill opens a row for each suspension in force. Ones that ended earlier were
-blanked at the time and are not recovered.
+blanked at the time and are not recovered. `2026-12-31c-notes-suspensions-catch-up.sql`,
+run once after the deploy, ends or updates what the old code changed in the meantime.
 
 **Merges.** A merge used to drop a suspension on the account merged away. It now moves
-to the account that is kept, unless that one has its own. Records and blocks move too.
+to the account that is kept, unless that one has its own. Records and blocks move too,
+all before the old account goes, and the merge stops if any of it cannot be moved. When
+parks merge, the surviving park takes over the park-level records the old one opened;
+kingdom-level records stay with the kingdom that opened them.
 
 ## Who can read and write
 
