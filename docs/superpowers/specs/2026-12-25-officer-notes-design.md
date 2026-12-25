@@ -15,6 +15,7 @@ notes and shows every one of them to the player.
 | Subjects | Player, award, recommendation, attendance | Agreed |
 | Levels | Officer-only at park, kingdom and ORK Admin; park and kingdom notes roll up; ORK Admin notes appear nowhere below | Agreed |
 | Moving | Notes follow the player across parks and kingdoms and show where they came from | Agreed |
+| Entered By | Each officer-written note names its author and the office they held when they wrote it, kept after they leave that office | Agreed |
 | Origin's access | The park or kingdom that wrote a note keeps seeing it after the player leaves | Proposed |
 | Changing a note | Officers of the origin, and ORK admins. Officers who received it by a move may read it and add their own, not alter it | Proposed |
 | Subject | Never sees an officer-only note about themselves, whatever office they hold, ORK Admin included | Proposed |
@@ -42,15 +43,46 @@ Example: Park A (Kingdom X) writes a park note, then the player moves to Park B
 (Kingdom Y). Park B and Kingdom Y now see it, marked "From Park A, Kingdom X".
 Park A and Kingdom X still see it, and only they or an ORK admin can change it.
 
+## Entered By
+
+    Entered By
+    Tobias of Heraldsbridge (KCG Monarch)
+
+`ork_officer` holds only the current officeholders and is overwritten when a
+seat changes hands, so the office is copied onto the note when it is written.
+The server works it out; it is never taken from the request.
+
+- **Persona** is read live and links to the author's profile, so a persona
+  change follows through. **Office** is frozen, including the kingdom
+  abbreviation or park name as it read that day.
+- Kingdom and principality offices use the abbreviation ("KCG Monarch"). Park
+  offices use the park's name ("Park A Prime Minister"), because park
+  abbreviations are not unique across kingdoms.
+- **Several offices:** use one that gives authority over the player, preferring
+  the note's own level (park office for a park note, kingdom office for a
+  kingdom note), then Monarch, Regent, Prime Minister, Champion, GMR.
+- **No office:** an ORK Admin note always reads "ORK Admin", even when its author
+  also holds an office. An ORK admin with no office over the player also reads
+  "ORK Admin". Anyone else who has edit access without a seat reads
+  "KCG authorized editor" or the park equivalent.
+- **Edits** never change Entered By. A later edit adds "Edited by" with that
+  person's persona and office, frozen the same way.
+- **Existing notes** show the persona when an author was recorded, with no
+  office, since the office held then is unknown. Imports show "Imported".
+
 ## Data model
 
 `ork_note`: `note_id`, `subject_type`, `subject_id`, `mundane_id` (who it is
 about), `level`, `origin_park_id`, `origin_kingdom_id`, `author_id` (0 = none
-recorded), `title`, `body`, `note_date`, `is_import`, `created`, `modified`,
+recorded), `author_office_role`, `author_office_park_id`,
+`author_office_kingdom_id`, `author_office_label`, the same five fields as
+`editor_*`, `title`, `body`, `note_date`, `is_import`, `created`, `modified`,
 `deleted_at`, `deleted_by`.
 
 - Origin is fixed when the note is written and never changes on a move. A
   kingdom note has no origin park; an ORK Admin note has neither.
+- `author_office_label` is the text shown; the role and ids are kept so notes
+  can be filtered by office later.
 - Home is read live from `ork_mundane`, so a move needs no write to notes.
 - Merging players re-points `mundane_id`, and `subject_id` on player notes.
 - `ork_mundane_note` rows migrate as Shared, which is what players see today.
