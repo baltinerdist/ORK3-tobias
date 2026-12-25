@@ -1,7 +1,7 @@
 /* ===========================================================
- * Officer notes on one award, recommendation or attendance record.
+ * Officer notes on one award, recommendation, attendance record, park or unit.
  *
- *   ornNotes.mount(element, 'award' | 'recommendation' | 'attendance', id)
+ *   ornNotes.mount(element, 'award' | 'recommendation' | 'attendance' | 'park' | 'unit', id)
  *
  * renders the list and the add/edit form into element. Who may read, add or change
  * what is decided by the server (class.Note.php); this only draws the answer. Any
@@ -50,7 +50,9 @@
         function post(action, fields) {
             var fd = new FormData();
             Object.keys(fields).forEach(function(k) { fd.append(k, fields[k]); });
-            return fetch(uir + 'PlayerAjax/player/' + state.MundaneId + '/' + action, { method: 'POST', body: fd, credentials: 'same-origin' })
+            // A park or unit has no player to post to.
+            var to = type === 'park' || type === 'unit' ? 'place_note/' + type + '/' + (+id) : 'player/' + state.MundaneId;
+            return fetch(uir + 'PlayerAjax/' + to + '/' + action, { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function(r) { return r.json(); })
                 .then(function(d) { if (d.status !== 0) throw new Error(d.error || 'Could not save.'); })
                 .then(function() {
@@ -85,7 +87,7 @@
                 // Who can read it is a deliberate choice, so a new note preselects nothing.
                 + (note ? '' : '<option value="">Choose...</option>')
                 + levels.map(function(l) {
-                    return '<option value="' + l.Level + '" data-hint="' + esc(l.Hint) + '"' + (note && note.Level === l.Level ? ' selected' : '') + '>' + esc(l.Label) + '</option>';
+                    return '<option value="' + l.Level + '" data-hint="' + esc(l.Hint) + '" data-park="' + (+l.ParkId || 0) + '" data-kingdom="' + (+l.KingdomId || 0) + '"' + (note && note.Level === l.Level ? ' selected' : '') + '>' + esc(l.Label) + '</option>';
                 }).join('') + '</select><p class="ork-note-hint" aria-live="polite"></p>'
                 + '<label for="' + p + 't">Note</label><input id="' + p + 't" type="text" maxlength="200" required value="' + esc(note ? note.Note : '') + '">'
                 + '<label for="' + p + 'd">Details (optional)</label><textarea id="' + p + 'd" rows="3" maxlength="1000">' + esc(note ? note.Description : '') + '</textarea>'
@@ -105,6 +107,9 @@
                     fields.NotesId = note.NoteId; fields.Date = note.Date; fields.DateComplete = note.DateComplete;
                 } else {
                     fields.SubjectType = type; fields.SubjectId = id; fields.Date = today();
+                    // A company can be written about from several places; the option says which.
+                    var from = sel.options[sel.selectedIndex];
+                    fields.OriginParkId = from.getAttribute('data-park'); fields.OriginKingdomId = from.getAttribute('data-kingdom');
                 }
                 post(note ? 'editnote' : 'addnote', fields).catch(function(err) {
                     save.disabled = false;

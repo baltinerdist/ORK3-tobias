@@ -362,6 +362,11 @@
 						<i class="fas fa-star"></i> Bonus Credits
 					</button>
 				<?php endif; ?>
+				<?php if (!empty($ParkNotes['Show'])): ?>
+				<button type="button" class="pk-btn pk-btn-outline ork-note-btn" data-note-subject="park" data-note-id="<?= (int)$park_id ?>" data-note-name="<?= htmlspecialchars($park_name, ENT_QUOTES) ?>">
+				<i class="fas fa-sticky-note" aria-hidden="true"></i> Officer Notes<span class="ork-note-n"><?= count($ParkNotes['Notes']) ?: '' ?></span>
+				</button>
+				<?php endif; ?>
 				<?php if (!empty($CanAdminPark)): ?>
 					<button class="pk-btn pk-btn-outline" onclick="pkOpenAwardModal()">
 						<i class="fas fa-medal"></i> Enter Awards

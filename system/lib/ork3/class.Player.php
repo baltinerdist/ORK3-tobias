@@ -743,7 +743,8 @@ class Player extends Ork3
     /**
      * Level: 0 shared with the player (default), 1 park officers, 2 kingdom officers, 3 ORK Admin.
      * SubjectType 'award', 'recommendation' or 'attendance' with SubjectId puts the note on
-     * one of the player's records; a recommendation's note cannot be shared.
+     * one of the player's records; a recommendation's note cannot be shared. 'park' or 'unit'
+     * is on that park or company instead, with no MundaneId; Edit and Remove take the same two.
      */
     public function AddNote($request)
     {

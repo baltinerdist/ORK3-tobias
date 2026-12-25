@@ -1,10 +1,10 @@
 <?php
 /* =============================================
-   Officer notes on an award, recommendation or attendance record: the dialog, plus the panel script
-   and styles. Opened by any .ork-note-btn[data-note-subject][data-note-id]; the
+   Officer notes on an award, recommendation, attendance record, park or company:
+   the dialog, plus the panel script and styles. Opened by any .ork-note-btn[data-note-subject][data-note-id]; the
    Award Info modal mounts the same panel inside itself. Included by
    _award_info_modal.tpl, so it is on every page that has that modal, and by the
-   attendance and event pages. Uses only
+   attendance, event and company pages. Uses only
    global --ork-* tokens: the Recommendations Manager does not load revised.css.
    ============================================= */
 ?>

@@ -408,7 +408,7 @@ class Model_Player extends Model
         return $this->_player()->getCustomTitleAwardId();
     }
 
-    /** The officer notes panel for an 'award', 'recommendation' or 'attendance': ['Show', 'MundaneId', 'CanAdd', 'Levels', 'Notes']. */
+    /** The officer notes panel for an 'award', 'recommendation', 'attendance', 'park' or 'unit': ['Show', 'MundaneId', 'CanAdd', 'Levels', 'Notes']. */
     public function subject_notes($viewer, $type, $id)
     {
         return Ork3::$Lib->note->forSubject((int)$viewer, (string)$type, (int)$id);

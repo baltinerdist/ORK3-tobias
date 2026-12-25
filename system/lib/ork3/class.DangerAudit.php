@@ -158,10 +158,15 @@ class Dangeraudit extends Ork3
         }
 
         // Nobody sees officer notes about themselves, an ORK admin included, and
-        // these rows carry the text (class.Note.php).
+        // these rows carry the text (class.Note.php). Nor about a unit they belong to or
+        // manage; a unit since merged away is hidden too, as its people are now elsewhere.
         $viewerId = (int) ($filters['ViewerId'] ?? 0);
         if ($viewerId > 0) {
-            $where .= " AND NOT (da.entity_id = {$viewerId} AND da.method_call IN ('Player::AddNote', 'Player::EditNote', 'Player::RemoveNote', 'Player::ClearNotes'))";
+            $where .= " AND NOT (da.method_call IN ('Player::AddNote', 'Player::EditNote', 'Player::RemoveNote', 'Player::ClearNotes')
+                AND ((da.entity NOT IN ('Park', 'Unit') AND da.entity_id = {$viewerId})
+                  OR (da.entity = 'Unit' AND (NOT EXISTS (SELECT 1 FROM " . DB_PREFIX . 'unit nu WHERE nu.unit_id = da.entity_id)
+                    OR EXISTS (SELECT 1 FROM ' . DB_PREFIX . "unit_mundane num WHERE num.unit_id = da.entity_id AND num.mundane_id = {$viewerId} AND num.active = 'Active')
+                    OR EXISTS (SELECT 1 FROM " . DB_PREFIX . "authorization nua WHERE nua.unit_id = da.entity_id AND nua.mundane_id = {$viewerId})))))";
         }
 
         $this->db->Clear();

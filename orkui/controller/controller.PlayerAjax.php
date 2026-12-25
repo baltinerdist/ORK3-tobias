@@ -1011,7 +1011,7 @@ class Controller_PlayerAjax extends Controller
         exit;
     }
 
-    /** Officer notes on one record: PlayerAjax/subject_notes/{award|recommendation|attendance}/{id}. */
+    /** Officer notes on one record: PlayerAjax/subject_notes/{award|recommendation|attendance|park|unit}/{id}. */
     public function subject_notes($p = null)
     {
         header('Content-Type: application/json');
@@ -1023,6 +1023,49 @@ class Controller_PlayerAjax extends Controller
         $this->load_model('Player');
         $panel = $this->Player->subject_notes((int)$this->session->user_id, $parts[0], (int)($parts[1] ?? 0));
         echo json_encode($panel['Show'] ? ['status' => 0] + $panel : ['status' => 3, 'error' => 'You are not authorized to view these notes.']);
+        exit;
+    }
+
+    /** Write a note on a park or company: PlayerAjax/place_note/{park|unit}/{id}/{addnote|editnote|deletenote}. */
+    public function place_note($p = null)
+    {
+        header('Content-Type: application/json');
+        if (!isset($this->session->user_id)) {
+            echo json_encode(['status' => 5, 'error' => 'Not logged in']);
+            exit;
+        }
+        [$type, $id, $action] = array_pad(explode('/', (string)($p ?? '')), 3, '');
+        $note = trim($_POST['Note'] ?? '');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !in_array($type, ['park', 'unit'], true) || !in_array($action, ['addnote', 'editnote', 'deletenote'], true)) {
+            echo json_encode(['status' => 1, 'error' => 'Invalid request.']);
+            exit;
+        }
+        if ($action !== 'deletenote' && $note === '') {
+            echo json_encode(['status' => 1, 'error' => 'Note title is required.']);
+            exit;
+        }
+        $request = [
+            'Token'           => $this->session->token,
+            'SubjectType'     => $type,
+            'SubjectId'       => (int)$id,
+            'NotesId'         => (int)($_POST['NotesId'] ?? 0),
+            'Note'            => $note,
+            'Description'     => trim($_POST['Description'] ?? ''),
+            'Date'            => trim($_POST['Date'] ?? ''),
+            'DateComplete'    => trim($_POST['DateComplete'] ?? ''),
+            'Level'           => $_POST['Level'] ?? null,
+            'OriginParkId'    => (int)($_POST['OriginParkId'] ?? 0),
+            'OriginKingdomId' => (int)($_POST['OriginKingdomId'] ?? 0),
+        ];
+        $this->load_model('Player');
+        $r = match ($action) {
+            'addnote'  => $this->Player->add_note($request),
+            'editnote' => $this->Player->edit_note($request),
+            default    => $this->Player->remove_note($request),
+        };
+        echo json_encode($r['Status'] == 0
+            ? ['status' => 0]
+            : ['status' => $r['Status'], 'error' => rtrim(($r['Error'] ?? 'Error') . ': ' . ($r['Detail'] ?? ''), ': ')]);
         exit;
     }
 
