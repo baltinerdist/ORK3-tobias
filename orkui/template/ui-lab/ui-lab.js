@@ -183,14 +183,6 @@
             box.classList.add('uix-has-next'); box.appendChild(b);
         });
 
-        all('.form-container > div', function (row) {
-            var name = row.firstElementChild;
-            if (!name || name.tagName !== 'SPAN' || name.querySelector('input, select, textarea')) { return; }
-            Array.prototype.forEach.call(row.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="radio"]):not([type="button"]), select, textarea'), function (i) {
-                if (!i.labels || !i.labels.length) { attr(i, 'aria-label', name.textContent.replace(/[:\s]+$/, '').trim(), 'forms'); }
-            });
-        });
-
         all('.pn-avatar > img, .kn-park-tile-img-wrap > img, .kn-heraldry-frame > img, .pk-heraldry-frame > img, .hm-card img', function (img) {
             var box = img.parentElement, name = img.alt || '';
             var none = /\/0{4,6}\.(jpg|png)/.test(img.src) || (img.complete && img.src && !img.naturalWidth && img.loading !== 'lazy');
@@ -264,11 +256,10 @@
             player: ['My profile', uid && home + 'Player/profile/' + uid],
             roster: ['Roster', kid && home + 'Reports/roster/Kingdom/' + kid],
             admin: ['Admin panel', d.querySelector('#nav-avatar-wrap a[href$="Route=Admin"]') && home + 'Admin'],
-            adminplayer: ['Old player editor', uid && home + 'Admin/player/' + uid],
+            datereport: ['Park attendance report', kid && home + 'Reports/park_attendance_explorer'],
             login: ['Sign-in page', home + 'Login'],
             qualtest: ['Qualification tests', kid && home + 'QualTest/manage/' + kid],
-            attendance: ['Kingdom attendance', kid && home + 'Attendance/kingdom/' + kid],
-            createplayer: ['Create player', pid && home + 'Admin/createplayer/park/' + pid]
+            attendance: ['Kingdom attendance', kid && home + 'Attendance/kingdom/' + kid]
         }[id];
     }
     function btn(text, fn, cls) { var b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; }

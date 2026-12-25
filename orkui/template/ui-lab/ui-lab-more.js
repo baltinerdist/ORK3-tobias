@@ -49,17 +49,7 @@
         '#pn-award-save-same': 'Saves straight away and keeps this window open for another.'
     };
 
-    /* ---- examples: sample answers for the older forms ---- */
-    var LIKE = {
-        GivenName: 'e.g. Alex', Surname: 'e.g. Rivers', Persona: 'e.g. Alder of Oakmoor', UserName: 'e.g. alder_oakmoor', Email: 'e.g. alex@example.com',
-        KingdomName: 'Start typing a kingdom', ParkName: 'Start typing a park', PlayerName: 'Start typing a persona', GivenBy: 'Start typing a persona', GivenAt: 'Start typing a park or kingdom',
-        FromPlayerName: 'Start typing a persona', ToPlayerName: 'Start typing a persona', FromParkName: 'Start typing a park', ToParkName: 'Start typing a park', Suspendator: 'Start typing a persona',
-        UnitName: 'e.g. Iron Wolves', FromUnit: 'Start typing a unit', ToUnit: 'Start typing a unit', EventName: 'e.g. Summer Midreign', Note: 'e.g. For running the spring feast', Terms: 'e.g. 1',
-        StartDate: 'e.g. 2027-06-12', EndDate: 'e.g. 2027-06-14', SuspendedUntil: 'e.g. 2027-06-12', ReeveQualifiedUntil: 'e.g. 06/12/2027', CorporaQualifiedUntil: 'e.g. 06/12/2027'
-    };
-
     /* ---- dates: a real date field in front of the text box, which still holds what gets saved ---- */
-    var DATES = ['Date', 'DuesFrom', 'ReeveQualifiedUntil', 'CorporaQualifiedUntil', 'ParkMemberSince', 'SuspendedAt', 'SuspendedUntil', 'AttendanceDate'];
     function picker(i) { return w.jQuery && w.jQuery.datepicker && w.jQuery(i).hasClass('hasDatepicker') ? w.jQuery(i) : null; }
     function format(i) { var p = picker(i); return p ? p.datepicker('option', 'dateFormat') : 'yy-mm-dd'; }
     function iso(i) {
@@ -87,7 +77,7 @@
 
     /* ---- permissions: who can see this, next to the field that asks ---- */
     function note(host, text) { once(host, 'uix-note', function () { host.appendChild(el('div', 'uix-note', text)); }); }
-    function fieldBox(sel) { var n = d.querySelector(sel); return n && n.closest('.sr-field, .form-container > div > span'); }
+    function fieldBox(sel) { var n = d.querySelector(sel); return n && n.closest('.sr-field'); }
 
     /* ---- nextstep: after an award is saved, the buttons offer what comes next ---- */
     function nextStep(x) {
@@ -127,22 +117,11 @@
             if (foot) { once(foot.parentElement, 'uix-why', function () { foot.before(el('div', 'uix-why', WHY[sel])); }); }
         });
 
-        all('.form-container input[name], .form-container textarea[name]', function (i) {
-            if (LIKE[i.name] && !i.disabled && /^(text|textarea)$/.test(i.type)) { attr(i, 'placeholder', LIKE[i.name], 'examples'); }
-            if (i.name === 'Email') { attr(i, 'inputmode', 'email', 'dates'); }
-            if (/numeric-field|integer-field/.test(i.className)) { attr(i, 'inputmode', 'numeric', 'dates'); }
-        });
-        all('#sr-password', function (i) { over(i, 'placeholder', 'At least 8 characters', 'examples'); });
-        all('#sr-confirm', function (i) { over(i, 'placeholder', 'Same password again', 'examples'); });
-        all('.form-container input[type="text"][name], input.datepicker', function (i) {
-            if (!i.disabled && (DATES.indexOf(i.name) > -1 || i.classList.contains('datepicker'))) { dateField(i); }
-        });
+        all('input.datepicker', function (i) { if (!i.disabled) { dateField(i); } });
 
         note(fieldBox('#sr-given'), 'Private by default. Your profile shows it to other members only if you choose to.');
         note(fieldBox('#sr-surname'), 'Same as first name: private unless you choose to show it.');
         note(fieldBox('#sr-email'), 'Private by default. Used if you need to reset your password.');
-        note(fieldBox('.form-container #Restricted'), 'Restricted hides the real name and email from other members, even if the player chose to show them. Park officers still see both.');
-        note(fieldBox('.form-container #Waivered'), 'Records whether the park has a signed waiver for this player. Moving parks clears it.');
 
         ['pn', 'kn', 'pk'].forEach(nextStep);
         all('.kn-park-tile-img-wrap > img, .hm-card img', function (img) {
