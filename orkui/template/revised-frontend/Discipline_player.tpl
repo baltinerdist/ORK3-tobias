@@ -11,7 +11,7 @@ $susById = array_column($D['Suspensions'], null, 'SuspensionId');
 $codeField = function (array $conductItems, string $conductOther) {
     include __DIR__ . '/_conduct_field.tpl';
 };
-$byField = function (array $authorityItems, string $authorityOther) use ($D) {
+$byField = function (?array $authorityForm) use ($D) {
     $authorityHint = $D['Suspensions'] === [] ? 'Leave blank if there was none.' : 'Leave blank to use the one on the suspension it belongs to, if that has one.';
     include __DIR__ . '/_authority_field.tpl';
 };
@@ -50,7 +50,7 @@ $foot = function (string $save) { ?>
 		<input type="hidden" name="MundaneId" value="<?= $D['MundaneId'] ?>">
 		<label for="dr-new-title">Title</label>
 		<input type="text" id="dr-new-title" name="Title" maxlength="200" required>
-		<?php $codeField([], ''); $entryFields('dr-new'); $susField('dr-new', 0); $byField([], ''); ?>
+		<?php $codeField([], ''); $entryFields('dr-new'); $susField('dr-new', 0); $byField($D['NewForm']); ?>
 		<label for="dr-new-level">Who can see it</label>
 		<select id="dr-new-level" name="Level" style="margin-bottom:12px"><?php foreach ($D['Levels'] as $l => $label): ?><option value="<?= $l ?>"><?= drE($label) ?></option><?php endforeach; ?></select>
 		<label for="dr-new-who">Others involved (optional)</label>
@@ -74,7 +74,7 @@ $foot = function (string $save) { ?>
 			<?php if ($r['SuspensionId'] > 0 && isset($susById[$r['SuspensionId']])): ?><br><?= drE($susLabel($susById[$r['SuspensionId']])) ?><?php endif; ?>
 			<?php
 			// The record's own, or else the one on the suspension it belongs to.
-			$by = DisciplinaryAuthority::label($r['Authority']) ?: DisciplinaryAuthority::label($susById[$r['SuspensionId']]['Authority'] ?? ['Items' => [], 'Other' => '']);
+			$by = DisciplinaryAuthority::label($r['Authority']) ?: DisciplinaryAuthority::label($susById[$r['SuspensionId']]['Authority'] ?? null);
 			if ($by !== ''): ?><br><strong>Disciplinary Authority:</strong> <?= drE($by) ?><?php endif; ?>
 			<?php if ($r['Involved'] !== []): ?><br>Also involved, and blocked from this record: <?= drE(implode(', ', $r['Involved'])) ?><?php endif; ?>
 		</div>
@@ -112,7 +112,7 @@ $foot = function (string $save) { ?>
 		<?php if ($canEdit): ?>
 		<form class="dr-form ork-note-form" id="<?= $id ?>-edit" data-action="update" hidden>
 			<input type="hidden" name="DisciplineId" value="<?= $r['DisciplineId'] ?>">
-			<?php $codeField($r['Conduct']['Items'], $r['Conduct']['Other']); $susField($id, $r['SuspensionId']); $byField($r['Authority']['Items'], $r['Authority']['Other']); ?>
+			<?php $codeField($r['Conduct']['Items'], $r['Conduct']['Other']); $susField($id, $r['SuspensionId']); $byField($r['Form']); ?>
 			<?php if ($r['CanRemove']): ?>
 			<label for="<?= $id ?>-level">Who can see it</label>
 			<select id="<?= $id ?>-level" name="Level" style="margin-bottom:12px"><?php foreach (Discipline::LEVELS as $l => $label): ?><option value="<?= $l ?>"<?= $l === $r['Level'] ? ' selected' : '' ?>><?= drE($label) ?></option><?php endforeach; ?></select>

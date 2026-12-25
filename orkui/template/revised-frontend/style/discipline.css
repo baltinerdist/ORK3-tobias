@@ -31,6 +31,11 @@
 .dr-code legend { padding:0 6px; font-size:13px; font-weight:600; color:var(--ork-text); }
 .ork-note-form .dr-check { display:flex; gap:9px; align-items:flex-start; margin:0; padding:5px 0; font-size:14px; font-weight:400; line-height:1.45; cursor:pointer; }
 .ork-note-form .dr-check input { width:auto; margin:3px 0 0; flex:none; }
+.dr-officers { margin:0 0 6px 6px; padding:2px 0 2px 16px; border-left:2px solid var(--ork-border); }
+.dr-officers[hidden] { display:none; }
+.dr-officers details { margin:4px 0; font-size:13px; }
+.dr-officers summary { padding:4px 0; color:var(--ork-link); cursor:pointer; }
+.dr-officers select, .dr-officers input[type=search] { margin:4px 0 8px; }
 .dr-people { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; }
 .dr-people:empty { display:none; }
 .dr-person { display:inline-flex; gap:6px; align-items:center; padding:2px 10px; font-size:13px; background:var(--ork-card-bg); border:1px solid var(--ork-border); border-radius:12px; }

@@ -2848,7 +2848,7 @@ class Player extends Ork3
     /**
      * $request['Cites'] is what the suspension form chose from the Code of Conduct
      * (ConductItems, ConductOther) and as Disciplinary Authority (AuthorityBodies,
-     * AuthorityOther). It is for officers only and never for the player suspended, so it is
+     * AuthorityOfficers, AuthorityOther). It is for officers only and never for the player suspended, so it is
      * taken out before $request reaches the audit log or a message.
      */
     public function SetPlayerSuspension($request)

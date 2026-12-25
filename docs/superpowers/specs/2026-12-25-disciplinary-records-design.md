@@ -65,6 +65,13 @@ the same visibility as the Code of Conduct items. A record requires it only when
 to a suspension that does not already say; if the record has none of its own, its page
 shows the suspension's.
 
+Park officers and kingdom officers are named one by one, at least one for each body
+chosen. ORK keeps only who holds an office now, so the officer's name, office and place are
+copied when they are chosen (`authority_officers`) and never refreshed, not by a change of
+office, a new persona or a later edit. The form offers who is in office now, and can add
+someone who held an office at the time; that is taken on the word of the officer entering
+it. A record also offers officers of the park and kingdom that opened it.
+
 ## Suspensions before this work
 
 Read from the code on 2026-12-25:

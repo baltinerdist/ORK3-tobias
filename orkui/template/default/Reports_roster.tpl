@@ -556,7 +556,7 @@ $(function() {
 
 		<div class="ork-note-form" id="es-conduct">
 			<?php $conductItems = []; $conductOther = ''; $conductHint = 'For officers only. Not shown on the player\'s profile.'; include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl'; ?>
-			<?php $authorityItems = []; $authorityOther = ''; $authorityHint = 'For officers only.'; include DIR_TEMPLATE . 'revised-frontend/_authority_field.tpl'; ?>
+			<?php $authorityForm = null; $authorityHint = 'For officers only.'; include DIR_TEMPLATE . 'revised-frontend/_authority_field.tpl'; ?>
 		</div>
 
 		<div style="margin-bottom:20px">
@@ -828,7 +828,7 @@ $(function() {
 
 		<div class="ork-note-form" id="sp-conduct">
 			<?php $conductItems = []; $conductOther = ''; $conductHint = 'For officers only. Not shown on the player\'s profile.'; include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl'; ?>
-			<?php $authorityItems = []; $authorityOther = ''; $authorityHint = 'For officers only.'; include DIR_TEMPLATE . 'revised-frontend/_authority_field.tpl'; ?>
+			<?php $authorityForm = null; $authorityHint = 'For officers only.'; include DIR_TEMPLATE . 'revised-frontend/_authority_field.tpl'; ?>
 		</div>
 
 		<div style="margin-bottom:20px">

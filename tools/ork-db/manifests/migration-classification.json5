@@ -139,6 +139,7 @@
     "2026-12-29-disciplinary-records.sql": { "class": "S", "render": "full", "notes": "ork_suspension history, ork_discipline records, their entries and the people involved; CREATE TABLE IF NOT EXISTS, DDL only, idempotent" },
     "2026-12-29b-suspension-history-backfill.sql": { "class": "PB", "render": "skip", "notes": "Opens a history row for each player suspended now; re-runnable" },
     "2026-12-30-suspension-conduct.sql": { "class": "S", "render": "full", "notes": "Code of Conduct items on ork_suspension; ADD COLUMN IF NOT EXISTS, DDL only, idempotent" },
-    "2026-12-31-disciplinary-authority.sql": { "class": "S", "render": "full", "notes": "Disciplinary Authority on ork_suspension and ork_discipline; ADD COLUMN IF NOT EXISTS, DDL only, idempotent" }
+    "2026-12-31-disciplinary-authority.sql": { "class": "S", "render": "full", "notes": "Disciplinary Authority on ork_suspension and ork_discipline; ADD COLUMN IF NOT EXISTS, DDL only, idempotent" },
+    "2026-12-31b-disciplinary-authority-officers.sql": { "class": "S", "render": "full", "notes": "authority_officers on ork_suspension and ork_discipline; ADD COLUMN IF NOT EXISTS, DDL only, idempotent" }
   }
 }

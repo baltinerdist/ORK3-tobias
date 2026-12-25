@@ -91,7 +91,7 @@ class Suspension extends Ork3
             $set = CodeOfConduct::chosen($request);
         }
         if (!isset($set['Status']) && (!DisciplinaryAuthority::isBlank($request) || !$lacks('Authority'))) {
-            $authority = DisciplinaryAuthority::chosen($request, true);
+            $authority = Ork3::$Lib->disciplinaryauthority->chosen($request, true, [Ork3::$Lib->note->home($mundaneId)], $mundaneId, $open['Authority'] ?? null);
             $set       = isset($authority['Status']) ? $authority : $set + $authority;
         }
 
@@ -146,7 +146,8 @@ class Suspension extends Ork3
                             WHERE t.mundane_id = $to AND t.suspended = 0")
             && $this->run('UPDATE ' . DB_PREFIX . "suspension SET mundane_id = $to WHERE mundane_id = $from")
             && $this->run('UPDATE ' . DB_PREFIX . "suspension SET imposed_by_id = $to WHERE imposed_by_id = $from")
-            && $this->run('UPDATE ' . DB_PREFIX . "suspension SET ended_by_id = $to WHERE ended_by_id = $from");
+            && $this->run('UPDATE ' . DB_PREFIX . "suspension SET ended_by_id = $to WHERE ended_by_id = $from")
+            && $this->run(DisciplinaryAuthority::mergeSql('suspension', $from, $to));
     }
 
     /** @return list<array<string, mixed>> newest first; callers decide who may see them */
@@ -165,7 +166,7 @@ class Suspension extends Ork3
                 'SuspensionId' => (int) $rs->suspension_id, 'Kingdom' => (string) $rs->kingdom, 'Reason' => (string) $rs->reason,
                 'StartedOn' => (string) $rs->started_on, 'PlannedUntil' => (string) $rs->planned_until, 'ImposedBy' => (string) $rs->imposed_by,
                 'Conduct' => CodeOfConduct::cited(['conduct_version' => $rs->conduct_version, 'conduct_items' => $rs->conduct_items, 'conduct_other' => $rs->conduct_other]),
-                'Authority' => DisciplinaryAuthority::cited(['authority_bodies' => $rs->authority_bodies, 'authority_other' => $rs->authority_other]),
+                'Authority' => DisciplinaryAuthority::cited(['authority_bodies' => $rs->authority_bodies, 'authority_officers' => $rs->authority_officers, 'authority_other' => $rs->authority_other]),
                 'EndedHow' => (string) $rs->ended_how, 'EndedOn' => (string) $rs->ended_on, 'EndedBy' => (string) $rs->ended_by,
             ];
         }

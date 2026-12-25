@@ -941,7 +941,7 @@ class Controller_KingdomAjax extends Controller
             'SuspendedUntil'       => $until,
             'Suspension'           => $reason,
             'SuspensionPropagates' => $propagates,
-            'Cites'                => array_intersect_key($_POST, array_flip(['ConductItems', 'ConductOther', 'AuthorityBodies', 'AuthorityOther'])),
+            'Cites'                => array_intersect_key($_POST, array_flip(['ConductItems', 'ConductOther', 'AuthorityBodies', 'AuthorityOfficers', 'AuthorityOther'])),
         ]);
         echo ($r === null || (isset($r['Status']) && $r['Status'] == 0))
             ? json_encode(['status' => 0])

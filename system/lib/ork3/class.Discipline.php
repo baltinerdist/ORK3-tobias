@@ -219,10 +219,14 @@ class Discipline extends Ork3
             'CanCreate'   => $authority > 0 && $writable,
             'CanAdd'      => $writable,
             'Code'        => CodeOfConduct::version(),
+            'NewForm'     => Ork3::$Lib->disciplinaryauthority->form([$home], $mundaneId, null),
             'Levels'      => array_filter(self::LEVELS, fn ($level) => $level <= $authority, ARRAY_FILTER_USE_KEY),
             // An officer here only for a record from elsewhere sees just the suspensions it links to.
             'Suspensions' => $authority > 0 ? $history : array_values(array_filter($history, fn ($s) => in_array($s['SuspensionId'], $linked, true))),
-            'Records'     => array_map(fn ($r) => $this->present($viewer, $r) + ['Entries' => $entries[(int) $r['discipline_id']] ?? []], $rows),
+            'Records'     => array_map(fn ($r) => $this->present($viewer, $r) + [
+                'Entries' => $entries[(int) $r['discipline_id']] ?? [],
+                'Form'    => $this->canManage($viewer, $r) ? Ork3::$Lib->disciplinaryauthority->form(self::homes($r), $mundaneId, DisciplinaryAuthority::cited($r)) : null,
+            ], $rows),
         ];
     }
 
@@ -248,20 +252,28 @@ class Discipline extends Ork3
     /**
      * The Code of Conduct items and Disciplinary Authority on a player's running suspension,
      * for the suspension form. Null unless $viewer may set suspensions there, and always for
-     * the player: they are never shown them.
+     * the player: they are never shown them. $sent is a form that was refused, to show its
+     * choices again in place of what is saved.
      *
      * @return array{conduct: array, authority: array}|null each with items and other
      */
-    public function suspensionCites(int $viewer, int $mundaneId): ?array
+    public function suspensionCites(int $viewer, int $mundaneId, ?array $sent = null): ?array
     {
         $home = $viewer > 0 ? Ork3::$Lib->note->home($mundaneId) : null;
         if ($home === null || $this->homeAuthority($viewer, $home) < self::LEVEL_KINGDOM) {
             return null;
         }
         $open = Ork3::$Lib->suspension->open($mundaneId);
-        $of   = fn (string $what) => ['items' => array_map('strval', array_keys($open[$what]['Items'] ?? [])), 'other' => $open[$what]['Other'] ?? ''];
+        $by   = $open['Authority'] ?? null;
+        if ($sent !== null) {
+            $chosen = Ork3::$Lib->disciplinaryauthority->chosen($sent, false, [$home], $mundaneId, $by);
+            $by     = isset($chosen['Status']) ? null : DisciplinaryAuthority::cited($chosen);
+        }
 
-        return ['conduct' => $of('Conduct'), 'authority' => $of('Authority')];
+        return [
+            'conduct'   => ['items' => array_map('strval', array_keys($open['Conduct']['Items'] ?? [])), 'other' => $open['Conduct']['Other'] ?? ''],
+            'authority' => Ork3::$Lib->disciplinaryauthority->form([$home], $mundaneId, $by),
+        ];
     }
 
     /** The player a record is on, for a link that has only the record; 0 when $viewer may not read it. */
@@ -351,6 +363,15 @@ class Discipline extends Ork3
         return null;
     }
 
+    /** Whose officers may be named on a record: the player's home now, and where it was opened. */
+    private static function homes(array $row): array
+    {
+        return [
+            ['ParkId' => (int) $row['home_park_id'], 'KingdomId' => (int) $row['home_kingdom_id']],
+            ['ParkId' => (int) $row['origin_park_id'], 'KingdomId' => (int) $row['origin_kingdom_id']],
+        ];
+    }
+
     /** A record that comes with a suspension must say who conducted it, unless the suspension already does. */
     private function needsAuthority(int $mundaneId, int $suspensionId): bool
     {
@@ -410,7 +431,7 @@ class Discipline extends Ork3
         if ($suspensionId > 0 && $this->suspensionOf($mundaneId, $suspensionId) === null) {
             return InvalidParameter('Cannot find that suspension.');
         }
-        $by = DisciplinaryAuthority::chosen($request, $this->needsAuthority($mundaneId, $suspensionId));
+        $by = Ork3::$Lib->disciplinaryauthority->chosen($request, $this->needsAuthority($mundaneId, $suspensionId), [$home], $mundaneId);
         if (isset($by['Status'])) {
             return $by;
         }
@@ -515,21 +536,19 @@ class Discipline extends Ork3
                 $said[] = "Changed the Code of Conduct items from $was to " . CodeOfConduct::label($conduct) . '.';
             }
         }
-        $suspensionId = (int) ($set['suspension_id'] ?? $row['suspension_id']);
-        if (isset($request['AuthorityBodies']) || isset($request['AuthorityOther']) || isset($set['suspension_id'])) {
-            $sent = isset($request['AuthorityBodies']) || isset($request['AuthorityOther']);
-            $by   = DisciplinaryAuthority::chosen(
-                $sent ? $request : ['AuthorityBodies' => array_filter(explode(',', (string) $row['authority_bodies'])), 'AuthorityOther' => $row['authority_other']],
-                $this->needsAuthority((int) $row['mundane_id'], $suspensionId)
-            );
+        $needed = $this->needsAuthority((int) $row['mundane_id'], (int) ($set['suspension_id'] ?? $row['suspension_id']));
+        if (isset($request['AuthorityBodies']) || isset($request['AuthorityOther'])) {
+            $was = DisciplinaryAuthority::cited($row);
+            $by  = Ork3::$Lib->disciplinaryauthority->chosen($request, $needed, self::homes($row), (int) $row['mundane_id'], $was);
             if (isset($by['Status'])) {
                 return $by;
             }
             if (array_diff_assoc($by, $row) !== []) {
-                $label  = fn (array $r) => DisciplinaryAuthority::label(DisciplinaryAuthority::cited($r)) ?: 'none';
                 $set   += $by;
-                $said[] = 'Changed the Disciplinary Authority from ' . $label($row) . ' to ' . $label($by) . '.';
+                $said[] = 'Changed the Disciplinary Authority from ' . (DisciplinaryAuthority::label($was) ?: 'none') . ' to ' . (DisciplinaryAuthority::label(DisciplinaryAuthority::cited($by)) ?: 'none') . '.';
             }
+        } elseif (isset($set['suspension_id']) && $needed && DisciplinaryAuthority::label(DisciplinaryAuthority::cited($row)) === '') {
+            return InvalidParameter('Choose the Disciplinary Authority: that suspension does not say who conducted it.');
         }
         if ($set === []) {
             return Success();
@@ -629,6 +648,7 @@ class Discipline extends Ork3
 
         return $this->write("UPDATE $p SET mundane_id = $to WHERE mundane_id = $from", [])
             && $this->write("UPDATE $p SET removed_by = $to WHERE removed_by = $from", [])
+            && $this->write(DisciplinaryAuthority::mergeSql('discipline', $from, $to), [])
             && $this->write("UPDATE {$p}_entry SET author_id = $to WHERE author_id = $from", [])
             && $this->write("INSERT IGNORE INTO {$p}_involved (discipline_id, mundane_id, added_by, created) SELECT discipline_id, $to, added_by, created FROM {$p}_involved WHERE mundane_id = $from", [])
             && $this->write("DELETE FROM {$p}_involved WHERE mundane_id = $from", [])

@@ -100,6 +100,7 @@
 	/* This form is a two-column table; stop its nowrap reaching the field. */
 	.form-container .sp-conduct .dr-code { max-width: 560px; min-width: 0; white-space: normal; }
 	.form-container .sp-conduct .dr-check { width: auto; white-space: normal; }
+	.form-container .sp-conduct .dr-officers { width: auto; }
 </style>
 <div class='info-container'>
 	<h3>Suspend Player</h3>
@@ -149,8 +150,7 @@
 			<span>Disciplinary Authority:</span>
 			<span class='ork-note-form sp-conduct'>
 			<?php
-				$authorityItems = array_flip(array_filter((array)($_POST['AuthorityBodies'] ?? []), 'is_string'));
-				$authorityOther = (string)($_POST['AuthorityOther'] ?? '');
+				$authorityForm = $AuthorityForm ?? null;
 				$authorityHint  = 'For officers only.';
 				include DIR_TEMPLATE . 'revised-frontend/_authority_field.tpl';
 			?>
