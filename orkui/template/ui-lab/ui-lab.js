@@ -44,7 +44,31 @@
         edits.push({ s: style, p: prop, v: value, dv: darkValue === undefined ? value : darkValue, o: style.getPropertyValue(prop), i: style.getPropertyPriority(prop), id: id, now: '' });
     }
     function px(v) { var m = /^([\d.]+)(px|rem)$/.exec(v); return m ? parseFloat(m[1]) * (m[2] === 'rem' ? 16 : 1) : 0; }
+    // radius: 3-5 = 4 (chips), 6-7 = 6 (controls), 8-9 = 8 (cards), 10-16 = 12 (windows). Pills and circles stay.
+    function corner(n) { return n < 3 || n > 16 ? n : n < 6 ? 4 : n < 8 ? 6 : n < 10 ? 8 : 12; }
+    // spacing: 4px steps. 1 to 3px are hairline nudges and stay.
+    function step(n) { return n < 4 || n > 40 ? n : n < 6 ? 4 : n < 10 ? 8 : Math.round((n + 0.1) / 4) * 4; }
+    var GAPS = ['padding', 'margin', 'gap'], SIDES = ['top', 'right', 'bottom', 'left'];
+    function snap(s, prop, fn, id) {
+        var v = s.getPropertyValue(prop);
+        if (!v || !/^(-?[\d.]+(px)?|auto|\s)+$/.test(v)) { return !!v; }
+        var n = v.replace(/(-?)([\d.]+)px/g, function (m, sign, x) { return sign + fn(+x) + 'px'; });
+        if (n !== v) { edit(s, prop, n, id); }
+        return true;
+    }
+    function scanShape(s, sel) {
+        if (/#uix|sc-|scroll|orkr|flatpickr|highcharts|leaflet|::|:before|:after|%/.test(sel)) { return; }
+        if (!snap(s, 'border-radius', corner, 'radius')) {
+            ['top-left', 'top-right', 'bottom-left', 'bottom-right'].forEach(function (c) { snap(s, 'border-' + c + '-radius', corner, 'radius'); });
+        }
+        if (/\bi\b|icon|avatar|swatch|slider/.test(sel)) { return; }
+        GAPS.forEach(function (g) {
+            if (!snap(s, g, step, 'spacing') && g !== 'gap') { SIDES.forEach(function (x) { snap(s, g + '-' + x, step, 'spacing'); }); }
+        });
+    }
     function scanStyle(s, sel) {
+        if (sel !== 'inline' && sel !== 'hero') { scanShape(s, sel); }
+        else { snap(s, 'border-radius', corner, 'radius'); }
         if (!ON_DARK.test(sel)) {
             var darkRule = /data-theme="?dark/.test(sel);
             Array.prototype.filter.call(s, function (p) { return p === 'color' || /^--.*(text|link|label|danger)/.test(p); }).forEach(function (p) {
@@ -63,6 +87,7 @@
     }
     function scanRules(rules) {
         Array.prototype.forEach.call(rules, function (r) {
+            if (r.media && /print/.test(r.media.mediaText)) { return; }
             if (r.style && r.selectorText) { scanStyle(r.style, r.selectorText); }
             if (r.cssRules && r.cssRules.length) { scanRules(r.cssRules); }
         });
@@ -75,7 +100,7 @@
             if (!rules) { return; }
             seen.add(sheet); scanRules(rules);
         });
-        all('#theme_container [style*="color"], #theme_container [style*="font-size"]', function (n) {
+        all('#theme_container [style*="color"], #theme_container [style*="font-size"], #theme_container [style*="border-radius"]', function (n) {
             if (seen.has(n) || n.tagName === 'I') { return; }
             seen.add(n); scanStyle(n.style, n.closest('.pn-hero, .kn-hero, .pk-hero, .cp-hero, .rp-header') ? 'hero' : 'inline');
         });
@@ -107,7 +132,14 @@
     }
     function decorate() {
         all('#newmenu .nav-icon-btn[title], #newmenu .nav-home-btn[title]', function (n) {
-            n.setAttribute('data-uix-label', n.title.split(':')[0]);
+            if (n.title) { n.setAttribute('data-uix-label', n.title.split(':')[0]); }
+            var name = n.title.split(': ').slice(1).join(': ');
+            if (!name || n.hasAttribute('data-uix-name')) { return; }
+            // Hovering shows the real name in place, so hold back the browser tooltip that repeats it.
+            n.setAttribute('data-uix-name', name);
+            var full = n.title;
+            n.addEventListener('mouseenter', function () { if (active('navlabels')) { n.title = ''; } });
+            n.addEventListener('mouseleave', function () { n.title = full; });
         });
         all('button, a, [role="button"]', function (n) {
             if (n.closest('#uix') || (n.textContent.trim() && n.textContent.trim() !== '×')) { return; }
@@ -181,12 +213,14 @@
         if (search && !search.querySelector('.uix-kbd')) {
             var k = el('span', 'uix-kbd', '/'); k.setAttribute('aria-hidden', 'true'); search.appendChild(k);
         }
+        w.UIX.onDecorate.forEach(function (fn) { fn(); });
     }
     function more(nav) { nav.classList.toggle('uix-more', nav.scrollWidth - nav.clientWidth - nav.scrollLeft > 4); }
 
     function apply() {
         FEATURES.forEach(function (f) { root.classList.toggle('uix-' + f.id, active(f.id)); });
         applyEdits(); decorate(); panelState();
+        w.UIX.onApply.forEach(function (fn) { fn(); });
         // DataTables stores column widths when it starts; measure again for the new text sizes.
         var dt = w.jQuery && w.jQuery.fn.dataTable;
         if (dt && dt.tables) { dt.tables({ visible: true, api: true }).columns.adjust(); }
@@ -212,6 +246,9 @@
         }
     });
 
+    // For ui-lab-more.js, which holds the second batch.
+    w.UIX = { active: active, all: all, el: el, attr: attr, onDecorate: [], onApply: [], demos: {}, closePanel: function () { ui.panel.hidden = true; panelState(); } };
+
     /* ---- Panel ---- */
     var ui = {};
     function link(id) {
@@ -228,6 +265,9 @@
             roster: ['Roster', kid && home + 'Reports/roster/Kingdom/' + kid],
             admin: ['Admin panel', d.querySelector('#nav-avatar-wrap a[href$="Route=Admin"]') && home + 'Admin'],
             adminplayer: ['Old player editor', uid && home + 'Admin/player/' + uid],
+            login: ['Sign-in page', home + 'Login'],
+            qualtest: ['Qualification tests', kid && home + 'QualTest/manage/' + kid],
+            attendance: ['Kingdom attendance', kid && home + 'Attendance/kingdom/' + kid],
             createplayer: ['Create player', pid && home + 'Admin/createplayer/park/' + pid]
         }[id];
     }
@@ -242,6 +282,7 @@
         head.appendChild(el('p', '', 'Switch ideas on and off. Your choices follow you from page to page.'));
         var row = el('div', 'uix-row');
         row.appendChild(btn('All on', function () { on = FEATURES.map(function (f) { return f.id; }); original = false; save(); apply(); }));
+        row.appendChild(btn('Only the new ones', function () { on = FEATURES.filter(function (f) { return f.batch; }).map(function (f) { return f.id; }); original = false; save(); apply(); }));
         row.appendChild(btn('All off', function () { on = []; original = false; save(); apply(); }));
         ui.copy = btn('Copy my picks', copy); row.appendChild(ui.copy);
         row.appendChild(btn('All tips reviewed', function () { ui.dialog.showModal(); }));
@@ -259,10 +300,12 @@
                 original = false; save(); apply();
             });
             ui.checks[f.id] = c;
+            if (f.batch) { l.appendChild(el('span', 'uix-tag', 'New')); }
             item.appendChild(c); item.appendChild(l);
             item.appendChild(el('div', '', f.what)); item.appendChild(el('div', '', 'Why: ' + f.why));
             f.pages.forEach(function (p) { var t = link(p); if (t && t[1]) { var a = el('a', '', t[0]); a.href = t[1]; links.appendChild(a); } });
             if (f.demo) { links.appendChild(btn('Show the window', demoWhatsNew, 'uix-link')); }
+            if (w.UIX.demos[f.id]) { links.appendChild(btn(w.UIX.demos[f.id][0], w.UIX.demos[f.id][1], 'uix-link')); }
             item.appendChild(links); list.appendChild(item);
         });
         ui.panel.appendChild(list); ui.box.appendChild(ui.panel);
@@ -283,6 +326,7 @@
         head.appendChild(btn('Close', function () { dlg.close(); }));
         ['built', 'later', 'good', 'no'].forEach(function (v) {
             var rows = TIPS.filter(function (t) { return t[2] === v; }), table = el('table');
+            if (!rows.length) { return; }
             body.appendChild(heading('uix-area', NAMES[v] + ' (' + rows.length + ')'));
             rows.forEach(function (t) {
                 var f = FEATURES.filter(function (x) { return x.id === t[4]; })[0], tr = el('tr');
@@ -305,6 +349,7 @@
     function demoWhatsNew() {
         var o = el('div', 'wn-overlay wn-open'), m = el('div', 'wn-modal'), h = el('div', 'wn-header'), ul = el('ul', 'wn-items'), li = el('li', 'wn-item'), f = el('div', 'wn-footer');
         function close() { o.remove(); }
+        var ic = el('span', 'wn-header-icon'); ic.appendChild(el('i', 'fas fa-star')); h.appendChild(ic);
         h.appendChild(el('span', 'wn-title', 'What’s New on the ORK?')); m.appendChild(h);
         li.appendChild(el('div', 'wn-item-body', 'Sample copy of the window shown after a release, so you can compare the two buttons.')); ul.appendChild(li); m.appendChild(ul);
         var a = el('a', 'wn-all-versions', 'See the Full Release Notes'); a.href = '#'; a.addEventListener('click', function (e) { e.preventDefault(); close(); });

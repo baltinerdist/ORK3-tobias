@@ -212,6 +212,7 @@ if (($_SERVER['HTTP_HOST'] ?? '') === 'staging.amtgard.com') {
 		<link rel="stylesheet" href="<?=HTTP_TEMPLATE;?>ui-lab/ui-lab.css?v=<?=filemtime(DIR_TEMPLATE.'ui-lab/ui-lab.css')?>">
 		<script src="<?=HTTP_TEMPLATE;?>ui-lab/inventory.js?v=<?=filemtime(DIR_TEMPLATE.'ui-lab/inventory.js')?>"></script>
 		<script src="<?=HTTP_TEMPLATE;?>ui-lab/ui-lab.js?v=<?=filemtime(DIR_TEMPLATE.'ui-lab/ui-lab.js')?>"></script>
+		<script src="<?=HTTP_TEMPLATE;?>ui-lab/ui-lab-more.js?v=<?=filemtime(DIR_TEMPLATE.'ui-lab/ui-lab-more.js')?>"></script>
 <?php endif; ?>
 </head>
 	<body<?php if (!empty($ViewerDyslexiaFonts)) echo ' class="ork-dyslexia-font"'; ?>>
