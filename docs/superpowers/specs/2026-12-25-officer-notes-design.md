@@ -1,6 +1,6 @@
 # Officer Notes — Design
 
-Date: 2026-12-25 · Status: all three phases built (player notes; awards and recommendations; attendance)
+Date: 2026-12-25 · Status: phases 1 to 3 built (player notes; awards and recommendations; attendance); phase 4 (parks and companies) designed, not started
 
 ## Intent
 
@@ -137,11 +137,35 @@ Closing out your own tab clears shared imports that no officer has edited.
   have the same date. In each case the note stays on the Notes tab under the name
   it was written with, and never passes to the row's new owner.
 
+## Parks and companies (phase 4, not started)
+
+Agreed: notes on parks and on companies, for officers. The rest is proposed.
+
+- **Never Shared.** Levels are Park, Kingdom and ORK Admin only. "Officers" means
+  park, kingdom and ORK officers, not a company's own leaders.
+- **Parks.** The park is the subject and its own home. Park notes serve as a
+  handover between officers of that park and roll up to its kingdom; Kingdom notes
+  are hidden from the park. A transfer to another kingdom works like a player's
+  move. A park merge re-points the notes to the surviving park.
+- **Companies and households.** A unit has no park or kingdom, so a note belongs
+  to the place it was written from: its origin's officers, and those above them,
+  read it at its level. It does not spread to every park with a member. An author
+  must be an officer somewhere the roster sits, as `HasUnitOfficerAuthority`
+  decides today, and picks the place if there are several.
+- **Members cannot see notes on their own company**, whatever office they hold,
+  nor write them. This is the subject rule applied to a group.
+- A unit merge hard-deletes the old unit, so it must re-point the notes first,
+  in the same transaction.
+- Schema: add `park` and `unit` to `subject_type`; `mundane_id` is 0 on these rows,
+  so reads must go by subject rather than by player. Disciplinary matters about a
+  person do not belong here; see `2026-12-25-disciplinary-records-design.md`.
+
 ## Build order
 
 1. Table, permission class, migration, and player notes with levels and origin.
 2. Awards and recommendations.
 3. Attendance.
+4. Parks and companies.
 
 ## Risk to accept
 
