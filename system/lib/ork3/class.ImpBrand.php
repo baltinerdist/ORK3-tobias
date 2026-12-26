@@ -553,13 +553,12 @@ class ImpBrand
                 $after = ['id' => $id] + $fileFacts + ['fileId' => $fileId];
             }
             $ok = $ok && $this->bumpAndLog($k, $p, $element, $summary, $before, $after);
-            if (!$ok) {
+            if (!$ok || !$this->db->CommitTrans()) {
                 $this->db->RollbackTrans();
                 $media->delete((string) $f['FileKey']);
                 error_log("ImpBrand::markUpload: {$version} for mark {$markId} at {$k}:{$p} did not save; rolled back");
                 return $this->fail(self::E_MARK_SAVE);
             }
-            $this->db->CommitTrans();
         } catch (Throwable $e) {
             $this->db->RollbackTrans();
             $media->delete((string) $f['FileKey']);
@@ -692,12 +691,11 @@ class ImpBrand
                     'internal' => $next['internal'] ? 1 : 0, 'id' => $id]
             );
             $ok = $ok && $this->bumpAndLog($k, $p, 'mark', 'Changed the settings of "' . $next['name'] . '"', ['id' => $id] + $cur, ['id' => $id] + $next);
-            if (!$ok) {
+            if (!$ok || !$this->db->CommitTrans()) {
                 $this->db->RollbackTrans();
                 error_log("ImpBrand::markSave: mark {$markId} at {$k}:{$p} did not save; rolled back");
                 return $this->fail(self::E_MARK_SAVE);
             }
-            $this->db->CommitTrans();
         } catch (Throwable $e) {
             $this->db->RollbackTrans();
             error_log('ImpBrand::markSave rolled back: ' . $e->getMessage());
@@ -770,12 +768,11 @@ class ImpBrand
                     );
             }
             $ok = $ok && $this->bumpAndLog($k, $p, $element, $summary, $before, $after);
-            if (!$ok) {
+            if (!$ok || !$this->db->CommitTrans()) {
                 $this->db->RollbackTrans();
                 error_log("ImpBrand::markRemove: mark {$id} at {$k}:{$p} did not save; rolled back");
                 return $this->fail(self::E_MARK_SAVE);
             }
-            $this->db->CommitTrans();
         } catch (Throwable $e) {
             $this->db->RollbackTrans();
             error_log('ImpBrand::markRemove rolled back: ' . $e->getMessage());
@@ -830,12 +827,11 @@ class ImpBrand
                         ['pon' => $on ? 1 : 0, 'plisted' => $listed ? 1 : 0, 'actor' => $this->actor, 'k' => $k, 'p' => $p]
                     )
                     && $this->bumpAndLog($k, $p, 'public', $summary, $before, $after);
-                if (!$ok) {
+                if (!$ok || !$this->db->CommitTrans()) {
                     $this->db->RollbackTrans();
                     error_log("ImpBrand::setPublic: {$k}:{$p} did not save; rolled back");
                     return $this->fail("The setting couldn't be saved. Please try again.");
                 }
-                $this->db->CommitTrans();
             } catch (Throwable $e) {
                 $this->db->RollbackTrans();
                 error_log('ImpBrand::setPublic rolled back: ' . $e->getMessage());
@@ -1111,12 +1107,11 @@ class ImpBrand
             $ok = $this->ensureRow($k, $p)
                 && $this->exec("UPDATE {$px}imp_brand SET " . implode(', ', $sets) . ' WHERE kingdom_id = :k AND park_id = :p', $bind)
                 && $this->bumpAndLog($k, $p, $element, $summary, $before, $after);
-            if (!$ok) {
+            if (!$ok || !$this->db->CommitTrans()) {
                 $this->db->RollbackTrans();
                 error_log("ImpBrand::save: {$element} for {$k}:{$p} did not save; rolled back");
                 return $this->fail("The brand couldn't be saved. Please try again.");
             }
-            $this->db->CommitTrans();
         } catch (Throwable $e) {
             $this->db->RollbackTrans();
             error_log('ImpBrand::save rolled back: ' . $e->getMessage());

@@ -942,7 +942,6 @@ final class ImpDesignTest extends TestCase
         $this->assertSame([$photo], $s['PhotoIds']);
         $this->assertNotSame('', $s['UpdatedAt']);
         $this->assertSame('ImpPrint/index/p' . $this->Y . '&design=' . $id, $s['Route']);
-        $this->assertSame('ImpPrint/index/p' . $this->Y . '&template=' . $id, $s['CopyRoute']);
 
         $this->assertNull($this->designAs($this->memberZ)->summary($id, $this->K, $this->Z), 'not visible');
         $this->assertNull($this->designAs($this->stranger)->summary($id, $this->K, $this->Y), 'no role');

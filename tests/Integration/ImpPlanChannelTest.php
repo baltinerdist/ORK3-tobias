@@ -478,4 +478,18 @@ final class ImpPlanChannelTest extends TestCase
         $r = $st->fetch(PDO::FETCH_ASSOC);
         return $r === false ? null : $r;
     }
+
+    public function testACommitThatFailsIsReportedAndLogsNothing(): void
+    {
+        $id = (int) $this->channelAs($this->yOfficer)->save($this->K, $this->Y, ['Platform' => 'instagram', 'Name' => '@forest'])['ChannelId'];
+        $logs = fn (): int => (int) $this->pdo->query('SELECT COUNT(*) FROM ' . DB_PREFIX . "imp_plan_log WHERE kingdom_id = {$this->K} AND park_id = {$this->Y}")->fetchColumn();
+        $before = $logs();
+        $ch = $this->channelAs($this->yOfficer);
+        ImpFailingCommitDb::on($ch);
+        $this->assertSame("The channel couldn't be saved. Please try again.", $ch->save($this->K, $this->Y, ['Platform' => 'x', 'Name' => 'X'])['Error']);
+        $this->assertSame("The channels couldn't be saved. Please try again.", $ch->addStarters($this->K, $this->Y, [['Platform' => 'x', 'Name' => 'X']])['Error']);
+        $this->assertSame("The channel couldn't be saved. Please try again.", $ch->setArchived($this->K, $this->Y, $id, true)['Error']);
+        $this->assertSame($before, $logs());
+        $this->assertSame([1], array_map('intval', $this->pdo->query('SELECT active FROM ' . DB_PREFIX . "imp_plan_channel WHERE park_id = {$this->Y}")->fetchAll(PDO::FETCH_COLUMN)));
+    }
 }

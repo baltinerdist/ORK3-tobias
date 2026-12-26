@@ -426,6 +426,12 @@ class ImpPressPublic
         return $this->ok(['Scope' => self::scopeOut($scope), 'Items' => $items]);
     }
 
+    /** Would downloads() list anything for [k,p]? No access check: the caller has one. */
+    public function hasDownloads(int $k, int $p): bool
+    {
+        return $this->row('SELECT 1 AS hit ' . $this->downloadsFrom($k, $p) . ' LIMIT 1') !== null;
+    }
+
     // =======================================================================
     // Bytes
     // =======================================================================
@@ -752,18 +758,24 @@ class ImpPressPublic
     /** The live, unblocked players/public documents and graphics of the scope and the ones shown below to it. */
     private function downloadRows(int $k, int $p): array
     {
-        $px = DB_PREFIX;
         return $this->rows(
-            "SELECT i.imp_press_item_id, i.kingdom_id, i.park_id, i.type, i.title, i.summary, i.published_at, i.updated_at,
+            'SELECT i.imp_press_item_id, i.kingdom_id, i.park_id, i.type, i.title, i.summary, i.published_at, i.updated_at,
                     cv.ext AS cv_ext, cv.bytes AS cv_bytes, cv.uploaded_at AS cv_uploaded_at
-               FROM {$px}imp_press_item i
+               ' . $this->downloadsFrom($k, $p) . '
+              ORDER BY COALESCE(cv.uploaded_at, i.updated_at) DESC, i.imp_press_item_id DESC'
+        );
+    }
+
+    /** The FROM and WHERE of the downloads list (aliases i and cv), shared with hasDownloads(). */
+    private function downloadsFrom(int $k, int $p): string
+    {
+        $px = DB_PREFIX;
+        return "FROM {$px}imp_press_item i
                JOIN {$px}imp_press_version cv ON cv.imp_press_item_id = i.imp_press_item_id
                     AND cv.version_no = i.current_version AND cv.deleted_at IS NULL
               WHERE " . $this->ladderSql($k, $p) . " AND i.type IN ('document', 'graphic')
                 AND i.audience IN ('players', 'public')
-                AND " . ImpPressText::sqlLive('i') . ' AND ' . ImpPressText::sqlUnblocked('i') . '
-              ORDER BY COALESCE(cv.uploaded_at, i.updated_at) DESC, i.imp_press_item_id DESC'
-        );
+                AND " . ImpPressText::sqlLive('i') . ' AND ' . ImpPressText::sqlUnblocked('i');
     }
 
     /**

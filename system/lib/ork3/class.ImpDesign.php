@@ -603,7 +603,6 @@ class ImpDesign
             'UpdatedAt' => (string) $r['updated_at'],
             'Rev' => (int) $r['rev'],
             'Route' => ($this->module === self::MODULE_IMAGE ? 'Imp/studio/' : 'ImpPrint/index/') . $token . '&design=' . $designId,
-            'CopyRoute' => 'ImpPrint/index/' . $token . '&template=' . $designId,
         ];
     }
 

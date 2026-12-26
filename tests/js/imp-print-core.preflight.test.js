@@ -301,3 +301,12 @@ test('instructions: the confirmation lines in order', () => {
   // n-up is a Home choice only.
   assert.equal(P.instructions(quarter, { mode: 'shop', nup: true }).includes('Cut along the gray lines.'), false);
 });
+
+test('a logo that did not load blocks; the phoenix in its place warns; a logo that is off says nothing', () => {
+  const doc = goodDoc();
+  assert.equal(codes(run(doc, goodCtx({ badge: null, badgeState: 'missing' }))).badge_missing, 'block');
+  assert.deepEqual(codes(run(doc, goodCtx({ badgeState: 'fallback' }))), { badge_fallback: 'warn' });
+  assert.deepEqual(run(doc, goodCtx({ badgeState: 'ok' })), []);
+  doc.style.badge.show = false;
+  assert.deepEqual(run(doc, goodCtx({ badge: null, badgeState: 'missing' })), []);
+});

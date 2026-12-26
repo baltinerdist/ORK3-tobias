@@ -332,4 +332,17 @@ final class ImpPressDesignTest extends TestCase
         $this->impMember($this->K2, 0, $u);
         return $this->pressPhoto($this->K2, 0, $u);
     }
+
+    public function testAFileWhosePhotoRowIsGoneIsBlockedInListsAsOnItsOwnPage(): void
+    {
+        $r = $this->publish([$this->photo]);
+        $this->assertSame(0, $r['Status'], (string) $r['Error']);
+        $unblocked = fn (): bool => (bool) $this->pdo->query(
+            'SELECT 1 FROM ' . DB_PREFIX . "imp_press_item i WHERE i.imp_press_item_id = {$r['ItemId']} AND " . ImpPressText::sqlUnblocked('i')
+        )->fetchColumn();
+        $this->assertTrue($unblocked());
+        $this->pdo->exec('UPDATE ' . DB_PREFIX . 'imp_press_version_photo SET imp_photo_id = 999999999 WHERE imp_photo_id = ' . $this->photo);
+        $this->assertSame('contains_removed_photo', $this->pressAs($this->kOfficer)->get($r['ItemId'], $this->K, 0)['Block']);
+        $this->assertFalse($unblocked());
+    }
 }

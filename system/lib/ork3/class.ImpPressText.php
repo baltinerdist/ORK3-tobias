@@ -387,7 +387,8 @@ class ImpPressText
     /**
      * "No block" as SQL over the item alias (presskit-design §4.2): a press
      * photo's library photo is active, a public press photo has Press Use
-     * consent, and a file's current version holds no non-active library photo.
+     * consent, and a file's current version holds no
+     * library photo that is not active or whose row is gone.
      * Inner aliases are prefixed so they never clash with the caller's.
      */
     public static function sqlUnblocked(string $alias = 'i'): string
@@ -400,9 +401,9 @@ class ImpPressText
             . " WHERE pu_pp.imp_photo_id = {$a}.imp_photo_id AND pu_pp.granted = 1))"
             . " AND NOT EXISTS (SELECT 1 FROM {$p}imp_press_version pu_v"
             . " JOIN {$p}imp_press_version_photo pu_vp ON pu_vp.imp_press_version_id = pu_v.imp_press_version_id"
-            . " JOIN {$p}imp_photo pu_ph2 ON pu_ph2.imp_photo_id = pu_vp.imp_photo_id"
+            . " LEFT JOIN {$p}imp_photo pu_ph2 ON pu_ph2.imp_photo_id = pu_vp.imp_photo_id"
             . " WHERE pu_v.imp_press_item_id = {$a}.imp_press_item_id AND pu_v.version_no = {$a}.current_version"
-            . " AND pu_ph2.status <> 'active')";
+            . " AND (pu_ph2.imp_photo_id IS NULL OR pu_ph2.status <> 'active'))";
     }
 
     /** "{a}.park_id = p" for a park, "{a}.kingdom_id = k AND {a}.park_id = 0" otherwise. */

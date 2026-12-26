@@ -514,4 +514,29 @@ final class ImpBrandMarkTest extends TestCase
         $this->assertSame(0, $this->y()->markSave($this->K, $this->Y, $second, ['Internal' => true])['Status']);
         $this->assertTrue($this->own()['marks'][0]['internal']);
     }
+
+    public function testACommitThatFailsIsReportedAndKeepsTheFiles(): void
+    {
+        $r = $this->upload();
+        $this->assertSame(0, $r['Status'], (string) $r['Error']);
+        $keys = $this->fileKeysOfScope();
+        $paths = array_map(static fn (string $key): ?string => (new ImpBrandMedia())->path($key, 'master'), $keys);
+        $b = $this->y();
+        ImpFailingCommitDb::on($b);
+        $in = ['Name' => 'Logo', 'Kind' => 'logo', 'Internal' => false, 'Attest' => true];
+        foreach ([
+            'replace' => $b->markUpload($this->K, $this->Y, $r['MarkId'], 'full', $in, $this->tinyPng(true), 'image/png'),
+            'settings' => $b->markSave($this->K, $this->Y, $r['MarkId'], ['Name' => 'Renamed']),
+            'remove' => $b->markRemove($this->K, $this->Y, $r['MarkId']),
+            'public' => $b->setPublic($this->K, $this->Y, true, false),
+            'about' => $b->save($this->K, $this->Y, 'about', ['one' => 'We fight in the park.', 'short' => '', 'long' => '']),
+        ] as $what => $res) {
+            $this->assertSame(1, $res['Status'], $what);
+            $this->assertStringContainsString("couldn't be saved", $res['Error'], $what);
+        }
+        $this->assertSame($keys, $this->fileKeysOfScope());
+        foreach ($paths as $path) {
+            $this->assertFileExists((string) $path);
+        }
+    }
 }

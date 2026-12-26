@@ -832,13 +832,6 @@ class ImpPlanItem
         if ($src === null || !$this->isAskFor($src, $k, $p) || (string) $src['status'] === 'skipped') {
             return $this->fail('That ask could not be found.');
         }
-        $px = DB_PREFIX;
-        if ($this->row(
-            "SELECT 1 AS hit FROM {$px}imp_plan_item WHERE kingdom_id = :k AND park_id = :p AND source_item_id = :s LIMIT 1",
-            ['k' => $k, 'p' => $p, 's' => $sourceItemId]
-        ) !== null) {
-            return $this->fail('This is already on your plan.');
-        }
         $type = (string) $src['type'];
         $date = (string) $src['plan_date'];
         $hasTime = (int) $src['has_time'] === 1;
@@ -879,6 +872,21 @@ class ImpPlanItem
         ];
         $this->db->BeginTrans();
         try {
+            // The ask's row is locked before the look for an earlier copy, so
+            // two people adding it at once can't both pass.
+            $px = DB_PREFIX;
+            $locked = $this->row("SELECT imp_plan_item_id FROM {$px}imp_plan_item WHERE imp_plan_item_id = :id FOR UPDATE", ['id' => $sourceItemId]);
+            if ($locked === null) {
+                $this->db->RollbackTrans();
+                return $this->fail('That ask could not be found.');
+            }
+            if ($this->row(
+                "SELECT 1 AS hit FROM {$px}imp_plan_item WHERE kingdom_id = :k AND park_id = :p AND source_item_id = :s LIMIT 1",
+                ['k' => $k, 'p' => $p, 's' => $sourceItemId]
+            ) !== null) {
+                $this->db->RollbackTrans();
+                return $this->fail('This is already on your plan.');
+            }
             $id = $this->insertItem($cols);
             if ($id > 0) {
                 $this->planLog('item', $id, 'adopt', ['title' => $cols['title'], 'source_item_id' => $sourceItemId], $k, $p);
@@ -1554,6 +1562,17 @@ class ImpPlanItem
             'Rollup' => $rollup,
             'Truncated' => $truncated,
         ]);
+    }
+
+    /** Need view. Has [k,p] ever planned anything (any date, any status)? → Any. */
+    public function anyItems(int $k, int $p): array
+    {
+        $gate = $this->need($k, $p);
+        if ((int) $gate['Status'] !== 0) {
+            return $gate;
+        }
+        $hit = $this->row('SELECT 1 AS hit FROM ' . DB_PREFIX . 'imp_plan_item WHERE kingdom_id = :k AND park_id = :p LIMIT 1', ['k' => $k, 'p' => $p]);
+        return $this->ok(['Any' => $hit !== null]);
     }
 
     /**

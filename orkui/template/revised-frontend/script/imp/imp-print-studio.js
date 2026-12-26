@@ -454,7 +454,7 @@
         design: { id: 0, name: '', rev: 0, templateSourceId: 0 },
         photos: {},              // id -> SC.photoOf record: the photo map layout, reconcile and preflight read
         photoImg: null, photoImgId: 0,
-        badgeImg: null, badgeUrl: '', badgeDims: null, badgePalette: [], badgeFile: null,
+        badgeImg: null, badgeDims: null, badgePalette: [], badgeFile: null,
         // short: the counted codes as they print, by target; codes: those made before the first save
         qr: { cache: {}, errors: {}, timer: 0, want: '', inflight: '', short: {}, codes: [] },
         scans: null,             // visits to this design's codes; null before it has one
@@ -652,7 +652,7 @@
     var lastFlightKey = '';
     function preflightList(L) {
         return PC.preflight(S.doc, L, {
-            today: today(), photos: S.photos, qr: layoutCtx().qr, badge: S.badgeFile || S.badgeDims, eventChanges: S.eventChanges
+            today: today(), photos: S.photos, qr: layoutCtx().qr, badge: S.badgeFile || S.badgeDims, badgeState: badgeLoader.state(), eventChanges: S.eventChanges
         });
     }
     function syncPreflight(L) {
@@ -808,30 +808,27 @@
         }
         return { url: String(C.phoenix || ''), w: 0, h: 0 };
     }
-    var badgeSeq = 0;
-    function badgeSync() {
-        if (!S.doc) return;
-        var src = badgeSource();
-        if (!src.url) { S.badgeImg = null; S.badgeDims = null; S.badgeUrl = ''; return; }
-        if (src.url === S.badgeUrl) return;
-        S.badgeUrl = src.url;
-        var seq = ++badgeSeq;
-        ImpFile.loadImage(src.url).catch(function () {
-            return C.phoenix && C.phoenix !== src.url ? ImpFile.loadImage(C.phoenix) : null;
-        }).then(function (img) {
-            if (seq !== badgeSeq) return;
-            S.badgeImg = img || null;
+    var badgeFileOf = { w: 0, h: 0 };   // the size the brand gives for the mark being loaded
+    var badgeLoader = ImpFile.markLoader({
+        fallback: C.phoenix,
+        onLoad: function (img, state) {
+            var known = state === 'ok' ? badgeFileOf : { w: 0, h: 0 };
+            S.badgeImg = img;
             S.badgeDims = img ? { w: img.naturalWidth, h: img.naturalHeight } : null;
-            S.badgeFile = img ? { w: src.w || img.naturalWidth, h: src.h || img.naturalHeight } : null;
+            S.badgeFile = img ? { w: known.w || img.naturalWidth, h: known.h || img.naturalHeight } : null;
             S.badgePalette = img ? heraldryColors(img) : [];
             if (S.openTool === 'style') refreshPanel(true);
             redraw();
-        }, function () {
-            if (seq !== badgeSeq) return;
-            S.badgeImg = null;
-            S.badgeDims = null;
-        });
+        }
+    });
+    // Loads the mark the design uses now; retry: again even if it just failed.
+    function badgeSync(retry) {
+        if (!S.doc) return;
+        var src = badgeSource();
+        badgeFileOf = src;
+        badgeLoader.want(src.url, retry);
     }
+    window.addEventListener('online', function () { badgeSync(true); });
     // The heraldry's own colors, tuned for a band (Image Studio's "From your heraldry").
     function heraldryColors(img) {
         try {
@@ -2750,7 +2747,7 @@
             scope: SCOPE, api: Api,
             fileUrl: function (id, size) { return FILE + id + '.' + size; },
             level: LEVEL, wordmark: WORDMARK,
-            badgeImg: S.badgeImg, badgeFile: S.badgeFile,
+            badgeImg: S.badgeImg, badgeFile: S.badgeFile, badgeState: badgeLoader.state(),
             fetchQr: countedQr,
             eventChanges: S.eventChanges, today: today(),
             group: WORDMARK.name || C.scopeName || '', title: S.doc.text.title.trim() || S.design.name,
@@ -2769,7 +2766,9 @@
         closeEditor(true);
         var format = out.format === 'png' || out.format === 'screens' ? out.format : 'pdf';
         var job = null;
-        return Ex.prepare(S.doc, exportCtx()).then(function (j) {
+        // The file must carry the mark the design asks for, so wait for it.
+        badgeSync(true);
+        return badgeLoader.settled().then(function () { return Ex.prepare(S.doc, exportCtx()); }).then(function (j) {
             job = j;
             if (format === 'screens') return Ex.screens(j, out.onProgress);
             if (format === 'png') return Ex.png(j, out.onProgress);

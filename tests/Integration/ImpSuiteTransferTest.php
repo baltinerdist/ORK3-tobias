@@ -109,7 +109,11 @@ final class ImpSuiteTransferTest extends TestCase
         $r = $this->accessAs($this->admin)->onParkTransferred($this->Y, $this->K2);
         $this->assertSame(0, $r['Status'], (string) $r['Error']);
         $this->assertSame(1, $r['Photos']);
+        $this->assertSame(1, $r['Albums']);
         $this->assertSame(1, $r['Members']);
+        $audit = (string) $this->pdo->query('SELECT CONCAT_WS(\' \', prior_state, post_state) FROM ' . DB_PREFIX . "danger_audit
+            WHERE method_call = 'Imp::parkTransferred' AND entity_id = {$this->Y} ORDER BY danger_audit_id DESC LIMIT 1")->fetchColumn();
+        $this->assertStringContainsString('albums', $audit);
         $this->assertSame(1, $r['Marks']);
 
         $after = $this->rowsUnder($this->K2, $this->Y);

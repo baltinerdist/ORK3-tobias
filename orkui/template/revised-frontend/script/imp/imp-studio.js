@@ -416,30 +416,31 @@
     // The mark for the current fill: the brand's (picked or primary) mark in
     // the version that suits the ground, else C.badge (no brand object).
     function markUrlNow() {
-        return SB ? SB.markUrl(B, fillStops()[0], S.doc.shield.mark || '', C.badge) : C.badge;
+        return (SB ? SB.markUrl(B, fillStops()[0], S.doc.shield.mark || '', C.badge) : C.badge) || C.phoenix;
     }
-    var badgeSeq = 0;
-    function loadBadge() {
-        var url = markUrlNow();
-        var seq = ++badgeSeq;
-        S.badgeUrl = url;
-        return ImpFile.loadImage(url).catch(function () {
-            return C.phoenix && C.phoenix !== url ? ImpFile.loadImage(C.phoenix) : null;
-        }).then(function (img) {
-            if (seq !== badgeSeq) return;   // a newer mark was asked for meanwhile
+    var badgeLoader = ImpFile.markLoader({
+        fallback: C.phoenix,
+        onLoad: function (img, state, url) {
+            S.badgeUrl = state === 'fallback' ? C.phoenix : url;
             if (!img) { S.badge = null; return; }
             var opaque = isOpaque(img);
             var keyed = opaque ? keyWhiteGround(img) : null;
             S.badge = keyed ? { img: keyed, opaque: false } : { img: img, opaque: opaque };
             badgeColors(S.badge);
             renderHeraldry();
-        }, function () { if (seq === badgeSeq) S.badge = null; });
+        }
+    });
+    // A fill, mark or brand change that picks another file reloads the badge;
+    // retry: again even if it just failed.
+    function reloadBadgeIfChanged(retry) {
+        var was = S.badge;
+        badgeLoader.want(markUrlNow(), retry).then(function () {
+            if (S.badge === was) return;
+            syncShieldControls();
+            if (S.open) draw();
+        });
     }
-    // A fill, mark or brand change that picks another file reloads the badge.
-    function reloadBadgeIfChanged() {
-        if (markUrlNow() === S.badgeUrl) return;
-        loadBadge().then(function () { syncShieldControls(); if (S.open) draw(); });
-    }
+    window.addEventListener('online', function () { reloadBadgeIfChanged(true); });
 
     // The badge's own colours (the "From your heraldry" swatches) and whether
     // it is flat art (the default soft shadow). The badge is same-origin
@@ -2162,8 +2163,10 @@
             : 'Dark text on ' + on + ' is color on color: it breaks the rule of tincture and may be hard to read. A lighter or darker shade fixes it.'));
     }
     function syncShieldNote(L) {
-        var edge = badgeEdge(L);
-        setNote($('imp-shield-note'), edge
+        var edge = badgeEdge(L), mark = badgeLoader.state();
+        setNote($('imp-shield-note'), mark === 'fallback' ? "Your heraldry couldn't be loaded, so the phoenix is in its place. Reload the page to try again."
+            : mark === 'missing' ? "Your heraldry couldn't be loaded. Check your connection and try again."
+            : edge
             ? 'Your shield blends into this color, so it has a thin ' + (edge === '#1b1b1b' ? 'black' : 'silver') + ' edge. Choose a backing to change it.'
             : '');
         // The brand's clear space around its mark (a note, never a block).
@@ -3180,7 +3183,8 @@
             photo: S.photo,                          // replaced (never mutated) by setPhoto
             doc: JSON.parse(JSON.stringify(S.doc)),
             render: renderJSON,                      // what was drawn: a later edit makes a share file stale
-            master: null
+            master: null,
+            badge: null                              // set by badgeReady
         };
     }
     function idOf(photo) { return photo ? +photo.PhotoId : 0; }
@@ -3198,6 +3202,15 @@
         return ImpFile.decodeBounded(blob, photo.Width, photo.Height).catch(function () {
             // Out of memory, or a body that won't decode: not "removed".
             throw userError(TOO_LARGE);
+        });
+    }
+    // The post must carry the mark it asks for: wait for it, trying again if it failed.
+    function badgeReady(job) {
+        reloadBadgeIfChanged(true);
+        return badgeLoader.settled().then(function () {
+            if (!S.badge) throw userError("Your heraldry couldn't be loaded. Check your connection and try again.");
+            job.badge = S.badge;
+            return job;
         });
     }
     function ready(job) {
@@ -3248,10 +3261,11 @@
     // Draws with the job's photo and doc in place of the live ones. paint()
     // is synchronous, so nothing else can run (or see the swap) in between.
     function withJob(job, fn) {
-        var photo = S.photo, doc = S.doc;
+        var photo = S.photo, doc = S.doc, badge = S.badge;
         S.photo = job.photo;
         S.doc = job.doc;
-        try { return fn(); } finally { S.photo = photo; S.doc = doc; }
+        S.badge = job.badge;
+        try { return fn(); } finally { S.photo = photo; S.doc = doc; S.badge = badge; }
     }
 
     function renderSize(key, job) {
@@ -3375,7 +3389,7 @@
         setError('');
         var job = makeJob();
         setBusy(true, 'export');
-        ready(job).then(task).catch(failExport).then(function () { setBusy(false, 'export'); });
+        badgeReady(job).then(ready).then(task).catch(failExport).then(function () { setBusy(false, 'export'); });
     }
 
     els.dl.addEventListener('click', function () {
@@ -3927,7 +3941,7 @@
     if (Shell && typeof Shell.registerDirty === 'function') {
         Shell.registerDirty('post', function () { return dirty && S.open && isUnsaved(); });
     }
-    var starting = Promise.all([loadBadge(), loadFont(S.doc.font)]);
+    var starting = Promise.all([badgeLoader.want(markUrlNow()), loadFont(S.doc.font)]);
     stripSearch();
     loadSaved();
 

@@ -2533,7 +2533,7 @@
     /**
      * The "Ready to print?" list: [{code, level:'block'|'warn', message,
      * target}], blocks first. ctx: {today, photos, qr (the reply, with
-     * warnings), badge, eventChanges}.
+     * warnings), badge, badgeState (ImpFile.markLoader's), eventChanges}.
      */
     function preflight(doc, L, ctx) {
         var d = normalizeDoc(doc);
@@ -2566,8 +2566,10 @@
                 if (band === 'small') add('photo_small', 'warn', 'The photo is too small for this size (' + Math.round(ppi) + ' ppi) and will look blurry.', 'photo');
             }
         }
-        // badge resolution
-        if (isObj(L.badge) && isObj(ctx.badge) && ctx.badge.w > 0) {
+        // badge: did it load, and its resolution
+        if (d.style.badge.show && ctx.badgeState === 'missing') add('badge_missing', 'block', "Your logo couldn't be loaded. Check your connection and try again, or untick Show the logo.", 'badge');
+        else if (isObj(L.badge) && ctx.badgeState === 'fallback') add('badge_fallback', 'warn', "Your logo couldn't be loaded, so the phoenix is in its place. Choose another logo, or reload the page to try again.", 'badge');
+        else if (isObj(L.badge) && isObj(ctx.badge) && ctx.badge.w > 0) {
             var ba = badgeAdvice(ctx.badge.w, L.badge.w, cls);
             if (ba.band === 'soft' || ba.band === 'small') add('badge_soft', 'warn', 'Your heraldry is small. It prints sharp up to ' + ba.maxIn + ' in.', 'badge');
         }

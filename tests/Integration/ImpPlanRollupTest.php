@@ -513,6 +513,30 @@ final class ImpPlanRollupTest extends TestCase
         $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM ' . DB_PREFIX . 'imp_plan_dismissal WHERE source_item_id = ' . $ask)->fetchColumn());
     }
 
+    public function testTwoPeopleAdoptingAtOnceMakeOneCopy(): void
+    {
+        $ask = $this->planItem($this->K, 0, $this->memberK, ['title' => 'Race ask', 'ask_share' => 1, 'plan_date' => '2026-12-15']);
+        $px = DB_PREFIX;
+        // The other person: holds the ask while adding their copy, and commits half a second later.
+        $code = '$db = new PDO($argv[1], $argv[2], $argv[3], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);'
+            . '$db->beginTransaction();'
+            . "\$db->query('SELECT 1 FROM {$px}imp_plan_item WHERE imp_plan_item_id = {$ask} FOR UPDATE')->fetchAll();"
+            . "\$db->exec(\"INSERT INTO {$px}imp_plan_item (kingdom_id, park_id, type, title, status, plan_date, due_utc, overdue_utc, caption, notes, details,"
+            . " source_item_id, created_by, created_at, updated_by, updated_at) VALUES ({$this->K}, {$this->Y}, 'social', 'Race ask', 'draft', '2026-12-15',"
+            . " '2026-12-15', '2026-12-15', '', '', '{}', {$ask}, 0, NOW(), 0, NOW())\");"
+            . 'echo "held\n"; usleep(500000); $db->commit();';
+        $proc = proc_open(
+            [PHP_BINARY, '-r', $code, '--', 'mysql:host=' . DB_HOSTNAME . ';port=' . DB_PORT . ';dbname=' . DB_DATABASE, DB_USERNAME, DB_PASSWORD],
+            [1 => ['pipe', 'w']],
+            $pipes
+        );
+        $this->assertSame("held\n", fgets($pipes[1]));
+        $r = $this->itemAs($this->memberY)->adopt($ask, $this->K, $this->Y);
+        proc_close($proc);
+        $this->assertSame([1, 'This is already on your plan.'], [$r['Status'], $r['Error']]);
+        $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM {$px}imp_plan_item WHERE source_item_id = {$ask}")->fetchColumn());
+    }
+
     // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------

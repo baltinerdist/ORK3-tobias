@@ -240,6 +240,22 @@ final class ImpPlanRouteTest extends TestCase
         $this->assertFalse($none->data['PlanBoot']['Promote']);
     }
 
+    public function testGettingStartedIsOnlyForAGroupThatHasNeverPlannedAnything(): void
+    {
+        $this->planEvent($this->K, $this->Y, 'Plan route war', gmdate('Y-m-d', time() + 20 * 86400), gmdate('Y-m-d', time() + 21 * 86400));
+        $boot = function (): array {
+            $c = $this->planPageAs($this->yOfficer);
+            $c->index('p' . $this->Y);
+            return $c->data['PlanBoot'];
+        };
+        $px = DB_PREFIX;
+        $at = "kingdom_id = {$this->K} AND park_id = {$this->Y}";
+        $this->pdo->exec("UPDATE {$px}imp_plan_item SET plan_date = '2020-01-05' WHERE {$at}");
+        $this->assertNull($boot()['Onboarding'], 'It planned things years ago.');
+        $this->pdo->exec("DELETE FROM {$px}imp_plan_item WHERE {$at}");
+        $this->assertSame(['Plan route war'], array_column($boot()['Onboarding']['Events'], 'Name'));
+    }
+
     public function testItemPageBuildsStudioUrlsFromTheShellOnly(): void
     {
         $c = $this->planPageAs($this->memberY, ['id' => (string) $this->post]);

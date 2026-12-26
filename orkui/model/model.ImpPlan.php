@@ -260,6 +260,12 @@ class Model_ImpPlan extends Model
         return $this->items()->listing($k, $p, $filter);
     }
 
+    /** → Any: has the scope planned anything, at any date? */
+    public function item_any(int $k, int $p): array
+    {
+        return $this->items()->anyItems($k, $p);
+    }
+
     /** → People [{MundaneId, Persona, Role}]. */
     public function item_people(int $k, int $p): array
     {

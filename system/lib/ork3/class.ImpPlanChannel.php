@@ -145,11 +145,10 @@ class ImpPlanChannel
                     return $this->fail($this->fullError());
                 }
                 $id = $this->insert($k, $p, $clean, $now);
-                if ($id <= 0) {
+                if ($id <= 0 || !$this->db->CommitTrans()) {
                     $this->db->RollbackTrans();
                     return $this->fail("The channel couldn't be saved. Please try again.");
                 }
-                $this->db->CommitTrans();
             } catch (Throwable $e) {
                 $this->db->RollbackTrans();
                 return $this->fail("The channel couldn't be saved. Please try again.");
@@ -237,7 +236,9 @@ class ImpPlanChannel
                 }
                 $ids[] = [$id, $c];
             }
-            $this->db->CommitTrans();
+            if (!$this->db->CommitTrans()) {
+                return $this->fail("The channels couldn't be saved. Please try again.");
+            }
         } catch (Throwable $e) {
             $this->db->RollbackTrans();
             return $this->fail("The channels couldn't be saved. Please try again.");
@@ -275,10 +276,9 @@ class ImpPlanChannel
                   WHERE imp_plan_channel_id = :id AND kingdom_id = :k AND park_id = :p',
                 ['active' => $archived ? 0 : 1, 'now' => gmdate('Y-m-d H:i:s'), 'id' => $channelId, 'k' => $k, 'p' => $p]
             );
-            if ($ok) {
-                $this->db->CommitTrans();
-            } else {
+            if (!$ok || !$this->db->CommitTrans()) {
                 $this->db->RollbackTrans();
+                $ok = false;
             }
         } catch (Throwable $e) {
             $this->db->RollbackTrans();

@@ -284,7 +284,7 @@ class ImpPressKit
         if ($this->isLive($k, $p)) {
             $links[] = ['Key' => 'press', 'Label' => 'Press', 'Icon' => 'fa-newspaper', 'Route' => 'ImpPress/kit/' . $token];
         }
-        if ($uid > 0 && $this->scopeExists($k, $p) && Ork3::$Lib->impaccess->isEnabled($k, $p) && $this->hasDownloads($k, $p)) {
+        if ($uid > 0 && $this->scopeExists($k, $p) && Ork3::$Lib->impaccess->isEnabled($k, $p) && (new ImpPressPublic())->hasDownloads($k, $p)) {
             $links[] = ['Key' => 'downloads', 'Label' => 'Downloads', 'Icon' => 'fa-download', 'Route' => 'ImpPress/downloads/' . $token];
         }
         return $links;
@@ -573,25 +573,6 @@ class ImpPressKit
         return $this->row(
             'SELECT 1 AS hit FROM ' . DB_PREFIX . 'imp_press_item i
               WHERE ' . ImpPressText::sqlScope('i', $k, $p) . " AND i.type IN ({$types}) AND i.audience = 'public'
-                AND " . ImpPressText::sqlLive('i') . ' AND ' . ImpPressText::sqlUnblocked('i') . '
-              LIMIT 1'
-        ) !== null;
-    }
-
-    /** A live, unblocked players/public document or graphic at the scope or an enabled ancestor. */
-    private function hasDownloads(int $k, int $p): bool
-    {
-        $access = Ork3::$Lib->impaccess;
-        $scopes = [];
-        foreach ($access->ancestors($k, $p) as $i => [$ak, $ap]) {
-            if ($i === 0 || $access->isEnabled($ak, $ap)) {
-                $scopes[] = '(' . ImpPressText::sqlScope('i', $ak, $ap) . ')';
-            }
-        }
-        return $this->row(
-            'SELECT 1 AS hit FROM ' . DB_PREFIX . 'imp_press_item i
-              WHERE (' . implode(' OR ', $scopes) . ") AND i.type IN ('document', 'graphic')
-                AND i.audience IN ('players', 'public')
                 AND " . ImpPressText::sqlLive('i') . ' AND ' . ImpPressText::sqlUnblocked('i') . '
               LIMIT 1'
         ) !== null;

@@ -112,6 +112,7 @@ require_once __DIR__ . '/Support/ImpPrintFixture.php';
 require_once __DIR__ . '/Support/ImpPressFixture.php';
 require_once __DIR__ . '/Support/ImpPlanFixture.php';
 require_once __DIR__ . '/Support/ImpTplRender.php';
+require_once __DIR__ . '/Support/ImpFailingCommitDb.php';
 require_once __DIR__ . '/Support/CourtFixture.php';
 require_once DIR_UI . 'model/model.Event.php';
 require_once DIR_UI . 'model/model.Attendance.php';

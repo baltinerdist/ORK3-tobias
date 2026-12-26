@@ -12,7 +12,7 @@
  *       preflight: any `block` rejects with its message. There is no way to
  *       a file that does not pass through here.
  *       ctx: {scope, api (ImpApi), fileUrl(id, size), level, wordmark,
- *             badgeImg, badgeFile, fetchQr() -> Promise<reply>,
+ *             badgeImg, badgeFile, badgeState, fetchQr() -> Promise<reply>,
  *             eventChanges, today, group, title, designId, fonts (ImpFonts)}
  *   pdf(job, {mode: 'home'|'shop', nup, cropMarks, maxBytes: 25e6}, onProgress) -> Promise<file>
  *       cropMarks (Print shop only): the page grows 18 pt a side past the
@@ -453,7 +453,7 @@
                     // 3. "Ready to print?": a block stops here.
                     job.findings = P.preflight(d, job.L, {
                         today: ctx.today, photos: photos, qr: qr,
-                        badge: ctx.badgeFile || bdims, eventChanges: ctx.eventChanges || []
+                        badge: ctx.badgeFile || bdims, badgeState: ctx.badgeState, eventChanges: ctx.eventChanges || []
                     });
                 } catch (e) {
                     release(job);

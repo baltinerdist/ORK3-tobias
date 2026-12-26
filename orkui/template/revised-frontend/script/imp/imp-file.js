@@ -10,6 +10,14 @@
  *       the caller has the words for that.
  *   blobBytes(blob) -> Promise<Uint8Array>
  *   save(blob, name)   downloads it
+ *   markLoader({fallback, onLoad, load?, now?}) -> {want(url, force), settled(), state()}
+ *       Keeps one heraldry or logo picture loaded. want() loads url when it
+ *       is new, or when its last load failed and force is set or RETRY_MS has
+ *       passed. onLoad(img|null, state, url) runs for the newest url only;
+ *       state is 'ok', 'fallback' (url failed, img is the fallback) or
+ *       'missing' (nothing loaded). An empty url means no mark at all: img null,
+ *       state 'ok'. settled() waits for the load under way,
+ *       so an export never draws an older mark or none. No promise rejects.
  */
 (function (root) {
     'use strict';
@@ -72,5 +80,38 @@
         setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     }
 
-    root.ImpFile = { loadImage: loadImage, decodeBounded: decodeBounded, blobBytes: blobBytes, save: save };
+    var RETRY_MS = 10000;
+    function markLoader(o) {
+        var load = o.load || loadImage, now = o.now || Date.now;
+        var url = null, seq = 0, state = '', loading = false, triedAt = 0, ready = Promise.resolve();
+        function want(next, force) {
+            var retry = !loading && (state === 'fallback' || state === 'missing') && (force || now() - triedAt >= RETRY_MS);
+            if (next === url && !retry) return ready;
+            var mine = ++seq, got = 'ok';
+            url = next;
+            loading = true;
+            triedAt = now();
+            ready = (next ? load(next) : Promise.resolve(null)).catch(function () {
+                got = 'fallback';
+                if (!o.fallback || o.fallback === next) throw new Error('image');
+                return load(o.fallback);
+            }).catch(function () {
+                got = 'missing';
+                return null;
+            }).then(function (img) {
+                if (mine !== seq) return;   // a newer mark was asked for meanwhile
+                loading = false;
+                state = got;
+                o.onLoad(img, got, next);
+            });
+            return ready;
+        }
+        function settled() {
+            var p = ready;
+            return p.then(function () { return p === ready ? undefined : settled(); });
+        }
+        return { want: want, settled: settled, state: function () { return state; } };
+    }
+
+    root.ImpFile = { markLoader: markLoader, loadImage: loadImage, decodeBounded: decodeBounded, blobBytes: blobBytes, save: save };
 })(window);

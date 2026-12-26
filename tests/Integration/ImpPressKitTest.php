@@ -401,10 +401,19 @@ final class ImpPressKitTest extends TestCase
         $kit = new ImpPressKit();
         $this->assertSame([], $kit->profileLinks($this->K, 0, $this->memberK));
 
-        // A live players document at the kingdom: Downloads for a signed-in viewer, on the kingdom and its park.
-        $this->pressItem($this->K, 0, ['type' => 'document', 'audience' => 'players', 'status' => 'live', 'current_version' => 1]);
+        // A live players document at the kingdom: Downloads for a signed-in viewer.
+        // The link shows only where the downloads page would list something:
+        // the item needs its file, and a park sees it only when it is shown below and not hidden there.
+        $doc = $this->pressItem($this->K, 0, ['type' => 'document', 'audience' => 'players', 'status' => 'live', 'current_version' => 1]);
+        $this->assertSame([], $kit->profileLinks($this->K, 0, $this->memberK), 'No file yet.');
+        $this->pressVersion($doc, []);
         $this->assertSame(['downloads'], array_column($kit->profileLinks($this->K, 0, $this->memberK), 'Key'));
-        $this->assertSame(['downloads'], array_column($kit->profileLinks($this->K, $this->Y, $this->yOfficer), 'Key'));
+        $this->assertDownloadsLinkMatchesPage(false);
+        $this->pdo->exec('UPDATE ' . DB_PREFIX . "imp_press_item SET show_below = 1 WHERE imp_press_item_id = {$doc}");
+        $this->assertDownloadsLinkMatchesPage(true);
+        $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . 'imp_press_hide (kingdom_id, park_id, imp_press_item_id, hidden_by, hidden_at) VALUES (?, ?, ?, ?, NOW())')
+            ->execute([$this->K, $this->Y, $doc, $this->yOfficer]);
+        $this->assertDownloadsLinkMatchesPage(false);
         $this->assertSame([], $kit->profileLinks($this->K, 0, 0), 'Signed out: no Downloads link.');
 
         $this->completeChecklist($this->K);
@@ -750,5 +759,13 @@ final class ImpPressKitTest extends TestCase
         // Someone with no role at the scope is refused before any lookup.
         $stranger = $this->player('impPkX', $this->Y, $this->K);
         $this->assertSame(3, $this->kitAs($stranger)->eventPrefill($this->K, 0, $kOnly)['Status']);
+    }
+
+    /** The park's Downloads link and its downloads page agree. */
+    private function assertDownloadsLinkMatchesPage(bool $shown): void
+    {
+        $keys = array_column((new ImpPressKit())->profileLinks($this->K, $this->Y, $this->yOfficer), 'Key');
+        $this->assertSame($shown ? ['downloads'] : [], $keys);
+        $this->assertCount($shown ? 1 : 0, (new ImpPressPublic())->downloads($this->yOfficer, $this->K, $this->Y)['Items']);
     }
 }

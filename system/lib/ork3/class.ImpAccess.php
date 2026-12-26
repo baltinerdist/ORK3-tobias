@@ -666,7 +666,7 @@ class ImpAccess
      * No exception leaves this method. Audited when anything changed. Call it
      * after the park row carries the new kingdom.
      *
-     * @return array{Status:int, Error:string, Photos?:int, Members?:int, Shares?:int, Marks?:int, Modules?:int}
+     * @return array{Status:int, Error:string, Photos?:int, Albums?:int, Members?:int, Shares?:int, Marks?:int, Modules?:int}
      */
     public function onParkTransferred(int $parkId, int $newKingdomId): array
     {
@@ -739,7 +739,7 @@ class ImpAccess
             $countOk = false;
         }
         if ($nPhotos === 0 && $nAlbums === 0 && $nMembers === 0 && $nShares === 0 && $nMarks === 0 && $nModules === 0) {
-            return $this->ok(['Photos' => 0, 'Members' => 0, 'Shares' => 0, 'Marks' => 0, 'Modules' => 0]);
+            return $this->ok(['Photos' => 0, 'Albums' => 0, 'Members' => 0, 'Shares' => 0, 'Marks' => 0, 'Modules' => 0]);
         }
         $error = "The park's Marketing data couldn't be moved. Open Marketing → Team for this park to finish the move.";
         $this->db->BeginTrans();
@@ -780,11 +780,11 @@ class ImpAccess
             $parkId,
             null,
             [
-                'kingdom_id' => $newKingdomId, 'photos' => $nPhotos, 'members' => $nMembers, 'shares_rejected' => $nShares,
-                'marks' => $nMarks, 'modules' => $nModules,
+                'kingdom_id' => $newKingdomId, 'photos' => $nPhotos, 'albums' => $nAlbums, 'members' => $nMembers,
+                'shares_rejected' => $nShares, 'marks' => $nMarks, 'modules' => $nModules,
             ]
         );
-        return $this->ok(['Photos' => $nPhotos, 'Members' => $nMembers, 'Shares' => $nShares, 'Marks' => $nMarks, 'Modules' => $nModules]);
+        return $this->ok(['Photos' => $nPhotos, 'Albums' => $nAlbums, 'Members' => $nMembers, 'Shares' => $nShares, 'Marks' => $nMarks, 'Modules' => $nModules]);
     }
 
     // -----------------------------------------------------------------------

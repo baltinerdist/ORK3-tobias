@@ -546,8 +546,8 @@ class Controller_ImpPlan extends Controller
         if ((int) $cal['Status'] !== 0 || $cal['Items'] !== []) {
             return null;
         }
-        $list = $this->ImpPlan->item_list($k, $p, []);
-        if ((int) $list['Status'] !== 0 || $list['Items'] !== []) {
+        $any = $this->ImpPlan->item_any($k, $p);
+        if ((int) $any['Status'] !== 0 || $any['Any']) {
             return null;
         }
         $u = $this->ImpPlan->anchor_unplanned($k, $p, 90);
