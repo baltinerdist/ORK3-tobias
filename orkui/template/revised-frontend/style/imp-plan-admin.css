@@ -365,7 +365,7 @@ a.impla-mine-title:hover, a.impla-mine-title:focus-visible { text-decoration: un
 .impla-needsok { min-height: var(--imp-ctl); align-items: center; font-weight: 600; }
 .impla-empty-line { margin: 0; font-size: 13px; color: var(--ork-text-secondary); }
 .impla-col-rule, .impla-col-next { font-size: 13px; }
-.impla-sub { display: block; margin-top: 2px; font-size: 12px; color: var(--ork-text-muted); }
+.impla-sub { display: block; margin-top: 2px; font-size: 12px; color: var(--ork-text-secondary); }
 .impla-handover .impla-fields { grid-template-columns: minmax(0, 1fr); }
 .impla-handover-none { margin: 0 0 8px; font-size: 13px; color: var(--ork-text-secondary); }
 .impla-handover-confirm { margin: 12px 0 0; }
