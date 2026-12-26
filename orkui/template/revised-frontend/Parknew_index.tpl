@@ -3663,7 +3663,7 @@ html[data-theme="dark"] #pk-addday-startdate { color-scheme:dark; }
 				</button>
 				<div class="kn-admin-panel-body" id="pk-admin-body-duespay" style="display:none">
 					<div id="pk-admin-duespay-feedback" class="kn-admin-feedback" style="display:none"></div>
-					<p class="pk-editoff-hint pk-duespay-intro">Members of this park see this when they open their Dues card on their profile and in the dues-expiring notice. Pick how they can pay and tell them what to do.</p>
+					<p class="pk-editoff-hint pk-duespay-intro">Members of this park see this when they open their Dues card on their profile and in the dues-expiring notice. Pick how they can pay and tell them what to do. <button type="button" class="orkdoc-help-btn" data-tip="Learn more about Setting Up Dues Payment in the ORK help library." aria-label="Learn more about Setting Up Dues Payment in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('dues-payment-setup')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></p>
 					<div class="kn-admin-field">
 						<label for="pk-duespay-type">Payment method</label>
 						<select id="pk-duespay-type" aria-describedby="pk-duespay-type-note">
