@@ -17,7 +17,7 @@ window.tnResync = (function() {
 	function run() {
 		if (!want || busy) return;
 		busy = true;
-		getJson('tournament/' + TnConfig.tournamentId + '/brackets')
+		getJson('tournament/brackets')
 			.then(function(d) {
 				if (!d || d.status !== 0) throw new Error('no brackets');
 				busy = false;
@@ -56,7 +56,7 @@ window.tnResync = (function() {
 		});
 		window.tnRefreshRoster();
 		if (TnConfig.canManage) {
-			getJson('tournament/' + TnConfig.tournamentId + '/registeredteams').then(function(r) {
+			getJson('tournament/registeredteams').then(function(r) {
 				if (r && r.status === 0 && r.teams) { TnConfig.registeredTeams = r.teams; window.tnRenderTeamsRoster(); }
 			}).catch(function(err) { console.warn('[tn] resync teams failed', err); });
 		}

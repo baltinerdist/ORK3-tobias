@@ -270,7 +270,7 @@ function tnWireAssignPicker(o) {
 
 		if (!regs.length) {
 			list.innerHTML = '<div class="tn-assignparts-empty">No participants registered yet. '
-				+ '<a onclick="tnActivateTab(\'participants\')">Register participants first</a>.</div>';
+				+ '<a onclick="tnCloseModal(\'' + OVERLAY + '\');tnActivateTab(\'participants\');tnParticipantsSubtab(\'individuals\')">Register participants first</a>.</div>';
 			tnOpenAsSheet(OVERLAY, {});
 			return;
 		}
@@ -339,7 +339,7 @@ function tnWireAssignPicker(o) {
 
 		if (!teams.length) {
 			list.innerHTML = '<div class="tn-assignparts-empty">No teams registered yet. '
-				+ '<a onclick="tnCloseModal(\'' + OVERLAY + '\');tnParticipantsSubtab(\'teams\')">Create a team first</a>.</div>';
+				+ '<a onclick="tnCloseModal(\'' + OVERLAY + '\');tnActivateTab(\'participants\');tnParticipantsSubtab(\'teams\')">Create a team first</a>.</div>';
 			tnOpenAsSheet(OVERLAY, {});
 			return;
 		}
@@ -540,7 +540,7 @@ function tnWireAssignPicker(o) {
 				if (d && d.status === 0) {
 					_addedTeams++;
 					window.tnRefreshRoster();
-					tnShowFeedback('tn-addteam-feedback', 'Team "' + tnEsc(teamName) + '" saved! (' + _addedTeams + ' team' + (_addedTeams !== 1 ? 's' : '') + ' added) — add another or close when done.', true);
+					tnShowFeedback('tn-addteam-feedback', 'Team "' + teamName + '" saved! (' + _addedTeams + ' team' + (_addedTeams !== 1 ? 's' : '') + ' added) — add another or close when done.', true);
 					// Update local bracketData so assigned IDs are tracked for subsequent adds
 					if (TnConfig.bracketData[bracketId]) {
 						if (!TnConfig.bracketData[bracketId].Participants) TnConfig.bracketData[bracketId].Participants = [];

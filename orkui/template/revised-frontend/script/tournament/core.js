@@ -429,20 +429,11 @@ function _tnRemoveParticipantConfirmed(btn) {
 	tnPost('bracket/' + bid + '/removeparticipant', { ParticipantId: pid, TournamentId: tid })
 		.then(function(r){
 			if (r.status === 0) {
-				var li = btn.closest('li');
-				var ul = li.parentNode;
-				li.remove();
-				ul.querySelectorAll('li').forEach(function(item, i) {
-					var seed = item.querySelector('.tn-participant-seed');
-					if (seed) seed.textContent = i + 1;
-				});
-				var card = document.getElementById('tn-bracket-' + bid);
-				if (card) {
-					var remaining = ul.querySelectorAll('li').length;
-					card.querySelectorAll('span').forEach(function(s) {
-						if (/\d+ participant/.test(s.textContent)) s.textContent = remaining + ' participant' + (remaining !== 1 ? 's' : '');
-					});
-				}
+				btn.closest('li').remove();
+				var bd = TnConfig.bracketData[bid];
+				if (bd && bd.Participants) bd.Participants = bd.Participants.filter(function(p) { return String(p.ParticipantId) !== String(pid); });
+				window.tnRefreshRoster();
+				window.tnRefreshBracketCard(bid);   // seeds, counts and which buttons it offers
 			} else {
 				window.tnToast('Error: ' + (r.error || 'Could not remove participant.'));
 			}
@@ -650,8 +641,8 @@ function tnConfirm(opts) {
 // Delegated modal keyboard handling for every .tn-overlay:
 //   Escape closes the topmost open overlay; Tab is trapped inside it.
 // Bound on window (bubble) so it runs after any document-level handler; a
-// handler that already dealt with the key (tnConfirm, mobile sheet, Bout List,
-// inline editors) calls preventDefault and is left alone here.
+// handler that already dealt with the key (tnConfirm, inline editors) calls
+// preventDefault and is left alone here.
 // ============================================================
 function _tnTopOverlay() {
 	var open = document.querySelectorAll('.tn-overlay.tn-open');

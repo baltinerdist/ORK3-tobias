@@ -2359,7 +2359,7 @@ html[data-theme="dark"] .tn-namesub { color:#cbd5e0; }
 	#tn-roster-table td[data-label]::before { display:none; }
 	#tn-roster-table td[data-label="Name"] { grid-area:name; align-self:center; overflow-wrap:anywhere; }
 	#tn-roster-table td.tn-actcell { grid-area:act; }
-	#tn-roster-table td[data-label="Park"] { grid-area:meta; font-size:12px; }
+	#tn-roster-table td[data-label="Park"] { grid-area:meta; font-size:12px; overflow-wrap:anywhere; }
 	#tn-roster-table td[data-label="Awards"] { grid-area:awards; justify-content:flex-end; }
 	#tn-roster-table td[data-label="Brackets"] { grid-area:brk; display:block; margin-top:4px; }
 	#tn-roster-table .tn-actcell .tn-reg-actions { width:auto; flex-wrap:nowrap; }
@@ -2438,8 +2438,6 @@ html[data-theme="dark"] .tn-bv-round-stub:hover { background:rgba(56,161,105,.15
 .tn-bv-round-btn.tn-rr-complete:not(.active) { background:transparent !important; color:#276749 !important; border-color:#9ae6b4 !important; }
 .tn-bv-round-btn .tn-rcheck { margin-right:4px; font-size:12px; }
 html[data-theme="dark"] .tn-bv-round-btn.tn-rr-complete:not(.active) { color:#9ae6b4 !important; border-color:#2f855a !important; }
-#tn-reeve-add-btn.tn-btn-primary { background:transparent; color:#276749; border:1px solid #276749; }
-html[data-theme="dark"] #tn-reeve-add-btn.tn-btn-primary { color:#9ae6b4; border-color:#68d391; }
 .tn-rr-matrix { table-layout:fixed; }
 .tn-rr-matrix thead th.tn-rr-mx-col-header { width:52px; min-width:52px; max-width:52px; padding:6px 4px; vertical-align:top; text-transform:none; letter-spacing:0; }
 .tn-rr-mx-col-name { display:block; margin:6px auto 0; writing-mode:vertical-rl; transform:rotate(180deg); max-height:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:600; color:#2d3748; }

@@ -652,7 +652,7 @@ class Tournament extends Ork3
 
     private function bustTournamentReportCache()
     {
-        // Report::TournamentReport folds this generation into every cache key, so rotating it
+        // Report::tournamentCacheKey folds this generation into every cache key, so rotating it
         // invalidates every request shape at once (legacy Tournament/create list, Event page,
         // Kingdom/Principality/Park profiles, single-tournament profile) regardless of which
         // kingdom/park/event the tournament belongs to — no key shapes to keep in sync.

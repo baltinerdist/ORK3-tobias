@@ -113,11 +113,11 @@ function tnQuickAddRow(name, onAdd) {
 		});
 	}
 
-	// After the server added someone: keep bracketData (Run view, Quick Add list), the
-	// roster and the bracket card in step without a reload. p: { Alias, MundaneId, Persona }.
+	// After the server added someone: keep bracketData (Run view, Quick Add list) and the
+	// roster in step without a reload. The bracket card follows when the dialog closes. p: { Alias, MundaneId, Persona }.
 	function participantAdded(bracketId, d, p) {
 		_addedCount++;
-		tnApNoteLate(bracketId);
+		noteAdded(bracketId);
 		var bd = TnConfig.bracketData[bracketId];
 		if (bd) {
 			if (!bd.Participants) bd.Participants = [];
@@ -130,40 +130,6 @@ function tnQuickAddRow(name, onAdd) {
 			});
 		}
 		window.tnRefreshRoster();
-
-		var card = document.getElementById('tn-bracket-' + bracketId);
-		if (!card) return;
-		var emptyEl = card.querySelector('.tn-bracket-body .tn-empty');
-		if (emptyEl) emptyEl.remove();
-		var ul = card.querySelector('.tn-participant-list');
-		if (!ul) {
-			ul = document.createElement('ul');
-			ul.className = 'tn-participant-list';
-			var body = card.querySelector('.tn-bracket-body');
-			if (body) body.insertBefore(ul, body.firstChild);
-		}
-		var li = document.createElement('li');
-		var numSpan = document.createElement('span');
-		numSpan.className = d.participantNumber ? 'tn-pid' : 'tn-participant-seed';
-		numSpan.textContent = d.participantNumber || (ul.querySelectorAll('li').length + 1);
-		if (d.participantNumber) numSpan.setAttribute('data-tip', 'Player #' + d.participantNumber + ' — same number across every bracket');
-		li.appendChild(numSpan);
-		var aliasSpan = document.createElement('span');
-		aliasSpan.style.flex = '1';
-		aliasSpan.textContent = p.Alias;
-		li.appendChild(aliasSpan);
-		if (TnConfig.canManage) {
-			var rmBtn = document.createElement('button');
-			rmBtn.className = 'tn-remove-participant';
-			rmBtn.setAttribute('data-pid', String(d.participantId || 0));
-			rmBtn.setAttribute('data-bid', String(bracketId));
-			rmBtn.setAttribute('data-tid', String(TnConfig.tournamentId));
-			rmBtn.setAttribute('data-tip', 'Remove participant');
-			rmBtn.innerHTML = '&times;';
-			rmBtn.addEventListener('click', function() { tnRemoveParticipant(this); });
-			li.appendChild(rmBtn);
-		}
-		ul.appendChild(li);
 	}
 
 	function tnQuickAdd(p, bracketId, tournamentId, rowEl) {
@@ -187,27 +153,22 @@ function tnQuickAddRow(name, onAdd) {
 			.catch(function(){ if (qBtn) qBtn.disabled = false; tnShowFeedback('tn-addparticipant-feedback', window.tnLostText('the participant may or may not have been added', { bids: bracketId }), false); window.tnResync({ bids: bracketId }); });
 	}
 
-	// A late entrant joined a running bracket: its pairings or grid changed on the server, so
-	// the card and the Run view are fetched fresh when the dialog closes (not patched in place).
-	var _lateBids = {};
-	function tnApNoteLate(bracketId) {
-		var _b = TnConfig.bracketData[bracketId] && TnConfig.bracketData[bracketId].Bracket;
-		if (_b && _b.Status && _b.Status !== 'setup') _lateBids[parseInt(bracketId, 10)] = true;
+	// Brackets that gained a fighter: their cards are fetched fresh when the dialog closes.
+	// late: the bracket was running, so its pairings or grid changed on the server too.
+	var _addedBids = {};
+	function noteAdded(bracketId) {
+		var bd = TnConfig.bracketData[bracketId], st = bd && bd.Bracket ? bd.Bracket.Status : '';
+		_addedBids[parseInt(bracketId, 10)] = { late: !!st && st !== 'setup' };
 	}
-	// The card and bracketData were updated with each add, so only the Run view is left to
-	// repaint, and only when it shows this bracket.
 	function tnAfterParticipantsAdded() {
-		var _late = Object.keys(_lateBids).map(Number);
-		_lateBids = {};
-		if (_late.length) {
-			window.tnRefreshBracketCard(_late);
-			if (_late.indexOf(tnRunBid()) !== -1) window.tnRefreshAndRender(tnRunBid());
-		}
-		if (_addedCount <= 0) return;
+		var added = _addedBids, bids = Object.keys(added).map(Number), shown = tnRunBid();
+		_addedBids = {};
 		_addedCount = 0;
-		var _apB = document.getElementById('tn-addparticipant-bracket-id');
-		var _apBid = _apB ? parseInt(_apB.value) : 0;
-		if (_apBid && _apBid === tnRunBid()) tnRenderBracketViz(_apBid);
+		if (!bids.length) return;
+		window.tnRefreshBracketCard(bids);
+		if (!added[shown]) return;
+		if (added[shown].late) window.tnRefreshAndRender(shown);
+		else tnRenderBracketViz(shown);
 	}
 
 	// However the dialog closes (button, backdrop, Escape, swipe): sync what was added.
@@ -786,9 +747,12 @@ function tnInitRosterTable() {
 	});
 
 	// Optional: brackets to add the fighter to once registered.
+	// Drawn at each opening, so it lists the brackets that are in setup now.
 	function drawBracketChecklist() {
 		var body = document.querySelector('#tn-register-overlay .tn-modal-body');
 		if (!body) return;
+		var old = document.getElementById('tn-regbrackets');
+		if (old) old.remove();
 		var open = [];
 		Object.keys(TnConfig.bracketData || {}).forEach(function(k) {
 			var b = TnConfig.bracketData[k].Bracket;
@@ -806,7 +770,6 @@ function tnInitRosterTable() {
 	function tickedBrackets() {
 		return Array.prototype.slice.call(document.querySelectorAll('#tn-regbrackets input:checked')).map(function(i) { return i.value; });
 	}
-	drawBracketChecklist();
 
 	// One "visit" per opening of the dialog: a reply that lands after the reeve closed
 	// and reopened it must not clear or close the new one.
@@ -863,7 +826,7 @@ function tnInitRosterTable() {
 		regClearFighter();
 		regSetBusy(false);
 		tnHideFeedback('tn-register-feedback');
-		document.querySelectorAll('#tn-regbrackets input[type=checkbox]').forEach(function(cb) { cb.checked = false; });
+		drawBracketChecklist();
 		tnOpenAsSheet(OVERLAY, {});
 		if (playerInput) setTimeout(function() { playerInput.focus(); }, 50);
 	};

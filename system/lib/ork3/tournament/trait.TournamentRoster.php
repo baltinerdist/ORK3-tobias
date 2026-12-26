@@ -1519,7 +1519,7 @@ trait TournamentRoster
         $lock = $this->q(
             "SELECT COUNT(*) AS c FROM " . DB_PREFIX . "participant_teams pt
 			 JOIN " . DB_PREFIX . "bracket b ON b.bracket_id = pt.bracket_id
-			 WHERE pt.tournament_id = $tid AND pt.team_number = $num AND b.status <> 'setup'"
+			 WHERE pt.tournament_id = $tid AND pt.team_number = $num AND b.status NOT IN ('setup', '')"
         );
         $locked = ($lock && $lock->next() && (int)$lock->c > 0);
         // Legend status: refuse adding a Legend to the roster. One already on it stays, so
@@ -1572,7 +1572,7 @@ trait TournamentRoster
             $setupRows = $this->q(
                 "SELECT pt.team_id, pt.participant_id, pt.bracket_id FROM " . DB_PREFIX . "participant_teams pt
 				 JOIN " . DB_PREFIX . "bracket b ON b.bracket_id = pt.bracket_id
-				 WHERE pt.tournament_id = $tid AND pt.team_number = $num AND b.status = 'setup'"
+				 WHERE pt.tournament_id = $tid AND pt.team_number = $num AND b.status IN ('setup', '')"
             );
             $targets = [];
             if ($setupRows && $setupRows->size() > 0) {

@@ -6,7 +6,7 @@ trait TournamentFinish
     /**
      * CreateConfirmationMatch($request)
      * In double-elimination, when the Second Chance (LB) winner wins the Grand Final
-     * (result = '2-wins'), creates a second Grand Final match so the WB champion
+     * (or the WB champion forfeits it), creates a second Grand Final match so the WB champion
      * has an opportunity to lose twice before being eliminated.
      *
      * Request: Token, TournamentId, BracketId
@@ -40,8 +40,9 @@ trait TournamentFinish
             }
             $gf_p1 = (int)$gfr->participant_1_id;
             $gf_p2 = (int)$gfr->participant_2_id;
-            if ((string)$gfr->result !== '2-wins') {
-                return InvalidParameter('Grand Final result is not 2-wins');
+            [, $gf1Loser] = $this->resolveWinnerLoser((string)$gfr->result, $gf_p1, $gf_p2);
+            if ($gf1Loser !== $gf_p1) {
+                return InvalidParameter('A rematch needs the Second Chance champion to have won the Grand Final.');
             }
             if (!$gf_p1 || !$gf_p2) {
                 return InvalidParameter('Grand Final participants are not fully resolved');

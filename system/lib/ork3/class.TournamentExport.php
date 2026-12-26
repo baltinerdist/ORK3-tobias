@@ -41,7 +41,7 @@ class TournamentExport extends Ork3
         'swiss'       => 'Swiss',
         'round-robin' => 'Round Robin',
         'ironman'     => 'Ironman',
-        'points'      => "Judge's Score",
+        'points'      => 'Points',
     ];
 
     /** Generic column widths used by every bracket sheet (extra entries are ignored). */
@@ -542,7 +542,7 @@ class TournamentExport extends Ork3
         return ['headerRow' => $headerRow, 'lastRow' => count($rows), 'cols' => count($header), 'autoFilter' => true];
     }
 
-    /** Points / Judge's Score: Place, Competitor, [Members], R1..Rn, Total. */
+    /** Points: Place, Competitor, [Members], R1..Rn, Total. */
     private function buildPointsRows(&$rows, $bundle)
     {
         $st = $bundle['Standings'];

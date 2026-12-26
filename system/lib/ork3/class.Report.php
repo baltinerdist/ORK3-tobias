@@ -188,17 +188,23 @@ class Report extends Ork3
         return $response;
     }
 
-    public function TournamentReport($request)
+    /**
+     * Cache key for a report built from tournament data. It holds the tournament write generation,
+     * which Tournament::bustTournamentReportCache() rotates on every tournament write, so every
+     * request shape (lists, Event page, Kingdom/Park profiles, player history) is invalidated at once.
+     */
+    private function tournamentCacheKey($request): string
     {
-
-        // Fold the tournament write generation into the key: Tournament::bustTournamentReportCache()
-        // rotates it on every tournament write, so every request shape (legacy list, Event page,
-        // Kingdom/Park profiles, single-tournament profile) is invalidated at once.
         $gen = Ork3::$Lib->ghettocache->counterGet('tournaments.gen');
         if ($gen === false) {
             $gen = Ork3::$Lib->ghettocache->counterSet('tournaments.gen', uniqid(), 2592000);
         }
-        $key = $gen . '.' . Ork3::$Lib->ghettocache->key($request);
+        return $gen . '.' . Ork3::$Lib->ghettocache->key($request);
+    }
+
+    public function TournamentReport($request)
+    {
+        $key = $this->tournamentCacheKey($request);
         if (($cache = Ork3::$Lib->ghettocache->get(__CLASS__ . '.' . __FUNCTION__, $key, 1800)) !== false) {
             return $cache;
         }
@@ -310,7 +316,7 @@ class Report extends Ork3
             return Success([]);
         }
 
-        $key = Ork3::$Lib->ghettocache->key($request);
+        $key = $this->tournamentCacheKey($request);
         if (($cache = Ork3::$Lib->ghettocache->get(__CLASS__ . '.' . __FUNCTION__, $key, 1800)) !== false) {
             return $cache;
         }

@@ -468,7 +468,7 @@
 		// so fall back to the on-screen bracket from the viz selector. Reuses the SAME
 		// buildBoutListSheet + tnSequencedBouts + status logic in both layouts. On
 		// desktop it presents as a centered panel (TnMobile.sheet.open centers when not
-		// mobile) and we add the backdrop/Esc dismissal that sheet.open only wires on mobile.
+		// mobile) and we add the backdrop dismissal that sheet.open only wires on mobile.
 		function openBoutListSheet(){
 			var bid = shownBid();
 			if (!bid || !TnConfig.bracketData || !TnConfig.bracketData[bid]) return;
@@ -478,15 +478,10 @@
 			void overlay.offsetWidth;                  // reflow for slide-up
 			var isDesk = !isMobileView();
 			function deskBackdrop(ev){ if (ev.target === overlay) TnMobile.sheet.close(overlay); }
-			function deskKey(ev){ if (ev.key === 'Escape'){ ev.preventDefault(); TnMobile.sheet.close(overlay); } }
 			TnMobile.sheet.open(overlay, { onDismiss: function(){
-				if (isDesk){ overlay.removeEventListener('click', deskBackdrop); document.removeEventListener('keydown', deskKey); }
 				if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
 			}});
-			if (isDesk){
-				overlay.addEventListener('click', deskBackdrop);
-				document.addEventListener('keydown', deskKey);
-			}
+			if (isDesk) overlay.addEventListener('click', deskBackdrop);
 			// Land on the current bout, not the top of a long list. The rect delta
 			// is invariant under the sheet's slide-up transform; double rAF lets
 			// layout settle first.

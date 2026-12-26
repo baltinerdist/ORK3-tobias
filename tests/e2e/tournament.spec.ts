@@ -14,6 +14,10 @@
  *  6. Phone (375px): the Add Bracket steps set a Points bracket's rounds and scale.
  *  7. Phone (320px): only the Undo button undoes a result, a best of 5 fits the Record Result
  *     dialog, and a lost session says so and offers to sign in.
+ *  8. After a reply is lost the page catches up by itself; a fighter just added can be
+ *     dragged; removing one updates the card; the Register checklist lists today's brackets.
+ *  9. A forfeited Grand Final asks about the rematch; Escape in a question asked over a
+ *     phone sheet closes only the question.
  *
  * Set ORK3_E2E_TN_USERNAME / ORK3_E2E_TN_PASSWORD to a dedicated test account that can run
  * tournaments in park ORK3_E2E_TN_PARK (e.g. trassess_td, park 917 on the local mirror).
@@ -107,13 +111,13 @@ async function apiTournament(page: Page, name: string): Promise<number> {
   return tid;
 }
 
-async function apiBracket(page: Page, tid: number, settings: Record<string, string | number>, fighters: string[]): Promise<number> {
+async function apiBracket(page: Page, tid: number, settings: Record<string, string | number>, fighters: string[], draw = true): Promise<number> {
   const b = ok(await post(page, `TournamentAjax/tournament/${tid}/addbracket`, { Style: 'Single Sword', Seeding: 'manual', Participants: 'individual', ...settings }), 'addbracket');
   const bid = parseInt(b.bracketId, 10);
   for (const alias of fighters) {
     ok(await post(page, `TournamentAjax/bracket/${bid}/addparticipant`, { Alias: alias, TournamentId: tid }), 'addparticipant');
   }
-  ok(await post(page, `TournamentAjax/tournament/${tid}/generate`, { BracketId: bid }), 'generate');
+  if (draw) ok(await post(page, `TournamentAjax/tournament/${tid}/generate`, { BracketId: bid }), 'generate');
   return bid;
 }
 
@@ -542,6 +546,76 @@ test('Quick Bracket: names typed without waiting all get a seat; a long name sta
   const cell = page.locator('.tn-rr-mx-player-col', { hasText: long });
   expect(await cell.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
   await expect(cell.locator('.tn-rr-mx-avatar')).toHaveText('VM');
+  ok(await deleteTournament(page, tid), 'delete');
+  await ctx.close();
+});
+
+test('Brackets tab: a lost reply is caught up; added and removed fighters show at once', async ({ browser }, testInfo) => {
+  needSetup(testInfo);
+  const { ctx, page } = await signIn(browser, { width: 1280, height: 900 });
+  const tid = await apiTournament(page, `${PREFIX} catch-up`);
+  const bid = await apiBracket(page, tid, { Method: 'single', Seeding: 'manual' }, ['Ash', 'Birch', 'Cedar'], false);
+  // No live sync (as when its poll fails too), so what shows is the page's own doing.
+  await page.route(/TournamentAjax\/tournament\/\d+\/(changes|seq)/, (r) => r.abort());
+  await openTournament(page, tid, 'brackets');
+  const card = page.locator(`#tn-bracket-${bid}`);
+  const rows = card.locator('li[data-pid]');
+  await expect(rows).toHaveCount(3);
+
+  // The server saves the fighter, but its reply never arrives.
+  await page.route(/addparticipant/, async (r) => { await r.fetch(); await r.abort(); }, { times: 1 });
+  await page.evaluate(([b, t]) => (window as any).tnOpenAddParticipantModal(b, t), [bid, tid]);
+  await page.fill('#tn-addparticipant-alias', 'Dale');
+  await page.click('#tn-addparticipant-submit');
+  await expect(page.locator('#tn-addparticipant-feedback')).toContainText('No reply from the server');
+  await expect.soft(rows).toHaveCount(4, { timeout: 8_000 });
+
+  // A fighter added normally is part of the order saved by a drag straight after.
+  await page.fill('#tn-addparticipant-alias', 'Elm');
+  await page.click('#tn-addparticipant-submit');
+  await expect(page.locator('#tn-addparticipant-feedback')).toContainText('Added!');
+  await page.keyboard.press('Escape');
+  await expect.soft(rows).toHaveCount(5);
+  const [saved] = await Promise.all([page.waitForRequest(/reorder/), rows.nth(0).dragTo(rows.nth(2))]);
+  expect.soft(JSON.parse(/name="Order"\r\n\r\n(.*?)\r\n/.exec(saved.postData() ?? '')![1])).toHaveLength(5);
+
+  await rows.first().locator('.tn-remove-participant').click();
+  await page.click('#tn-confirm-ok');
+  await expect.soft(card.locator('[data-tip="Individual Participants"]')).toHaveText('4');
+
+  // Once the draw is made the bracket is no longer offered when registering someone.
+  const listed = page.locator(`#tn-regbrackets input[value="${bid}"]`);
+  await page.evaluate(() => (window as any).tnOpenRegisterModal());
+  await expect(listed).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.evaluate((b) => { (window as any).TnConfig.bracketData[b].Bracket.Status = 'active'; (window as any).tnOpenRegisterModal(); }, bid);
+  await expect.soft(listed).toHaveCount(0);
+  ok(await deleteTournament(page, tid), 'delete');
+  await ctx.close();
+});
+
+test('phone 375px: a forfeited Grand Final asks about the rematch; Escape closes one dialog', async ({ browser }, testInfo) => {
+  needSetup(testInfo);
+  const { ctx, page } = await signIn(browser, { width: 375, height: 740, touch: true });
+  const tid = await apiTournament(page, `${PREFIX} rematch`);
+  const bid = await apiBracket(page, tid, { Method: 'double' }, ['Ash', 'Birch', 'Cedar']);
+  for (let i = 0; i < 9; i++) {
+    const open = (ok(await get(page, `TournamentAjax/bracket/${bid}/matches`), 'matches').matches as any[])
+      .find((m) => !m.Result && !+m.Voided && +m.Participant1Id && +m.Participant2Id);
+    const last = open.BracketSide === 'grand-final';
+    ok(await post(page, `TournamentAjax/match/${open.MatchId}/${tid}`, { Result: last ? '1-forfeits' : '1-wins', Bouts: '[]', Participant1Id: open.Participant1Id, Participant2Id: open.Participant2Id }), 'result');
+    if (last) break;
+  }
+  await openTournament(page, tid, 'bracketviz');
+  await expect.soft(page.locator('.tn-gf-confirm-banner')).toContainText('waive the rematch');
+
+  await page.evaluate(() => { const w = window as any; w.tnOpenRegisterModal(); w.tnConfirm({ title: 'Sure?' }); });
+  await expect(page.locator('#tn-confirm-overlay')).toHaveClass(/tn-open/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#tn-confirm-overlay')).not.toHaveClass(/tn-open/);
+  await expect.soft(page.locator('#tn-register-overlay')).toHaveClass(/tn-open/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#tn-register-overlay')).not.toHaveClass(/tn-open/);
   ok(await deleteTournament(page, tid), 'delete');
   await ctx.close();
 });

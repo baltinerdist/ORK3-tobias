@@ -1037,7 +1037,7 @@
 						</tbody>
 					</table>
 				<?php else: ?>
-					<div class="pk-empty">No upcoming tournaments</div>
+					<div class="pk-empty">No recent or upcoming tournaments</div>
 				<?php endif; ?>
 			</div>
 

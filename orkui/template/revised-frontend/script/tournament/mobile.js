@@ -247,23 +247,15 @@ TnMobile.isMobile = function() { return TnMobile.viewMode.isMobile(); };
 		}
 	}
 
-	// --- Focus trap (lightweight) ---
 	var FOCUSABLE = 'a[href],area[href],input:not([disabled]),select:not([disabled]),' +
 		'textarea:not([disabled]),button:not([disabled]),[tabindex]:not([tabindex="-1"])';
-	function trapFocus(box, e) {
-		if (e.key !== 'Tab') return;
-		var nodes = box.querySelectorAll(FOCUSABLE);
-		if (!nodes.length) return;
-		var first = nodes[0], last = nodes[nodes.length - 1];
-		if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-		else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-	}
 
 	TnMobile.sheet = {
 		// open(el, opts): present an existing .tn-overlay element as a sheet
 		// (mobile) or centered overlay (desktop). opts.variant === 'action'
 		// applies the auto-height action-sheet style. opts.onDismiss runs on
-		// backdrop-tap / swipe-down / Esc dismissal.
+		// backdrop-tap / swipe-down / Esc dismissal. Esc and Tab are handled in core.js, which
+		// acts on the topmost overlay only.
 		open: function(el, opts) {
 			if (!el) return;
 			if (el._tnSheet) return el; // already open — avoid duplicate listeners / _vvCount drift
@@ -296,19 +288,11 @@ TnMobile.isMobile = function() { return TnMobile.viewMode.isMobile(); };
 				? TnMobile.swipe(box, { onDown: function() { TnMobile.sheet.close(el); }, threshold: 50 })
 				: function() {};
 
-			// Esc to dismiss + focus trap.
-			var onKey = function(ev) {
-				if (ev.key === 'Escape') { ev.preventDefault(); TnMobile.sheet.close(el); return; }
-				if (box) trapFocus(box, ev);
-			};
-			document.addEventListener('keydown', onKey);
-
 			el._tnSheet = {
 				opts: opts,
 				mobile: true,
 				onBackdrop: onBackdrop,
-				destroySwipe: destroySwipe,
-				onKey: onKey
+				destroySwipe: destroySwipe
 			};
 
 			// Move focus into the sheet (first focusable, else the box).
@@ -329,7 +313,6 @@ TnMobile.isMobile = function() { return TnMobile.viewMode.isMobile(); };
 			if (st && st.mobile) {
 				el.removeEventListener('click', st.onBackdrop);
 				if (st.destroySwipe) st.destroySwipe();
-				document.removeEventListener('keydown', st.onKey);
 				stopVvTracking();
 			}
 
@@ -413,7 +396,6 @@ TnMobile.isMobile = function() { return TnMobile.viewMode.isMobile(); };
 				if (!st || !st.mobile) return;
 				el.removeEventListener('click', st.onBackdrop);
 				if (st.destroySwipe) st.destroySwipe();
-				document.removeEventListener('keydown', st.onKey);
 				stopVvTracking();
 				// Freshly-built action sheets have no desktop home — close them.
 				if (el.classList.contains('tn-sheet--action')) {

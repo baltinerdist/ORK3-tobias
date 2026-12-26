@@ -65,7 +65,13 @@ window.tnRefreshBracketCard = function(bracketIds) {
 				var node = document.importNode(fresh, true);
 				if (card.classList.contains('tn-collapsed')) node.classList.add('tn-collapsed');
 				card.querySelectorAll('table.tn-match-results-table').forEach(tnDestroyDataTable);
+				// A button of this card that had focus keeps it on its twin in the new card.
+				var focused = ae && card.contains(ae) ? ae.getAttribute('onclick') : null;
 				card.parentNode.replaceChild(node, card);
+				if (focused) {
+					var twin = Array.prototype.filter.call(node.querySelectorAll('[onclick]'), function(b) { return b.getAttribute('onclick') === focused; })[0];
+					if (twin) twin.focus({ preventScroll: true });
+				}
 				window.tnFillPointsCards(node);
 				var dnd = node.querySelector('.tn-dnd-list');
 				if (dnd) window.tnInitDnd(dnd, bid);

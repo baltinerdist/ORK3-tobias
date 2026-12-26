@@ -823,7 +823,7 @@
 						</tbody>
 					</table>
 				<?php else: ?>
-					<div class="kn-empty">No upcoming tournaments</div>
+					<div class="kn-empty">No recent or upcoming tournaments</div>
 				<?php endif; ?>
 			</div>
 

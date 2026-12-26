@@ -682,7 +682,7 @@
 		}
 
 		// ── Grand Final confirmation match banner + inline buttons ────────────
-		// Show when: double-elim, GF round-1 decided with '2-wins' (LB winner won),
+		// Show when: double-elim, GF round-1 won by the LB winner (fought, or the other forfeited),
 		// no confirmation match yet, and organizer hasn't already waived it.
 		if (method === 'double' && TnConfig.canManage) {
 			var bd = TnConfig.bracketData[bracketId];
@@ -691,7 +691,8 @@
 			var gfR1 = gfMatches.filter(function(m) { return parseInt(m.Round) === 1; });
 			var gfR2 = gfMatches.filter(function(m) { return parseInt(m.Round) > 1; });
 			var gfResetUnresolved = gfR2.filter(function(m) { return !m.Result || m.Result === ''; });
-			if (gfR1.length === 1 && gfR1[0].Result === '2-wins' && bracketStatus !== 'finalized' && gfResetUnresolved.length >= 1) {
+			var lbWonGf1 = gfR1.length === 1 && tnWinnerSide(gfR1[0].Result) === 2;
+			if (lbWonGf1 && bracketStatus !== 'finalized' && gfResetUnresolved.length >= 1) {
 				// The reset match already exists. Offer to play it out (existing bracket
 				// entry) OR waive the rematch and finalize on the GF1 result (WaiveReset=1).
 				// Waiving finalizes on the GF1 result, so the GF1 WINNER (the Second-Chance
@@ -726,9 +727,9 @@
 						onConfirm: doWaiveReset
 					});
 				};
-			} else if (gfR1.length === 1 && gfR1[0].Result === '2-wins' && gfR2.length === 0 && bracketStatus !== 'finalized') {
+			} else if (lbWonGf1 && gfR2.length === 0 && bracketStatus !== 'finalized') {
 				var doConfirmYes = function() {
-					tnPost('tournament/confirmationmatch', { BracketId: bracketId })
+					tnPost('tournament/confirmationmatch', { BracketId: bracketId }, { tag: true })
 						.then(function(d) {
 							if (d.status === 0) {
 								tnRepullAndPaint(bracketId);

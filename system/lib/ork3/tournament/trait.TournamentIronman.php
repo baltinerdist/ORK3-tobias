@@ -747,6 +747,8 @@ trait TournamentIronman
         $action_id = $this->requestActionId($request);
         return $this->tnTransaction($tournament_id, function () use ($request, $bracket_id, $tournament_id, $match_id, $new_winner, $seen, $action_id) {
             $pl = $this->loggedAction($tournament_id, $action_id, 'ironman_correct');
+            // The log keeps one event per id, so a new change under a used id is logged without it.
+            $part = $pl === null ? '' : null;
             if ($pl !== null) {
                 // A retry only while the change it made still stands: if the fight was
                 // changed again since, this is a new change (the id was reused).
@@ -804,7 +806,7 @@ trait TournamentIronman
                 'ring'          => $ring,
                 'winner_id'     => $new_winner,
                 'old_winner_id' => $old,
-            ], $request);
+            ], $request, $part);
             return Success(['MatchId' => $match_id, 'FightNum' => $order, 'RingNumber' => $ring, 'WinnerId' => $new_winner, 'OldWinnerId' => $old, 'Seq' => $seq]);
         });
     }

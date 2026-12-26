@@ -535,7 +535,7 @@ if (!function_exists('tnFirstRunHtml')) {
 				<div class="tn-reeves-card" id="tn-reeves-card">
 					<div class="tn-reeves-head">
 						<h2 class="tn-reeves-title"><i class="fas fa-user-shield" aria-hidden="true"></i> Tournament Reeves</h2>
-						<button type="button" class="tn-btn tn-btn-primary tn-btn-sm" id="tn-reeve-add-btn">
+						<button type="button" class="tn-btn tn-btn-outline tn-btn-sm" id="tn-reeve-add-btn">
 							<i class="fas fa-plus"></i> Add Reeve
 						</button>
 					</div>

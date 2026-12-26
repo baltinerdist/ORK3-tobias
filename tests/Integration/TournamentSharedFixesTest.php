@@ -543,4 +543,74 @@ final class TournamentSharedFixesTest extends TestCase
         $this->assertNotSame(0, (int) $r['Status']);
         $this->assertSame(1, $this->fixture->count('tournament', 'tournament_id = ' . $this->tournament));
     }
+
+    // ---- Repairs -----------------------------------------------------------
+
+    /** Another change sent under an ActionId already used is saved, so other screens must hear of it. */
+    public function testAnIronmanCorrectionUnderAUsedActionIdIsStillLogged(): void
+    {
+        $b = $this->addBracket('ironman');
+        $p = $this->fighters($b, ['Ann', 'Ben', 'Cat']);
+        $this->ok('GenerateMatches', ['BracketId' => $b]);
+        $this->ok('RecordIronmanWin', ['BracketId' => $b, 'WinnerId' => $p['Ann'], 'RingNumber' => 1]);
+        $mid = (int) $this->fixture->value('match', 'match_id', "bracket_id = $b AND result = '1-wins'");
+        foreach ([[$p['Ann'], $p['Ben']], [$p['Ben'], $p['Cat']]] as $i => [$old, $new]) {
+            $this->ok('CorrectIronmanFight', ['BracketId' => $b, 'MatchId' => $mid, 'WinnerId' => $new, 'SeenWinnerId' => $old, 'ActionId' => 'same-id']);
+            $this->assertSame($i + 1, $this->fixture->count('tournament_event', "bracket_id = $b AND type = 'ironman_correct'"));
+        }
+    }
+
+    /** A bracket stored without a status is in setup: its team can still be edited. */
+    public function testATeamInABracketWithoutAStatusCanBeEdited(): void
+    {
+        $num = (int) $this->ok('RegisterTeam', ['Name' => 'Reds', 'Members' => [['MundaneId' => $this->fixture->addPlayer($this->park, 'red1')['mundane_id']]]])['Detail']['TeamNumber'];
+        $b = $this->addBracket('single', ['Participants' => 'team']);
+        $this->ok('AssignTeamToBracket', ['BracketId' => $b, 'TeamNumbers' => [$num]]);
+        $this->fixture->pdo()->exec('UPDATE ' . DB_PREFIX . "bracket SET status = '' WHERE bracket_id = $b");
+        $new = (int) $this->fixture->addPlayer($this->park, 'red2')['mundane_id'];
+        $r = $this->ok('UpdateTeam', ['TeamNumber' => $num, 'Name' => 'Reds', 'Members' => [['MundaneId' => $new]]]);
+        $this->assertFalse($r['Detail']['RosterLocked']);
+        $this->assertSame(1, $this->fixture->count('participant_mundane', "bracket_id = $b AND mundane_id = $new"), 'the bracket has the new roster');
+    }
+
+    /** The unbeaten finalist forfeiting the Grand Final is a first loss, like losing it. */
+    public function testARematchCanBeAddedAfterAForfeitedGrandFinal(): void
+    {
+        [$b] = $this->grandFinal('1-forfeits');
+        $open = $this->openMatches($b);
+        $this->assertSame([['grand-final', 2]], array_map(fn ($m) => [$m['BracketSide'], (int) $m['Round']], $open));
+        // Waived, reopened, then wanted after all.
+        $this->ok('CompleteBracket', ['BracketId' => $b, 'WaiveReset' => 1]);
+        $this->ok('ReopenBracket', ['BracketId' => $b]);
+        $this->assertCount(0, $this->openMatches($b));
+        $this->ok('CreateConfirmationMatch', ['BracketId' => $b]);
+        $this->assertCount(1, $this->openMatches($b));
+    }
+
+    public function testNoRematchWhenTheUnbeatenFinalistWins(): void
+    {
+        [$b] = $this->grandFinal('2-forfeits');
+        $this->ok('ReopenBracket', ['BracketId' => $b]);
+        $this->refused('CreateConfirmationMatch', ['BracketId' => $b], 'Second Chance');
+    }
+
+    /** Double elimination of three, fought (fighter 1 wins) up to a Grand Final with this result. */
+    private function grandFinal(string $result): array
+    {
+        $b = $this->addBracket('double');
+        $p = $this->fighters($b, ['Ann', 'Ben', 'Cat']);
+        $this->ok('GenerateMatches', ['BracketId' => $b]);
+        for ($i = 0; $i < 9 && ($open = $this->openMatches($b)); $i++) {
+            $m = $open[0];
+            if ($m['BracketSide'] !== 'grand-final') {
+                $this->win($m);
+                continue;
+            }
+            $this->ok('PostMatchResult', ['MatchId' => $m['MatchId'], 'Result' => $result, 'Bouts' => '[]',
+                'Participant1Id' => $m['Participant1Id'], 'Participant2Id' => $m['Participant2Id']]);
+            break;
+        }
+
+        return [$b, $p];
+    }
 }
