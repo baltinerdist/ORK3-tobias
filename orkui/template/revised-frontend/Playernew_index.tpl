@@ -244,8 +244,8 @@
 			$_maAlerts[] = ['type'=>'warning','icon'=>'fa-key','msg'=>"Your password expires in {$_daysLeft} day" . ($_daysLeft===1?'':'s') . ".",'actionLabel'=>'Update your password.','actionOnclick'=>'pnOpenAccountModal();return false;'];
 		}
 		foreach ($GmokTodo ?? [] as $_gk) {
-			$_maAlerts[] = ['type'=>'info','icon'=>'fa-clipboard-check','msg'=>'<strong>To do:</strong> ' . htmlspecialchars($_gk['KingdomName']) . ' has no Guildmaster of Knights yet. The Guildmaster tracks your knights and candidates for knighthood in the new Circle of Knights.',
-				'actionLabel'=>'Name a Guildmaster','actionHref'=>UIR . 'KnightCircle/index/' . (int)$_gk['KingdomId'] . '&tab=settings#kc-officers'];
+			$_maAlerts[] = ['type'=>'info','icon'=>'fa-clipboard-check','msg'=>'<strong>To do:</strong> Set your Guildmaster of Knights (GMoK) for ' . htmlspecialchars($_gk['KingdomName']) . ' so they can start using the new Circle of Knights Manager.',
+				'actionLabel'=>'Set your GMoK','actionHref'=>UIR . 'KnightCircle/index/' . (int)$_gk['KingdomId'] . '&tab=settings#kc-officers'];
 		}
 		if ($isOwnProfile && !empty($SurveyAvailable)) {
 			// Open surveys the player can answer; the card itself sits at the foot
