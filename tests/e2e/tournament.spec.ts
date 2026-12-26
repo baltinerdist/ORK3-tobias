@@ -445,6 +445,8 @@ test('phone 375px: the Add Bracket steps set up a Points bracket', async ({ brow
   const dlg = page.locator('#tn-addbracket-overlay');
   const step = dlg.locator('.tn-wiz-step--active');
   const next = dlg.locator('.tn-wiz-next');
+  // Retired seedings are in the form (for old brackets) but never on offer: the server refuses them.
+  expect(await dlg.locator('.tn-wiz-opt[hidden]').evaluateAll((e) => e.map((x) => getComputedStyle(x).display))).toEqual(['none', 'none']);
   await step.locator('.tn-wiz-opt').first().click();
   await next.click();
   await step.locator('.tn-wiz-opt[data-val="points"]').click();
