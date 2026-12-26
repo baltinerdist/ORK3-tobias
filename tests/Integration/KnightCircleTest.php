@@ -393,6 +393,49 @@ final class KnightCircleTest extends TestCase
         }
     }
 
+    public function testKingdomMonarchAndPrimeMinisterAreAskedToNameAGmok(): void
+    {
+        $p   = DB_PREFIX;
+        $led = fn (int $mid): array => array_column($this->circle->kingdomsWithoutGmok($mid), 'KingdomId');
+        $kid = (int) $this->pdo->query(
+            "SELECT k.kingdom_id FROM {$p}kingdom k WHERE k.active = 'Active' AND k.parent_kingdom_id = 0
+               AND NOT EXISTS (SELECT 1 FROM {$p}knight_circle_admin a WHERE a.kingdom_id = k.kingdom_id)
+               AND (SELECT COUNT(*) FROM {$p}officer o WHERE o.kingdom_id = k.kingdom_id AND o.park_id = 0) >= 5
+             ORDER BY k.kingdom_id LIMIT 1"
+        )->fetchColumn();
+        if ($kid === 0) {
+            $this->markTestSkipped('needs an active kingdom with officers and no Circle officers');
+        }
+        $mid = $this->player('leader');
+        $rows = $this->pdo->query("SELECT o.officer_id, o.role, o.mundane_id, o.authorization_id, z.mundane_id AS auth_mid FROM {$p}officer o
+             JOIN {$p}authorization z ON z.authorization_id = o.authorization_id WHERE o.kingdom_id = $kid AND o.park_id = 0")->fetchAll(PDO::FETCH_ASSOC);
+        $rows = array_column($rows, null, 'role');
+        $hold = function (array $row, ?int $who = null): void {
+            $this->pdo->exec('UPDATE ' . DB_PREFIX . 'officer SET mundane_id = ' . ($who ?? (int) $row['mundane_id']) . ' WHERE officer_id = ' . $row['officer_id']);
+            $this->pdo->exec('UPDATE ' . DB_PREFIX . 'authorization SET mundane_id = ' . ($who ?? (int) $row['auth_mid']) . ' WHERE authorization_id = ' . $row['authorization_id']);
+        };
+        try {
+            $this->assertSame([], $led($mid));
+            foreach (['Monarch' => [$kid], 'Prime Minister' => [$kid], 'Regent' => []] as $role => $want) {
+                $hold($rows[$role], $mid);
+                $this->assertSame($want, $led($mid), $role);
+                $hold($rows[$role]);
+            }
+            $hold($rows['Monarch'], $mid);
+            $gmok = $this->player('gmok');
+            $this->moveHome($gmok, $kid);
+            $this->knight($gmok);
+            $row = $this->makeGmok($gmok, $kid);
+            $this->assertSame([], $led($mid), 'a GMoK is named');
+            $this->assertSame(0, $this->circle->removeAdmin($mid, $kid, $row)['Status']);
+            $this->assertSame([$kid], $led($mid), 'the to-do comes back when the office empties');
+        } finally {
+            foreach ($rows as $r) {
+                $hold($r);
+            }
+        }
+    }
+
     private function lapsed(int $viewer, int $mid): string
     {
         return array_column($this->circle->admins($viewer, $this->kingdom)['Admins'], 'Lapsed', 'MundaneId')[$mid];

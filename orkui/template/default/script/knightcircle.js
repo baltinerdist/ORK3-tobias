@@ -1420,7 +1420,19 @@
     function loadOfficers() {
         var box = $('kc-officers');
         box.innerHTML = '<div class="kc-dim">Loading...</div>';
-        api('admins', {}, false).then(function (j) { renderOfficers(j.admins || []); })
+        api('admins', {}, false).then(function (j) {
+            renderOfficers(j.admins || []);
+            // My Amtgard's to-do links here: the card sits below the rules, so bring it into view.
+            if (window.location.hash === '#kc-officers') {
+                var show = function () {
+                    box.closest('.kc-card').scrollIntoView({ block: 'center' });
+                    var find = box.querySelector('.kc-officer-add input');
+                    if (find) { find.focus({ preventScroll: true }); }
+                };
+                // The browser's own jump to the hash comes at load and would take the focus back.
+                if (document.readyState === 'complete') { show(); } else { window.addEventListener('load', function () { setTimeout(show, 0); }); }
+            }
+        })
             .catch(function (e) { box.innerHTML = ''; box.appendChild(el('div', 'kc-msg is-error', esc(e.message))); });
     }
     function renderOfficers(admins) {

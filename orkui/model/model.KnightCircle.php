@@ -33,6 +33,11 @@ class Model_KnightCircle extends Model
         return $this->_circle()->admins($uid, $kingdomId);
     }
 
+    public function kingdoms_without_gmok(int $uid): array
+    {
+        return $this->_circle()->kingdomsWithoutGmok($uid);
+    }
+
     public function set_gmok(int $uid, int $kingdomId, int $mundaneId): array
     {
         return $this->_circle()->setGmok($uid, $kingdomId, $mundaneId);

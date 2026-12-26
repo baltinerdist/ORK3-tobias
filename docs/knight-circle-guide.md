@@ -17,7 +17,7 @@ you are allowed in.
 | **ORK admin** | Everything, in every kingdom, including naming a Guildmaster without that person holding a knighthood |
 | **Guildmaster of Knights (GMoK)** | View everything, manage the pipeline, change settings, and add or remove deputies. The GMoK cannot name, replace or remove a Guildmaster, themselves included |
 | **Deputy** | The same day-to-day powers as the GMoK on the pipeline and settings, but no appointments: a deputy cannot add or remove deputies or name a Guildmaster |
-| **Kingdom officer with CREATE authority** (usually the Monarch and Prime Minister) | View the module, name or replace the GMoK, and add or remove deputies. Appointment is under **Admin > Knights > Circle of Knights: Guildmaster** on the kingdom page |
+| **Kingdom officer with CREATE authority** (usually the Monarch and Prime Minister) | View the module, name or replace the GMoK, and add or remove deputies. Appointment is under **Admin > Knights > Circle of Knights: Guildmaster** on the kingdom page. Until a GMoK is named, the kingdom's Monarch and Prime Minister see a to-do on their My Amtgard tab that links there |
 | **Kingdom officer with EDIT authority** | View the roster, and the pipeline too when the kingdom setting "officers see the pipeline" is on (the default) |
 | **Resident knights** | View-only |
 | **Everyone else** | No access |

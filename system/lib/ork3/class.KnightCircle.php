@@ -399,6 +399,36 @@ class KnightCircle
     // -----------------------------------------------------------------------
 
     /**
+     * The kingdoms $uid is sitting Monarch or Prime Minister of whose Circle has no
+     * GMoK named, for the My Amtgard to-do. Principalities are left out: the
+     * kingdom's Circle covers them. Someone who could not name a GMoK is not asked to.
+     *
+     * @return list<array{KingdomId:int,KingdomName:string}>
+     */
+    public function kingdomsWithoutGmok(int $uid): array
+    {
+        if ($uid <= 0) {
+            return [];
+        }
+        $out = [];
+        $this->db->Clear();
+        $rs = $this->db->DataSet(
+            'SELECT DISTINCT k.kingdom_id, k.name FROM ' . DB_PREFIX . 'officer o
+             JOIN ' . DB_PREFIX . 'kingdom k ON k.kingdom_id = o.kingdom_id
+             LEFT JOIN ' . DB_PREFIX . "knight_circle_admin a ON a.kingdom_id = k.kingdom_id AND a.role = 'gmok'
+             WHERE o.mundane_id = " . $uid . " AND o.park_id = 0 AND o.role IN ('Monarch', 'Prime Minister')
+               AND k.active = 'Active' AND k.parent_kingdom_id = 0 AND a.circle_admin_id IS NULL
+             ORDER BY k.name"
+        );
+        if ($rs) {
+            while ($rs->Next()) {
+                $out[] = ['KingdomId' => (int) $rs->kingdom_id, 'KingdomName' => (string) $rs->name];
+            }
+        }
+        return array_values(array_filter($out, fn ($k) => $this->canAppoint($uid, $k['KingdomId'])));
+    }
+
+    /**
      * The kingdom's GMoK and deputies. Anyone who may view the Circle.
      * Rows: CircleAdminId, MundaneId, Persona, Role, Lapsed ('' or why the office is
      * not in force), AddedBy, AddedAt. GMoK first.
