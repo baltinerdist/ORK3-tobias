@@ -10,7 +10,7 @@ $_blNoteMax = (int)($BeltlineRules['NoteMax'] ?? 0);
 <div class="pn-overlay" id="pn-bl-add-overlay" role="dialog" aria-modal="true" aria-labelledby="pn-bl-add-title">
 	<div class="pn-modal-box pn-bl-modal">
 		<div class="pn-modal-header">
-			<h3 class="pn-modal-title" id="pn-bl-add-title"><i class="fas fa-link" aria-hidden="true"></i> Add a beltline association</h3>
+			<div style="display:flex;align-items:center;gap:6px;min-width:0"><h3 class="pn-modal-title" id="pn-bl-add-title"><i class="fas fa-link" aria-hidden="true"></i> Add a beltline association</h3><button type="button" class="orkdoc-help-btn" data-tip="Learn more about My Beltline in the ORK help library." aria-label="Learn more about My Beltline in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('my-beltline')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></div>
 			<button class="pn-modal-close-btn" id="pn-bl-add-close" type="button" aria-label="Close">&times;</button>
 		</div>
 		<div class="pn-modal-body">
@@ -77,7 +77,7 @@ $_blNoteMax = (int)($BeltlineRules['NoteMax'] ?? 0);
 <div class="pn-overlay" id="pn-bl-end-overlay" role="dialog" aria-modal="true" aria-labelledby="pn-bl-end-title">
 	<div class="pn-modal-box pn-bl-modal pn-bl-modal-sm">
 		<div class="pn-modal-header">
-			<h3 class="pn-modal-title" id="pn-bl-end-title">Relinquish your belt</h3>
+			<div style="display:flex;align-items:center;gap:6px;min-width:0"><h3 class="pn-modal-title" id="pn-bl-end-title">Relinquish your belt</h3><button type="button" class="orkdoc-help-btn" data-tip="Learn more about My Beltline in the ORK help library." aria-label="Learn more about My Beltline in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('my-beltline')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></div>
 			<button class="pn-modal-close-btn" id="pn-bl-end-close" type="button" aria-label="Close">&times;</button>
 		</div>
 		<div class="pn-modal-body">

@@ -251,7 +251,7 @@ if ($kingdom_id && !empty($knights)) {
 		<div class="rp-header-left">
 			<div class="rp-header-icon-title">
 				<i class="fas fa-sitemap rp-header-icon"></i>
-				<h1 class="rp-header-title"><?=$be_title?></h1>
+				<h1 class="rp-header-title"><?=$be_title?></h1><button type="button" class="orkdoc-help-btn" data-tip="Learn more about the Beltline Explorers in the ORK help library." aria-label="Learn more about the Beltline Explorers in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('beltline-explorers')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button>
 			</div>
 <?php if (isset($this->__session->kingdom_id)) : ?>
 			<div class="rp-header-scope">

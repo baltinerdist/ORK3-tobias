@@ -37,7 +37,7 @@ $_blCols = [
 ?>
 <section class="pna-card pn-bl-card" id="pn-bl-card" aria-labelledby="pn-bl-title">
 	<div class="pn-bl-card-head">
-		<h3 class="pn-bl-card-title" id="pn-bl-title"><i class="fas fa-link" aria-hidden="true"></i> My Beltline</h3>
+		<div style="display:flex;align-items:center;gap:6px;min-width:0"><h3 class="pn-bl-card-title" id="pn-bl-title"><i class="fas fa-link" aria-hidden="true"></i> My Beltline</h3><button type="button" class="orkdoc-help-btn" data-tip="Learn more about My Beltline in the ORK help library." aria-label="Learn more about My Beltline in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('my-beltline')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></div>
 	</div>
 
 	<?php if (count($_blIncoming)) : ?>
