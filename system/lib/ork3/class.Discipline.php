@@ -92,6 +92,8 @@ class Discipline extends Ork3
         if ($viewer <= 0) {
             return [];
         }
+        // Who is involved is blocked here, not only by canRead(): if the read of them below
+        // failed, it would look as if nobody was.
         $rows = $this->rows('SELECT d.*, m.persona, m.park_id AS home_park_id, m.kingdom_id AS home_kingdom_id, p.name AS origin_park, k.name AS origin_kingdom,
                     hp.name AS home_park, hk.name AS home_kingdom
                FROM ' . DB_PREFIX . 'discipline d
@@ -100,7 +102,7 @@ class Discipline extends Ork3
                LEFT JOIN ' . DB_PREFIX . 'kingdom k ON k.kingdom_id = d.origin_kingdom_id
                LEFT JOIN ' . DB_PREFIX . 'park hp ON hp.park_id = m.park_id
                LEFT JOIN ' . DB_PREFIX . "kingdom hk ON hk.kingdom_id = m.kingdom_id
-              WHERE d.removed_at IS NULL AND ($where) ORDER BY d.status, d.discipline_id DESC");
+              WHERE d.removed_at IS NULL AND d.discipline_id NOT IN (" . self::hiddenFrom($viewer) . ") AND ($where) ORDER BY d.status, d.discipline_id DESC");
         if ($rows === []) {
             return [];
         }
@@ -637,7 +639,7 @@ class Discipline extends Ork3
         return Success();
     }
 
-    /** SQL for the audit log: records $viewer is the subject of or involved in, removed ones too. */
+    /** SQL, here and for the audit log: records $viewer is the subject of or involved in, removed ones too. */
     public static function hiddenFrom(int $viewer): string
     {
         return 'SELECT dh.discipline_id FROM ' . DB_PREFIX . "discipline dh WHERE dh.mundane_id = $viewer

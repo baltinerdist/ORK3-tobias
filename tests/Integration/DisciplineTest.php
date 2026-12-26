@@ -153,6 +153,49 @@ final class DisciplineTest extends TestCase
         $this->assertNotSame(0, $this->d()->create($this->uid['king'], $this->fields(['MundaneId' => $this->uid['king']]))['Status']);
     }
 
+    public function test_someone_involved_stays_blocked_when_reading_who_is_involved_fails(): void
+    {
+        $id = $this->mustCreate('king', ['Involved' => [$this->uid['park']]]);
+        $d  = $this->d();
+        $db = $d->db;
+        $d->db = new class ($db) {
+            public int $failed = 0;
+
+            public function __construct(private readonly object $real)
+            {
+            }
+
+            public function DataSet(string $sql): object|false
+            {
+                if (str_starts_with($sql, 'SELECT i.discipline_id')) {
+                    $this->failed++;
+
+                    return false;
+                }
+
+                return $this->real->DataSet($sql);
+            }
+
+            public function __call(string $name, array $args): mixed
+            {
+                return $this->real->$name(...$args);
+            }
+
+            public function __set(string $name, mixed $value): void
+            {
+                $this->real->$name = $value;
+            }
+        };
+        try {
+            $this->assertSame(['Matter'], $this->titles('king'), 'control: others still see it');
+            $this->assertSame(1, $d->db->failed);
+            $this->assertSame([], $this->titles('park'));
+            $this->assertNotSame(0, $d->addEntry($this->uid['park'], ['DisciplineId' => $id, 'Kind' => 'note', 'Body' => 'x'])['Status']);
+        } finally {
+            $d->db = $db;
+        }
+    }
+
     public function test_someone_involved_is_blocked_whatever_office_they_hold(): void
     {
         $id = $this->mustCreate('park', ['Involved' => [$this->uid['king'], $this->uid['admin']]]);
