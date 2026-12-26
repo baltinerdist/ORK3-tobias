@@ -258,7 +258,6 @@ final class KnightCandidateTest extends TestCase
         $this->pdo->exec(sprintf($revoke, 1));
         $lane = array_column($this->kc->board($gmok, $this->kingdom)['Stages']['knighted'], null, 'CandidateId');
         $this->assertTrue($lane[$cid]['KnightRevoked'], 'on the board, flagged, even for a 2020 knighting');
-        $this->assertSame(KnightCandidate::REVOKED_TRANSITIONS, $this->kc->candidate($gmok, $cid)['Transitions']);
         $this->assertSame(1, $this->kc->moveCandidate($gmok, $cid, 'knighted')['Status']);
         $this->assertSame(0, $this->kc->moveCandidate($gmok, $cid, 'elect')['Status']);
         $this->assertNull($this->row($cid)['knighted_awards_id']);
@@ -677,7 +676,6 @@ final class KnightCandidateTest extends TestCase
         $detail = $this->kc->candidate($gmok, $cid);
         $this->assertSame(0, $detail['Status'], $detail['Error'] ?? '');
         $this->assertSame("It's a 'quoted' \\ note", $detail['Notes'][0]['Body']);
-        $this->assertSame(1, $detail['Candidate']['NoteCount']);
 
         $this->assertSame(3, $this->kc->deleteNote($stranger, $n['NoteId'])['Status']);
         $this->assertSame(0, $this->kc->deleteNote($gmok, $n['NoteId'])['Status']);

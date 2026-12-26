@@ -66,12 +66,11 @@ class Controller_KnightCircle extends Controller
         $this->data['KcCfg']       = [
             'kingdomId'   => $kid,
             'kingdomName' => $name,
-            'userId'      => $uid,
             'tab'         => $tab,
             'access'      => $access,
             'config'      => $this->KnightCircle->config($kid),
             'orders'      => $orders,
-            'stages'      => KnightCandidate::STAGES,
+            'ranges'      => KnightCircle::RANGES,
             'boardStages' => KnightCandidate::BOARD_STAGES,
             'transitions' => KnightCandidate::TRANSITIONS,
             'revokedTransitions' => KnightCandidate::REVOKED_TRANSITIONS,
@@ -80,7 +79,6 @@ class Controller_KnightCircle extends Controller
                 'playersearch' => UIR . 'KingdomAjax/playersearch/' . $kid,
                 'images'       => '//' . $_SERVER['HTTP_HOST'] . '/assets/images/',
                 'player'       => UIR . 'Player/profile/',
-                'kingdom'      => UIR . 'Kingdom/profile/' . $kid,
             ],
         ];
     }

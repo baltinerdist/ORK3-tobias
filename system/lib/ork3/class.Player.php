@@ -3980,6 +3980,7 @@ class Player extends Ork3
             try {
                 Ork3::$Lib->knightcandidate->onAwardGranted((int)$request['RecipientId'], (int)$request['AwardId'], $new_award_id);
             } catch (\Throwable $e) {
+                // The award is saved; the Circle's next board load catches up.
             }
 
             // Best-effort audit: the ork_awards row is ALREADY committed above. If

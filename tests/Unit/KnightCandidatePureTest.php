@@ -6,7 +6,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The pure parts of KnightCandidate: the stage graph, the system-only moves,
+ * The pure parts of KnightCandidate: the stage graph,
  * vote-tally normalisation and text clipping. No database.
  */
 final class KnightCandidatePureTest extends TestCase
@@ -32,6 +32,7 @@ final class KnightCandidatePureTest extends TestCase
 
     public function testPeopleMayWalkThePathAndTheSideColumn(): void
     {
+        $this->assertTrue(KnightCandidate::canTransition('watchlist', 'masterhood'));
         $this->assertTrue(KnightCandidate::canTransition('watchlist', 'discussion'));
         $this->assertTrue(KnightCandidate::canTransition('discussion', 'voting'));
         $this->assertTrue(KnightCandidate::canTransition('voting', 'elect'));
@@ -70,25 +71,6 @@ final class KnightCandidatePureTest extends TestCase
         $this->assertFalse(KnightCandidate::canTransition('voting', 'voting'));
         $this->assertFalse(KnightCandidate::canTransition('voting', 'nonsense'));
         $this->assertFalse(KnightCandidate::canTransition('nonsense', 'voting'));
-        $this->assertFalse(KnightCandidate::canTransition('knighted', 'knighted', true));
-    }
-
-    public function testOnlyTheSystemEntersKnightedFromAnywhere(): void
-    {
-        foreach (KnightCandidate::STAGES as $from) {
-            if ($from === 'knighted') {
-                continue;
-            }
-            $this->assertFalse(KnightCandidate::canTransition($from, 'knighted', false), $from);
-            $this->assertTrue(KnightCandidate::canTransition($from, 'knighted', true), $from);
-        }
-        $this->assertFalse(KnightCandidate::canTransition('knighted', 'watchlist', true), 'the system never moves a card backwards');
-    }
-
-    public function testSystemPromotesWatchlistToMasterhoodOnly(): void
-    {
-        $this->assertTrue(KnightCandidate::canTransition('watchlist', 'masterhood', true));
-        $this->assertTrue(KnightCandidate::canTransition('watchlist', 'masterhood', false), 'a person may move it by hand too');
     }
 
     public function testNormalizeVotesAcceptsNoTally(): void
@@ -100,17 +82,14 @@ final class KnightCandidatePureTest extends TestCase
         $this->assertSame(['For' => 0, 'Against' => 0, 'Abstain' => 0], KnightCandidate::normalizeVotes(['For' => '0'])['votes'], 'a typed 0 is a count');
     }
 
-    public function testNormalizeVotesReadsEitherKeyStyleAndDefaultsToZero(): void
+    public function testNormalizeVotesDefaultsABlankBesideACountToZero(): void
     {
         $a = KnightCandidate::normalizeVotes(['For' => '7', 'Against' => 2]);
         $this->assertTrue($a['ok']);
         $this->assertSame(['For' => 7, 'Against' => 2, 'Abstain' => 0], $a['votes']);
 
-        $b = KnightCandidate::normalizeVotes(['votes_for' => 5, 'votes_against' => '0', 'votes_abstain' => 1]);
-        $this->assertSame(['For' => 5, 'Against' => 0, 'Abstain' => 1], $b['votes']);
-
-        $c = KnightCandidate::normalizeVotes(['for' => '', 'abstain' => 3]);
-        $this->assertSame(['For' => 0, 'Against' => 0, 'Abstain' => 3], $c['votes']);
+        $b = KnightCandidate::normalizeVotes(['For' => '', 'Abstain' => 3]);
+        $this->assertSame(['For' => 0, 'Against' => 0, 'Abstain' => 3], $b['votes']);
     }
 
     #[DataProvider('badVotes')]
@@ -141,12 +120,11 @@ final class KnightCandidatePureTest extends TestCase
         $this->assertSame(500, strlen(KnightCandidate::clipText(str_repeat('x', 900), 500)));
     }
 
-    public function testAddStagesAreAllValidStagesAndSourcesAreKnown(): void
+    public function testAddStagesAreAllValidStages(): void
     {
         foreach (KnightCandidate::ADD_STAGES as $s) {
             $this->assertContains($s, KnightCandidate::STAGES);
         }
-        $this->assertSame(['manual', 'suggested', 'master_auto', 'knighted_auto'], KnightCandidate::SOURCES);
     }
 
     public function testIsRecentSignInUsesTheCutoffInclusively(): void

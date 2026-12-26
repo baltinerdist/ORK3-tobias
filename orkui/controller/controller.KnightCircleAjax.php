@@ -28,7 +28,7 @@ class Controller_KnightCircleAjax extends Controller
     public function roster($p = null)
     {
         $uid = $this->requireLogin();
-        $r = $this->KnightCircle->roster($uid, $this->kingdomId($p), (int) ($_GET['OrderAwardId'] ?? 0));
+        $r = $this->KnightCircle->roster($uid, $this->kingdomId($p));
         $this->envelope($r, [
             'knights' => $r['Knights'] ?? [], 'summary' => $r['Summary'] ?? new stdClass(),
             'config' => $r['Config'] ?? new stdClass(), 'windowStart' => $r['WindowStart'] ?? '',
@@ -42,7 +42,6 @@ class Controller_KnightCircleAjax extends Controller
         $r = $this->KnightCircle->board($uid, $this->kingdomId($p));
         $this->envelope($r, [
             'stages' => $r['Stages'] ?? new stdClass(), 'suggestions' => $r['Suggestions'] ?? [],
-            'reconciled' => $r['Reconciled'] ?? null,
         ]);
     }
 
@@ -73,8 +72,13 @@ class Controller_KnightCircleAjax extends Controller
         $source = (string) ($_POST['Source'] ?? 'manual');
         $source = in_array($source, ['manual', 'suggested'], true) ? $source : 'manual';
         $r = $this->KnightCircle->add_candidate(
-            $uid, $this->kingdomId($p), (int) ($_POST['MundaneId'] ?? 0), (int) ($_POST['OrderAwardId'] ?? 0),
-            (string) ($_POST['Comment'] ?? ''), $stage, $source
+            $uid,
+            $this->kingdomId($p),
+            (int) ($_POST['MundaneId'] ?? 0),
+            (int) ($_POST['OrderAwardId'] ?? 0),
+            (string) ($_POST['Comment'] ?? ''),
+            $stage,
+            $source
         );
         $this->envelope($r, ['candidateId' => (int) ($r['CandidateId'] ?? 0)]);
     }
@@ -93,7 +97,11 @@ class Controller_KnightCircleAjax extends Controller
             ];
         }
         $r = $this->KnightCircle->move_candidate(
-            $uid, (int) ($_POST['CandidateId'] ?? 0), (string) ($_POST['ToStage'] ?? ''), (string) ($_POST['Comment'] ?? ''), $votes
+            $uid,
+            (int) ($_POST['CandidateId'] ?? 0),
+            (string) ($_POST['ToStage'] ?? ''),
+            (string) ($_POST['Comment'] ?? ''),
+            $votes
         );
         $this->envelope($r, []);
     }

@@ -133,9 +133,9 @@ final class KnightCircleTest extends TestCase
     }
 
     /** @return array<int,array<string,mixed>> roster rows keyed by MundaneId */
-    private function rosterById(int $uid, int $order = 0): array
+    private function rosterById(int $uid): array
     {
-        $r = $this->circle->roster($uid, $this->kingdom, $order);
+        $r = $this->circle->roster($uid, $this->kingdom);
         $this->assertSame(0, $r['Status'], $r['Error'] ?? '');
         $by = [];
         foreach ($r['Knights'] as $k) {
@@ -592,7 +592,6 @@ final class KnightCircleTest extends TestCase
         $this->assertSame(3, $this->circle->roster($stranger, $this->kingdom)['Status']);
         $this->assertSame(3, $this->circle->admins($stranger, $this->kingdom)['Status']);
         $this->assertSame(1, $this->circle->roster($this->orkAdmin(), 0)['Status']);
-        $this->assertSame(1, $this->circle->roster($this->orkAdmin(), $this->kingdom, 999)['Status']);
     }
 
     public function testRosterListsLiveKnightsWithEligibilityFacts(): void
@@ -643,7 +642,7 @@ final class KnightCircleTest extends TestCase
         $this->assertArrayNotHasKey($suspended, $by, 'suspended players are suppressed');
     }
 
-    public function testRosterOrderFilterAndSummary(): void
+    public function testRosterSummaryCountsEachOrder(): void
     {
         $admin = $this->orkAdmin();
         $flame = $this->player('flame');
@@ -652,14 +651,12 @@ final class KnightCircleTest extends TestCase
         $this->knight($serpent, 19);
 
         $all = $this->circle->roster($admin, $this->kingdom);
-        $flameOnly = $this->circle->roster($admin, $this->kingdom, 17);
-        $this->assertSame(0, $flameOnly['Status']);
-        $ids = array_column($flameOnly['Knights'], 'MundaneId');
-        $this->assertContains($flame, $ids);
-        $this->assertNotContains($serpent, $ids);
-        $this->assertSame(count($flameOnly['Knights']), $flameOnly['Summary']['Total']);
-        $this->assertLessThanOrEqual($all['Summary']['Total'], $flameOnly['Summary']['Total']);
+        $this->assertSame(0, $all['Status']);
         $this->assertSame(array_keys(KnightCircle::ORDERS), array_keys($all['Summary']['ByOrder']));
+        foreach ([17, 19] as $order) {
+            $holders = array_filter($all['Knights'], fn ($k) => in_array($order, array_column($k['Orders'], 'AwardId'), true));
+            $this->assertSame(count($holders), $all['Summary']['ByOrder'][$order]['Count']);
+        }
         $this->assertGreaterThanOrEqual(1, $all['Summary']['ByOrder'][19]['Count']);
         $this->assertArrayHasKey('WindowStart', $all);
         $this->assertSame($this->circle->config($this->kingdom), $all['Config']);

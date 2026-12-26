@@ -53,9 +53,9 @@ class Model_KnightCircle extends Model
         return $this->_circle()->removeAdmin($uid, $kingdomId, $circleAdminId);
     }
 
-    public function roster(int $uid, int $kingdomId, int $orderAwardId = 0): array
+    public function roster(int $uid, int $kingdomId): array
     {
-        return $this->_circle()->roster($uid, $kingdomId, $orderAwardId);
+        return $this->_circle()->roster($uid, $kingdomId);
     }
 
     // --- KnightCandidate ----------------------------------------------------
@@ -63,16 +63,6 @@ class Model_KnightCircle extends Model
     public function board(int $uid, int $kingdomId): array
     {
         return $this->_candidate()->board($uid, $kingdomId);
-    }
-
-    public function suggestions(int $kingdomId, int $minRank = 0): array
-    {
-        return $this->_candidate()->suggestions($kingdomId, $minRank);
-    }
-
-    public function reconcile(int $kingdomId): array
-    {
-        return $this->_candidate()->reconcile($kingdomId);
     }
 
     public function candidate(int $uid, int $candidateId): array

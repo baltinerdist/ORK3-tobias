@@ -1,7 +1,7 @@
 /* Circle of Knights Manager: Roster, Candidates, Settings.
  * Reads only window.KC_CFG (set by KnightCircle_index.tpl):
- *   {kingdomId, kingdomName, userId, tab, access{CanManage,CanAppoint,...}, config, orders[{id,short,name}],
- *    stages, boardStages, transitions, urls{ajax, playersearch, player, kingdom}}
+ *   {kingdomId, kingdomName, tab, access{CanManage,CanAppoint,CanDeputize}, config, ranges{key: [min, max]}, orders[{id,short,name}],
+ *    boardStages, transitions, revokedTransitions, urls{ajax, playersearch, images, player}}
  * Vanilla JS (DataTables via jQuery for the roster table only). No native alert/confirm/prompt.
  * Never inject server/user text with innerHTML unless it went through esc().
  */
@@ -28,7 +28,7 @@
         holding: 'Set aside for now, not rejected.',
         dismissed: 'Taken off the board. Kept on record, and not suggested again.'
     };
-    var PATH = ['watchlist', 'masterhood', 'discussion', 'voting', 'elect', 'knighted'];
+    var PATH = C.boardStages.filter(function (s) { return s !== 'holding'; });   // Holding is the side column
     var ORDER_BY_ID = {};
     (C.orders || []).forEach(function (o) { ORDER_BY_ID[o.id] = o; });
 
@@ -44,13 +44,6 @@
         if (cls) { e.className = cls; }
         if (html != null) { e.innerHTML = html; }
         return e;
-    }
-    function pick(o, keys, def) {
-        if (!o) { return def; }
-        for (var i = 0; i < keys.length; i++) {
-            if (o[keys[i]] !== undefined && o[keys[i]] !== null) { return o[keys[i]]; }
-        }
-        return def;
     }
     function orderShort(id) { var o = ORDER_BY_ID[id]; return o ? o.short : ''; }
     function orderChip(id) {
@@ -70,7 +63,7 @@
         return '<a class="kc-link" href="' + esc(C.urls.player + id) + '">' + esc(name || ('Player ' + id)) + '</a>';
     }
     /** Floating UI mounts inside #kc-root so it inherits the --kc-* tokens (light and dark). */
-    function mountPoint() { return document.getElementById('kc-root') || document.body; }
+    var root = $('kc-root');
     function dateOnly(d) { return d ? String(d).slice(0, 10) : ''; }
     /** YYYY-MM-DD (or ''): the sortable form. Sorting and the CSV use this. */
     function isoDay(d) {
@@ -121,6 +114,9 @@
         var target = node && node.isConnected ? node : (fallbackSel ? document.querySelector(fallbackSel) : null);
         if (target && typeof target.focus === 'function') { try { target.focus(); } catch (x) { /* ignore */ } }
     }
+    /* Per-viewer conveniences: a browser that refuses storage just forgets them. */
+    function remember(key, value) { try { localStorage.setItem(key, value); } catch (x) { /* forgotten */ } }
+    function recalled(key) { try { return localStorage.getItem(key); } catch (x) { return null; } }
     var uid = 0;
     function nextId(prefix) { uid += 1; return prefix + uid; }
 
@@ -145,7 +141,7 @@
             qs.append('KingdomId', C.kingdomId);
             opts.body = qs;
         } else {
-            url += (url.indexOf('&') > -1 ? '&' : '&') + qs.toString();
+            url += '&' + qs.toString();   // C.urls already hold ?Route=
         }
         return fetch(url, opts).then(function (r) { return r.json(); }).then(function (j) {
             if (!j || j.status !== 0) {
@@ -209,7 +205,7 @@
         m.appendChild(foot);
         ov.appendChild(m);
         ov.addEventListener('mousedown', function (e) { if (e.target === ov) { closeModal(); } });
-        mountPoint().appendChild(ov);
+        root.appendChild(ov);
         modalEl = ov;
         // A form starts in its first field; a confirmation starts on Cancel, so Enter never confirms by accident.
         var first = m.querySelector('.kc-modal-body input, .kc-modal-body select, .kc-modal-body textarea') || cancel;
@@ -248,6 +244,7 @@
         wrap.appendChild(list);
         var timer = null, seq = 0;
         input.addEventListener('input', function () {
+            onPick(null);   // typing again unpicks whoever was chosen
             clearTimeout(timer);
             var q = input.value.trim();
             if (q.length < 2) { list.hidden = true; return; }
@@ -274,7 +271,6 @@
                     .catch(function () { list.hidden = true; });
             }, 250);
         });
-        input.addEventListener('input', function () { onPick(null); });
         return wrap;
     }
 
@@ -327,6 +323,11 @@
         msg.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ' + esc(text);
         msg.hidden = false;
     }
+    function errorMsg(msg, text) {
+        msg.textContent = text;
+        msg.className = 'kc-msg is-error';
+        msg.hidden = false;
+    }
     function loadRoster() {
         var msg = $('kc-roster-msg');
         loadingMsg(msg, 'Loading the roster...');
@@ -339,9 +340,7 @@
             renderRosterShell();
             renderRoster();
         }).catch(function (e) {
-            msg.textContent = e.message;
-            msg.className = 'kc-msg is-error';
-            msg.hidden = false;
+            errorMsg(msg, e.message);
         });
     }
 
@@ -366,14 +365,16 @@
         rules.innerHTML = '<i class="fas fa-info-circle"></i> <span>' + esc(rulesSentence(c)) + '</span>'
             + (R.windowStart ? ' <span class="kc-dim">Window starts ' + esc(niceDate(R.windowStart)) + '.</span>' : '')
             + (c.caveat ? '<div class="kc-caveat">' + esc(c.caveat) + '</div>' : '');
-        var pills = $('kc-order-pills');
-        pills.innerHTML = '';
-        var setOrder = function (id) { R.order = id; renderRosterShell(); renderRoster(); };
-        pills.appendChild(pill('All', 0, R.order === 0, setOrder));
+        orderBar($('kc-order-pills'), R.order, function (id) { R.order = id; renderRosterShell(); renderRoster(); });
+    }
+    /** Fills box with the All pill, one pill per order, and the phone select. */
+    function orderBar(box, current, onPick) {
+        box.innerHTML = '';
+        box.appendChild(pill('All', 0, current === 0, onPick));
         (C.orders || []).forEach(function (o) {
-            pills.appendChild(pill(o.short, o.id, R.order === o.id, setOrder, o));
+            box.appendChild(pill(o.short, o.id, current === o.id, onPick, o));
         });
-        pills.appendChild(orderSelect(R.order, setOrder));
+        box.appendChild(orderSelect(current, onPick));
     }
     /** Phone stand-in for the order pills (CSS shows one or the other). */
     function orderSelect(current, fn) {
@@ -479,7 +480,7 @@
                 ],
                 language: { emptyTable: 'No knights match.', zeroRecords: 'No knights match.' }
             });
-        } else {
+        } else { // DataTables did not load: a plain table
             var tb = document.querySelector('#kc-roster-table tbody');
             tb.innerHTML = rows.map(function (r) {
                 return '<tr>' + [0, 1, 2, 3, 4, 5, 6, 7].map(function (i) { return '<td>' + split(r[i], 'display') + '</td>'; }).join('') + '</tr>';
@@ -504,7 +505,7 @@
                 k.Waivered ? 'Yes' : 'No', k.KnightMonths == null ? '' : k.KnightMonths,
                 k.Eligible ? 'Yes' : 'No', reasonsText(k.Reasons)].map(csvCell).join(','));
         });
-        var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
         var a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = 'circle-of-knights-' + C.kingdomId + '.csv';
@@ -515,9 +516,9 @@
 
     /* ═══════════════ CANDIDATES ═══════════════ */
     var B = { stages: {}, suggestions: [], order: 0, showDismissed: false, drag: null, suggestOpen: false, showOlder: false, holdOpen: false, sort: '', loadedOnce: false, showAway: false, split: {} };
-    try { B.holdOpen = localStorage.getItem('kc-hold-open') === '1'; } catch (x) { /* default: folded */ }
-    try { B.sort = localStorage.getItem('kc-sort') || ''; } catch (x) { /* default: board order */ }
-    try { B.suggestOpen = localStorage.getItem('kc-suggest-open') === '1'; } catch (x) { /* default: collapsed */ }
+    B.holdOpen = recalled('kc-hold-open') === '1';
+    B.sort = recalled('kc-sort') || '';
+    B.suggestOpen = recalled('kc-suggest-open') === '1';
     var SORTS = [
         { k: 'date-asc', l: 'Oldest first' }, { k: 'date-desc', l: 'Newest first' },
         { k: 'name-asc', l: 'Name A to Z' }, { k: 'name-desc', l: 'Name Z to A' }
@@ -534,9 +535,7 @@
             B.suggestions = j.suggestions || [];
             renderBoard();
         }).catch(function (e) {
-            msg.textContent = e.message;
-            msg.className = 'kc-msg is-error';
-            msg.hidden = false;
+            errorMsg(msg, e.message);
             $('kc-board').innerHTML = '';
             $('kc-suggest').hidden = true;
         });
@@ -544,7 +543,7 @@
 
     function cardsFor(stage) {
         var list = (B.stages[stage] || []).filter(function (c) {
-            return !B.order || +pick(c, ['OrderAwardId', 'AwardId'], 0) === B.order;
+            return !B.order || +c.OrderAwardId === B.order;
         });
         if (stage === 'masterhood' && !B.showAway) { list = list.filter(function (c) { return c.Recent; }); }
         return B.sort ? sortCards(list, stage) : list;
@@ -557,32 +556,25 @@
     function byPlayer(cards) {
         var at = {}, out = [];
         cards.forEach(function (c) {
-            var mid = c.KnightRevoked ? 'r' + cardId(c) : +c.MundaneId;
+            var mid = c.KnightRevoked ? 'r' + c.CandidateId : +c.MundaneId;
             if (at[mid] === undefined) { at[mid] = out.length; out.push([]); }
             out[at[mid]].push(c);
         });
         return out;
     }
 
-    function cardName(c) { return String(pick(c, ['Persona'], '')); }
     /** Sorts one column by the chosen Sort; ties fall back to name, then the board order. */
     function sortCards(list, stage) {
         var dir = /-desc$/.test(B.sort) ? -1 : 1;
         var byDate = /^date/.test(B.sort);
-        return list.map(function (c, i) { return { c: c, i: i, d: cardDate(c, stage), n: cardName(c) }; })
+        return list.map(function (c, i) { return { c: c, i: i, d: cardDate(c, stage).day, n: c.Persona }; })
             .sort(function (a, b) {
-                var r = 0;
-                if (byDate) {
-                    if (a.d !== b.d) {
-                        if (!a.d) { return 1; } // undated cards last either way
-                        if (!b.d) { return -1; }
-                        r = a.d < b.d ? -1 : 1;
-                    }
-                } else {
-                    r = a.n.localeCompare(b.n, undefined, { sensitivity: 'base' });
-                }
-                if (!r && byDate) { r = a.n.localeCompare(b.n, undefined, { sensitivity: 'base' }) * dir; }
-                return (r * dir) || (a.i - b.i);
+                var byName = a.n.localeCompare(b.n, undefined, { sensitivity: 'base' });
+                if (!byDate) { return byName * dir || a.i - b.i; }
+                if (a.d === b.d) { return byName || a.i - b.i; }
+                if (!a.d) { return 1; } // undated cards last either way
+                if (!b.d) { return -1; }
+                return (a.d < b.d ? -1 : 1) * dir;
             })
             .map(function (x) { return x.c; });
     }
@@ -594,11 +586,10 @@
         }).join('');
         ms.addEventListener('change', function () {
             B.sort = ms.value;
-            try { localStorage.setItem('kc-sort', B.sort); } catch (x) { /* per-viewer convenience only */ }
+            remember('kc-sort', B.sort);
             renderBoard();
         });
     })();
-    function cardId(c) { return +pick(c, ['CandidateId', 'candidate_id'], 0); }
 
     /** Where a card in $stage may go. A Knighted card only moves once its knighthood has been revoked. */
     function allowedFor(c, stage) {
@@ -612,19 +603,12 @@
     }
 
     function renderBoard() {
-        var pills = $('kc-board-pills');
-        pills.innerHTML = '';
-        var setOrder = function (id) { B.order = id; renderBoard(); };
-        pills.appendChild(pill('All', 0, B.order === 0, setOrder));
-        (C.orders || []).forEach(function (o) {
-            pills.appendChild(pill(o.short, o.id, B.order === o.id, setOrder, o));
-        });
-        pills.appendChild(orderSelect(B.order, setOrder));
+        orderBar($('kc-board-pills'), B.order, function (id) { B.order = id; renderBoard(); });
         renderSuggest();
         var board = $('kc-board');
         board.innerHTML = '';
         // Holding sits at the far left, folded to a narrow strip unless opened.
-        mountPoint().classList.toggle('kc-hold-open', B.holdOpen);
+        root.classList.toggle('kc-hold-open', B.holdOpen);
         var side = el('div', 'kc-side');
         side.appendChild(B.holdOpen ? lane('holding') : holdingStrip());
         board.appendChild(side);
@@ -632,7 +616,7 @@
         // directly under its chevron, so they line up and scroll together.
         var main = el('div', 'kc-lanes');
         var stages = PATH.concat(B.showDismissed ? ['dismissed'] : []);
-        mountPoint().style.setProperty('--kc-lane-n', String(stages.length));
+        root.style.setProperty('--kc-lane-n', String(stages.length));
         stages.forEach(function (s, i) {
             var chev = el('div', 'kc-chev kc-chev-' + s + (i === 0 ? ' is-first' : '') + (i === stages.length - 1 ? ' is-last' : ''),
                 '<span class="kc-chev-l">' + esc(STAGE_LABEL[s]) + '</span><span class="kc-chev-n">' + cardsFor(s).length + '</span>');
@@ -646,7 +630,7 @@
 
     function setHoldOpen(open) {
         B.holdOpen = open;
-        try { localStorage.setItem('kc-hold-open', open ? '1' : '0'); } catch (x) { /* per-viewer convenience only */ }
+        remember('kc-hold-open', open ? '1' : '0');
         renderBoard();
     }
 
@@ -738,7 +722,7 @@
             e.stopPropagation();
             B.drag = { cards: cards, stage: stage };
             node.classList.add('is-drag');
-            try { e.dataTransfer.setData('text/plain', cards.map(cardId).join(',')); e.dataTransfer.effectAllowed = 'move'; } catch (x) { /* ignore */ }
+            try { e.dataTransfer.setData('text/plain', cards.map(function (x) { return x.CandidateId; }).join(',')); e.dataTransfer.effectAllowed = 'move'; } catch (x) { /* ignore */ }
         });
         node.addEventListener('dragend', function () {
             node.classList.remove('is-drag');
@@ -757,7 +741,7 @@
         var box = el('div', 'kc-stack');
         box.setAttribute('data-stack', splitKey(own, stage));
         box.style.setProperty('--kc-stack-n', String(own.length - 1));
-        var name = pick(own[0], ['Persona'], 'Player ' + own[0].MundaneId);
+        var name = own[0].Persona;
         own.slice(1).forEach(function (c, i) {
             var under = el('span', 'kc-stack-under kc-o-edge-' + orderShort(+c.OrderAwardId).toLowerCase());
             under.style.setProperty('--i', String(i + 1));
@@ -766,7 +750,7 @@
         });
         var top = el('div', 'kc-card-c kc-stack-top kc-o-edge-' + orderShort(+own[0].OrderAwardId).toLowerCase(),
             '<div class="kc-c-top"><span class="kc-c-name">' + esc(name) + belts(own[0]) + '</span><span class="kc-stack-n"><i class="fas fa-layer-group" aria-hidden="true"></i> ' + own.length + '</span></div>'
-            + '<div class="kc-c-sub">' + esc(pick(own[0], ['ParkName'], '')) + '</div>'
+            + '<div class="kc-c-sub">' + esc(own[0].ParkName) + '</div>'
             + '<div class="kc-stack-chips">' + own.map(function (c) { return orderChip(+c.OrderAwardId); }).join('') + '</div>'
             + '<div class="kc-c-foot"></div>');
         box.appendChild(top);
@@ -783,7 +767,7 @@
         var box = el('div', 'kc-split');
         box.setAttribute('data-stack', splitKey(own, stage));
         box.setAttribute('role', 'group');
-        var name = pick(own[0], ['Persona'], 'Player ' + own[0].MundaneId);
+        var name = own[0].Persona;
         box.setAttribute('aria-label', name + ', ' + own.length + ' orders');
         var head = el('div', 'kc-split-head');
         var re = el('button', 'kc-restack', '<i class="fas fa-layer-group" aria-hidden="true"></i> Stack ' + own.length);
@@ -803,16 +787,15 @@
 
     var REVOKED_BADGE = '<div class="kc-c-rev"><span class="kc-badge kc-b-no" data-tip="The knighthood that closed this candidacy is no longer on record. Move the card to carry on, or dismiss it.">Knighthood revoked</span></div>';
     function card(c, stage) {
-        var id = cardId(c);
-        var mid = +pick(c, ['MundaneId'], 0);
-        var oid = +pick(c, ['OrderAwardId', 'AwardId'], 0);
+        var id = c.CandidateId;
+        var mid = +c.MundaneId;
+        var oid = +c.OrderAwardId;
         var d = el('div', 'kc-card-c kc-o-edge-' + orderShort(oid).toLowerCase());
         d.setAttribute('data-id', id);
         d.tabIndex = 0;
-        var src = pick(c, ['Source'], '');
-        var srcBadge = src === 'master_auto' ? '<span class="kc-badge kc-b-auto" data-tip="Added automatically because they hold a Master of this order\'s ladder.">Auto</span>' : '';
-        d.innerHTML = '<div class="kc-c-top"><span class="kc-c-name">' + esc(pick(c, ['Persona'], 'Player ' + mid)) + belts(c) + '</span>' + orderChip(oid) + '</div>'
-            + '<div class="kc-c-sub">' + esc(pick(c, ['ParkName'], '')) + ' ' + srcBadge + '</div>'
+        var srcBadge = c.Source === 'master_auto' ? '<span class="kc-badge kc-b-auto" data-tip="Added automatically because they hold a Master of this order\'s ladder.">Auto</span>' : '';
+        d.innerHTML = '<div class="kc-c-top"><span class="kc-c-name">' + esc(c.Persona) + belts(c) + '</span>' + orderChip(oid) + '</div>'
+            + '<div class="kc-c-sub">' + esc(c.ParkName) + ' ' + srcBadge + '</div>'
             + qualifierLine(c, oid)
             + (c.KnightRevoked ? REVOKED_BADGE : '')
             + '<div class="kc-c-foot"><span class="kc-dim">' + footNote(c, stage) + '</span></div>';
@@ -825,23 +808,22 @@
     }
 
     /**
-     * The card's date, YYYY-MM-DD. Watchlist: when they first reached the qualifying
-     * ladder rank. Masterhood: their earliest qualifying Master. Knighted: the
-     * knighting. Elsewhere (or when the record has no date): when the card last moved.
+     * The date a card shows and sorts by: {day: YYYY-MM-DD, lead, tip}. Watchlist: when they
+     * first reached the qualifying ladder rank. Masterhood: their earliest qualifying Master.
+     * Knighted: the knighting. Elsewhere (or when the record has no date): when the card last moved.
      */
     function cardDate(c, stage) {
-        var on = { watchlist: c.QualifiedOn, masterhood: c.MasterOn, knighted: c.KnightedOn }[stage];
-        return isoDay(on || '') || isoDay(pick(c, ['StageChangedAt', 'stage_changed_at'], ''));
+        var own = {
+            watchlist: { day: c.QualifiedOn, lead: 'Qualified', tip: 'First reached rank ' + C.config.watchlist_min_rank + ' on a qualifying ladder.' },
+            masterhood: { day: c.MasterOn, lead: 'Master', tip: 'Earliest qualifying Master.' },
+            knighted: { day: c.KnightedOn, lead: 'Knighted', tip: 'Knighted.' }
+        }[stage];
+        return own && isoDay(own.day) ? { day: isoDay(own.day), lead: own.lead, tip: own.tip }
+            : { day: isoDay(c.StageChangedAt), lead: 'Moved', tip: 'Moved to this column.' };
     }
     function footNote(c, stage) {
-        var min = esc((C.config || {}).watchlist_min_rank || 9);
-        var own = isoDay({ watchlist: c.QualifiedOn, masterhood: c.MasterOn, knighted: c.KnightedOn }[stage] || '');
-        var tip = own ? { watchlist: 'First reached rank ' + min + ' on a qualifying ladder.', masterhood: 'Earliest qualifying Master.', knighted: 'Knighted.' }[stage]
-            : 'Moved to this column.';
-        var day = cardDate(c, stage);
-        if (!day) { return ''; }
-        var lead = own ? { watchlist: 'Qualified ', masterhood: 'Master ', knighted: 'Knighted ' }[stage] : 'Moved ';
-        return '<span data-tip="' + esc(tip) + '">' + lead + esc(niceDate(day)) + '</span>';
+        var on = cardDate(c, stage);
+        return on.day ? '<span data-tip="' + esc(on.tip) + '">' + on.lead + ' ' + esc(niceDate(on.day)) + '</span>' : '';
     }
 
     /** "Order of the Garber" -> "Garber", "Order of Battle" -> "Battle". */
@@ -859,7 +841,7 @@
                 .sort(function (a, b) { return +b.Rank - +a.Rank; });
             // Only the ladders at or above the Watchlist minimum qualify; someone added
             // by hand below it still shows their best ladder.
-            var min = +((C.config || {}).watchlist_min_rank) || 0;
+            var min = C.config.watchlist_min_rank;
             var qual = own.filter(function (l) { return +l.Rank >= min; });
             parts = (qual.length ? qual : own.slice(0, 1))
                 .map(function (l) { return esc(ladderShort(l.Name)) + ' ' + esc(l.Rank); });
@@ -911,7 +893,7 @@
         btn.setAttribute('aria-expanded', 'true');
         menuBtn = btn;
         // Inside .kc-root so the --kc-* colour tokens resolve (on <body> the menu was transparent).
-        mountPoint().appendChild(m);
+        root.appendChild(m);
         var r = btn.getBoundingClientRect();
         var mh = m.offsetHeight, mw = m.offsetWidth;
         var top = r.bottom + 2;
@@ -921,12 +903,11 @@
         menuEl = m;
         var firstItem = m.querySelector('.kc-menu-item');
         if (firstItem) { firstItem.focus(); }
-        setTimeout(function () { document.addEventListener('click', function () { closeMenu(); }, { once: true }); }, 0);
     }
 
     /** "Persona" for one card, "Persona (Flame, Crown)" for a stack. */
     function whoText(cards) {
-        var name = pick(cards[0], ['Persona'], 'candidate');
+        var name = cards[0].Persona;
         return cards.length < 2 ? name : name + ' (' + cards.map(function (c) { return orderShort(+c.OrderAwardId); }).join(', ') + ')';
     }
     function requestMove(cards, from, to) {
@@ -943,7 +924,7 @@
         var moved = 0, failed = [], why = '';
         return cards.reduce(function (chain, c, i) {
             return chain.then(function () {
-                var p = { CandidateId: cardId(c), ToStage: to, Comment: comment || '' };
+                var p = { CandidateId: c.CandidateId, ToStage: to, Comment: comment || '' };
                 if (votes) { p.VotesFor = votes[i].f; p.VotesAgainst = votes[i].a; p.VotesAbstain = votes[i].b; }
                 return api('candidate_move', p, true).then(function () { moved += 1; }, function (e) { failed.push(c); why = e.message; });
             });
@@ -1006,9 +987,65 @@
     }
 
     /* Suggested drawer */
+    /** One suggestion, with Promote and Dismiss for Circle officers. An unmapped ladder (order 0) asks which order first. */
+    function suggestRow(s) {
+        var oid = +s.OrderAwardId;
+        var row = el('div', 'kc-sg' + (s.Recent ? '' : ' kc-sg-older'));
+        var lastIn = isoDay(s.LastSignIn);
+        var seen = s.Recent ? '' : '<div class="kc-c-sub">' + (lastIn ? 'Last signed in ' + esc(niceDate(lastIn)) : 'No sign-ins on record') + '</div>';
+        row.innerHTML = '<div class="kc-sg-main"><span class="kc-c-name">' + playerLink(s.MundaneId, s.Persona) + belts(s) + '</span> ' + (oid ? orderChip(oid) : '')
+            + '<div class="kc-c-sub">' + esc(s.ParkName) + (s.LadderName ? ' &middot; ' + esc(s.LadderName) : '') + ' <span class="kc-dim">rank ' + esc(s.Rank) + '</span></div>' + seen + '</div>';
+        if (!CAN_MANAGE) { return row; }
+        var act = el('div', 'kc-sg-act');
+        var sel = null, selErr = null;
+        if (!oid) {
+            sel = el('select', 'kc-input kc-sel');
+            sel.id = nextId('kc-sg-order');
+            sel.setAttribute('aria-label', 'Order to consider ' + s.Persona + ' for');
+            sel.innerHTML = '<option value="0">Choose order...</option>' + (C.orders || []).map(function (o) { return '<option value="' + o.id + '">' + esc(o.short) + '</option>'; }).join('');
+            selErr = el('span', 'kc-sg-err', '');
+            selErr.id = sel.id + '-err';
+            selErr.setAttribute('role', 'alert');
+            selErr.hidden = true;
+            sel.setAttribute('aria-describedby', selErr.id);
+            sel.addEventListener('change', function () { if (+sel.value) { selErr.hidden = true; sel.removeAttribute('aria-invalid'); } });
+            act.appendChild(sel);
+        }
+        /** The order to use, or 0 after showing "Choose which order first." beside the select. */
+        var needOrder = function () {
+            var useOid = oid || +sel.value;
+            if (!useOid) {
+                selErr.textContent = 'Choose which order first.';
+                selErr.hidden = false;
+                sel.setAttribute('aria-invalid', 'true');
+                sel.focus();
+            }
+            return useOid;
+        };
+        var addTo = function (stage, label, tip, done) {
+            var b = el('button', 'kc-btn kc-btn-sm', label);
+            b.type = 'button';
+            b.setAttribute('data-tip', tip);
+            b.addEventListener('click', function () {
+                var useOid = needOrder();
+                if (!useOid) { return; }
+                b.disabled = true;
+                api('candidate_add', { MundaneId: s.MundaneId, OrderAwardId: useOid, Stage: stage, Source: 'suggested' }, true)
+                    .then(function () { toast(done); return loadBoard(); })
+                    .catch(function (e) { b.disabled = false; toast(e.message, true); });
+            });
+            act.appendChild(b);
+        };
+        addTo('watchlist', 'Promote', 'Put them on the Watchlist.', 'Added to the Watchlist.');
+        addTo('dismissed', 'Dismiss', 'Stop suggesting this player for this order. Kept on record under Show dismissed.', 'Dismissed.');
+        if (selErr) { act.appendChild(selErr); }
+        row.appendChild(act);
+        return row;
+    }
+
     function renderSuggest() {
         var box = $('kc-suggest');
-        var all = (B.suggestions || []).filter(function (s) { return !B.order || +pick(s, ['OrderAwardId'], 0) === B.order || +pick(s, ['OrderAwardId'], 0) === 0; });
+        var all = (B.suggestions || []).filter(function (s) { return !B.order || +s.OrderAwardId === B.order || +s.OrderAwardId === 0; });
         if (!all.length) { box.hidden = true; return; }
         var recent = all.filter(function (s) { return !!s.Recent; });
         var olderN = all.length - recent.length;
@@ -1023,7 +1060,7 @@
         head.setAttribute('aria-controls', 'kc-suggest-body');
         head.addEventListener('click', function () {
             B.suggestOpen = !B.suggestOpen;
-            try { localStorage.setItem('kc-suggest-open', B.suggestOpen ? '1' : '0'); } catch (x) { /* per-viewer convenience only */ }
+            remember('kc-suggest-open', B.suggestOpen ? '1' : '0');
             renderSuggest();
             var again = $('kc-suggest').querySelector('.kc-suggest-head');
             if (again) { again.focus(); }
@@ -1034,7 +1071,6 @@
         bodyEl.id = 'kc-suggest-body';
         bodyEl.appendChild(el('p', 'kc-suggest-desc', 'Players at or above ladder rank ' + esc(C.config.watchlist_min_rank) + ' who are not yet on the board' + (B.showOlder ? '' : ' and have signed in within the past year') + '.'));
         box.appendChild(bodyEl);
-        box = bodyEl;   // the rest of the drawer goes inside the collapsible body
         if (olderN > 0) {
             var bar = el('div', 'kc-suggest-bar');
             var tg = el('button', 'kc-btn kc-btn-sm', B.showOlder
@@ -1045,81 +1081,15 @@
             tg.setAttribute('data-tip', 'Players with no sign-in in the past year.');
             tg.addEventListener('click', function () { B.showOlder = !B.showOlder; renderSuggest(); });
             bar.appendChild(tg);
-            box.appendChild(bar);
+            bodyEl.appendChild(bar);
         }
         if (!items.length) {
-            box.appendChild(el('p', 'kc-dim kc-suggest-empty', 'No suggested players have signed in within the past year.'));
+            bodyEl.appendChild(el('p', 'kc-dim kc-suggest-empty', 'No suggested players have signed in within the past year.'));
             return;
         }
         var list = el('div', 'kc-suggest-list');
-        items.forEach(function (s) {
-            var mid = +pick(s, ['MundaneId'], 0);
-            var oid = +pick(s, ['OrderAwardId'], 0);
-            var row = el('div', 'kc-sg' + (s.Recent ? '' : ' kc-sg-older'));
-            var rank = pick(s, ['Rank', 'LadderRank'], '');
-            var lastIn = isoDay(pick(s, ['LastSignIn'], '') || '');
-            var seen = s.Recent ? '' : '<div class="kc-c-sub">' + (lastIn ? 'Last signed in ' + esc(niceDate(lastIn)) : 'No sign-ins on record') + '</div>';
-            var ladder = pick(s, ['LadderName', 'AwardName', 'Ladder'], '');
-            row.innerHTML = '<div class="kc-sg-main"><span class="kc-c-name">' + playerLink(mid, pick(s, ['Persona'], '')) + belts(s) + '</span> ' + (oid ? orderChip(oid) : '')
-                + '<div class="kc-c-sub">' + esc(pick(s, ['ParkName'], '')) + (ladder ? ' &middot; ' + esc(ladder) : '') + (rank !== '' ? ' <span class="kc-dim">rank ' + esc(rank) + '</span>' : '') + '</div>' + seen + '</div>';
-            if (CAN_MANAGE) {
-                var act = el('div', 'kc-sg-act');
-                var sel = null, selErr = null;
-                if (!oid) {
-                    var who = pick(s, ['Persona'], 'this player');
-                    sel = el('select', 'kc-input kc-sel');
-                    sel.id = nextId('kc-sg-order');
-                    sel.setAttribute('aria-label', 'Order to consider ' + who + ' for');
-                    sel.innerHTML = '<option value="0">Choose order...</option>' + (C.orders || []).map(function (o) { return '<option value="' + o.id + '">' + esc(o.short) + '</option>'; }).join('');
-                    selErr = el('span', 'kc-sg-err', '');
-                    selErr.id = sel.id + '-err';
-                    selErr.setAttribute('role', 'alert');
-                    selErr.hidden = true;
-                    sel.setAttribute('aria-describedby', selErr.id);
-                    sel.addEventListener('change', function () { if (+sel.value) { selErr.hidden = true; sel.removeAttribute('aria-invalid'); } });
-                    act.appendChild(sel);
-                }
-                /** The order to use, or 0 after showing "Choose which order first." beside the select. */
-                var needOrder = function () {
-                    var useOid = oid || (sel ? +sel.value : 0);
-                    if (!useOid && selErr) {
-                        selErr.textContent = 'Choose which order first.';
-                        selErr.hidden = false;
-                        sel.setAttribute('aria-invalid', 'true');
-                        sel.focus();
-                    }
-                    return useOid;
-                };
-                var pr = el('button', 'kc-btn kc-btn-sm', 'Promote');
-                pr.type = 'button';
-                pr.setAttribute('data-tip', 'Put them on the Watchlist.');
-                pr.addEventListener('click', function () {
-                    var useOid = needOrder();
-                    if (!useOid) { return; }
-                    pr.disabled = true;
-                    api('candidate_add', { MundaneId: mid, OrderAwardId: useOid, Stage: 'watchlist', Source: 'suggested' }, true)
-                        .then(function () { toast('Added to the Watchlist.'); return loadBoard(); })
-                        .catch(function (e) { pr.disabled = false; toast(e.message, true); });
-                });
-                var ds = el('button', 'kc-btn kc-btn-sm', 'Dismiss');
-                ds.type = 'button';
-                ds.setAttribute('data-tip', 'Stop suggesting this player for this order. Kept on record under Show dismissed.');
-                ds.addEventListener('click', function () {
-                    var useOid = needOrder();
-                    if (!useOid) { return; }
-                    ds.disabled = true;
-                    api('candidate_add', { MundaneId: mid, OrderAwardId: useOid, Stage: 'dismissed', Source: 'suggested' }, true)
-                        .then(function () { toast('Dismissed.'); return loadBoard(); })
-                        .catch(function (e) { ds.disabled = false; toast(e.message, true); });
-                });
-                act.appendChild(pr);
-                act.appendChild(ds);
-                if (selErr) { act.appendChild(selErr); }
-                row.appendChild(act);
-            }
-            list.appendChild(row);
-        });
-        box.appendChild(list);
+        items.forEach(function (s) { list.appendChild(suggestRow(s)); });
+        bodyEl.appendChild(list);
     }
 
     $('kc-show-dismissed').addEventListener('change', function () { B.showDismissed = this.checked; renderBoard(); });
@@ -1215,52 +1185,41 @@
     function plural(n, one, many) { return (+n === 1 ? one : many); }
     /**
      * facts: {SignIns, WindowMonths, SignInMode, SignInScope, MinSignIns, DuesPaid, DuesUntil,
-     *         Waivered, Resident, Ladders[{Name, Rank, Master}]}. Any of it may be missing.
+     *         Waivered, Resident, Ladders[{Name, Rank, Master}]}, or empty when they could not be read.
      */
     function factsHtml(f) {
-        if (!f || typeof f !== 'object' || Array.isArray(f) || !Object.keys(f).length) { return ''; }
-        var has = function (k) { return f[k] !== undefined && f[k] !== null && f[k] !== ''; };
-        var rows = '';
-        if (has('SignIns')) {
-            var n = +f.SignIns || 0;
-            var unit = { days: ['day of attendance', 'days of attendance'], weeks: ['week of attendance', 'weeks of attendance'] }[f.SignInMode] || ['sign-in', 'sign-ins'];
-            var where = f.SignInScope === 'anywhere' ? 'anywhere' : 'in this kingdom';
-            var span = has('WindowMonths') ? ' in the last ' + (+f.WindowMonths) + ' ' + plural(f.WindowMonths, 'month', 'months') : '';
-            var v = '<span class="kc-num">' + n + '</span> ' + esc(plural(n, unit[0], unit[1]) + ' ' + where + span);
-            if (has('MinSignIns') && +f.MinSignIns > 0) {
-                v += ' <span class="' + (n >= +f.MinSignIns ? 'kc-yes' : 'kc-no') + '">(needs ' + (+f.MinSignIns) + ')</span>';
-            }
-            rows += factRow('Attendance', v);
+        if (!f || !('SignIns' in f)) { return ''; }
+        var unit = { days: ['day of attendance', 'days of attendance'], weeks: ['week of attendance', 'weeks of attendance'] }[f.SignInMode] || ['sign-in', 'sign-ins'];
+        var where = f.SignInScope === 'anywhere' ? 'anywhere' : 'in this kingdom';
+        var attendance = '<span class="kc-num">' + f.SignIns + '</span> '
+            + esc(plural(f.SignIns, unit[0], unit[1]) + ' ' + where + ' in the last ' + f.WindowMonths + ' ' + plural(f.WindowMonths, 'month', 'months'));
+        if (f.MinSignIns > 0) {
+            attendance += ' <span class="' + (f.SignIns >= f.MinSignIns ? 'kc-yes' : 'kc-no') + '">(needs ' + f.MinSignIns + ')</span>';
         }
-        if (has('DuesPaid')) {
-            var until = isoDay(f.DuesUntil || '');
-            var dv = !f.DuesPaid ? '<span class="kc-no">Not paid</span>'
-                : '<span class="kc-yes">Paid</span>' + (until ? (until.indexOf('9999') === 0 ? ' for life' : ' until ' + esc(niceDate(until))) : '');
-            rows += factRow('Dues', dv);
-        }
-        if (has('Waivered')) { rows += factRow('Waiver', yesNo(f.Waivered, 'Signed', 'Not signed')); }
-        if (has('Resident')) { rows += factRow('Lives in this kingdom', yesNo(f.Resident, 'Yes', 'No')); }
-        var ladders = Array.isArray(f.Ladders) ? f.Ladders.filter(function (l) { return l && (l.Name || l.Rank); }) : [];
-        if (ladders.length) {
-            var lv = '<ul class="kc-ladders">' + ladders.map(function (l) {
-                var r = +l.Rank || 0;
-                var lvl = Math.max(1, Math.min(10, r));
+        var until = isoDay(f.DuesUntil);
+        var dues = !f.DuesPaid ? '<span class="kc-no">Not paid</span>'
+            : '<span class="kc-yes">Paid</span>' + (until ? (until.indexOf('9999') === 0 ? ' for life' : ' until ' + esc(niceDate(until))) : '');
+        var rows = factRow('Attendance', attendance) + factRow('Dues', dues)
+            + factRow('Waiver', yesNo(f.Waivered, 'Signed', 'Not signed'))
+            + factRow('Lives in this kingdom', yesNo(f.Resident, 'Yes', 'No'));
+        if (f.Ladders.length) {
+            rows += factRow('Ladders', '<ul class="kc-ladders">' + f.Ladders.map(function (l) {
+                var lvl = Math.max(1, Math.min(10, l.Rank));
                 return '<li>' + esc(ladderShort(l.Name)) + ' '
-                    + (r > 0 ? '<span class="ladder-rank" data-lvl="' + lvl + '">Rank ' + r + '</span>' : '<span class="kc-dim">no rank</span>')
+                    + (l.Rank > 0 ? '<span class="ladder-rank" data-lvl="' + lvl + '">Rank ' + l.Rank + '</span>' : '<span class="kc-dim">no rank</span>')
                     + (l.Master ? ' <span class="kc-master"><i class="fas fa-crown" aria-hidden="true"></i> Master</span>' : '') + '</li>';
-            }).join('') + '</ul>';
-            rows += factRow('Ladders', lv);
+            }).join('') + '</ul>');
         }
-        return rows ? '<ul class="kc-facts">' + rows + '</ul>' : '';
+        return '<ul class="kc-facts">' + rows + '</ul>';
     }
     function renderPanel(j, id) {
         var p = $('kc-panel');
         var c = j.candidate || {};
-        var mid = +pick(c, ['MundaneId'], 0);
-        var oid = +pick(c, ['OrderAwardId', 'AwardId'], 0);
-        var stage = pick(c, ['Stage'], '');
+        var mid = +c.MundaneId;
+        var oid = +c.OrderAwardId;
+        var stage = c.Stage;
         p.innerHTML = '';
-        p.appendChild(panelHead(pick(c, ['Persona'], 'Candidate'), belts(c)));
+        p.appendChild(panelHead(c.Persona, belts(c)));
         var sum = el('div', 'kc-panel-sum', playerLink(mid, 'Open player record') + ' ' + orderChip(oid) + ' <span class="kc-badge kc-b-stage">' + esc(STAGE_LABEL[stage] || stage) + '</span>' + (c.KnightRevoked ? REVOKED_BADGE : ''));
         p.appendChild(sum);
         // facts
@@ -1271,13 +1230,11 @@
         p.appendChild(el('h3', 'kc-sec', 'History'));
         var tl = el('ol', 'kc-timeline');
         (j.history || []).forEach(function (h) {
-            var from = pick(h, ['FromStage'], null), to = pick(h, ['ToStage'], '');
+            var from = h.FromStage, to = h.ToStage;
             var votes = '';
-            var vo = h.Votes && typeof h.Votes === 'object' ? h.Votes : null;
-            if (vo) { votes = '<div class="kc-votes-line">Votes: ' + esc(vo.For || 0) + ' for, ' + esc(vo.Against || 0) + ' against, ' + esc(vo.Abstain || 0) + ' abstain</div>'; }
-            var actor = pick(h, ['ActorPersona', 'Actor'], '') || (+pick(h, ['ActorId'], 0) === 0 ? 'System' : '');
-            tl.appendChild(el('li', 'kc-tl-item', '<div class="kc-tl-top"><strong>' + esc(from ? (STAGE_LABEL[from] || from) + ' to ' : 'Added to ') + esc(STAGE_LABEL[to] || to) + '</strong> <span class="kc-dim">' + esc(niceDate(pick(h, ['CreatedAt'], ''))) + (actor ? ' by ' + esc(actor) : '') + '</span></div>'
-                + votes + (pick(h, ['Comment'], '') ? '<div class="kc-tl-c">' + esc(pick(h, ['Comment'], '')) + '</div>' : '')));
+            if (h.Votes) { votes = '<div class="kc-votes-line">Votes: ' + esc(h.Votes.For) + ' for, ' + esc(h.Votes.Against) + ' against, ' + esc(h.Votes.Abstain) + ' abstain</div>'; }
+            tl.appendChild(el('li', 'kc-tl-item', '<div class="kc-tl-top"><strong>' + esc(from ? (STAGE_LABEL[from] || from) + ' to ' : 'Added to ') + esc(STAGE_LABEL[to] || to) + '</strong> <span class="kc-dim">' + esc(niceDate(h.CreatedAt)) + (h.Actor ? ' by ' + esc(h.Actor) : '') + '</span></div>'
+                + votes + (h.Comment ? '<div class="kc-tl-c">' + esc(h.Comment) + '</div>' : '')));
         });
         if (!tl.children.length) { tl.appendChild(el('li', 'kc-dim', 'Nothing yet.')); }
         p.appendChild(tl);
@@ -1285,15 +1242,13 @@
         p.appendChild(el('h3', 'kc-sec', 'Notes'));
         var nl = el('div', 'kc-notes');
         (j.notes || []).forEach(function (n) {
-            var nid = +pick(n, ['NoteId'], 0);
-            var mine = +pick(n, ['AuthorId'], 0) === C.userId;
-            var d = el('div', 'kc-note', '<div class="kc-note-top"><strong>' + esc(pick(n, ['AuthorPersona', 'Author'], 'Someone')) + '</strong> <span class="kc-dim">' + esc(niceDate(pick(n, ['CreatedAt'], ''))) + '</span></div><div class="kc-note-b">' + esc(pick(n, ['Body'], '')) + '</div>');
-            if (mine || CAN_MANAGE) {
+            var d = el('div', 'kc-note', '<div class="kc-note-top"><strong>' + esc(n.Author) + '</strong> <span class="kc-dim">' + esc(niceDate(n.CreatedAt)) + '</span></div><div class="kc-note-b">' + esc(n.Body) + '</div>');
+            if (CAN_MANAGE) {
                 var del = el('button', 'kc-link-btn', 'Delete');
                 del.type = 'button';
                 del.addEventListener('click', function () {
                     if (del.getAttribute('data-armed') !== '1') { del.setAttribute('data-armed', '1'); del.textContent = 'Click again to delete'; return; }
-                    api('note_delete', { NoteId: nid }, true).then(function () { openPanel(id); }).catch(function (e) { toast(e.message, true); });
+                    api('note_delete', { NoteId: n.NoteId }, true).then(function () { openPanel(id); }).catch(function (e) { toast(e.message, true); });
                 });
                 d.appendChild(del);
             }
@@ -1325,8 +1280,8 @@
         { g: 'candidates', l: 'Candidates', hint: 'Who is suggested for the Watchlist, and who can see the pipeline.' }
     ];
     var CFG_FIELDS = [
-        { g: 'attendance', k: 'min_signins', t: 'num', l: 'Minimum sign-ins', min: 0, max: 52, tip: 'How many a knight needs inside the window.' },
-        { g: 'attendance', k: 'window_months', t: 'num', l: 'Window (months)', min: 1, max: 24, tip: 'How far back to count.' },
+        { g: 'attendance', k: 'min_signins', t: 'num', l: 'Minimum sign-ins', tip: 'How many a knight needs inside the window.' },
+        { g: 'attendance', k: 'window_months', t: 'num', l: 'Window (months)', tip: 'How far back to count.' },
         { g: 'attendance', k: 'signin_mode', t: 'sel', l: 'Count', o: [['count', 'Every sign-in'], ['days', 'Distinct days'], ['weeks', 'Distinct weeks']], tip: 'What counts as one.' },
         { g: 'attendance', k: 'signin_scope', t: 'sel', l: 'Where sign-ins count', o: [['kingdom', 'In this kingdom'], ['anywhere', 'Anywhere']] },
         { g: 'attendance', k: 'online_mode', t: 'sel', l: 'Online sign-ins', o: [['kingdom_setting', 'As the kingdom counts them'], ['include', 'Count them'], ['exclude', 'Do not count them']] },
@@ -1335,9 +1290,9 @@
         { g: 'standing', k: 'dues_scope', t: 'sel', l: 'Where dues count', o: [['kingdom', 'In this kingdom'], ['anywhere', 'Anywhere']], parent: 'require_dues' },
         { g: 'standing', k: 'require_waiver', t: 'bool', l: 'Require a signed waiver' },
         { g: 'standing', k: 'require_residence', t: 'bool', l: 'Require living in this kingdom', tip: 'Off lets visiting knights who sign in here count as eligible.' },
-        { g: 'standing', k: 'min_knight_months', t: 'num', l: 'Minimum months as a knight', min: 0, max: 600 },
+        { g: 'standing', k: 'min_knight_months', t: 'num', l: 'Minimum months as a knight' },
         { g: 'standing', k: 'use_kingdom_voting_rules', t: 'bool', l: 'Also apply the kingdom\'s voting rules', tip: 'Only has an effect if the kingdom has its own voting rules stored.' },
-        { g: 'candidates', k: 'watchlist_min_rank', t: 'num', l: 'Suggest players from ladder rank', min: 1, max: 12, tip: 'Players at or above this rank on a knight ladder are suggested for the Watchlist.' },
+        { g: 'candidates', k: 'watchlist_min_rank', t: 'num', l: 'Suggest players from ladder rank', tip: 'Players at or above this rank on a knight ladder are suggested for the Watchlist.' },
         { g: 'candidates', k: 'officers_see_pipeline', t: 'bool', l: 'Kingdom officers can see Candidates', tip: 'Off hides it from officers who can only edit the kingdom. The monarchy, resident knights and the Circle\'s officers always see it.' }
     ];
     function cfgControl(fd, c) {
@@ -1348,7 +1303,8 @@
         var hint = hintId ? '<div class="kc-field-hint" id="' + hintId + '">' + esc(fd.tip) + '</div>' : '';
         var lab = '<label class="kc-label" for="' + id + '">' + esc(fd.l) + '</label>';
         if (fd.t === 'num') {
-            return lab + '<input class="kc-input" type="number" id="' + id + '" name="' + fd.k + '" min="' + fd.min + '" max="' + fd.max + '" value="' + esc(c[fd.k]) + '"' + desc + dis + '>' + hint;
+            var range = C.ranges[fd.k];
+            return lab + '<input class="kc-input" type="number" id="' + id + '" name="' + fd.k + '" min="' + range[0] + '" max="' + range[1] + '" value="' + esc(c[fd.k]) + '"' + desc + dis + '>' + hint;
         }
         if (fd.t === 'sel') {
             return lab + '<select class="kc-input" id="' + id + '" name="' + fd.k + '"' + desc + dis + '>' + fd.o.map(function (o) { return '<option value="' + o[0] + '"' + (String(c[fd.k]) === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' + hint;
@@ -1542,9 +1498,5 @@
     }
 
     /* ── boot ────────────────────────────────────────────── */
-    if (!CAN_MANAGE) {
-        var addb = $('kc-add-cand');
-        if (addb) { addb.remove(); }
-    }
     showTab(C.tab || 'roster', false);
 })();

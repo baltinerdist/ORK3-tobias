@@ -72,7 +72,7 @@ class KnightCircle
         243 => 245, // Battle  -> Battle
     ];
 
-    /** What a kingdom with no ork_knight_circle_config row gets. */
+    /** What a kingdom with no ork_knight_circle_config row gets. The keys are that table's columns. */
     public const DEFAULTS = [
         'min_signins'              => 6,
         'window_months'            => 6,
@@ -104,7 +104,7 @@ class KnightCircle
     ];
 
     /** key => [min, max, label] */
-    private const RANGES = [
+    public const RANGES = [
         'min_signins'       => [0, 52, 'Minimum sign-ins'],
         'window_months'     => [1, 24, 'Window (months)'],
         'min_knight_months' => [0, 600, 'Minimum months as a knight'],
@@ -153,6 +153,12 @@ class KnightCircle
             . ' OR ' . $m . '.suspended_until >= CURDATE()), 0) = 0)';
     }
 
+    /** SQL condition: the player (alias m) is active, not a Legend, and neither banned nor suspended today. */
+    public static function goodStandingSql(): string
+    {
+        return 'm.active = 1 AND m.is_legend = 0 AND ' . self::notSuspendedSql();
+    }
+
     /** $uid's Circle office in this kingdom ('gmok', 'deputy' or ''), while they are in good standing and live here. */
     private function officeOf(int $uid, int $kingdomId): string
     {
@@ -166,7 +172,7 @@ class KnightCircle
             'SELECT a.role FROM ' . DB_PREFIX . 'knight_circle_admin a
              JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = a.mundane_id
              WHERE a.kingdom_id = ' . (int) $kingdomId . ' AND a.mundane_id = ' . (int) $uid . '
-               AND m.active = 1 AND m.is_legend = 0 AND ' . self::notSuspendedSql() . '
+               AND ' . self::goodStandingSql() . '
                AND m.kingdom_id IN (' . $family . ') LIMIT 1'
         );
         return ($rs && $rs->Next()) ? (string) $rs->role : '';
@@ -204,8 +210,8 @@ class KnightCircle
         $rs = $this->db->DataSet(
             'SELECT m.mundane_id FROM ' . DB_PREFIX . 'mundane m
              WHERE m.mundane_id = ' . (int) $uid . ' AND m.kingdom_id IN (' . implode(',', $family) . ')
-               AND m.active = 1 AND m.is_legend = 0 AND ' . self::notSuspendedSql() . '
-               AND EXISTS (' . $this->holdingsSql((int) $uid) . ') LIMIT 1'
+               AND ' . self::goodStandingSql() . '
+               AND EXISTS (' . self::holdingsSql(' AND ma.mundane_id = ' . $uid) . ') LIMIT 1'
         );
         return (bool) ($rs && $rs->Next());
     }
@@ -215,27 +221,26 @@ class KnightCircle
     {
         $none = [
             'CanView' => false, 'CanManage' => false, 'CanAppoint' => false, 'CanDeputize' => false,
-            'IsKnight' => false, 'IsOfficer' => false, 'IsOrkAdmin' => false, 'IsCircleAdmin' => false,
+            'IsKnight' => false, 'IsOfficer' => false, 'IsOrkAdmin' => false,
         ];
         if ($uid <= 0 || !valid_id($kingdomId)) {
             return $none;
         }
         $orkAdmin    = $this->isOrkAdmin($uid);
-        $circleAdmin = $orkAdmin || $this->isCircleAdmin($uid, $kingdomId);
+        $office      = $orkAdmin ? '' : $this->officeOf($uid, $kingdomId);
         $canAppoint  = $orkAdmin || $this->canAppoint($uid, $kingdomId);
-        $canDeputize = $canAppoint || $this->isGmok($uid, $kingdomId);
+        $canManage   = $orkAdmin || $office !== '';
         $officer     = $orkAdmin
             || (bool) Ork3::$Lib->authorization->HasAuthority($uid, AUTH_KINGDOM, $kingdomId, AUTH_EDIT);
         $knight      = $this->isResidentKnight($uid, $kingdomId);
         return [
-            'CanView'       => $circleAdmin || $canAppoint || $officer || $knight,
-            'CanManage'     => $circleAdmin,
-            'CanAppoint'    => $canAppoint,
-            'CanDeputize'   => $canDeputize,
-            'IsKnight'      => $knight,
-            'IsOfficer'     => $officer,
-            'IsOrkAdmin'    => $orkAdmin,
-            'IsCircleAdmin' => $circleAdmin,
+            'CanView'     => $canManage || $canAppoint || $officer || $knight,
+            'CanManage'   => $canManage,
+            'CanAppoint'  => $canAppoint,
+            'CanDeputize' => $canAppoint || $office === 'gmok',
+            'IsKnight'    => $knight,
+            'IsOfficer'   => $officer,
+            'IsOrkAdmin'  => $orkAdmin,
         ];
     }
 
@@ -342,9 +347,7 @@ class KnightCircle
             }
         }
         if (array_key_exists('caveat', $input)) {
-            $caveat = is_scalar($input['caveat']) ? trim((string) $input['caveat']) : '';
-            $caveat = function_exists('mb_substr') ? mb_substr($caveat, 0, self::CAVEAT_MAX) : substr($caveat, 0, self::CAVEAT_MAX);
-            $config['caveat'] = $caveat;
+            $config['caveat'] = is_scalar($input['caveat']) ? mb_substr(trim((string) $input['caveat']), 0, self::CAVEAT_MAX) : '';
         }
         return ['ok' => true, 'config' => $config, 'error' => ''];
     }
@@ -364,27 +367,17 @@ class KnightCircle
             return $this->fail($norm['error']);
         }
         $c = $norm['config'];
+        $values  = [];
+        $updates = [];
+        foreach (self::DEFAULTS as $key => $default) {
+            $values[]  = is_int($default) ? (int) $c[$key] : "'" . $this->esc($c[$key]) . "'";
+            $updates[] = $key . ' = VALUES(' . $key . ')';
+        }
         $this->db->Clear();
         $ok = $this->db->ExecuteChecked(
-            'INSERT INTO ' . DB_PREFIX . 'knight_circle_config
-               (kingdom_id, min_signins, window_months, signin_mode, signin_scope, online_mode, require_dues, dues_scope,
-                require_waiver, require_residence, include_principalities, min_knight_months,
-                use_kingdom_voting_rules, watchlist_min_rank, officers_see_pipeline, caveat, updated_by, updated_at)
-             VALUES (' . (int) $kingdomId . ', ' . (int) $c['min_signins'] . ', ' . (int) $c['window_months'] . ",
-                '" . $this->esc($c['signin_mode']) . "', '" . $this->esc($c['signin_scope']) . "', '" . $this->esc($c['online_mode']) . "',
-                " . (int) $c['require_dues'] . ", '" . $this->esc($c['dues_scope']) . "', " . (int) $c['require_waiver'] . ',
-                ' . (int) $c['require_residence'] . ', ' . (int) $c['include_principalities'] . ',
-                ' . (int) $c['min_knight_months'] . ', ' . (int) $c['use_kingdom_voting_rules'] . ', ' . (int) $c['watchlist_min_rank'] . ',
-                ' . (int) $c['officers_see_pipeline'] . ", '" . $this->esc($c['caveat']) . "', " . (int) $uid . ', NOW())
-             ON DUPLICATE KEY UPDATE
-                min_signins = VALUES(min_signins), window_months = VALUES(window_months), signin_mode = VALUES(signin_mode),
-                signin_scope = VALUES(signin_scope), online_mode = VALUES(online_mode), require_dues = VALUES(require_dues),
-                dues_scope = VALUES(dues_scope), require_waiver = VALUES(require_waiver),
-                require_residence = VALUES(require_residence), include_principalities = VALUES(include_principalities),
-                min_knight_months = VALUES(min_knight_months),
-                use_kingdom_voting_rules = VALUES(use_kingdom_voting_rules), watchlist_min_rank = VALUES(watchlist_min_rank),
-                officers_see_pipeline = VALUES(officers_see_pipeline), caveat = VALUES(caveat),
-                updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)'
+            'INSERT INTO ' . DB_PREFIX . 'knight_circle_config (kingdom_id, ' . implode(', ', array_keys(self::DEFAULTS)) . ', updated_by, updated_at)
+             VALUES (' . (int) $kingdomId . ', ' . implode(', ', $values) . ', ' . (int) $uid . ', NOW())
+             ON DUPLICATE KEY UPDATE ' . implode(', ', $updates) . ', updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)'
         );
         if ($ok === false) {
             return $this->fail('Could not save the settings.');
@@ -566,41 +559,23 @@ class KnightCircle
      * Knights: active, unsuspended, non-Legend holders of a live knighthood whose home kingdom is
      * in the Circle's family (Resident true), plus non-resident knights with in-scope
      * sign-ins in the window (Resident false). Each row:
-     *   MundaneId, Persona, ParkId, ParkName, HomeKingdomId, Resident, Orders [{AwardId, Name}],
+     *   MundaneId, Persona, ParkName, HomeKingdomId, Resident, Orders [{AwardId, Name}],
      *   SignIns, DuesPaid, DuesUntil, Waivered, KnightMonths (null when no dated
      *   knighthood), Eligible, Reasons [string].
-     * $orderAwardId (one of ORDERS) keeps only holders of that order. Summary: Total and
-     * Eligible of what is returned; ByOrder (all five orders, over the whole roster) with
-     * Name, Count, Eligible.
+     * Summary: ByOrder, all five orders with Count and Eligible.
      */
-    public function roster(int $uid, int $kingdomId, int $orderAwardId = 0): array
+    public function roster(int $uid, int $kingdomId): array
     {
-        if (!valid_id($kingdomId) || !$this->kingdomExists($kingdomId)) {
+        if (!$this->kingdomExists($kingdomId)) {
             return $this->fail('That Kingdom does not exist.');
         }
         if (!$this->access($uid, $kingdomId)['CanView']) {
             return $this->denied('You cannot see this Kingdom\'s Circle of Knights.');
         }
-        if ($orderAwardId !== 0 && !isset(self::ORDERS[$orderAwardId])) {
-            return $this->fail('That is not one of the knighthood orders.');
-        }
         $config = $this->config($kingdomId);
         $full   = $this->rosterData($kingdomId, $config);
 
-        $knights = [];
-        foreach ($full['Knights'] as $k) {
-            if ($orderAwardId === 0 || in_array($orderAwardId, array_column($k['Orders'], 'AwardId'), true)) {
-                $knights[] = $k;
-            }
-        }
-        $eligible = 0;
-        foreach ($knights as $k) {
-            $eligible += $k['Eligible'] ? 1 : 0;
-        }
-        $byOrder = [];
-        foreach (self::ORDERS as $id => $short) {
-            $byOrder[$id] = ['Name' => self::ORDER_NAMES[$id], 'Short' => $short, 'Count' => 0, 'Eligible' => 0];
-        }
+        $byOrder = array_fill_keys(array_keys(self::ORDERS), ['Count' => 0, 'Eligible' => 0]);
         foreach ($full['Knights'] as $k) {
             foreach ($k['Orders'] as $o) {
                 $byOrder[$o['AwardId']]['Count']++;
@@ -609,8 +584,8 @@ class KnightCircle
         }
         return [
             'Status'      => 0,
-            'Knights'     => $knights,
-            'Summary'     => ['Total' => count($knights), 'Eligible' => $eligible, 'ByOrder' => $byOrder],
+            'Knights'     => $full['Knights'],
+            'Summary'     => ['ByOrder' => $byOrder],
             'Config'      => $config,
             'WindowStart' => $full['WindowStart'],
         ];
@@ -690,18 +665,21 @@ class KnightCircle
         return date('Y-m-d', $ts);
     }
 
-    /** SQL for a knight's live holdings. $mundaneId > 0 restricts it to one player (used in EXISTS). */
-    private function holdingsSql(int $mundaneId = 0): string
+    /**
+     * SQL for players' live knighthoods, one row per player and order: mundane_id, order_id,
+     * awards_id (the earliest entered) and since (the earliest real date, or NULL).
+     * $extraWhere: further conditions on the ork_awards row, alias ma.
+     */
+    public static function holdingsSql(string $extraWhere = ''): string
     {
-        return 'SELECT ma.mundane_id, COALESCE(alias.award_id, ka.award_id) AS order_id,
+        return 'SELECT ma.mundane_id, COALESCE(alias.award_id, ka.award_id) AS order_id, MIN(ma.awards_id) AS awards_id,
                        MIN(CASE WHEN ma.date >= \'1900-01-01\' THEN ma.date END) AS since
                 FROM ' . DB_PREFIX . 'awards ma
                 JOIN ' . DB_PREFIX . 'kingdomaward ka ON ka.kingdomaward_id = ma.kingdomaward_id
                 LEFT JOIN ' . DB_PREFIX . 'award alias ON alias.award_id = ma.alias_award_id
                 WHERE COALESCE(alias.award_id, ka.award_id) IN (' . implode(',', array_keys(self::ORDERS)) . ')
-                  AND (ma.revoked = 0 OR ma.revoked IS NULL)'
-            . ($mundaneId > 0 ? ' AND ma.mundane_id = ' . (int) $mundaneId : '')
-            . ' GROUP BY ma.mundane_id, COALESCE(alias.award_id, ka.award_id)';
+                  AND (ma.revoked = 0 OR ma.revoked IS NULL)' . $extraWhere . '
+                GROUP BY ma.mundane_id, COALESCE(alias.award_id, ka.award_id)';
     }
 
     /**
@@ -805,15 +783,15 @@ class KnightCircle
         $fam    = $scope['fam'];
         $start  = $scope['start'];
 
-        $sql = 'SELECT m.mundane_id, m.persona, m.park_id, p.name AS park_name, m.kingdom_id AS home_kingdom_id,
+        $sql = 'SELECT m.mundane_id, m.persona, p.name AS park_name, m.kingdom_id AS home_kingdom_id,
                        h.orders, h.since, TIMESTAMPDIFF(MONTH, h.since, CURDATE()) AS knight_months,
                        ' . $this->factColumnsSql($scope) . '
                 FROM ' . DB_PREFIX . 'mundane m
                 JOIN (SELECT x.mundane_id, GROUP_CONCAT(x.order_id ORDER BY x.order_id) AS orders, MIN(x.since) AS since
-                        FROM (' . $this->holdingsSql() . ') x GROUP BY x.mundane_id) h ON h.mundane_id = m.mundane_id
+                        FROM (' . self::holdingsSql() . ') x GROUP BY x.mundane_id) h ON h.mundane_id = m.mundane_id
                 LEFT JOIN ' . DB_PREFIX . 'park p ON p.park_id = m.park_id
-                ' . $this->attendanceJoinSql($scope, 'SELECT DISTINCT y.mundane_id FROM (' . $this->holdingsSql() . ') y') . '
-                WHERE m.active = 1 AND m.is_legend = 0 AND ' . self::notSuspendedSql() . '
+                ' . $this->attendanceJoinSql($scope, 'SELECT DISTINCT y.mundane_id FROM (' . self::holdingsSql() . ') y') . '
+                WHERE ' . self::goodStandingSql() . '
                   AND (m.kingdom_id IN (' . $fam . ') OR COALESCE(att.in_fam, 0) = 1)
                 ORDER BY m.persona, m.mundane_id';
 
@@ -832,7 +810,6 @@ class KnightCircle
                 $knights[(int) $rs->mundane_id] = [
                     'MundaneId'     => (int) $rs->mundane_id,
                     'Persona'       => (string) $rs->persona,
-                    'ParkId'        => (int) $rs->park_id,
                     'ParkName'      => (string) $rs->park_name,
                     'HomeKingdomId' => (int) $rs->home_kingdom_id,
                     'Resident'      => in_array((int) $rs->home_kingdom_id, $family, true),
@@ -842,7 +819,6 @@ class KnightCircle
                     'DuesUntil'     => $rs->dues_until ? (string) $rs->dues_until : null,
                     'Waivered'      => (int) $rs->waivered === 1,
                     'KnightMonths'  => ($rs->since && $rs->knight_months !== null) ? (int) $rs->knight_months : null,
-                    'KnightSince'   => $rs->since ? (string) $rs->since : null,
                 ];
             }
         }
@@ -886,7 +862,7 @@ class KnightCircle
     /** $deputy: the appointment is a deputy, which the kingdom's GMoK may also make. */
     private function appointGate(int $uid, int $kingdomId, int $mundaneId, bool $deputy = false): ?array
     {
-        if (!valid_id($kingdomId) || !$this->kingdomExists($kingdomId)) {
+        if (!$this->kingdomExists($kingdomId)) {
             return $this->fail('That Kingdom does not exist.');
         }
         if ($deputy ? !$this->canDeputize($uid, $kingdomId) : !$this->canAppoint($uid, $kingdomId)) {
@@ -923,7 +899,7 @@ class KnightCircle
     private function holdsKnighthood(int $mundaneId): bool
     {
         $this->db->Clear();
-        $rs = $this->db->DataSet('SELECT 1 AS ok FROM (' . $this->holdingsSql($mundaneId) . ') z LIMIT 1');
+        $rs = $this->db->DataSet('SELECT 1 AS ok FROM (' . self::holdingsSql(' AND ma.mundane_id = ' . $mundaneId) . ') z LIMIT 1');
         return (bool) ($rs && $rs->Next());
     }
 

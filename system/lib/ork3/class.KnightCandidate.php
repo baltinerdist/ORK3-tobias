@@ -62,8 +62,6 @@ class KnightCandidate
     /** Stages a candidate may be created into. Dismissed is a suggestion being turned down. */
     public const ADD_STAGES = ['watchlist', 'masterhood', 'discussion', 'dismissed'];
 
-    public const SOURCES = ['manual', 'suggested', 'master_auto', 'knighted_auto'];
-
     private const COMMENT_MAX = 500;
     private const NOTE_MAX = 4000;
     private const VOTE_MAX = 9999;
@@ -87,24 +85,12 @@ class KnightCandidate
     // -----------------------------------------------------------------------
 
     /**
-     * May a card move $from -> $to? Pure. Knighted is entered by the system only
-     * (the knighthood being granted); the system may also promote watchlist ->
-     * masterhood when the player earns the Master.
+     * May a person move a card $from -> $to? Pure. Knighted is never a target: only the
+     * system enters it, when the knighthood is recorded.
      */
-    public static function canTransition(string $from, string $to, bool $system = false): bool
+    public static function canTransition(string $from, string $to): bool
     {
-        if (!in_array($from, self::STAGES, true) || !in_array($to, self::STAGES, true) || $from === $to) {
-            return false;
-        }
-        if ($system) {
-            if ($to === 'knighted') {
-                return true;
-            }
-            if ($from === 'watchlist' && $to === 'masterhood') {
-                return true;
-            }
-        }
-        return in_array($to, self::TRANSITIONS[$from], true);
+        return in_array($to, self::TRANSITIONS[$from] ?? [], true);
     }
 
     /**
@@ -132,36 +118,22 @@ class KnightCandidate
     }
 
     /**
-     * Normalise a vote tally. Pure. Accepts keys For/Against/Abstain (any case) or
-     * votes_for/votes_against/votes_abstain; each a whole number 0..9999. null, an
-     * empty array or all three left blank means "no tally"; one left blank beside a
-     * filled one is 0.
+     * Normalise a vote tally. Pure. Keys For, Against and Abstain, each a whole
+     * number 0..VOTE_MAX. null, or all three missing or blank, means "no tally"; one
+     * left blank beside a filled one is 0.
      *
      * @return array{ok: bool, votes: ?array{For:int,Against:int,Abstain:int}, error: string}
      */
     public static function normalizeVotes(?array $votes): array
     {
-        if ($votes === null || $votes === []) {
-            return ['ok' => true, 'votes' => null, 'error' => ''];
-        }
-        $lower = [];
-        foreach ($votes as $k => $v) {
-            $lower[strtolower((string) $k)] = $v;
-        }
         $out   = [];
         $given = false;
-        foreach (['For' => ['for', 'votes_for'], 'Against' => ['against', 'votes_against'], 'Abstain' => ['abstain', 'votes_abstain']] as $label => $keys) {
-            $raw = '';
-            foreach ($keys as $key) {
-                if (array_key_exists($key, $lower)) {
-                    $raw = $lower[$key];
-                    break;
-                }
-            }
+        foreach (['For', 'Against', 'Abstain'] as $label) {
+            $raw = $votes[$label] ?? '';
             if (is_string($raw)) {
                 $raw = trim($raw);
             }
-            if ($raw === '' || $raw === null) {
+            if ($raw === '') {
                 $raw = 0;
             } else {
                 $given = true;
@@ -212,8 +184,7 @@ class KnightCandidate
     /** Trim and cap free text to $max characters. Pure. */
     public static function clipText(string $text, int $max): string
     {
-        $text = trim($text);
-        return function_exists('mb_substr') ? mb_substr($text, 0, $max) : substr($text, 0, $max);
+        return mb_substr(trim($text), 0, $max);
     }
 
     // -----------------------------------------------------------------------
@@ -233,11 +204,11 @@ class KnightCandidate
         $access = $gate['access'];
         $config = $gate['config'];
 
-        $rec = $this->reconcile($kingdomId);
+        $this->reconcile($kingdomId);
 
         $where = 'c.kingdom_id = ' . (int) $kingdomId . ' AND c.mundane_id <> ' . (int) $uid . ' AND m.is_legend = 0 AND ' . KnightCircle::notSuspendedSql();
         $family = $this->family($kingdomId, $config);
-        $cards  = $this->cards($where, $family, (int) $config['watchlist_min_rank']);
+        $cards  = $this->cards($where, (int) $config['watchlist_min_rank']);
 
         $stages = [];
         foreach (array_merge(self::BOARD_STAGES, ['dismissed']) as $s) {
@@ -250,29 +221,18 @@ class KnightCandidate
         }
         $stages['knighted'] = $this->knightedLane($cards, $family, $uid);
 
-        $out = [
-            'Status'      => 0,
-            'KingdomId'   => $kingdomId,
-            'Stages'      => $stages,
-            'BoardStages' => self::BOARD_STAGES,
-            'Suggestions' => [],
-            'Reconciled'  => ['Knighted' => $rec['Knighted'] ?? 0, 'Promoted' => $rec['Promoted'] ?? 0, 'Added' => $rec['Added'] ?? 0],
-            'Access'      => $access,
-            'MinRank'     => (int) $config['watchlist_min_rank'],
-        ];
+        $suggestions = [];
         if ($access['CanManage']) {
-            $s = $this->suggestions($kingdomId, 0);
-            $out['Suggestions'] = array_values(array_filter($s['Suggestions'] ?? [], fn ($p) => $p['MundaneId'] !== $uid));
+            $suggestions = array_values(array_filter($this->suggestions($kingdomId)['Suggestions'], fn ($p) => $p['MundaneId'] !== $uid));
         }
-        $lists = $out['Stages'] + ['suggestions' => $out['Suggestions']];
+        $lists = $stages + ['suggestions' => $suggestions];
         $holds = $this->holdings(array_unique(array_column(array_merge(...array_values($lists)), 'MundaneId')));
         foreach ($lists as $s => $list) {
             $lists[$s] = array_map(fn ($p) => $p + ['KnightOrders' => self::ordersHeld($holds, $p['MundaneId'])], $list);
         }
-        $out['Suggestions'] = $lists['suggestions'];
+        $suggestions = $lists['suggestions'];
         unset($lists['suggestions']);
-        $out['Stages'] = $lists;
-        return $out;
+        return ['Status' => 0, 'Stages' => $lists, 'Suggestions' => $suggestions];
     }
 
     /** How far back the Knighted lane reaches. */
@@ -309,7 +269,7 @@ class KnightCandidate
         $this->db->Clear();
         $rs = $this->db->DataSet(
             'SELECT ma.awards_id, ma.mundane_id, COALESCE(alias.award_id, ka.award_id) AS order_id, ma.date,
-                    m.persona, m.park_id, p.name AS park_name, m.kingdom_id AS home_kingdom_id, m.active
+                    m.persona, p.name AS park_name
              FROM ' . DB_PREFIX . 'awards ma
              JOIN ' . DB_PREFIX . 'kingdomaward ka ON ka.kingdomaward_id = ma.kingdomaward_id
              LEFT JOIN ' . DB_PREFIX . 'award alias ON alias.award_id = ma.alias_award_id
@@ -344,14 +304,8 @@ class KnightCandidate
                     'CandidateId'   => 0,
                     'MundaneId'     => $mid,
                     'Persona'       => (string) $rs->persona,
-                    'ParkId'        => (int) $rs->park_id,
                     'ParkName'      => (string) $rs->park_name,
-                    'HomeKingdomId' => (int) $rs->home_kingdom_id,
-                    'Resident'      => in_array((int) $rs->home_kingdom_id, $family, true),
-                    'Active'        => (int) $rs->active === 1,
                     'OrderAwardId'  => $order,
-                    'OrderName'     => KnightCircle::ORDER_NAMES[$order] ?? '',
-                    'OrderShort'    => KnightCircle::ORDERS[$order] ?? '',
                     'Stage'         => 'knighted',
                     'Source'        => 'award',
                     'KnightedOn'    => (string) $rs->date,
@@ -384,8 +338,9 @@ class KnightCandidate
 
         $rows = [];
         $this->db->Clear();
+        // 31 = Walker of the Middle: flagged as a ladder, but it leads nowhere.
         $rs = $this->db->DataSet(
-            'SELECT ma.mundane_id, m.persona, m.park_id, p.name AS park_name, ma.award_id AS ladder_id, a.name AS ladder_name,
+            'SELECT ma.mundane_id, m.persona, p.name AS park_name, ma.award_id AS ladder_id, a.name AS ladder_name,
                     GREATEST(MAX(ma.rank), COUNT(ma.awards_id)) AS ladder_rank
              FROM ' . DB_PREFIX . 'awards ma
              JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = ma.mundane_id
@@ -393,7 +348,7 @@ class KnightCandidate
              LEFT JOIN ' . DB_PREFIX . 'park p ON p.park_id = m.park_id
              WHERE a.is_ladder = 1 AND a.award_id <> 31
                AND (ma.revoked = 0 OR ma.revoked IS NULL)
-               AND m.active = 1 AND m.is_legend = 0 AND ' . KnightCircle::notSuspendedSql() . ' AND m.kingdom_id IN (' . $fam . ')
+               AND ' . KnightCircle::goodStandingSql() . ' AND m.kingdom_id IN (' . $fam . ')
              GROUP BY ma.mundane_id, ma.award_id
              HAVING ladder_rank >= ' . (int) $minRank . '
              ORDER BY ladder_rank DESC, m.persona'
@@ -402,14 +357,14 @@ class KnightCandidate
             while ($rs->Next()) {
                 $rows[] = [
                     'MundaneId' => (int) $rs->mundane_id, 'Persona' => (string) $rs->persona,
-                    'ParkId' => (int) $rs->park_id, 'ParkName' => (string) $rs->park_name,
+                    'ParkName' => (string) $rs->park_name,
                     'LadderAwardId' => (int) $rs->ladder_id, 'LadderName' => (string) $rs->ladder_name,
                     'Rank' => (int) $rs->ladder_rank,
                 ];
             }
         }
         if (!$rows) {
-            return ['Status' => 0, 'Suggestions' => [], 'MinRank' => $minRank];
+            return ['Status' => 0, 'Suggestions' => []];
         }
 
         $ids      = array_values(array_unique(array_column($rows, 'MundaneId')));
@@ -435,10 +390,7 @@ class KnightCandidate
             if (isset($best[$key]) && $best[$key]['Rank'] >= $r['Rank']) {
                 continue;
             }
-            $best[$key] = $r + [
-                'OrderAwardId' => $order,
-                'OrderName'    => $order > 0 ? KnightCircle::ORDER_NAMES[$order] : '',
-            ];
+            $best[$key] = $r + ['OrderAwardId' => $order];
         }
         $list = array_values($best);
 
@@ -452,7 +404,7 @@ class KnightCandidate
         usort($list, function ($a, $b) {
             return [$b['Rank'], $a['Persona'], $a['MundaneId']] <=> [$a['Rank'], $b['Persona'], $b['MundaneId']];
         });
-        return ['Status' => 0, 'Suggestions' => $list, 'MinRank' => $minRank];
+        return ['Status' => 0, 'Suggestions' => $list];
     }
 
     /**
@@ -500,16 +452,23 @@ class KnightCandidate
         if (!valid_id($kingdomId)) {
             return ['Status' => 1, 'Error' => 'Choose a Kingdom.'] + $out;
         }
-        $kid = (int) $kingdomId;
         $now = date('Y-m-d H:i:s');
+        $out['Knighted'] = $this->closeKnighted($kingdomId, $now);
+        $out['Promoted'] = $this->promoteMasters($kingdomId, $now);
+        $out['Added']    = $this->includeMasters($kingdomId, $now);
+        return $out;
+    }
 
-        // 1. Knighted: the player now holds the order.
+    /** Reconcile step 1: a candidate whose player now holds the order becomes Knighted. Returns how many. */
+    private function closeKnighted(int $kid, string $now): int
+    {
+        $n = 0;
         $todo = [];
         $this->db->Clear();
         $rs = $this->db->DataSet(
             'SELECT c.candidate_id, c.stage, h.awards_id
              FROM ' . DB_PREFIX . 'knight_candidate c
-             JOIN (' . $this->holdingsSql(' AND ma.mundane_id IN (SELECT mundane_id FROM ' . DB_PREFIX . 'knight_candidate WHERE kingdom_id = ' . $kid . ')') . ') h ON h.mundane_id = c.mundane_id AND h.order_id = c.award_id
+             JOIN (' . KnightCircle::holdingsSql(' AND ma.mundane_id IN (SELECT mundane_id FROM ' . DB_PREFIX . 'knight_candidate WHERE kingdom_id = ' . $kid . ')') . ') h ON h.mundane_id = c.mundane_id AND h.order_id = c.award_id
              WHERE c.kingdom_id = ' . $kid . " AND c.stage <> 'knighted'"
         );
         if ($rs) {
@@ -519,12 +478,20 @@ class KnightCandidate
         }
         foreach ($todo as [$cid, $from, $awardsId]) {
             if ($this->setKnighted($cid, $from, $awardsId, 'Automatic: knighthood recorded.', $now)) {
-                $out['Knighted']++;
+                $n++;
             }
         }
+        return $n;
+    }
 
-        // 2. Masterhood: a Watchlist candidate holds the matching Master. One an officer moved back
-        // (or reinstated) to the Watchlist stays there unless a Master is entered after that move.
+    /**
+     * Reconcile step 2: a Watchlist candidate who holds the matching Master moves to Masterhood.
+     * One an officer moved back (or reinstated) to the Watchlist stays there unless a Master is
+     * entered after that move. Returns how many moved.
+     */
+    private function promoteMasters(int $kid, string $now): int
+    {
+        $n = 0;
         $todo = [];
         foreach ($this->mastersByOrder() as $order => $masterIds) {
             $this->db->Clear();
@@ -546,11 +513,16 @@ class KnightCandidate
         }
         foreach ($todo as $cid) {
             if ($this->setStage($cid, 'watchlist', 'masterhood', 0, 'Automatic: Master recorded.', null, $now)) {
-                $out['Promoted']++;
+                $n++;
             }
         }
+        return $n;
+    }
 
-        // 3. Auto-include resident Masters who do not hold the knighthood and have no row.
+    /** Reconcile step 3: resident Masters without the knighthood or a row are added to Masterhood. Returns how many. */
+    private function includeMasters(int $kid, string $now): int
+    {
+        $n = 0;
         $config = $this->circle()->config($kid);
         $fam    = implode(',', array_map('intval', $this->family($kid, $config)));
         $pairs  = [];
@@ -561,7 +533,7 @@ class KnightCandidate
              JOIN (' . $this->masterMapSql() . ') mm ON mm.master_id = ' . self::MASTER_ID_SQL . '
              JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = ma.mundane_id
              WHERE (ma.revoked = 0 OR ma.revoked IS NULL)
-               AND m.active = 1 AND m.is_legend = 0 AND ' . KnightCircle::notSuspendedSql() . ' AND m.kingdom_id IN (' . $fam . ')
+               AND ' . KnightCircle::goodStandingSql() . ' AND m.kingdom_id IN (' . $fam . ')
                AND NOT EXISTS (SELECT 1 FROM ' . DB_PREFIX . 'knight_candidate c
                                WHERE c.kingdom_id = ' . $kid . ' AND c.mundane_id = ma.mundane_id AND c.award_id = mm.order_id)
                AND NOT EXISTS (SELECT 1 FROM ' . DB_PREFIX . 'awards hm
@@ -590,11 +562,11 @@ class KnightCandidate
                     $this->db->RollbackTrans();
                     continue;
                 }
-                $out['Added']++;
+                $n++;
             }
             $this->db->CommitTrans();
         }
-        return $out;
+        return $n;
     }
 
     // -----------------------------------------------------------------------
@@ -707,7 +679,7 @@ class KnightCandidate
             return $this->fail('Unknown stage.');
         }
         $revoked = $row['Stage'] === 'knighted' && !isset($this->holdings([$row['MundaneId']])[$row['MundaneId']][$row['OrderAwardId']]);
-        if (!($revoked ? in_array($toStage, self::REVOKED_TRANSITIONS, true) : self::canTransition($row['Stage'], $toStage, false))) {
+        if (!($revoked ? in_array($toStage, self::REVOKED_TRANSITIONS, true) : self::canTransition($row['Stage'], $toStage))) {
             return $this->fail($toStage === 'knighted'
                 ? 'A candidate becomes Knighted when the knighthood is recorded, not by moving the card.'
                 : 'A candidate cannot move from ' . $row['Stage'] . ' to ' . $toStage . '.');
@@ -751,7 +723,7 @@ class KnightCandidate
         if ($bar !== null) {
             return $bar;
         }
-        $cards = $this->cards('c.candidate_id = ' . (int) $candidateId, $this->family($row['KingdomId'], $gate['config']), (int) $gate['config']['watchlist_min_rank']);
+        $cards = $this->cards('c.candidate_id = ' . (int) $candidateId, (int) $gate['config']['watchlist_min_rank']);
         if (!$cards) {
             return $this->fail('That candidate does not exist.');
         }
@@ -761,7 +733,7 @@ class KnightCandidate
         $history = [];
         $this->db->Clear();
         $rs = $this->db->DataSet(
-            'SELECT h.history_id, h.from_stage, h.to_stage, h.actor_id, m.persona AS actor_persona, h.comment,
+            'SELECT h.from_stage, h.to_stage, h.actor_id, m.persona AS actor_persona, h.comment,
                     h.votes_for, h.votes_against, h.votes_abstain, h.created_at
              FROM ' . DB_PREFIX . 'knight_candidate_history h
              LEFT JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = h.actor_id
@@ -771,7 +743,6 @@ class KnightCandidate
             while ($rs->Next()) {
                 $hasVotes = $rs->votes_for !== null || $rs->votes_against !== null || $rs->votes_abstain !== null;
                 $history[] = [
-                    'HistoryId' => (int) $rs->history_id,
                     'FromStage' => $rs->from_stage === null ? null : (string) $rs->from_stage,
                     'ToStage'   => (string) $rs->to_stage,
                     'ActorId'   => (int) $rs->actor_id,
@@ -787,7 +758,7 @@ class KnightCandidate
         if ($access['CanManage']) {
             $this->db->Clear();
             $rs = $this->db->DataSet(
-                'SELECT n.note_id, n.author_id, m.persona AS author_persona, n.body, n.created_at
+                'SELECT n.note_id, m.persona AS author_persona, n.body, n.created_at
                  FROM ' . DB_PREFIX . 'knight_candidate_note n
                  LEFT JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = n.author_id
                  WHERE n.candidate_id = ' . (int) $candidateId . ' AND n.deleted_at IS NULL ORDER BY n.note_id'
@@ -795,18 +766,11 @@ class KnightCandidate
             if ($rs) {
                 while ($rs->Next()) {
                     $notes[] = [
-                        'NoteId' => (int) $rs->note_id, 'AuthorId' => (int) $rs->author_id,
-                        'Author' => (string) $rs->author_persona, 'Body' => (string) $rs->body,
+                        'NoteId' => (int) $rs->note_id, 'Author' => (string) $rs->author_persona, 'Body' => (string) $rs->body,
                         'CreatedAt' => (string) $rs->created_at,
-                        'CanDelete' => (int) $rs->author_id === $uid || $access['CanManage'],
                     ];
                 }
             }
-        }
-
-        $allowed = [];
-        if ($access['CanManage']) {
-            $allowed = $card['KnightRevoked'] ? self::REVOKED_TRANSITIONS : self::TRANSITIONS[$card['Stage']];
         }
 
         // The same standing facts the roster shows, counted under this kingdom's rules,
@@ -817,13 +781,11 @@ class KnightCandidate
         }
 
         return [
-            'Status'      => 0,
-            'Candidate'   => $card,
-            'Facts'       => $facts,
-            'History'     => $history,
-            'Notes'       => $notes,
-            'Transitions' => $allowed,
-            'CanManage'   => (bool) $access['CanManage'],
+            'Status'    => 0,
+            'Candidate' => $card,
+            'Facts'     => $facts,
+            'History'   => $history,
+            'Notes'     => $notes,
         ];
     }
 
@@ -907,80 +869,76 @@ class KnightCandidate
     }
 
     /**
-     * Best-effort hook from Player::AddAward / UpdateAward. A knighthood moves
+     * Best-effort hook from Player::AddAward, which guards the call. A knighthood moves
      * matching candidates to Knighted; a Master moves matching Watchlist
-     * candidates to Masterhood. Never creates rows, never throws.
+     * candidates to Masterhood. Never creates rows.
      */
     public function onAwardGranted(int $mundaneId, int $awardId, int $awardsId): void
     {
-        try {
-            if ($mundaneId <= 0) {
-                return;
-            }
-            $baseId = $awardId;
-            $revoked = false;
-            if ($awardsId > 0) {
-                $this->db->Clear();
-                $rs = $this->db->DataSet(
-                    'SELECT ma.award_id, ma.revoked, COALESCE(alias.award_id, ka.award_id, ma.award_id) AS order_id
-                     FROM ' . DB_PREFIX . 'awards ma
-                     LEFT JOIN ' . DB_PREFIX . 'kingdomaward ka ON ka.kingdomaward_id = ma.kingdomaward_id
-                     LEFT JOIN ' . DB_PREFIX . 'award alias ON alias.award_id = ma.alias_award_id
-                     WHERE ma.awards_id = ' . (int) $awardsId . ' AND ma.mundane_id = ' . (int) $mundaneId . ' LIMIT 1'
-                );
-                if ($rs && $rs->Next()) {
-                    $baseId  = (int) $rs->order_id;
-                    $revoked = (int) $rs->revoked === 1;
-                    $own     = (int) $rs->award_id;
-                    if (!isset(KnightCircle::ORDERS[$baseId]) && !isset(KnightCircle::masterOrderMap()[$baseId]) && $own > 0) {
-                        $baseId = $own;
-                    }
+        if ($mundaneId <= 0) {
+            return;
+        }
+        $baseId = $awardId;
+        $revoked = false;
+        if ($awardsId > 0) {
+            $this->db->Clear();
+            $rs = $this->db->DataSet(
+                'SELECT ma.award_id, ma.revoked, COALESCE(alias.award_id, ka.award_id, ma.award_id) AS order_id
+                 FROM ' . DB_PREFIX . 'awards ma
+                 LEFT JOIN ' . DB_PREFIX . 'kingdomaward ka ON ka.kingdomaward_id = ma.kingdomaward_id
+                 LEFT JOIN ' . DB_PREFIX . 'award alias ON alias.award_id = ma.alias_award_id
+                 WHERE ma.awards_id = ' . (int) $awardsId . ' AND ma.mundane_id = ' . (int) $mundaneId . ' LIMIT 1'
+            );
+            if ($rs && $rs->Next()) {
+                $baseId  = (int) $rs->order_id;
+                $revoked = (int) $rs->revoked === 1;
+                $own     = (int) $rs->award_id;
+                if (!isset(KnightCircle::ORDERS[$baseId]) && !isset(KnightCircle::masterOrderMap()[$baseId]) && $own > 0) {
+                    $baseId = $own;
                 }
             }
-            if ($revoked || $baseId <= 0) {
-                return;
-            }
-            $now = date('Y-m-d H:i:s');
-            $kingdoms = [];
-            if (isset(KnightCircle::ORDERS[$baseId])) {
-                $this->db->Clear();
-                $rs = $this->db->DataSet(
-                    'SELECT candidate_id, kingdom_id, stage FROM ' . DB_PREFIX . 'knight_candidate
-                     WHERE mundane_id = ' . (int) $mundaneId . ' AND award_id = ' . (int) $baseId . " AND stage <> 'knighted'"
-                );
-                $rows = [];
-                if ($rs) {
-                    while ($rs->Next()) {
-                        $rows[] = [(int) $rs->candidate_id, (int) $rs->kingdom_id, (string) $rs->stage];
-                    }
-                }
-                foreach ($rows as [$cid, $kid, $from]) {
-                    if ($this->setKnighted($cid, $from, $awardsId, 'Automatic: knighthood recorded.', $now)) {
-                        $kingdoms[$kid] = true;
-                    }
-                }
-                $this->bustHomeRoster($mundaneId, array_keys($kingdoms));
-                return;
-            }
-            $order = KnightCircle::masterOrderMap()[$baseId] ?? 0;
-            if ($order > 0) {
-                $this->db->Clear();
-                $rs = $this->db->DataSet(
-                    'SELECT candidate_id FROM ' . DB_PREFIX . 'knight_candidate
-                     WHERE mundane_id = ' . (int) $mundaneId . ' AND award_id = ' . (int) $order . " AND stage = 'watchlist'"
-                );
-                $ids = [];
-                if ($rs) {
-                    while ($rs->Next()) {
-                        $ids[] = (int) $rs->candidate_id;
-                    }
-                }
-                foreach ($ids as $cid) {
-                    $this->setStage($cid, 'watchlist', 'masterhood', 0, 'Automatic: Master recorded.', null, $now);
+        }
+        if ($revoked || $baseId <= 0) {
+            return;
+        }
+        $now = date('Y-m-d H:i:s');
+        $kingdoms = [];
+        if (isset(KnightCircle::ORDERS[$baseId])) {
+            $this->db->Clear();
+            $rs = $this->db->DataSet(
+                'SELECT candidate_id, kingdom_id, stage FROM ' . DB_PREFIX . 'knight_candidate
+                 WHERE mundane_id = ' . (int) $mundaneId . ' AND award_id = ' . (int) $baseId . " AND stage <> 'knighted'"
+            );
+            $rows = [];
+            if ($rs) {
+                while ($rs->Next()) {
+                    $rows[] = [(int) $rs->candidate_id, (int) $rs->kingdom_id, (string) $rs->stage];
                 }
             }
-        } catch (\Throwable $e) {
-            // Best effort: the award itself is already saved.
+            foreach ($rows as [$cid, $kid, $from]) {
+                if ($this->setKnighted($cid, $from, $awardsId, 'Automatic: knighthood recorded.', $now)) {
+                    $kingdoms[$kid] = true;
+                }
+            }
+            $this->bustHomeRoster($mundaneId, array_keys($kingdoms));
+            return;
+        }
+        $order = KnightCircle::masterOrderMap()[$baseId] ?? 0;
+        if ($order > 0) {
+            $this->db->Clear();
+            $rs = $this->db->DataSet(
+                'SELECT candidate_id FROM ' . DB_PREFIX . 'knight_candidate
+                 WHERE mundane_id = ' . (int) $mundaneId . ' AND award_id = ' . (int) $order . " AND stage = 'watchlist'"
+            );
+            $ids = [];
+            if ($rs) {
+                while ($rs->Next()) {
+                    $ids[] = (int) $rs->candidate_id;
+                }
+            }
+            foreach ($ids as $cid) {
+                $this->setStage($cid, 'watchlist', 'masterhood', 0, 'Automatic: Master recorded.', null, $now);
+            }
         }
     }
 
@@ -1046,9 +1004,7 @@ class KnightCandidate
 
     private function circle(): KnightCircle
     {
-        return (isset(Ork3::$Lib->knightcircle) && Ork3::$Lib->knightcircle instanceof KnightCircle)
-            ? Ork3::$Lib->knightcircle
-            : new KnightCircle();
+        return Ork3::$Lib->knightcircle;
     }
 
     /** @return int[] */
@@ -1076,18 +1032,6 @@ class KnightCandidate
             return ['error' => $this->denied('You do not have access to this Kingdom\'s candidate pipeline.'), 'access' => $access, 'config' => $config];
         }
         return ['error' => null, 'access' => $access, 'config' => $config];
-    }
-
-    /** SQL for a player's live knighthoods: mundane_id, order_id, awards_id (earliest), since. */
-    private function holdingsSql(string $extraWhere = ''): string
-    {
-        return 'SELECT ma.mundane_id, COALESCE(alias.award_id, ka.award_id) AS order_id, MIN(ma.awards_id) AS awards_id
-                FROM ' . DB_PREFIX . 'awards ma
-                JOIN ' . DB_PREFIX . 'kingdomaward ka ON ka.kingdomaward_id = ma.kingdomaward_id
-                LEFT JOIN ' . DB_PREFIX . 'award alias ON alias.award_id = ma.alias_award_id
-                WHERE COALESCE(alias.award_id, ka.award_id) IN (' . implode(',', array_keys(KnightCircle::ORDERS)) . ')
-                  AND (ma.revoked = 0 OR ma.revoked IS NULL)' . $extraWhere . '
-                GROUP BY ma.mundane_id, COALESCE(alias.award_id, ka.award_id)';
     }
 
     /** Derived table of master award_id => order_id. */
@@ -1126,7 +1070,7 @@ class KnightCandidate
         }
         $this->db->Clear();
         $rs = $this->db->DataSet(
-            'SELECT h.mundane_id, h.order_id, h.awards_id FROM (' . $this->holdingsSql(' AND ma.mundane_id IN (' . implode(',', $ids) . ')') . ') h'
+            'SELECT h.mundane_id, h.order_id, h.awards_id FROM (' . KnightCircle::holdingsSql(' AND ma.mundane_id IN (' . implode(',', $ids) . ')') . ') h'
         );
         if ($rs) {
             while ($rs->Next()) {
@@ -1153,21 +1097,18 @@ class KnightCandidate
     }
 
     /**
-     * Board/detail cards for candidate rows matching $where (a fragment over alias c).
+     * Board/detail cards for candidate rows matching $where (a fragment over aliases c and m).
+     * $minRank: the ladder rank QualifiedOn dates.
      *
      * @return array<int,array<string,mixed>>
      */
-    private function cards(string $where, array $family, int $minRank = 9): array
+    private function cards(string $where, int $minRank): array
     {
         $cards = [];
         $this->db->Clear();
         $rs = $this->db->DataSet(
-            'SELECT c.candidate_id, c.kingdom_id, c.mundane_id, c.award_id, c.stage, c.source, c.sort_order, c.stage_changed_at,
-                    c.stage_changed_by, c.knighted_awards_id, c.created_at,
-                    m.persona, m.park_id, p.name AS park_name, m.kingdom_id AS home_kingdom_id, m.active,
-                    TIMESTAMPDIFF(DAY, c.stage_changed_at, NOW()) AS days_in_stage,
-                    (SELECT COUNT(*) FROM ' . DB_PREFIX . 'knight_candidate_note n
-                      WHERE n.candidate_id = c.candidate_id AND n.deleted_at IS NULL) AS note_count
+            'SELECT c.candidate_id, c.mundane_id, c.award_id, c.stage, c.source, c.stage_changed_at,
+                    m.persona, p.name AS park_name
              FROM ' . DB_PREFIX . 'knight_candidate c
              JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = c.mundane_id
              LEFT JOIN ' . DB_PREFIX . 'park p ON p.park_id = m.park_id
@@ -1176,38 +1117,17 @@ class KnightCandidate
         );
         if ($rs) {
             while ($rs->Next()) {
-                $order = (int) $rs->award_id;
                 $cards[] = [
                     'CandidateId'    => (int) $rs->candidate_id,
-                    'KingdomId'      => (int) $rs->kingdom_id,
                     'MundaneId'      => (int) $rs->mundane_id,
                     'Persona'        => (string) $rs->persona,
-                    'ParkId'         => (int) $rs->park_id,
                     'ParkName'       => (string) $rs->park_name,
-                    'HomeKingdomId'  => (int) $rs->home_kingdom_id,
-                    'Resident'       => in_array((int) $rs->home_kingdom_id, $family, true),
-                    'Active'         => (int) $rs->active === 1,
-                    'OrderAwardId'   => $order,
-                    'OrderName'      => KnightCircle::ORDER_NAMES[$order] ?? '',
-                    'OrderShort'     => KnightCircle::ORDERS[$order] ?? '',
+                    'OrderAwardId'   => (int) $rs->award_id,
                     'Stage'          => (string) $rs->stage,
                     'Source'         => (string) $rs->source,
-                    'SortOrder'      => (int) $rs->sort_order,
                     'StageChangedAt' => (string) $rs->stage_changed_at,
-                    'StageChangedBy' => (int) $rs->stage_changed_by,
-                    'DaysInStage'    => max(0, (int) $rs->days_in_stage),
-                    'NoteCount'      => (int) $rs->note_count,
-                    'KnightedAwardsId' => $rs->knighted_awards_id === null ? null : (int) $rs->knighted_awards_id,
                     'KnightRevoked'  => false,
-                    'LastSignIn'     => '',
-                    'Recent'         => false,
-                    'LadderRank'     => 0,
                     'Ladders'        => [],
-                    'HoldsMaster'    => false,
-                    'Masters'        => [],
-                    'MasterOn'       => '',
-                    'QualifiedOn'    => '',
-                    'CreatedAt'      => (string) $rs->created_at,
                 ];
             }
         }
@@ -1215,76 +1135,21 @@ class KnightCandidate
             return $cards;
         }
 
-        // Ladder ranks and Masters, in two queries for every card.
-        $ids   = array_values(array_unique(array_column($cards, 'MundaneId')));
-        $in    = implode(',', array_map('intval', $ids));
-        $ranks = [];
-        $this->db->Clear();
-        $rs = $this->db->DataSet(
-            'SELECT ma.mundane_id, ma.award_id, a.name, GREATEST(MAX(ma.rank), COUNT(ma.awards_id)) AS ladder_rank
-             FROM ' . DB_PREFIX . 'awards ma
-             JOIN ' . DB_PREFIX . 'award a ON a.award_id = ma.award_id
-             WHERE ma.mundane_id IN (' . $in . ') AND ma.award_id IN (' . implode(',', array_keys(KnightCircle::LADDER_ORDER)) . ')
-               AND (ma.revoked = 0 OR ma.revoked IS NULL)
-             GROUP BY ma.mundane_id, ma.award_id, a.name'
-        );
-        if ($rs) {
-            while ($rs->Next()) {
-                $ranks[(int) $rs->mundane_id][(int) $rs->award_id] = ['Name' => (string) $rs->name, 'Rank' => (int) $rs->ladder_rank];
-            }
-        }
-        $masters = [];
-        $masterOrder = KnightCircle::masterOrderMap();
-        $this->db->Clear();
-        $rs = $this->db->DataSet(
-            'SELECT ma.mundane_id, a.award_id, a.name, MIN(NULLIF(ma.date, \'0000-00-00\')) AS first_on FROM ' . DB_PREFIX . 'awards ma
-             JOIN ' . DB_PREFIX . 'award a ON a.award_id = ' . self::MASTER_ID_SQL . '
-             WHERE ma.mundane_id IN (' . $in . ') AND a.award_id IN (' . (implode(',', array_map('intval', array_keys($masterOrder))) ?: '0') . ')
-               AND (ma.revoked = 0 OR ma.revoked IS NULL)
-             GROUP BY ma.mundane_id, a.award_id, a.name
-             ORDER BY a.name'
-        );
-        if ($rs) {
-            while ($rs->Next()) {
-                $masters[(int) $rs->mundane_id][(int) ($masterOrder[(int) $rs->award_id] ?? 0)][] = ['AwardId' => (int) $rs->award_id, 'Name' => (string) $rs->name, 'Date' => (string) $rs->first_on];
-            }
-        }
-
-        // When each ladder first reached $minRank: the earliest award carrying that rank
-        // or higher, or (for ladders entered without ranks) the $minRank-th award by date.
-        $reached = [];
-        $this->db->Clear();
-        $rs = $this->db->DataSet(
-            'SELECT mundane_id, award_id, rank, date FROM ' . DB_PREFIX . 'awards
-             WHERE mundane_id IN (' . $in . ') AND award_id IN (' . implode(',', array_keys(KnightCircle::LADDER_ORDER)) . ')
-               AND (revoked = 0 OR revoked IS NULL) AND date IS NOT NULL AND date > \'0000-00-00\'
-             ORDER BY mundane_id, award_id, date, awards_id'
-        );
-        $count = [];
-        if ($rs) {
-            while ($rs->Next()) {
-                $k = (int) $rs->mundane_id . ':' . (int) $rs->award_id;
-                $count[$k] = ($count[$k] ?? 0) + 1;
-                if (!isset($reached[$k]) && ((int) $rs->rank >= $minRank || $count[$k] >= $minRank)) {
-                    $reached[$k] = (string) $rs->date;
-                }
-            }
-        }
-        $holds = $this->holdings($ids);
-        $seen  = $this->lastSignIns($ids);
+        $ids     = array_values(array_unique(array_column($cards, 'MundaneId')));
+        $ranks   = $this->ladderRanks($ids);
+        $masters = $this->mastersHeld($ids);
+        $reached = $this->rankReachedOn($ids, $minRank);
+        $holds   = $this->holdings($ids);
+        $seen    = $this->lastSignIns($ids);
         foreach ($cards as &$card) {
             $card = array_merge($card, $seen[$card['MundaneId']]);
             $mid = $card['MundaneId'];
             $ord = $card['OrderAwardId'];
             foreach ($ranks[$mid] ?? [] as $ladderId => $info) {
                 $card['Ladders'][] = ['AwardId' => $ladderId, 'Name' => $info['Name'], 'Rank' => $info['Rank'], 'OrderAwardId' => (int) (KnightCircle::LADDER_ORDER[$ladderId] ?? 0)];
-                if ((int) (KnightCircle::LADDER_ORDER[$ladderId] ?? 0) === $ord) {
-                    $card['LadderRank'] = max($card['LadderRank'], $info['Rank']);
-                }
             }
-            $card['Masters']     = $masters[$mid][$ord] ?? [];
-            $card['HoldsMaster'] = !empty($card['Masters']);
-            $card['MasterOn']    = self::earliest(array_column($card['Masters'], 'Date'));
+            $card['Masters']  = $masters[$mid][$ord] ?? [];
+            $card['MasterOn'] = self::earliest(array_column($card['Masters'], 'Date'));
             $hits = [];
             foreach (KnightCircle::LADDER_ORDER as $ladderId => $orderId) {
                 if ((int) $orderId === $ord && isset($reached[$mid . ':' . $ladderId])) {
@@ -1298,6 +1163,89 @@ class KnightCandidate
         }
         unset($card);
         return $cards;
+    }
+
+    /**
+     * Each player's rank on the ladders that lead to a knighthood.
+     *
+     * @param int[] $ids
+     * @return array<int,array<int,array{Name:string,Rank:int}>> mundane_id => [ladder award id => ...]
+     */
+    private function ladderRanks(array $ids): array
+    {
+        $ranks = [];
+        $this->db->Clear();
+        $rs = $this->db->DataSet(
+            'SELECT ma.mundane_id, ma.award_id, a.name, GREATEST(MAX(ma.rank), COUNT(ma.awards_id)) AS ladder_rank
+             FROM ' . DB_PREFIX . 'awards ma
+             JOIN ' . DB_PREFIX . 'award a ON a.award_id = ma.award_id
+             WHERE ma.mundane_id IN (' . implode(',', $ids) . ') AND ma.award_id IN (' . implode(',', array_keys(KnightCircle::LADDER_ORDER)) . ')
+               AND (ma.revoked = 0 OR ma.revoked IS NULL)
+             GROUP BY ma.mundane_id, ma.award_id, a.name'
+        );
+        if ($rs) {
+            while ($rs->Next()) {
+                $ranks[(int) $rs->mundane_id][(int) $rs->award_id] = ['Name' => (string) $rs->name, 'Rank' => (int) $rs->ladder_rank];
+            }
+        }
+        return $ranks;
+    }
+
+    /**
+     * The Masters each player holds that lead to a knighthood.
+     *
+     * @param int[] $ids
+     * @return array<int,array<int,list<array{AwardId:int,Name:string,Date:string}>>> mundane_id => [order id => ...]
+     */
+    private function mastersHeld(array $ids): array
+    {
+        $masters = [];
+        $masterOrder = KnightCircle::masterOrderMap();
+        $this->db->Clear();
+        $rs = $this->db->DataSet(
+            'SELECT ma.mundane_id, a.award_id, a.name, MIN(NULLIF(ma.date, \'0000-00-00\')) AS first_on FROM ' . DB_PREFIX . 'awards ma
+             JOIN ' . DB_PREFIX . 'award a ON a.award_id = ' . self::MASTER_ID_SQL . '
+             WHERE ma.mundane_id IN (' . implode(',', $ids) . ') AND a.award_id IN (' . (implode(',', array_map('intval', array_keys($masterOrder))) ?: '0') . ')
+               AND (ma.revoked = 0 OR ma.revoked IS NULL)
+             GROUP BY ma.mundane_id, a.award_id, a.name
+             ORDER BY a.name'
+        );
+        if ($rs) {
+            while ($rs->Next()) {
+                $masters[(int) $rs->mundane_id][(int) ($masterOrder[(int) $rs->award_id] ?? 0)][] = ['AwardId' => (int) $rs->award_id, 'Name' => (string) $rs->name, 'Date' => (string) $rs->first_on];
+            }
+        }
+        return $masters;
+    }
+
+    /**
+     * When each ladder first reached $minRank: the earliest award carrying that rank or
+     * higher, or (for ladders entered without ranks) the $minRank-th award by date.
+     *
+     * @param int[] $ids
+     * @return array<string,string> 'mundane_id:ladder award id' => date
+     */
+    private function rankReachedOn(array $ids, int $minRank): array
+    {
+        $reached = [];
+        $this->db->Clear();
+        $rs = $this->db->DataSet(
+            'SELECT mundane_id, award_id, rank, date FROM ' . DB_PREFIX . 'awards
+             WHERE mundane_id IN (' . implode(',', $ids) . ') AND award_id IN (' . implode(',', array_keys(KnightCircle::LADDER_ORDER)) . ')
+               AND (revoked = 0 OR revoked IS NULL) AND date IS NOT NULL AND date > \'0000-00-00\'
+             ORDER BY mundane_id, award_id, date, awards_id'
+        );
+        $count = [];
+        if ($rs) {
+            while ($rs->Next()) {
+                $k = (int) $rs->mundane_id . ':' . (int) $rs->award_id;
+                $count[$k] = ($count[$k] ?? 0) + 1;
+                if (!isset($reached[$k]) && ((int) $rs->rank >= $minRank || $count[$k] >= $minRank)) {
+                    $reached[$k] = (string) $rs->date;
+                }
+            }
+        }
+        return $reached;
     }
 
     /** Why nobody (or not this $uid) may see or act on a loaded row, as an envelope; null when they may. */

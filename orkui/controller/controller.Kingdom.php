@@ -398,7 +398,7 @@ class Controller_Kingdom extends Controller
                 $_kcAccess = $this->KnightCircle->access($uid, (int)$kingdom_id);
                 $this->data['CanViewKnightCircle'] = !empty($_kcAccess['CanView']);
             } catch (\Throwable $e) {
-                $this->data['CanViewKnightCircle'] = false;
+                // The link stays hidden.
             }
         }
         // The Scrolls links ask Scrollery's own issuing gate (AUTH_EDIT), the one
