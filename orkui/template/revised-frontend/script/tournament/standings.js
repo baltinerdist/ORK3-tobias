@@ -113,7 +113,7 @@ function tnRenderLeaderboardTable(teams) {
 		}
 		rows += '<tr>'
 			+ rankCell
-			+ '<td>' + nameCell + '</td>'
+			+ '<td class="tn-std-namecell">' + nameCell + '</td>'
 			+ (teams ? '' : '<td class="tn-lb-muted">' + tnEsc(e.ParkName || '—') + '</td>')
 			+ '<td class="tn-lb-muted" style="text-align:center;font-size:12px">' + tnEsc(String(e.BracketCount)) + '</td>'
 			+ '<td class="tn-lb-points" style="text-align:right;font-size:15px">' + tnEsc(String(e.Points)) + '</td>'
@@ -273,7 +273,7 @@ function tnRenderStandingsTables() {
 				: (_placed ? String(rank) : '<span class="tn-muted" data-tip="Not placed">&ndash;</span>');
 			html += '<tr' + (tieGap && !elimLive ? ' class="tn-tie-gap"' : '') + '>'
 				+ '<td class="tn-muted" style="font-weight:700" data-order="' + (_placed ? rank : 9999) + '">' + rankCell + '</td>'
-				+ '<td style="font-weight:600">' + partCell + '</td>'
+				+ '<td class="tn-std-namecell" style="font-weight:600">' + partCell + '</td>'
 				+ '<td class="tn-muted">' + (isTeam ? '—' : (tnEsc(r.ParkName || '') || '—')) + '</td>'
 				+ (isPointsB
 					? '<td class="tn-std-pts" style="text-align:right;font-weight:800" data-order="' + (Number(r.Total != null ? r.Total : r.Points) || 0) + '">' + (Number(r.Total != null ? r.Total : r.Points) || 0).toFixed(2) + '</td>'

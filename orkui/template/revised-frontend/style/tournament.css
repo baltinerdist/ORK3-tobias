@@ -2511,9 +2511,19 @@ html[data-theme="dark"] .tn-rr-mx-key { color:#cbd5e0; }
 .tn-rr-mx-player-col { white-space:normal; overflow-wrap:anywhere; }
 /* One long word in a name pushed the row's button off a small phone. */
 .tn-placement-num + span { min-width:0; overflow-wrap:anywhere; }
-.tn-bv-champion-info, .tn-bv-champion-name { min-width:0; overflow-wrap:anywhere; }
+.tn-bv-champion-info, .tn-bv-champion-name, .tn-points-rib-item, .tn-im-history-winner, .tn-rr-std-player-wrap, .tn-rr-std-name-wrap, .tn-rr-std-name { min-width:0; overflow-wrap:anywhere; }
+/* The name columns of the roster, teams and standings tables: only these may break inside a word,
+   and never below a readable width, so one endless name cannot push the row's buttons off the page. */
+#tn-tab-participants td[data-label="Name"], #tn-tab-participants td[data-label="Team"],
+#tn-tab-standings td.tn-std-namecell { overflow-wrap:anywhere; min-width:104px; }
+.tn-bk-pills { min-width:0; }
+.tn-bk-pill { max-width:100%; white-space:normal; text-align:left; overflow-wrap:anywhere; }
 .tn-bv-podium-num { flex:none; }
 .tn-reg-chip { max-width:calc(100% - 4px); box-sizing:border-box; }
+.tn-reg-chip:has(.tn-chip-team) { flex-wrap:wrap; }
+.tn-reg-chip .tn-chip-team { min-width:0; overflow-wrap:anywhere; }
+.tn-im-history-row > span:has(.tn-im-history-winner) { min-width:0; }
+.tn-sidebar, .tn-bv-section-hdr > span { overflow-wrap:anywhere; min-width:0; }
 .tn-toast > span, .tn-bv-podium-card, .tn-bv-podium-card > :not(.tn-bv-podium-num) { min-width:0; overflow-wrap:anywhere; }
 .tn-rr-matrix td { font-size:12px; }
 .tn-rr-mx-pending.tn-rr-mx-cell-clickable { box-shadow:inset 0 0 0 1px #9ae6b4; }
