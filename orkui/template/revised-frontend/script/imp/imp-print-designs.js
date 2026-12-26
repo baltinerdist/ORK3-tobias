@@ -15,7 +15,7 @@
  *      nextOptionText(start), deleteText(name)   the inline rows' words
  *      copyKeptText(name)   the status line when a duplicate row closes
  *          without opening the copy (the copy is already saved)
- *      thumbPhotoId(doc) -> the first placed photo's id, or 0
+ *      thumbPhotoIds(doc) -> the id of each of its photos (0 for a bad one)
  *      templateLabel(on), templateTip(on)   the template toggle's words
  *      templateText(on, name, scopeName, level)   the status line after it:
  *          a park's template is for the park; a kingdom's (or Amtgard's) is
@@ -107,9 +107,8 @@
         return n + ' is now a template for ' + (level === 'park' ? g : g + ' and its parks') + '. Only officers here can change it.';
     }
 
-    function thumbPhotoId(doc) {
-        if (!isObj(doc) || !Array.isArray(doc.photos) || !doc.photos.length || !isObj(doc.photos[0])) return 0;
-        return posInt(doc.photos[0].id);
+    function thumbPhotoIds(doc) {
+        return (isObj(doc) && Array.isArray(doc.photos) ? doc.photos : []).map(function (p) { return isObj(p) ? posInt(p.id) : 0; });
     }
 
     return {
@@ -122,7 +121,7 @@
         templateLabel: templateLabel,
         templateTip: templateTip,
         templateText: templateText,
-        thumbPhotoId: thumbPhotoId
+        thumbPhotoIds: thumbPhotoIds
     };
 });
 
@@ -265,15 +264,16 @@
         }));
     }
 
-    function paintThumb(canvas, doc, photo, badge) {
+    // got: photoFor's answer for each of the doc's photos.
+    function paintThumb(canvas, doc, got, badge) {
         var photos = {};
-        if (photo) photos[DC.thumbPhotoId(doc)] = photo.rec;
+        got.forEach(function (p) { if (p) photos[p.rec.PhotoId] = p.rec; });
         var ctx = {
             level: LEVEL, wordmark: WORDMARK, photos: photos, qr: null,
             badge: badge ? { w: badge.naturalWidth, h: badge.naturalHeight } : null
         };
         try {
-            Paint.thumb(canvas, doc, ctx, { photo: photo ? photo.img : null, badge: badge || null });
+            Paint.thumb(canvas, doc, ctx, { photo: got.map(function (p) { return p ? p.img : null; }), badge: badge || null });
         } catch (e) {
             canvas.classList.add('impp-dthumb-failed');
         }
@@ -289,8 +289,8 @@
         canvas.height = Math.round((canvas.clientHeight || 72) * dpr);
         var doc;
         try { doc = PC.normalizeDoc(d.Doc); } catch (e) { canvas.classList.add('impp-dthumb-failed'); return; }
-        paintThumb(canvas, doc, null, null);   // the layout at once; the photo, mark and faces follow
-        Promise.all([photoFor(DC.thumbPhotoId(doc)), badgeFor(doc), fontsFor(doc)]).then(function (got) {
+        paintThumb(canvas, doc, [], null);   // the layout at once; the photo, mark and faces follow
+        Promise.all([Promise.all(DC.thumbPhotoIds(doc).map(photoFor)), badgeFor(doc), fontsFor(doc)]).then(function (got) {
             paintThumb(canvas, doc, got[0], got[1]);
         });
     }

@@ -303,6 +303,7 @@ html[data-theme="dark"] .is-phone .imp-toolbar :is(.imp-pop, .impp-pop, .impp-sa
 .is-phone:is(#imp-studio, #impp-studio) .imp-strip .imp-strip-list .imp-strip-item { width: 100%; height: auto; aspect-ratio: 4 / 3; }
 .is-phone:is(#imp-studio, #impp-studio) .imp-strip .imp-strip-list .impp-more { grid-column: 1 / -1; min-height: 44px; }
 .is-phone:is(#imp-studio, #impp-studio) .imp-strip > .imp-strip-note { order: 3; flex: 1 0 100%; }
+.is-phone#impp-studio .impp-strip > .impp-strip-pick { order: 1; flex: 1 0 100%; }
 .is-phone .imp-frule { margin: 12px 0 0; font-size: 13px; color: var(--ork-text-secondary, var(--ork-text)); }
 
 /* ── Menu ── */

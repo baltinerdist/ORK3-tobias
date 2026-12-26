@@ -236,6 +236,7 @@ foreach ($ppTemplates as $ppT):
                     <input type="checkbox" id="impp-fit-only">
                     <span>Only photos sharp enough for this size</span>
                 </label>
+                <p class="impp-strip-pick" id="impp-strip-pick" hidden></p>
                 <div class="imp-strip-list impp-strip-list" id="impp-strip-list" role="list" aria-label="Photos to print"></div>
                 <p class="imp-strip-note" id="impp-strip-note" aria-live="polite" hidden></p>
                 <a class="impp-upload-link" href="<?= $ppH($ppUpload) ?>" data-imp-guard><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i><span>Upload a photo</span></a>

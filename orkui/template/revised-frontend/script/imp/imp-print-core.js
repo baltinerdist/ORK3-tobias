@@ -192,15 +192,24 @@
     var P18_JOBS = ['recruit', 'table_sign'];
 
     var FLYER_JOBS = ['recruit', 'event_poster', 'event_handbill', 'custom'];
+    // max: how many photos a layout holds. One that holds several needs at least
+    // PHOTOS_MIN, and arranges as many as it is given. share: Photo share sizes it.
+    var PHOTOS_MIN = 2;
     var LAYOUTS = {
-        poster: { key: 'poster', label: 'Poster', orients: BOTH, photo: true, jobs: FLYER_JOBS, notCards: true },
-        photo_hero: { key: 'photo_hero', label: 'Photo on top', orients: BOTH, photo: true, jobs: FLYER_JOBS },
-        event_card: { key: 'event_card', label: 'Event card', orients: BOTH, photo: true, jobs: FLYER_JOBS },
+        poster: { key: 'poster', label: 'Poster', orients: BOTH, photo: true, max: 1, jobs: FLYER_JOBS, notCards: true },
+        photo_hero: { key: 'photo_hero', label: 'Photo on top', orients: BOTH, photo: true, max: 1, share: true, jobs: FLYER_JOBS },
+        event_card: { key: 'event_card', label: 'Event card', orients: BOTH, photo: true, max: 1, jobs: FLYER_JOBS },
+        poster_row: { key: 'poster_row', label: 'Poster, side by side', orients: BOTH, photo: true, max: 3, jobs: FLYER_JOBS, notCards: true },
+        photo_grid: { key: 'photo_grid', label: 'Photo grid', orients: BOTH, photo: true, max: 4, share: true, jobs: FLYER_JOBS, notCards: true },
+        photo_strip: { key: 'photo_strip', label: 'One big, more small', orients: BOTH, photo: true, max: 4, share: true, jobs: FLYER_JOBS, notCards: true },
+        photo_ends: { key: 'photo_ends', label: 'Photos around the words', orients: BOTH, photo: true, max: 4, share: true, jobs: FLYER_JOBS, notCards: true },
         type_only: { key: 'type_only', label: 'Words only', orients: BOTH, photo: false, jobs: FLYER_JOBS },
         table_sign: { key: 'table_sign', label: 'Table sign', orients: ['landscape'], photo: false, jobs: ['table_sign'] },
         site_sign: { key: 'site_sign', label: 'Site sign', orients: ['landscape'], photo: false, jobs: ['site_sign'] }
     };
-    var LAYOUT_KEYS = ['poster', 'photo_hero', 'event_card', 'type_only', 'table_sign', 'site_sign'];
+    var LAYOUT_KEYS = ['poster', 'photo_hero', 'event_card', 'poster_row', 'photo_grid', 'photo_strip', 'photo_ends', 'type_only', 'table_sign', 'site_sign'];
+    /** True for a layout that holds several photos. */
+    function isMulti(layoutKey) { return !!LAYOUTS[layoutKey] && LAYOUTS[layoutKey].max > 1; }
 
     function jobProducts(job) {
         var J = JOBS[job];
@@ -329,30 +338,38 @@
 
     /**
      * The output regions of a viewport, in whole output pixels with the origin
-     * at the viewport's top-left: the photo rectangle (L.photoRect, else the
-     * first photo item) clipped to the viewport is one 'jpeg' region, and the
-     * rest is up to four 'flat' rectangles (above, left, right, below). An
-     * exact, disjoint cover of pxW x pxH.
+     * at the viewport's top-left: each photo rectangle (L.photoRects, else the
+     * first photo item; never overlapping) clipped to the viewport is a 'jpeg'
+     * region, and the rest is 'flat' rectangles, row by row (one photo: above,
+     * left, right, below). An exact, disjoint cover of pxW x pxH.
      */
     function regions(L, vp) {
         var W = vp.pxW, H = vp.pxH;
         var whole = [{ kind: 'flat', x: 0, y: 0, w: W, h: H }];
-        var r = L && L.photoRect;
-        if (!r && L && Array.isArray(L.items)) {
-            for (var i = 0; i < L.items.length; i++) if (L.items[i] && L.items[i].kind === 'photo') { r = L.items[i]; break; }
-        }
-        if (!r || !(r.w > 0) || !(r.h > 0)) return whole;
+        var rs = L && Array.isArray(L.photoRects) ? L.photoRects : [];
+        if (!rs.length && L && Array.isArray(L.items)) rs = L.items.filter(function (i) { return i && i.kind === 'photo'; }).slice(0, 1);
         var sx = W / vp.w, sy = H / vp.h;
         function cl(v, max) { return v <= 0 ? 0 : (v >= max ? max : v); }
-        var x0 = cl(Math.round((r.x - vp.x) * sx), W), x1 = cl(Math.round((r.x + r.w - vp.x) * sx), W);
-        var y0 = cl(Math.round((r.y - vp.y) * sy), H), y1 = cl(Math.round((r.y + r.h - vp.y) * sy), H);
-        if (x1 <= x0 || y1 <= y0) return whole;
-        var out = [];
-        if (y0 > 0) out.push({ kind: 'flat', x: 0, y: 0, w: W, h: y0 });
-        if (x0 > 0) out.push({ kind: 'flat', x: 0, y: y0, w: x0, h: y1 - y0 });
-        out.push({ kind: 'jpeg', x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
-        if (x1 < W) out.push({ kind: 'flat', x: x1, y: y0, w: W - x1, h: y1 - y0 });
-        if (y1 < H) out.push({ kind: 'flat', x: 0, y: y1, w: W, h: H - y1 });
+        rs = rs.map(function (r) {
+            return {
+                x0: cl(Math.round((r.x - vp.x) * sx), W), x1: cl(Math.round((r.x + r.w - vp.x) * sx), W),
+                y0: cl(Math.round((r.y - vp.y) * sy), H), y1: cl(Math.round((r.y + r.h - vp.y) * sy), H)
+            };
+        }).filter(function (r) { return r.x1 > r.x0 && r.y1 > r.y0; });
+        if (!rs.length) return whole;
+        var ys = [0, H], out = [];
+        rs.forEach(function (r) { ys.push(r.y0, r.y1); });
+        ys.sort(function (a, b) { return a - b; });
+        for (var i = 1; i < ys.length; i++) {
+            var y0 = ys[i - 1], h = ys[i] - y0, x = 0;
+            if (h <= 0) continue;
+            rs.filter(function (r) { return r.y0 <= y0 && r.y1 > y0; }).sort(function (a, b) { return a.x0 - b.x0; }).forEach(function (r) {
+                if (r.x0 > x) out.push({ kind: 'flat', x: x, y: y0, w: r.x0 - x, h: h });
+                out.push({ kind: 'jpeg', x: r.x0, y: y0, w: r.x1 - r.x0, h: h });
+                x = r.x1;
+            });
+            if (x < W) out.push({ kind: 'flat', x: x, y: y0, w: W - x, h: h });
+        }
         return out;
     }
 
@@ -750,12 +767,15 @@
         var fx = p.fx !== undefined ? p.fx : p.FocalX, fy = p.fy !== undefined ? p.fy : p.FocalY;
         return { slot: 'hero', id: id, fx: num(fx, 0, 1, 0.5), fy: num(fy, 0, 1, 0.5), zoom: num(p.zoom, 1, 4, 1) };
     }
+    // Each photo once, in order. The first is the lead: the largest, and the one another tool carries on with.
     function normPhotos(list) {
-        var out = [];
+        var out = [], seen = {};
         (Array.isArray(list) ? list : []).forEach(function (p) {
-            if (out.length >= 1) return;   // 0 or 1 photo in v1
             var r = photoRef(p);
-            if (r) out.push(r);
+            if (!r || seen[r.id]) return;
+            seen[r.id] = true;
+            if (out.length) r.slot = 'photo' + (out.length + 1);
+            out.push(r);
         });
         return out;
     }
@@ -862,6 +882,7 @@
         d.photos = jobTakesPhoto(job) ? normPhotos(r.photos) : [];
         var offered = layoutsFor(d.product, d.orient, job);
         d.layout = offered.indexOf(r.layout) >= 0 ? r.layout : defaultLayout(job, d.photos.length > 0, offered);
+        d.photos = d.photos.slice(0, LAYOUTS[d.layout].max || 1);   // no more than it places, so a photo's takedown reaches only what shows it
         d.credit = { show: bool(isObj(r.credit) && r.credit.show) };
 
         var t = isObj(r.text) ? r.text : {};
@@ -1168,7 +1189,7 @@
             dropped.push(p.id);
             return false;
         });
-        if (dropped.length && !d.photos.length && !d.style.layoutTouched) {
+        if (dropped.length && !d.photos.length && (!d.style.layoutTouched || isMulti(d.layout))) {
             d.layout = defaultLayout(d.job, false, layoutsFor(d.product, d.orient, d.job));
         }
         return { doc: normalizeDoc(d), dropped: dropped };
@@ -1399,6 +1420,18 @@
         return creditReq(photo) || show ? ImpCore.creditLine(c) : '';
     }
 
+    /** One line for several photos: 'Photos: A, B', each name once. Same rule as creditFor for which are named. */
+    function creditsFor(photos, doc) {
+        var names = [], seen = {};
+        list(photos).forEach(function (p) {
+            var c = creditFor(p, doc) ? str(pick(p, 'Credit', 'credit')).trim() : '';
+            if (!c || seen[c.toLowerCase()]) return;
+            seen[c.toLowerCase()] = true;
+            names.push(c);
+        });
+        return !names.length ? '' : names.length === 1 ? ImpCore.creditLine(names[0]) : 'Photos: ' + names.join(', ');
+    }
+
     // ---- QR geometry (print-design §9.7) ----
 
     var QR_FLOOR_IN = { card_us: 1, card_iso: 1, quarter_letter: 1, a6: 1, half_letter: 1.5, a5: 1.5, letter: 2, a4: 2, tabloid: 3, a3: 3 };
@@ -1528,6 +1561,39 @@
 
     var DROP_ORDER = ['wordmark', 'claims', 'tagline', 'host'];
     var HERO_SHARE = { S: 0.55, M: 0.6, L: 0.65 };
+    /**
+     * Ways to share a rectangle between n photos: (r, n, gutter) -> [rects],
+     * the first the lead photo. 'even' splits the longer side, 'row' the width.
+     */
+    var TILES = {
+        row: function (r, n, g) { return cuts(r, n, g, true); },
+        even: function (r, n, g) { return cuts(r, n, g, r.w >= r.h); },
+        grid: function (r, n, g) {
+            if (n < 3) return TILES.even(r, n, g);
+            if (n === 3) {
+                var p = pair(r, 0.58, g, r.w >= r.h);
+                return [p[0]].concat(cuts(p[1], 2, g, r.w < r.h));
+            }
+            return cuts(r, 2, g, false).reduce(function (a, row) { return a.concat(cuts(row, 2, g, true)); }, []);
+        },
+        strip: function (r, n, g) {
+            if (n < 3) return pair(r, 0.64, g, r.w >= r.h);
+            var p = pair(r, 0.66, g, false);
+            return [p[0]].concat(cuts(p[1], n - 1, g, true));
+        }
+    };
+    // r cut in two with a gutter between, the first taking share k, side by side or stacked.
+    function pair(r, k, g, across) {
+        var a = Math.round(((across ? r.w : r.h) - g) * k);
+        return across ? [rect(r.x, r.y, a, r.h), rect(r.x + a + g, r.y, r.w - a - g, r.h)]
+            : [rect(r.x, r.y, r.w, a), rect(r.x, r.y + a + g, r.w, r.h - a - g)];
+    }
+    function cuts(r, n, g, across) {
+        if (n < 2) return [r];
+        var step = ((across ? r.w : r.h) - g * (n - 1)) / n, out = [];
+        for (var i = 0; i < n; i++) out.push(across ? rect(r.x + i * (step + g), r.y, step, r.h) : rect(r.x, r.y + i * (step + g), r.w, step));
+        return out;
+    }
     var BADGE_U = { S: 9, M: 12, L: 15 };
     var GROW = 2.4;                    // how far past its start size text may grow into free space (k)
     var ACCENT = '#f2b233';            // the date pill when the group has no accent of its own
@@ -1592,7 +1658,7 @@
         var L = {
             product: d.product, orient: g.orient || d.orient, layout: d.layout, job: d.job, cls: cls,
             geom: g, trim: { w: T.w, h: T.h }, bleed: B, safe: { x: SF.x, y: SF.y, w: SF.w, h: SF.h },
-            items: [], photoRect: null, credit: null, creditBlocked: false, dropped: [], cut: [],
+            items: [], photoRects: [], credit: null, creditBlocked: false, dropped: [], cut: [],
             qr: null, badge: null, mono: mono,
             floors: { bodyPx: fl.bodyPx, titlePx: fl.titlePx, capsPx: fl.capsPx, creditPx: fl.creditPx }
         };
@@ -1664,7 +1730,11 @@
             return {
                 roles: [role], drop: o.drop || null,
                 fit: function (k, W, maxH) {
-                    var f = ImpCore.fitBox(m, text, W, maxH === undefined ? 1e9 : maxH, maxLines, floor + (start - floor) * k, floor, lk);
+                    // No larger than its longest word fits whole: a word is broken only at the floor.
+                    var px = floor + (start - floor) * k;
+                    var long = widest(m, text.split(/\s+/), px);
+                    if (long > W) px = Math.max(floor, Math.floor(px * W / long));
+                    var f = ImpCore.fitBox(m, text, W, maxH === undefined ? 1e9 : maxH, maxLines, px, floor, lk);
                     if (!f.lines.length) return { h: 0, cut: true, roles: [role], place: function () {} };
                     if (!f.cut && f.lines.length > 1) f = evenLines(m, text, f, W);
                     var h = blockH(f.lines.length, f.px, lk);
@@ -2093,22 +2163,26 @@
 
         // ---- the credit slot, reserved first (§9.5) ----
 
-        var ref = d.photos[0] || null;
-        var pdata = ref ? photoIn(ctx.photos, ref.id) : null;
-        var hasPhoto = !!(LAYOUTS[d.layout].photo && ref && photoDims(pdata));
-        var creditText = hasPhoto ? creditFor(pdata, d) : '';
-        var creditRequired = hasPhoto && creditReq(pdata) && !!creditText;
+        var multi = isMulti(d.layout);
+        var placed = LAYOUTS[d.layout].photo ? d.photos.map(function (p) { return photoIn(ctx.photos, p.id); }) : [];
+        var hasPhoto = multi || !!photoDims(placed[0]);   // several: the empty places show until they are filled
+        var creditText = hasPhoto ? creditsFor(placed, d) : '';
+        var mustCredit = hasPhoto ? creditsFor(placed, null) : '';   // the credits that can't be left out
 
         // Reserves the credit strip along the top or bottom of C; returns what's left.
         function creditSlot(C, at, align, area, titleMin) {
             if (!creditText) return C;
-            var cf = ImpCore.fitCredit(mCredit, creditText, C.w, sz.credit, fl.creditPx);
-            var whole = cf.lines.length > 0 && fitsWhole(cf, creditText) && cf.px >= fl.creditPx - EPS;
-            var ch = whole ? blockH(cf.lines.length, cf.px, LK) : Infinity;
-            if (!whole || ch + titleMin > C.h + EPS) {
-                if (creditRequired) L.creditBlocked = true;
-                else drop('credit');
-                return C;
+            var cf, ch;
+            function fits(text) {
+                cf = ImpCore.fitCredit(mCredit, text, C.w, sz.credit, fl.creditPx);
+                var whole = cf.lines.length > 0 && fitsWhole(cf, text) && cf.px >= fl.creditPx - EPS;
+                ch = whole ? blockH(cf.lines.length, cf.px, LK) : Infinity;
+                return ch + titleMin <= C.h + EPS;
+            }
+            if (!fits(creditText)) {
+                if (creditText !== mustCredit) drop('credit');
+                if (!mustCredit) return C;
+                if (creditText === mustCredit || !fits(mustCredit)) { L.creditBlocked = true; return C; }
             }
             var box = rect(C.x, at === 'top' ? C.y : C.y + C.h - ch, C.w, ch);
             var ink = area.ink, on = area.on;
@@ -2198,11 +2272,19 @@
 
         var portraitArr = T.h >= T.w;
 
-        function photoArea(r) {
-            var pr = bg(r);
-            L.photoRect = { x: pr.x, y: pr.y, w: pr.w, h: pr.h };
-            push({ kind: 'photo', x: pr.x, y: pr.y, w: pr.w, h: pr.h, ref: 0 });
+        // The photo(s) over r: one, or `split` (a TILES way) when the layout holds several.
+        function photoArea(r, split, from, n) {
+            var pr = bg(r), over = multi ? bg : function (q) { return q; };
+            L.photoRects.push(pr);
+            if (multi) ground(pr, mono ? PAPER : BAND.on, 'gutter');
+            (multi ? TILES[split](r, n, Math.max(pt(3), 0.8 * u)) : [pr]).forEach(function (q, i) {
+                q = over(q);
+                var it = { kind: 'photo', x: q.x, y: q.y, w: q.w, h: q.h, ref: (from || 0) + i };
+                if (multi && !d.photos[it.ref]) it.empty = true;
+                push(it);
+            });
         }
+        var tileN = Math.max(PHOTOS_MIN, d.photos.length);
         // The landscape photo share, narrowed only when the panel would be too
         // narrow for the QR block at its size (qrColumn keeps the plate to 60%
         // of the column): a pocket card keeps its 1 in code. Never under 30%.
@@ -2213,7 +2295,7 @@
             var most = (right - pad - need - frame.x) / frame.w;
             return Math.max(0.3, Math.min(share, most));
         }
-        function hero(isEvent) {
+        function hero(isEvent, split) {
             var top, rest;
             if (portraitArr) {
                 var share = isEvent ? 0.45 : HERO_SHARE[d.style.hero];
@@ -2225,7 +2307,7 @@
             }
             var area;
             if (hasPhoto) {
-                photoArea(top);
+                photoArea(top, split, 0, tileN);
                 fillItem(bg(rest), 'band', BAND.stops);
                 area = BAND;
             } else {
@@ -2237,6 +2319,22 @@
                 area: area, credit: hasPhoto,
                 creditAt: portraitArr ? 'top' : 'bottom', creditAlign: portraitArr ? 'right' : 'left',
                 qr: 'column', blocks: flyerBlocks({ badgeRow: hasPhoto, header: isEvent })
+            });
+        }
+        // The words on a band across the middle, photos above and below (beside, when it's wide).
+        function photoEnds() {
+            var share = HERO_SHARE[d.style.hero] - 0.1, tall = portraitArr;
+            var side = (tall ? frame.h : frame.w) * share / 2;
+            var first = Math.floor(tileN / 2);
+            var a = tall ? rect(frame.x, frame.y, frame.w, side) : rect(frame.x, frame.y, side, frame.h);
+            var b = tall ? rect(frame.x, frame.y + frame.h - side, frame.w, side) : rect(frame.x + frame.w - side, frame.y, side, frame.h);
+            var mid = tall ? rect(frame.x, frame.y + side, frame.w, frame.h - 2 * side) : rect(frame.x + side, frame.y, frame.w - 2 * side, frame.h);
+            photoArea(a, 'even', 0, first);
+            photoArea(b, 'even', first, tileN - first);
+            fillItem(bg(mid), 'band', BAND.stops);
+            content(inner(mid), {
+                area: BAND, credit: true, creditAt: 'bottom', creditAlign: 'left',
+                qr: 'column', blocks: flyerBlocks({ badgeRow: true })
             });
         }
         // The largest size a title can take in W x H, in the fewest lines that
@@ -2358,8 +2456,7 @@
                 var full = bg(up);
                 var solidAt = Math.min(full.y + full.h, y + block * 0.45);
                 var pr = rect(full.x, full.y, full.w, solidAt - full.y);
-                L.photoRect = { x: pr.x, y: pr.y, w: pr.w, h: pr.h };
-                push({ kind: 'photo', x: pr.x, y: pr.y, w: pr.w, h: pr.h, ref: 0 });
+                photoArea(multi ? rect(up.x, up.y, up.w, solidAt - up.y) : pr, 'row', 0, tileN);
                 // Text never sits on bare photo: by the block's top the ground is 88% there.
                 var run = Math.min(pr.h * 0.8, (solidAt - y) / 0.4), at = Math.max(0.4, 1 - (solidAt - y) / run);
                 // (2 px past the photo's foot, so no seam shows at any scale)
@@ -2496,9 +2593,12 @@
 
         // The page: paper under everything, then the layout, then the border.
         fillItem(rect(-B, -B, T.w + 2 * B, T.h + 2 * B), 'paper', [PAPER]);
-        if (d.layout === 'poster') poster();
+        if (d.layout === 'poster' || d.layout === 'poster_row') poster();
         else if (d.layout === 'photo_hero') hero(false);
         else if (d.layout === 'event_card') hero(true);
+        else if (d.layout === 'photo_grid') hero(false, 'grid');
+        else if (d.layout === 'photo_strip') hero(false, 'strip');
+        else if (d.layout === 'photo_ends') photoEnds();
         else if (d.layout === 'type_only') typeOnly();
         else if (d.layout === 'table_sign') tableSign();
         else siteSign();
@@ -2546,7 +2646,9 @@
 
         if (L.creditBlocked) add('credit_unfit', 'block', "This size is too small to carry the photographer's credit. Choose a larger size or a photo that doesn't require credit.", 'credit');
         var gone = d.photos.some(function (p) { return !photoIn(ctx.photos, p.id); });
-        if (gone) add('photo_gone', 'block', 'This photo is no longer available. Choose another photo.', 'photo');
+        if (gone) add('photo_gone', 'block', (d.photos.length > 1 ? 'One of the photos' : 'This photo') + ' is no longer available. Choose another photo.', 'photo');
+        var empty = items.filter(function (i) { return isObj(i) && i.kind === 'photo' && i.empty; }).length;
+        if (empty) add('photo_missing', 'block', 'This layout needs ' + (empty === 1 ? 'one more photo' : 'at least ' + PHOTOS_MIN + ' photos') + '. Add ' + (empty === 1 ? 'it' : 'them') + ', or choose a layout for one photo.', 'photo');
         var q = isObj(L.qr) ? L.qr : null;
         var qrOn = d.qr.kind !== 'none';
         var tiny = !!(q && !q.pending && q.module > 0 && q.module < mm(0.33));
@@ -2554,18 +2656,18 @@
         if (qrOn && !qrTargetComplete(d.qr)) add('qr_target', 'block', 'Choose what the QR code opens, or turn the code off.', 'qr');
         else if (qrOn && (!q || q.pending)) add('qr_wait','block', 'The QR code is still loading. Check your connection and try again.', 'qr');
 
-        // photo resolution
-        var ph = items.filter(function (i) { return isObj(i) && i.kind === 'photo'; })[0];
-        if (ph && !gone) {
+        // photo resolution, each photo at its own size
+        items.forEach(function (ph) {
+            if (!isObj(ph) || ph.kind !== 'photo' || gone) return;
             var ref = d.photos[ph.ref || 0];
             var pd = ref ? photoIn(ctx.photos, ref.id) : null;
-            if (pd) {
-                var ppi = effectivePpi(pd, ref, { w: ph.w, h: ph.h });
-                var band = ppiBand(ppi, cls);
-                if (band === 'soft') add('photo_soft', 'warn', 'The photo will print soft up close (' + Math.round(ppi) + ' ppi). Zoom out or pick a sharper photo.', 'photo');
-                if (band === 'small') add('photo_small', 'warn', 'The photo is too small for this size (' + Math.round(ppi) + ' ppi) and will look blurry.', 'photo');
-            }
-        }
+            if (!pd) return;
+            var ppi = effectivePpi(pd, ref, { w: ph.w, h: ph.h });
+            var band = ppiBand(ppi, cls);
+            var what = d.photos.length > 1 ? 'Photo ' + ((ph.ref || 0) + 1) : 'The photo';
+            if (band === 'soft') add('photo_soft', 'warn', what + ' will print soft up close (' + Math.round(ppi) + ' ppi). Zoom out or pick a sharper photo.', 'photo');
+            if (band === 'small') add('photo_small', 'warn', what + ' is too small for this size (' + Math.round(ppi) + ' ppi) and will look blurry.', 'photo');
+        });
         // badge: did it load, and its resolution
         if (d.style.badge.show && ctx.badgeState === 'missing') add('badge_missing', 'block', "Your logo couldn't be loaded. Check your connection and try again, or untick Show the logo.", 'badge');
         else if (isObj(L.badge) && ctx.badgeState === 'fallback') add('badge_fallback', 'warn', "Your logo couldn't be loaded, so the phoenix is in its place. Choose another logo, or reload the page to try again.", 'badge');
@@ -2708,6 +2810,7 @@
         mm: mm,
         inch: inch,
         layoutsFor: layoutsFor,
+        isMulti: isMulti,
         jobTakesPhoto: jobTakesPhoto,
         jobsFor: jobsFor,
         floorKey: floorKey,
@@ -2755,6 +2858,7 @@
         badgeAdvice: badgeAdvice,
         // credit
         creditFor: creditFor,
+        creditsFor: creditsFor,
         // QR
         qrTargetComplete: qrTargetComplete,
         qrPick: qrPick,

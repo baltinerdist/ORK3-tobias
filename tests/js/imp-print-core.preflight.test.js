@@ -82,7 +82,7 @@ test('photo_soft and photo_small follow the ppi bands', () => {
   const doc = goodDoc();
   const ctxFor = w => goodCtx({ photos: { 9: { Width: w, Height: w * 0.75, Credit: 'Jo', CreditRequired: 1 } } });
   const L = P.layout(doc, ctxFor(6000), measure);
-  const slotW = L.photoRect.w;
+  const slotW = L.photoRects[0].w;
   // Width that gives 120 ppi at zoom 1 (soft on a sheet) and 80 ppi (small).
   const soft = run(doc, ctxFor(Math.round(slotW * 120 / 300)));
   assert.equal(codes(soft).photo_soft, 'warn');

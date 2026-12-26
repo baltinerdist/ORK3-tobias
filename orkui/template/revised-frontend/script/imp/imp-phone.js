@@ -412,7 +412,7 @@
                 fin.querySelector('.imp-finish-dim').textContent = detail || '';
             },
             finish: finish,
-            photos: function () { if (active && tabs) setTab('pick'); },
+            photos: function (tab) { if (active && tabs) setTab(tab || 'pick'); },
             room: room,
             measure: measure
         };

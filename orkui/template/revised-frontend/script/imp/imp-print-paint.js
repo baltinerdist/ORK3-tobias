@@ -11,10 +11,9 @@
  *       so a tracked line measures exactly as it is drawn).
  *
  *   paint(ctx2d, L, assets, opts)
- *       assets: {photo: CanvasImageSource|null, photoScale (decoded px per
- *                stored px; informational: the crop is taken on the source's
- *                own size, which gives the same rectangle), badge:
- *                CanvasImageSource|null, photos: doc.photos (the refs a photo
+ *       assets: {photo: CanvasImageSource|null, or a list of them, one for
+ *                each of doc.photos (null while one loads); the crop is taken
+ *                on the source's own size), badge: CanvasImageSource|null, photos: doc.photos (the refs a photo
  *                item's `ref` indexes: focus and zoom) or ref: one ref,
  *                look: the doc's look (style.look) for opts.look === true}
  *       REQUIRED for WYSIWYG: L carries no focus/zoom, look or fonts, so every
@@ -215,7 +214,8 @@
 
     function paintPhoto(c, it, assets, M, look) {
         var r = M.rect(it.x, it.y, it.w, it.h);
-        var img = assets.photo, sz = sourceSize(img);
+        var img = Array.isArray(assets.photo) ? assets.photo[num(it.ref, 0)] : assets.photo;
+        var sz = it.empty ? null : sourceSize(img);
         var P = pcore();
         var crop = sz && P ? P.photoCrop({ Width: sz.w, Height: sz.h }, refFor(it, assets), { w: it.w, h: it.h }) : null;
         if (!crop) {
@@ -615,7 +615,7 @@
         var view = { x: -(vw - L.trim.w) / 2, y: -(vh - L.trim.h) / 2, w: vw, h: vh };
         assets = isObj(assets) ? assets : {};
         var a = {
-            photo: assets.photo || null, photoScale: assets.photoScale, badge: assets.badge || null,
+            photo: assets.photo || null, badge: assets.badge || null,
             photos: d.photos, look: assets.look === undefined ? d.style.look : assets.look
         };
         c.clearRect(0, 0, W, H);

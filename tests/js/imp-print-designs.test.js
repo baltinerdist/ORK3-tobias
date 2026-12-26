@@ -54,8 +54,8 @@ test('a duplicate row closed without opening the copy says the copy is kept', ()
 });
 
 test('the photo a thumbnail needs is the doc’s first photo id', () => {
-  assert.equal(D.thumbPhotoId({ photos: [{ id: 44, fx: 0.5 }, { id: 45 }] }), 44);
-  assert.equal(D.thumbPhotoId({ photos: [] }), 0);
-  assert.equal(D.thumbPhotoId({ photos: [{ id: 'x' }] }), 0);
-  assert.equal(D.thumbPhotoId(null), 0);
+  assert.deepEqual(D.thumbPhotoIds({ photos: [{ id: 44, fx: 0.5 }, { id: 45 }] }), [44, 45]);
+  assert.deepEqual(D.thumbPhotoIds({ photos: [] }), []);
+  assert.deepEqual(D.thumbPhotoIds({ photos: [{ id: 'x' }] }), [0]);
+  assert.deepEqual(D.thumbPhotoIds(null), []);
 });

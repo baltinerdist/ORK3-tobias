@@ -438,7 +438,7 @@
         conflict: $('impp-conflict'), conflictText: $('impp-conflict-text'),
         preflightBtn: $('impp-preflight-btn'), preflight: $('impp-preflight'), preflightList: $('impp-preflight-list'),
         preflightOk: $('impp-preflight-ok'), preflightCount: $('impp-preflight-count'),
-        stripList: $('impp-strip-list'), stripNote: $('impp-strip-note'), stripQ: $('impp-strip-q'), fitOnly: $('impp-fit-only'),
+        stripList: $('impp-strip-list'), stripNote: $('impp-strip-note'), stripPick: $('impp-strip-pick'), stripQ: $('impp-strip-q'), fitOnly: $('impp-fit-only'),
         draft: $('impp-draft'), draftText: $('impp-draft-text')
     };
     var cctx = els.canvas.getContext('2d');
@@ -453,7 +453,7 @@
         draftOwned: false,       // this session wrote the stored draft of the current design
         design: { id: 0, name: '', rev: 0, templateSourceId: 0 },
         photos: {},              // id -> SC.photoOf record: the photo map layout, reconcile and preflight read
-        photoImg: null, photoImgId: 0,
+        photoImgs: {}, sel: 0, spare: [],
         badgeImg: null, badgeDims: null, badgePalette: [], badgeFile: null,
         // short: the counted codes as they print, by target; codes: those made before the first save
         qr: { cache: {}, errors: {}, timer: 0, want: '', inflight: '', short: {}, codes: [] },
@@ -506,8 +506,14 @@
 
     // ---- the doc: one way in (normalize), one way to change (change) ----
 
-    function photoRef() { return S.doc && S.doc.photos.length ? S.doc.photos[0] : null; }
+    // The photo being worked on (S.sel: its place in doc.photos). With one photo, that one.
+    function sel() { return S.doc ? Math.max(0, Math.min(S.sel, S.doc.photos.length - 1)) : 0; }
+    function photoRef() { return S.doc && S.doc.photos[sel()] || null; }
     function photoRec() { var r = photoRef(); return r ? S.photos[r.id] || null : null; }
+    function multi() { return PC.isMulti(S.doc.layout); }
+    function maxPhotos() { return PC.LAYOUTS[S.doc.layout].max || 1; }
+    /** The loaded images of doc.photos, by place (null while one loads). */
+    function photoImages(doc) { return (doc || S.doc).photos.map(function (p) { return S.photoImgs[p.id] || null; }); }
     function geom() { return PC.pageGeom(S.doc.product, S.doc.orient); }
 
     /**
@@ -613,11 +619,11 @@
         var T = view.T;
         cctx.setTransform(1, 0, 0, 1, 0, 0);
         cctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
-        var ref = photoRef();
         var fd = Paint.forDoc(S.doc,
-            { photo: ref && S.photoImgId === ref.id ? S.photoImg : null, badge: S.badgeImg },
+            { photo: photoImages(), badge: S.badgeImg },
             { scale: view.k, view: { x: 0, y: 0, w: T.w, h: T.h }, qr: 'draw', look: true, guides: S.guides, photocopy: S.gray });
         Paint.paint(cctx, L, fd.assets, fd.opts);
+        drawPlaces(L);
         if (S.editing) placeEditor();
         if (S.popKey) placePop();
         els.canvas.setAttribute('aria-label', 'Flyer preview, ' + PC.PRODUCTS[g.product].label + ', ' + g.orient + ': ' + PC.words(L).join(' · '));
@@ -631,15 +637,56 @@
     }
     function redraw() { if (!rafId) rafId = window.requestAnimationFrame(draw); }
 
-    // The live resolution line (PS-11).
+    // On the preview only: "+ Add a photo" on an empty place, and a ring round
+    // the photo being worked on while the Photo tool is open.
+    function drawPlaces(L) {
+        if (!multi()) return;
+        var k = view.k, u = Math.min(els.canvas.width, els.canvas.height) / 100;
+        L.items.forEach(function (it) {
+            if (it.kind !== 'photo') return;
+            var x = Math.max(it.x, 0) * k, y = Math.max(it.y, 0) * k;
+            var w = Math.min(it.x + it.w, L.trim.w) * k - x, h = Math.min(it.y + it.h, L.trim.h) * k - y;
+            cctx.save();
+            if (it.empty) {
+                cctx.fillStyle = '#ffffff';
+                cctx.fillRect(x, y, w, h);
+                cctx.strokeStyle = '#5b6472';
+                cctx.lineWidth = Math.max(1, u * 0.4);
+                cctx.setLineDash([u * 1.6, u * 1.2]);
+                cctx.strokeRect(x + u * 1.5, y + u * 1.5, w - u * 3, h - u * 3);
+                cctx.fillStyle = '#3b4351';
+                cctx.textAlign = 'center';
+                cctx.textBaseline = 'middle';
+                var px = Math.max(12 * els.canvas.width / view.cssW, u * 4), words = '+ Add a photo';
+                cctx.font = '600 ' + px + 'px "Open Sans", sans-serif';
+                if (cctx.measureText(words).width > w - u * 5) words = '+';
+                cctx.fillText(words, x + w / 2, y + h / 2);
+            } else if (S.openTool === 'photo' && it.ref === sel()) {
+                var lw = Math.max(2, u * 0.6);
+                cctx.lineWidth = lw * 2;
+                cctx.strokeStyle = '#ffffff';
+                cctx.strokeRect(x + lw, y + lw, w - 2 * lw, h - 2 * lw);
+                cctx.lineWidth = lw;
+                cctx.strokeStyle = '#2563eb';
+                cctx.strokeRect(x + lw / 2, y + lw / 2, w - lw, h - lw);
+            }
+            cctx.restore();
+        });
+    }
+
+    // The live resolution line (PS-11): the least sharp of the photos.
     function syncPpi(L) {
-        var it = (L.items || []).filter(function (i) { return i.kind === 'photo'; })[0];
-        var rec = photoRec(), ref = photoRef();
+        var worst = null;
+        (L.items || []).forEach(function (it) {
+            if (it.kind !== 'photo') return;
+            var ref = S.doc.photos[it.ref], rec = ref ? S.photos[ref.id] : null;
+            var ppi = rec ? PC.effectivePpi(rec, ref, { w: it.w, h: it.h }) : 0;
+            if (ppi && (!worst || ppi < worst.ppi)) worst = { ppi: ppi, ref: it.ref };
+        });
         var text = '';
-        if (it && rec && ref) {
-            var ppi = PC.effectivePpi(rec, ref, { w: it.w, h: it.h });
-            var band = PC.ppiBand(ppi, L.cls);
-            text = SC.ppiLine(ppi, band);
+        if (worst) {
+            var band = PC.ppiBand(worst.ppi, L.cls);
+            text = (S.doc.photos.length > 1 ? 'Photo ' + (worst.ref + 1) + ': ' : '') + SC.ppiLine(worst.ppi, band);
             els.ppi.setAttribute('data-band', band);
         } else {
             els.ppi.removeAttribute('data-band');
@@ -743,14 +790,14 @@
                     + '<span class="impp-size-name">' + esc(p.label) + '</span><span class="impp-size-dim">' + esc(p.size) + '</span></button>';
             }).join('');
         }
-        var ref = photoRef();
-        var assets = { photo: ref && S.photoImgId === ref.id ? S.photoImg : null, badge: S.badgeImg };
         els.sizesRow.querySelectorAll('.impp-size').forEach(function (b) {
             var k = b.getAttribute('data-product');
             var cv = b.querySelector('canvas');
-            var d = PC.switchProduct(S.doc, k);
-            try { Paint.thumb(cv, d, layoutCtx(d), assets); } catch (e) { /* a thumbnail is a nicety */ }
+            thumbOf(cv, PC.switchProduct(S.doc, k));
         });
+    }
+    function thumbOf(cv, d) {
+        try { Paint.thumb(cv, d, layoutCtx(d), { photo: photoImages(d), badge: S.badgeImg }); } catch (e) { /* a thumbnail is a nicety */ }
     }
     $('impp-sizes-all').addEventListener('click', function () { openTool('size'); });
     els.sizesRow.addEventListener('click', function (ev) {
@@ -771,23 +818,21 @@
 
     // ---- assets: the photo, the badge, the faces, the QR code ----
 
-    var photoSeq = 0;
+    var photoWant = {};
     function photoSync() {
-        var ref = photoRef();
-        if (!ref) { S.photoImg = null; S.photoImgId = 0; return; }
-        if (S.photoImgId === ref.id || S.photoWant === ref.id) return;
-        var id = ref.id, seq = ++photoSeq;
-        S.photoWant = id;
-        ImpFile.loadImage(FILE + id + '.display').catch(function () { return ImpFile.loadImage(FILE + id + '.thumb'); }).then(function (img) {
-            if (seq !== photoSeq) return;
-            S.photoImg = img;
-            S.photoImgId = id;
-            S.photoWant = 0;
-            redraw();
-        }, function () {
-            if (seq !== photoSeq) return;
-            S.photoWant = 0;
-            notice('photo-load', "This photo couldn't be loaded. Check your connection, or choose another photo.", 'warning');
+        S.doc.photos.forEach(function (p) {
+            var id = p.id;
+            if (S.photoImgs[id] || photoWant[id]) return;
+            photoWant[id] = true;
+            ImpFile.loadImage(FILE + id + '.display').catch(function () { return ImpFile.loadImage(FILE + id + '.thumb'); }).then(function (img) {
+                S.photoImgs[id] = img;
+                redraw();
+                if (S.openTool === 'layout') layoutThumbs();
+            }, function () {
+                if (S.doc.photos.some(function (x) { return x.id === id; })) {
+                    notice('photo-load', "This photo couldn't be loaded. Check your connection, or choose another photo.", 'warning');
+                }
+            }).then(function () { delete photoWant[id]; });
         });
     }
 
@@ -935,7 +980,14 @@
         var r = els.canvas.getBoundingClientRect();
         return { x: (ev.clientX - r.left) * view.T.w / r.width, y: (ev.clientY - r.top) * view.T.h / r.height };
     }
-    function photoItem() { return S.L ? (S.L.items || []).filter(function (i) { return i.kind === 'photo'; })[0] || null : null; }
+    function photoItem() { return S.L ? (S.L.items || []).filter(function (i) { return i.kind === 'photo' && i.ref === sel(); })[0] || null : null; }
+    /** The photo at place i is the one to work on. */
+    function selectPhoto(i) {
+        if (i === sel() || !S.doc.photos[i]) return;
+        S.sel = i;
+        redraw();
+        if (S.openTool === 'photo') refreshPanel(true);
+    }
 
     // Pans the photo by a canvas drag; the focus stays where the crop can actually reach.
     function panBy(dxCss, dyCss) {
@@ -945,16 +997,18 @@
         if (!crop) return;
         var perCss = view.T.w / view.cssW;                 // layout px per CSS px
         var dxSrc = -dxCss * perCss * crop.w / it.w, dySrc = -dyCss * perCss * crop.h / it.h;
+        var n = sel();
         change(function (d) {
             var cx = Math.min(Math.max(crop.x + dxSrc, 0), rec.Width - crop.w) + crop.w / 2;
             var cy = Math.min(Math.max(crop.y + dySrc, 0), rec.Height - crop.h) + crop.h / 2;
-            d.photos[0].fx = Math.round(cx / rec.Width * 10000) / 10000;
-            d.photos[0].fy = Math.round(cy / rec.Height * 10000) / 10000;
-        }, 'photo-move');
+            d.photos[n].fx = Math.round(cx / rec.Width * 10000) / 10000;
+            d.photos[n].fy = Math.round(cy / rec.Height * 10000) / 10000;
+        }, 'photo-move' + n);
     }
     function zoomBy(factor) {
         if (!photoRef()) return;
-        change(function (d) { d.photos[0] = PC.zoomPhoto(d.photos[0], factor); }, 'photo-zoom');
+        var n = sel();
+        change(function (d) { d.photos[n] = PC.zoomPhoto(d.photos[n], factor); }, 'photo-zoom' + n);
     }
 
     els.canvas.addEventListener('pointerdown', function (ev) {
@@ -966,7 +1020,9 @@
         if (ids.length === 1) {
             var p = toLayout(ev);
             var it = S.L ? Paint.hit(S.L, p.x, p.y) : null;
-            gesture = { kind: 'pan', onPhoto: !!it && it.kind === 'photo', sx: ev.clientX, sy: ev.clientY, lx: ev.clientX, ly: ev.clientY, t: Date.now(), moved: false };
+            var onPhoto = !!it && it.kind === 'photo' && !it.empty;
+            if (onPhoto) selectPhoto(it.ref);
+            gesture = { kind: 'pan', onPhoto: onPhoto, sx: ev.clientX, sy: ev.clientY, lx: ev.clientX, ly: ev.clientY, t: Date.now(), moved: false };
         } else if (ids.length === 2) {
             var a = pointers[ids[0]], b = pointers[ids[1]];
             gesture = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y) || 1, moved: true };
@@ -977,7 +1033,7 @@
         if (!pointers[ev.pointerId]) {
             if (ev.pointerType === 'mouse' && S.L) {
                 var p = toLayout(ev), it = Paint.hit(S.L, p.x, p.y);
-                els.canvas.style.cursor = !it ? '' : (it.kind === 'photo' ? 'grab' : (it.kind === 'text' && /^text\./.test(it.edit) && it.edit !== 'text.claims' ? 'text' : 'pointer'));
+                els.canvas.style.cursor = !it ? '' : (it.kind === 'photo' && !it.empty ? 'grab' : (it.kind === 'text' && /^text\./.test(it.edit) && it.edit !== 'text.claims' ? 'text' : 'pointer'));
             }
             return;
         }
@@ -1015,8 +1071,9 @@
     els.canvas.addEventListener('wheel', function (ev) {
         if (!S.L || !photoRef()) return;
         var p = toLayout(ev), it = Paint.hit(S.L, p.x, p.y);
-        if (!it || it.kind !== 'photo') return;
+        if (!it || it.kind !== 'photo' || it.empty) return;
         ev.preventDefault();
+        selectPhoto(it.ref);
         var dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
         zoomBy(Math.exp(-dy * 0.0015));
     }, { passive: false });
@@ -1044,7 +1101,7 @@
         if (it.kind === 'badge') { flipBadge(); return; }
         if (it.kind === 'arrow') { openPop('arrow', it); return; }
         if (it.kind === 'qr') { openTool('qr'); return; }
-        if (it.kind === 'photo') { if (!isSheet()) openTool('photo'); return; }
+        if (it.kind === 'photo') { if (it.empty || !isSheet()) openTool('photo'); return; }
         if (it.kind !== 'text') return;
         if (POP_KEYS.indexOf(it.edit) >= 0) openPop(it.edit, it);
         else if (it.edit === 'qr') openTool('qr');
@@ -1323,7 +1380,7 @@
             return;
         }
         if (f === 'orient') { change(function (d) { d.orient = v; var o = PC.layoutsFor(d.product, v, d.job); if (o.indexOf(d.layout) < 0) d.layout = o[0] || d.layout; }, null); return; }
-        if (f === 'layout') { change(function (d) { d.layout = v; d.style.layoutTouched = true; }, null); return; }
+        if (f === 'layout') { setLayout(v); return; }
         if (f === 'style.font' || f === 'style.bodyFont') { change(function (d) { SC.setPath(d, f, v); d.style.fontTouched = true; }, null); return; }
         if (f === 'style.badge.mark') { change(function (d) { d.style.badge.mark = v; d.style.badge.markTouched = true; }, null); return; }
         if (f === 'style.fill.mode') { setFillMode(v); return; }
@@ -1337,7 +1394,7 @@
             return;
         }
         if (f === 'style.look.brightness' || f === 'style.look.contrast') { change(function (d) { SC.setPath(d, f, Number(v) / 100); }, key); return; }
-        if (f === 'photo.zoom') { change(function (d) { if (d.photos[0]) d.photos[0].zoom = Number(v) / 100; }, key); return; }
+        if (f === 'photo.zoom') { change(function (d) { if (d.photos[sel()]) d.photos[sel()].zoom = Number(v) / 100; }, key + sel()); return; }
         if (f === 'tagline.pick') {
             if (v === TAGLINE_OWN) { S.taglineOwn = true; refreshPanel(); return; }
             S.taglineOwn = false;
@@ -1419,6 +1476,7 @@
         if (!p || !b) return;
         S.openTool = name;
         renderPanel(name);
+        redraw();   // the ring round the photo being worked on
         p.hidden = false;
         b.setAttribute('aria-expanded', 'true');
         if (!isSheet()) {
@@ -1441,6 +1499,7 @@
         if (!S.openTool) return;
         var name = S.openTool;
         S.openTool = '';
+        redraw();
         S.colorLive = null;
         var p = $('impp-p-' + name), b = $('impp-t-' + name);
         unmountPickers(panelBody(name));
@@ -1509,6 +1568,7 @@
         body.innerHTML = (PANELS[name] || function () { return ''; })();
         mountPickers(body);
         if (name === 'qr') syncQrPanel();
+        if (name === 'layout') layoutThumbs();
     }
 
     function productChoices() {
@@ -1561,6 +1621,55 @@
             + '" aria-pressed="' + (S.doc.style.fill.stops[0] === hex ? 'true' : 'false') + '" style="background:' + esc(hex) + '"></button>';
     }
 
+    function zoomField(ref) {
+        return '<div class="impp-field"><label class="imp-label" for="impp-zoom">Zoom</label>'
+            + '<input type="range" id="impp-zoom" class="impp-range" min="100" max="400" step="5" data-f="photo.zoom" value="' + Math.round(ref.zoom * 100) + '"></div>';
+    }
+    // Each layout as a picture of this flyer.
+    function layoutCards(legend, keys) {
+        return '<fieldset class="imp-fieldset impp-choices"><legend class="imp-label">' + esc(legend) + '</legend><div class="impp-lays">'
+            + keys.map(function (k) {
+                return '<label class="impp-lay"><input type="radio" class="rp-sr-only" name="impp-layout" data-f="layout" value="' + k + '"' + (k === S.doc.layout ? ' checked' : '') + '>'
+                    + '<canvas width="150" height="150" data-lay="' + k + '" aria-hidden="true"></canvas><span>' + esc(PC.LAYOUTS[k].label) + '</span></label>';
+            }).join('') + '</div></fieldset>';
+    }
+    function layoutThumbs() {
+        var body = panelBody('layout');
+        if (!body) return;
+        body.querySelectorAll('canvas[data-lay]').forEach(function (cv) {
+            var d = clone(S.doc);
+            d.layout = cv.getAttribute('data-lay');
+            if (PC.isMulti(d.layout)) d.photos = d.photos.concat(S.spare);
+            thumbOf(cv, PC.normalizeDoc(d));
+        });
+    }
+    // The Photo tool on a layout with several: a numbered picture for each, and
+    // the controls for the one being worked on.
+    function photosPanel() {
+        var ps = S.doc.photos, at = sel(), ref = photoRef(), h = '<div class="impp-places" role="group" aria-label="Photos on this flyer">';
+        ps.forEach(function (p, i) {
+            var rec = S.photos[p.id] || {};
+            h += '<button type="button" class="impp-place" data-act="photo-sel" data-ref="' + i + '" aria-pressed="' + (i === at ? 'true' : 'false') + '" aria-label="' + esc('Photo ' + (i + 1) + (rec.Title ? ': ' + rec.Title : '')) + '">'
+                + '<img src="' + esc(rec.Thumb || (FILE + p.id + '.thumb')) + '" alt=""><span class="impp-num" aria-hidden="true">' + (i + 1) + '</span></button>';
+        });
+        if (ps.length < maxPhotos()) h += '<button type="button" class="impp-place impp-place-add" data-act="photo-add"><i class="fas fa-plus" aria-hidden="true"></i><span>Add</span></button>';
+        h += '</div>';
+        if (ref) {
+            h += '<p class="impp-group-h">Photo ' + (at + 1) + '</p>' + zoomField(ref) + '<div class="imp-pop-actions">'
+                + act('photo-centre', 'crosshairs', 'Centre on the subject')
+                + (at ? act('photo-first', 'arrow-up-wide-short', 'Put first') : '')
+                + act('photo-out', 'xmark', 'Take out') + '</div>';
+        } else h += '<p class="imp-hint">Choose 2 to ' + maxPhotos() + ' photos' + (isSheet() ? '' : ' from the strip') + '. Only photos from the library can go on a flyer.</p>';
+        var recs = ps.map(function (p) { return S.photos[p.id]; }).filter(Boolean);
+        var must = PC.creditsFor(recs, null), all = PC.creditsFor(recs, { credit: { show: true } });
+        if (must) h += '<p class="impp-credit-lock"><i class="fas fa-lock" aria-hidden="true"></i><span>' + (recs.length > 1 ? 'These photos need credit' : 'The photographer asked for credit') + ', so every flyer shows "' + esc(must) + '".</span></p>';
+        if (all !== must) h += checkField('credit.show', 'Show "' + all + '"', S.doc.credit.show);
+        return h;
+        function act(a, icon, text) {
+            return '<button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" data-act="' + a + '"><i class="fas fa-' + icon + '" aria-hidden="true"></i>' + text + '</button>';
+        }
+    }
+
     var PANELS = {
         size: function () {
             var fam = familyOf(S.doc.product);
@@ -1572,8 +1681,10 @@
         },
         layout: function () {
             var offered = PC.layoutsFor(S.doc.product, S.doc.orient, S.doc.job);
-            var h = choiceList('layout', 'Layout', offered.map(function (k) { return [k, PC.LAYOUTS[k].label]; }), S.doc.layout);
-            if (PC.LAYOUTS[S.doc.layout] && PC.LAYOUTS[S.doc.layout].photo && S.doc.photos.length) {
+            var several = offered.filter(PC.isMulti);
+            var h = !several.length ? layoutCards('Layout', offered)
+                : layoutCards('One photo, or none', offered.filter(function (k) { return !PC.isMulti(k); })) + layoutCards('Several photos', several);
+            if (PC.LAYOUTS[S.doc.layout].share && S.doc.photos.length && (S.doc.orient === 'portrait' || S.doc.layout === 'photo_ends')) {
                 h += segField('style.hero', 'Photo share', [['S', 'Smaller'], ['M', 'Medium'], ['L', 'Larger']], S.doc.style.hero);
             }
             h += '<div class="impp-field"><label class="imp-label" for="impp-title-scale">Title size</label>'
@@ -1630,15 +1741,18 @@
         },
         photo: function () {
             var rec = photoRec(), ref = photoRef();
+            if (multi()) return photosPanel();
             if (!rec || !ref) return '<p class="imp-hint">Choose a photo' + (isSheet() ? ' first' : ' from the strip') + '. Only photos from the library can go on a flyer.</p>';
-            var h = '<div class="impp-field"><label class="imp-label" for="impp-zoom">Zoom</label>'
-                + '<input type="range" id="impp-zoom" class="impp-range" min="100" max="400" step="5" data-f="photo.zoom" value="' + Math.round(ref.zoom * 100) + '"></div>';
+            var h = zoomField(ref);
             h += '<div class="imp-pop-actions"><button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" data-act="photo-centre"><i class="fas fa-crosshairs" aria-hidden="true"></i>Centre on the subject</button>'
                 + '<button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" data-act="photo-none"><i class="fas fa-ban" aria-hidden="true"></i>No photo</button></div>';
             if (rec.CreditRequired) {
                 h += '<p class="impp-credit-lock"><i class="fas fa-lock" aria-hidden="true"></i><span>The photographer asked for credit, so every flyer shows "' + esc(Core.creditLine(rec.Credit)) + '".</span></p>';
             } else if (rec.Credit) {
                 h += checkField('credit.show', 'Show "' + Core.creditLine(rec.Credit) + '"', S.doc.credit.show);
+            }
+            if (PC.layoutsFor(S.doc.product, S.doc.orient, S.doc.job).some(PC.isMulti)) {
+                h += '<button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" data-act="photo-several"><i class="fas fa-table-cells-large" aria-hidden="true"></i>Use several photos</button>';
             }
             return h;
         },
@@ -1797,7 +1911,7 @@
             size: PC.PRODUCTS[d.product].label,
             layout: (PC.LAYOUTS[d.layout] || {}).label || '',
             details: '',
-            photo: photoRec() ? photoRec().Title || 'Library photo' : 'None',
+            photo: d.photos.length > 1 ? d.photos.length + ' photos' : photoRec() ? photoRec().Title || 'Library photo' : 'None',
             style: '',
             qr: (S.scans > 0 && S.design.id ? scansText() : '') || QR_LABELS[d.qr.kind] || ''
         };
@@ -1876,11 +1990,24 @@
     document.addEventListener('pointerdown', endColorLive, true);
     document.addEventListener('keydown', endColorLive, true);
     actions['photo-centre'] = function () {
-        var rec = photoRec();
+        var rec = photoRec(), n = sel();
         if (!rec) return;
-        change(function (d) { d.photos[0].fx = rec.FocalX; d.photos[0].fy = rec.FocalY; d.photos[0].zoom = 1; }, null);
+        change(function (d) { d.photos[n].fx = rec.FocalX; d.photos[n].fy = rec.FocalY; d.photos[n].zoom = 1; }, null);
     };
     actions['photo-none'] = function () { choosePhoto(0); };
+    actions['photo-several'] = function () { setLayout('photo_grid'); phone.photos('pick'); };
+    actions['photo-sel'] = function (b) { selectPhoto(int(b.getAttribute('data-ref'))); };
+    actions['photo-add'] = function () {
+        if (phone.on()) { phone.photos('pick'); return; }
+        var free = els.stripList.querySelector('.impp-tile[data-photo][aria-pressed="false"]:not([data-photo="0"])');
+        if (free) free.focus();
+        status('Pick a photo from the strip.');
+    };
+    actions['photo-first'] = function () {
+        var n = sel();
+        change(function (d) { d.photos.unshift(d.photos.splice(n, 1)[0]); S.sel = 0; }, null);
+    };
+    actions['photo-out'] = function () { takeOut(sel()); };
     actions['badge-small'] = function () { change(function (d) { d.style.badge.size = 'S'; }, null); };
     actions['park-fill'] = function () { loadPark(true); };
 
@@ -1889,8 +2016,10 @@
     var strip = { q: '', page: 0, total: 0, rows: [], loading: false, seq: 0, timer: 0 };
     var FIT_LABELS = { sharp: 'Sharp', fine: 'Fine', soft: 'Blurry', small: 'Too small' };
 
+    // The place the next photo goes in: the last one shown.
     function stripSlot() {
-        if (S.L && S.L.photoRect) return { w: S.L.photoRect.w, h: S.L.photoRect.h, cls: S.L.cls };
+        var it = S.L ? S.L.items.filter(function (i) { return i.kind === 'photo'; }).pop() : null;
+        if (it) return { w: it.w, h: it.h, cls: S.L.cls };
         var g = geom();
         return { w: g.trim.w, h: g.trim.h * 0.6, cls: g.cls };
     }
@@ -1923,16 +2052,20 @@
     }
     function renderStrip() {
         var slot = stripSlot();
-        var cur = photoRef() ? photoRef().id : 0;
+        var on = S.doc.photos.map(function (p) { return p.id; }), several = multi();
         var rows = visibleRows();
-        var h = '<div class="impp-tile-cell" role="listitem"><button type="button" class="imp-strip-item impp-tile impp-tile-none" data-photo="0" aria-pressed="' + (cur ? 'false' : 'true') + '">'
+        els.stripPick.hidden = !several;
+        if (several) els.stripPick.textContent = 'Tap 2 to ' + maxPhotos() + ' photos. ' + (on.length ? on.length + ' chosen.' : 'None chosen yet.');
+        var h = '<div class="impp-tile-cell" role="listitem"><button type="button" class="imp-strip-item impp-tile impp-tile-none" data-photo="0" aria-pressed="' + (on.length ? 'false' : 'true') + '">'
             + '<i class="fas fa-ban" aria-hidden="true"></i><span>No photo</span></button></div>';
         h += rows.map(function (rec) {
             var band = PC.photoFitness(rec, slot, slot.cls);
-            var label = (rec.Title || 'Photo') + ', ' + FIT_LABELS[band].toLowerCase() + ' at this size';
-            return '<div class="impp-tile-cell" role="listitem"><button type="button" class="imp-strip-item impp-tile" data-photo="' + rec.PhotoId + '" aria-pressed="' + (cur === rec.PhotoId ? 'true' : 'false') + '"'
+            var at = on.indexOf(rec.PhotoId) + 1;
+            var label = (several && at ? 'Photo ' + at + ': ' : '') + (rec.Title || 'Photo') + ', ' + FIT_LABELS[band].toLowerCase() + ' at this size';
+            return '<div class="impp-tile-cell" role="listitem"><button type="button" class="imp-strip-item impp-tile" data-photo="' + rec.PhotoId + '" aria-pressed="' + (at ? 'true' : 'false') + '"'
                 + ' aria-label="' + esc(label) + '" data-tip="' + esc(label) + '">'
                 + '<img src="' + esc(rec.Thumb || (FILE + rec.PhotoId + '.thumb')) + '" alt="" loading="lazy">'
+                + (several && at ? '<span class="impp-num" aria-hidden="true">' + at + '</span>' : '')
                 + '<span class="impp-fit" data-band="' + esc(band) + '">' + esc(FIT_LABELS[band]) + '</span></button></div>';
         }).join('');
         if (!strip.loading && strip.rows.length < strip.total) h += '<button type="button" class="imp-btn imp-btn-secondary imp-btn-sm impp-more" data-more="1">More photos</button>';
@@ -1957,19 +2090,56 @@
     els.fitOnly.addEventListener('change', function () { renderStrip(); if (els.fitOnly.checked) loadPhotos(false); });
 
     function layoutFor(d, withPhoto) {
-        if (d.style.layoutTouched && !(withPhoto && !PC.LAYOUTS[d.layout].photo)) return d.layout;
+        if (d.style.layoutTouched && (withPhoto || !PC.isMulti(d.layout)) && !(withPhoto && !PC.LAYOUTS[d.layout].photo)) return d.layout;
         var offered = PC.layoutsFor(d.product, d.orient, d.job);
         var want = PC.JOBS[d.job].layouts[withPhoto ? 0 : 1];
         return offered.indexOf(want) >= 0 ? want : d.layout;
     }
+    /** Another layout. Photos a smaller one leaves out come back with the next that holds them. */
+    function setLayout(k) {
+        var had = S.doc.photos;
+        change(function (d) {
+            d.layout = k;
+            d.style.layoutTouched = true;
+            if (PC.isMulti(k)) d.photos = d.photos.concat(S.spare.filter(function (p) { return S.photos[p.id]; }));   // each once, no more than fit
+        }, null);
+        var kept = S.doc.photos.map(function (p) { return p.id; });
+        S.spare = had.concat(S.spare).filter(function (p) {
+            if (kept.indexOf(p.id) >= 0) return false;
+            kept.push(p.id);
+            return true;
+        });
+        if (PC.isMulti(k) && S.doc.photos.length < 2) status('This layout holds 2 to ' + maxPhotos() + ' photos. Add them under Photo.');
+    }
+    function takeOut(i) {
+        S.sel = Math.max(0, i - 1);
+        change(function (d) { d.photos.splice(i, 1); }, null);
+        renderStrip();
+    }
+    // Several photos: a tap adds one, or takes out one that is on. On a full
+    // flyer the new one takes the place of the photo being worked on.
+    function togglePhoto(id, rec) {
+        var at = S.doc.photos.map(function (p) { return p.id; }).indexOf(id);
+        S.spare = [];
+        if (at >= 0) { takeOut(at); status('Took out photo ' + (at + 1) + '.'); return; }
+        var full = S.doc.photos.length >= maxPhotos(), n = full ? sel() : S.doc.photos.length;
+        S.sel = n;
+        change(function (d) { d.photos[n] = { id: id, fx: rec.FocalX, fy: rec.FocalY, zoom: 1 }; }, null);
+        status((full ? 'This layout holds ' + maxPhotos() + ' photos, so this one took the place of photo ' + (n + 1) + '. Undo puts it back.' : 'Added photo ' + (n + 1) + '.')
+            + (rec.CreditRequired ? ' It needs credit, so the flyer names ' + rec.Credit + '.' : ''));
+        renderStrip();
+    }
     function choosePhoto(id) {
         clearNotice('photo-load');
         if (!id) {
+            S.spare = [];
             change(function (d) { d.photos = []; d.layout = layoutFor(d, false); }, null);
         } else {
             var rec = S.photos[id] || strip.rows.filter(function (x) { return x.PhotoId === id; })[0];
             if (!rec) return;
             S.photos[id] = rec;
+            if (multi()) { togglePhoto(id, rec); return; }
+            S.spare = [];
             change(function (d) {
                 d.photos = [{ slot: 'hero', id: id, fx: rec.FocalX, fy: rec.FocalY, zoom: 1 }];
                 d.layout = layoutFor(d, true);
@@ -2050,7 +2220,7 @@
 
     function stripSync() {
         var s = stripSlot();
-        var sig = Math.round(s.w) + 'x' + Math.round(s.h) + s.cls + '|' + (photoRef() ? photoRef().id : 0);
+        var sig = Math.round(s.w) + 'x' + Math.round(s.h) + s.cls + '|' + S.doc.layout + '|' + S.doc.photos.map(function (p) { return p.id; }).join(',');
         if (sig === strip.sig) return;
         strip.sig = sig;
         renderStrip();
@@ -2364,6 +2534,8 @@
     var dirtyRegistered = false;
     function enterStudio(doc, design) {
         S.doc = PC.normalizeDoc(doc);
+        S.sel = 0;
+        S.spare = [];
         S.design = design || { id: 0, name: '', rev: 0, templateSourceId: 0 };
         forgetLinks();
         S.startJson = S.savedJson = JSON.stringify(S.doc);
@@ -3124,10 +3296,10 @@
     function matchingPost() {
         var H = root.ImpHandoff;
         if (!S.doc) return;
-        var ref = photoRef(), rec = photoRec();
+        var lead = S.doc.photos[0], rec = lead ? S.photos[lead.id] : null;   // a post has one photo: the first
         var h = PC.toHandoff(S.doc, rec);
         h.scope = SCOPE;
-        if (!ref || !rec) h.photoId = 0;   // none, or one that is gone
+        if (!rec) h.photoId = 0;   // none, or one that is gone
         var url = imageUrl({ photo: h.photoId || '', event: h.eventId || '', from: 'print' });
         if (!url) return;
         var asked = typeof Shell.confirmLeave === 'function' ? Shell.confirmLeave() : Promise.resolve(true);

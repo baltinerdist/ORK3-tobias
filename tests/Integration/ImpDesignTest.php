@@ -330,6 +330,25 @@ final class ImpDesignTest extends TestCase
         $this->assertNotContains($photo, array_keys($this->designAs($this->memberY)->get($id, $this->K, $this->Y)['Photos']));
     }
 
+    public function testAFlyerWithSeveralPhotosKeepsTheOthersWhenOneIsTakenDown(): void
+    {
+        $ids = [];
+        for ($i = 0; $i < 3; $i++) {
+            $ids[] = $this->makePhoto($this->K, $this->Y, $this->memberY);
+        }
+        $slots = ['hero', 'photo2', 'photo3'];
+        $doc = $this->docWith(null, [
+            'layout' => 'photo_grid',
+            'photos' => array_map(fn ($id, $slot) => ['slot' => $slot, 'id' => $id, 'fx' => 0.5, 'fy' => 0.5, 'zoom' => 1], $ids, $slots),
+        ]);
+        $id = $this->newDesign($this->memberY, $this->K, $this->Y, 'Photo grid', $doc);
+        $this->assertSame(3, $this->designPhotoRows($id), 'a takedown of any of them finds this design');
+        $this->hidePhoto($ids[1]);
+        $r = $this->designAs($this->memberY)->get($id, $this->K, $this->Y);
+        $this->assertSame([$ids[1]], $r['Dropped']);
+        $this->assertSame([$ids[0], $ids[2]], array_keys($r['Photos']));
+    }
+
     public function testSaveDropsAPhotoOfAnotherScope(): void
     {
         $zPhoto = $this->makePhoto($this->K, $this->Z, $this->memberZ);

@@ -41,11 +41,31 @@ the details and code on white below. On a photo, the color fades in under the wo
 readable. Words grow to fill the page. A **pocket card** prints only the title, the day and time,
 and the code.
 
+### Flyers with several photos
+
+Under **Layout**, the **Several photos** row shows your flyer in four ways. Each changes shape to
+fit the number of photos you give it:
+
+- **Poster, side by side**: the poster, with 2 or 3 photos across the top.
+- **Photo grid**: 2 to 4 photos of about the same size.
+- **One big, more small**: a large photo with up to 3 small ones.
+- **Photos around the words**: 2 to 4 photos above and below the words, or on both sides of a wide flyer.
+
+Tap photos to add them, and tap one again to take it out. The numbers show their order; the first
+photo gets the largest place. When the flyer is full, the next photo you tap takes the place of
+the one you are working on. Tap a photo on the flyer to work on it, then drag, pinch or zoom it.
+Under **Photo** you can also **Put first** or **Take out**.
+
+An empty place says **Add a photo** and stops the download until it is filled. If you try a layout
+for one photo, the others come back when you return to one that holds several. A pocket card holds
+one photo.
+
 ## Photos and sharpness
 
 Each photo in the picker has a badge for the size you chose: **Sharp**, **Fine**, **Soft** or
 **Too small**. Under the preview a live line says how sharp the photo will print, from **Sharp**
-through **Fine from a step back** and **Soft up close** to **Too small**. Tick
+through **Fine from a step back** and **Soft up close** to **Too small**. With several photos it
+names the least sharp one. Tick
 **Only photos sharp enough for this size** to hide photos that would print blurry.
 
 A small heraldry image gets a note saying how large it prints sharp.
@@ -106,7 +126,7 @@ email, and, where they are turned on:
 
 - **Attach to plan**: puts the PDF on a Planner item.
 - **Share on our Downloads page**: saves the PDF in your Press Kit for the team, players or the press.
-- **Make the matching post**: starts a social post with the same photo and words.
+- **Make the matching post**: starts a social post with the same photo (the first, if there are several) and words.
 
 ## Saving and reusing
 
@@ -139,7 +159,8 @@ designs. Officers (and ORK admins) also can:
 heraldry and your Brand logos can go on a flyer; there is no other image upload.
 
 **The credit rule.** When a photo needs credit, the flyer always prints the photographer's
-credit as `Photo: {credit}`, for example `Photo: @JennaPhotos`. You can restyle around it but you
+credit as `Photo: {credit}`, for example `Photo: @JennaPhotos`. With several photos it names each
+photographer once: `Photos: @JennaPhotos, @SamShoots`. You can restyle around it but you
 can't turn it off, and if the paper is too small to carry it, the check list blocks the download
 until you pick a larger size or another photo. When credit isn't required it is a switch. The
 credit also goes into the PDF's file details.

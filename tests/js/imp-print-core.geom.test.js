@@ -126,8 +126,8 @@ test('table and site sign layouts are landscape only', () => {
   assert.deepEqual(P.LAYOUTS.site_sign.orients, ['landscape']);
   assert.deepEqual(P.layoutsFor('letter', 'portrait', 'table_sign'), []);
   assert.deepEqual(P.layoutsFor('letter', 'landscape', 'table_sign'), ['table_sign']);
-  assert.deepEqual(P.layoutsFor('quarter_letter', 'portrait', 'event_handbill'), ['poster', 'photo_hero', 'event_card', 'type_only']);
-  assert.ok(!P.layoutsFor('card_us', 'landscape', 'recruit').includes('poster'));
+  assert.deepEqual(P.layoutsFor('quarter_letter', 'portrait', 'event_handbill'), ['poster', 'photo_hero', 'event_card', 'poster_row', 'photo_grid', 'photo_strip', 'photo_ends', 'type_only']);
+  assert.deepEqual(P.layoutsFor('card_us', 'landscape', 'recruit'), ['photo_hero', 'event_card', 'type_only'], 'a pocket card holds one photo');
   assert.deepEqual(P.layoutsFor('quarter_letter', 'landscape', 'event_handbill'), []);
 });
 
@@ -230,7 +230,7 @@ test('regions without a photo are one flat rectangle', () => {
   const g = P.pageGeom('letter', 'portrait');
   for (const mode of ['home', 'shop']) {
     const vp = P.viewport(g, mode);
-    const rs = P.regions({ photoRect: null, items: [] }, vp);
+    const rs = P.regions({ photoRects: [], items: [] }, vp);
     assert.deepEqual(rs, [{ kind: 'flat', x: 0, y: 0, w: vp.pxW, h: vp.pxH }]);
   }
 });
@@ -248,7 +248,7 @@ test('regions cover the viewport exactly with no overlap: photo top, photo left,
     for (const mode of ['home', 'shop']) {
       const vp = P.viewport(g, mode);
       for (const pr of rects) {
-        const rs = P.regions({ photoRect: pr }, vp);
+        const rs = P.regions({ photoRects: [pr] }, vp);
         regionsOk(rs, vp);
         assert.equal(rs.filter(r => r.kind === 'jpeg').length, 1);
         assert.ok(rs.length <= 5);
@@ -260,12 +260,12 @@ test('regions cover the viewport exactly with no overlap: photo top, photo left,
 test('a photo rectangle outside the viewport gives no jpeg region', () => {
   const g = P.pageGeom('letter', 'portrait');
   const vp = P.viewport(g, 'home');
-  const rs = P.regions({ photoRect: { x: -200, y: -200, w: 100, h: 100 } }, vp);
+  const rs = P.regions({ photoRects: [{ x: -200, y: -200, w: 100, h: 100 }] }, vp);
   assert.deepEqual(rs.map(r => r.kind), ['flat']);
   regionsOk(rs, vp);
 });
 
-test('regions fall back to the photo item when photoRect is absent', () => {
+test('regions fall back to the photo item when photoRects is absent', () => {
   const g = P.pageGeom('letter', 'portrait');
   const vp = P.viewport(g, 'home');
   const rs = P.regions({ items: [{ kind: 'fill', x: 0, y: 0, w: 2550, h: 3300 }, { kind: 'photo', x: 0, y: 0, w: 2550, h: 1650, ref: 0 }] }, vp);

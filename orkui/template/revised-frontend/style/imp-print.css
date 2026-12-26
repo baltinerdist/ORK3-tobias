@@ -433,6 +433,24 @@ html[data-theme="dark"] .impp-canvas { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5),
 .impp-fit[data-band="soft"] { background: var(--ork-badge-orange-bg); color: var(--ork-badge-orange-text); }
 .impp-fit[data-band="small"] { background: var(--ork-badge-red-bg); color: var(--ork-badge-red-text); }
 .impp-more { width: 100%; }
+/* A photo's place on a flyer with several: on the strip, and in the Photo tool. */
+.impp-num {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    min-width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    border: 2px solid #ffffff;
+    background: #1d4ed8;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 22px;
+    text-align: center;
+}
+.impp-strip-pick { margin: 0; font-size: 13px; font-weight: 600; color: var(--ork-text); }
+.impp-strip-pick[hidden] { display: none; }
 .impp-upload-link {
     display: inline-flex;
     align-items: center;
@@ -482,6 +500,32 @@ html[data-theme="dark"] .impp-canvas { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5),
 .impp-choice:hover { background: var(--ork-surface-hover); }
 .impp-choice input { width: 18px; height: 18px; margin: 0; flex: 0 0 auto; accent-color: var(--imp-btn-bg); }
 .impp-choice input:focus-visible { outline: 2px solid var(--imp-focus); outline-offset: 2px; }
+.impp-lays { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.impp-lay {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 4px;
+    border: 1px solid var(--rp-border-strong);
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    color: var(--ork-text);
+    cursor: pointer;
+}
+.impp-lay:hover { background: var(--ork-surface-hover); }
+.impp-lay:has(input:checked) { border-color: var(--imp-focus); box-shadow: 0 0 0 1px var(--imp-focus); }
+.impp-lay:has(input:focus-visible) { outline: 2px solid var(--imp-focus); outline-offset: 2px; }
+.impp-lay canvas { width: 75px; height: 75px; }
+.impp-places { display: flex; flex-wrap: wrap; gap: 8px; }
+.impp-place { position: relative; width: 64px; height: 64px; padding: 0; border: 2px solid var(--rp-border-strong); border-radius: 8px; overflow: hidden; background: var(--imp-tile-bg); cursor: pointer; }
+.impp-place img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.impp-place[aria-pressed="true"] { border-color: var(--imp-focus); box-shadow: 0 0 0 1px var(--imp-focus); }
+.impp-place:focus-visible { outline: 2px solid var(--imp-focus); outline-offset: 2px; }
+.impp-place-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-style: dashed; color: var(--ork-text-secondary); font-size: 12px; font-weight: 600; }
 .impp-range { width: 100%; min-height: var(--imp-ctl); accent-color: var(--imp-btn-bg); }
 .impp-color {
     width: 64px;
@@ -743,13 +787,14 @@ html[data-theme="dark"] .impp-dl .impp-dl-done-h {
     .impp-strip {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas: "search fit" "list up" "note note";
+        grid-template-areas: "search fit" "pick pick" "list up" "note note";
         align-items: center;
         gap: 6px 8px;
         padding: 8px;
     }
     .impp-strip > .imp-strip-search { grid-area: search; min-width: 0; }
     .impp-strip > .impp-fit-only { grid-area: fit; white-space: nowrap; }
+    .impp-strip > .impp-strip-pick { grid-area: pick; }
     .impp-strip > .imp-strip-list { grid-area: list; grid-auto-columns: 64px; min-width: 0; }
     .impp-strip > .imp-strip-note { grid-area: note; }
     .impp-strip .imp-strip-list .imp-strip-item { width: 64px; aspect-ratio: 1; }

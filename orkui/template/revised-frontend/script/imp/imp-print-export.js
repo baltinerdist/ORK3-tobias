@@ -6,11 +6,11 @@
  *       Re-reads every placed photo (ImpAjax/photo): a photo that is not
  *       active, or that the scope may no longer post, rejects with PHOTO_GONE
  *       (error.gone = [ids]). The credit comes from this reply, so a
- *       correction reaches an open studio. Fetches the master (no-store) and
- *       decodes it bounded, loads both faces and Open Sans, makes sure the
- *       badge and the QR matrix are in hand, lays the doc out and runs the
- *       preflight: any `block` rejects with its message. There is no way to
- *       a file that does not pass through here.
+ *       correction reaches an open studio. Loads both faces and Open Sans,
+ *       makes sure the badge and the QR matrix are in hand, lays the doc out
+ *       and runs the preflight: any `block` rejects with its message. Then
+ *       fetches the masters (no-store) and decodes them bounded. There is no
+ *       way to a file that does not pass through here.
  *       ctx: {scope, api (ImpApi), fileUrl(id, size), level, wordmark,
  *             badgeImg, badgeFile, badgeState, fetchQr() -> Promise<reply>,
  *             eventChanges, today, group, title, designId, fonts (ImpFonts)}
@@ -27,7 +27,7 @@
  *       onProgress({done, total, text}): strips done over strips total.
  *   exported(file, extra)   ImpShell.emit('export', {module: 'print', ...})
  *       for a file the person received (downloaded or shared).
- *   release(job)            frees the decoded master.
+ *   release(job)            frees the decoded masters.
  *
  * Pure (node-tested in tests/js/imp-print-export.test.js):
  *   planPdf(L, {mode, nup, cropMarks}) -> {mode, nup, cropMarks, marks,
@@ -298,7 +298,7 @@
         var J = P.JOBS[d.job];
         var words = job.L ? P.words(job.L) : [];
         var credits = Array.isArray(job.credits) ? job.credits.filter(Boolean)
-            : placedRefs(job).map(function (r) { return P.creditFor(photoMapOf(job)[r.id], d); }).filter(function (c, i, a) { return c && a.indexOf(c) === i; });
+            : [P.creditsFor(placedRefs(job).map(function (r) { return photoMapOf(job)[r.id]; }), d)].filter(Boolean);
         // The credit is first; the words on the piece repeat it, so it is not listed twice.
         words = words.filter(function (w) { return credits.indexOf(w) < 0; });
         var required = requiredCredits(job);
@@ -374,18 +374,18 @@
         };
     }
 
-    function decodeMaster(blob, rec) {
+    function decodeMaster(blob, rec, edge) {
         if (!/^image\//i.test(blob.type || 'image/')) return Promise.reject(userError(PHOTO_GONE));
-        return root.ImpFile.decodeBounded(blob, rec.Width, rec.Height).catch(function () { throw userError(TOO_LARGE); });
+        return root.ImpFile.decodeBounded(blob, rec.Width, rec.Height, edge).catch(function () { throw userError(TOO_LARGE); });
     }
-    function loadMaster(ctx, id, rec) {
+    function loadMaster(ctx, id, rec, edge) {
         var url = ctx.fileUrl(id, 'master');
         return fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
             if (!r.ok) throw userError(PHOTO_GONE, { gone: [id] });
             return r.blob();
         }, function () {
             throw userError(RETRY);
-        }).then(function (blob) { return decodeMaster(blob, rec); });
+        }).then(function (blob) { return decodeMaster(blob, rec, edge); });
     }
     function loadFonts(d, ctx) {
         var F = ctx.fonts;
@@ -399,8 +399,36 @@
     }
 
     function release(job) {
-        if (job && job.master && typeof job.master.close === 'function') { try { job.master.close(); } catch (e) { /* already closed */ } }
-        if (job) job.master = null;
+        if (!job) return;
+        (job.masters || []).forEach(function (m) {
+            if (m && typeof m.close === 'function') { try { m.close(); } catch (e) { /* already closed */ } }
+        });
+        job.masters = [];
+    }
+    // The masters of the placed photos, by ref, one at a time. Several are
+    // decoded no larger than they print, so four big files fit in a phone's memory.
+    function loadMasters(job, ctx) {
+        var P = pc(), refs = job.doc.photos;
+        return job.L.items.filter(function (it) { return it.kind === 'photo'; }).reduce(function (p, it) {
+            return p.then(function () {
+                var ref = refs[it.ref], rec = job.photos[ref.id], edge = 0;
+                if (refs.length > 1) {
+                    var crop = P.photoCrop(rec, ref, { w: it.w, h: it.h });
+                    if (crop) edge = Math.ceil(Math.max(rec.Width, rec.Height) * Math.min(1, it.w / crop.w));
+                }
+                return loadMaster(ctx, ref.id, rec, edge).then(function (m) { job.masters[it.ref] = m; });
+            });
+        }, Promise.resolve());
+    }
+    // What a screen reader hears for the piece: every placed photo, then the words.
+    function altOf(placed, words) {
+        var one = placed[0] || {}, tags = [];
+        placed.forEach(function (p) { (p.Tags || []).forEach(function (t) { if (tags.indexOf(t) < 0) tags.push(t); }); });
+        var about = placed.map(function (p) { return (str(p.Description).trim() || str(p.Title).trim()).replace(/[.\s]+$/, ''); }).filter(Boolean);
+        return core().altText({
+            description: placed.length > 1 ? placed.length + ' photos' + (about.length ? ': ' + about.join('; ') : '') : one.Description,
+            photoTitle: one.Title, tags: tags, words: words
+        });
     }
 
     function prepare(doc, ctx) {
@@ -429,18 +457,16 @@
             if (gone.length) throw userError(PHOTO_GONE, { gone: gone, code: 'photo_gone' });
             var photos = {};
             ids.forEach(function (id) { photos[id] = photoRec(fresh[id]); photos[id].PhotoId = id; });
-            var first = d.photos.length ? d.photos[0].id : 0;
 
-            // 2. The master, the faces and the QR matrix.
+            // 2. The faces and the QR matrix.
             return Promise.all([
-                first ? loadMaster(ctx, first, photos[first]) : Promise.resolve(null),
                 loadFonts(d, ctx),
                 loadQr(d, ctx)
             ]).then(function (got) {
-                var master = got[0], badge = ctx.badgeImg || null, qr = got[2];
+                var badge = ctx.badgeImg || null, qr = got[1];
                 var job = {
                     doc: d, json: JSON.stringify(d), photos: photos, fresh: fresh, photoIds: ids,
-                    master: master, masterFor: first,
+                    masters: [],
                     badge: badge,
                     qr: qr,
                     group: str(ctx.group), designId: +ctx.designId || 0
@@ -456,25 +482,22 @@
                         badge: ctx.badgeFile || bdims, badgeState: ctx.badgeState, eventChanges: ctx.eventChanges || []
                     });
                 } catch (e) {
-                    release(job);
                     throw userError(BROKEN);
                 }
                 var gate = canExport(job.findings, fresh);
                 if (!gate.ok) {
-                    release(job);
                     var blk = job.findings.filter(function (f) { return f.level === 'block'; })[0];
                     throw userError(gate.reason, { code: blk ? blk.code : 'blocked', target: blk ? blk.target : '' });
                 }
-                var placed = d.photos.map(function (p) { return photos[p.id]; }).filter(Boolean);
-                job.credits = placed.map(function (r) { return P.creditFor(r, d); }).filter(Boolean)
-                    .filter(function (c, i, a) { return a.indexOf(c) === i; });
-                var lead = placed.filter(function (r) { return P.creditFor(r, d); })[0];
-                job.credit = lead ? lead.Credit : '';
+                var placed = placedRefs(job).map(function (p) { return photos[p.id]; }).filter(Boolean);
+                job.credits = [P.creditsFor(placed, d)].filter(Boolean);
+                job.credit = placed.filter(function (r) { return P.creditFor(r, d); }).map(function (r) { return r.Credit; })
+                    .filter(function (c, i, a) { return a.indexOf(c) === i; }).join(', ');
                 job.title = str(ctx.title).trim();
                 job.words = P.words(job.L);
-                var p0 = placed[0] || {};
-                job.alt = C.altText({ description: p0.Description, photoTitle: p0.Title, tags: p0.Tags || [], words: job.words });
-                return job;
+                job.alt = altOf(placed, job.words);
+                // 4. The photos themselves, at full size.
+                return loadMasters(job, ctx).then(function () { return job; }, function (e) { release(job); throw e; });
             });
         });
     }
@@ -490,11 +513,8 @@
     function paintOpts(job, vp, view, clip, qrMode) {
         var Pt = painter();
         var s = vp.pxW / vp.w;
-        var m = job.master;
-        var mw = m ? (m.naturalWidth || m.width) : 0;
-        var rec = job.photos[job.masterFor];
         return Pt.forDoc(job.doc,
-            { photo: m, photoScale: m && rec && rec.Width ? mw / rec.Width : 1, badge: job.badge },
+            { photo: job.masters, badge: job.badge },
             { scale: s, view: view, clip: clip, qr: qrMode, look: true, guides: false });
     }
     // One strip of a region, painted on the shared canvas (white paper first).
@@ -575,13 +595,14 @@
             });
         }
 
-        // The photo region at quality q; q 0 = pick it from the first strip.
-        function renderPhoto(region, i, q, counting) {
-            var strips = stripsOf(i);
+        // The photo regions at quality q; q 0 = pick it from the first strip.
+        function renderPhotos(q, counting) {
+            var strips = plan.strips.filter(function (s) { return s.kind === 'jpeg'; });
             var jpegPx = strips.reduce(function (a, s) { return a + s.w * s.h; }, 0);
             var parts = [];
             var chosen = q;
             return strips.reduce(function (p, st, k) {
+                var region = plan.regions[st.region];
                 return p.then(function () {
                     paintStrip(job, plan, K, region, st);
                     if (k === 0 && !chosen) {
@@ -593,26 +614,27 @@
                     return encodeJpeg(chosen);
                 }).then(function (bytes) {
                     parts.push({ kind: 'jpeg', bytes: bytes, pxW: region.w, pxH: st.h, x: region.x, y: st.y, w: region.w, h: st.h });
-                    if (counting) { done++; tick('Drawing the photo…'); }
+                    if (counting) { done++; tick(job.doc.photos.length > 1 ? 'Drawing the photos…' : 'Drawing the photo…'); }
                     return yieldUi();
                 });
             }, Promise.resolve()).then(function () { return { parts: parts, q: chosen }; });
         }
 
         tick('Getting the page ready…');
-        var flat = [], photo = null, photoIndex = -1, q = 0;
+        var flat = [], photo = null, q = 0;
+        var hasPhotos = plan.regions.some(function (r) { return r.kind !== 'flat'; });
         return plan.regions.reduce(function (p, r, i) {
-            if (r.kind !== 'flat') { photoIndex = i; return p; }
+            if (r.kind !== 'flat') return p;
             return p.then(function () { return renderFlat(r, i); }).then(function (parts) { flat = flat.concat(parts); });
         }, Promise.resolve()).then(function () {
-            if (photoIndex < 0) return null;
-            return renderPhoto(plan.regions[photoIndex], photoIndex, 0, true).then(function (res) { photo = res.parts; q = res.q; });
+            if (!hasPhotos) return null;
+            return renderPhotos(0, true).then(function (res) { photo = res.parts; q = res.q; });
         }).then(function build() {
             tick('Putting the PDF together…');
             var bytes = assemble(plan, flat.concat(photo || []), info, new Date());
-            if (bytes.length > maxBytes && photoIndex >= 0 && nextQuality(q)) {
+            if (bytes.length > maxBytes && hasPhotos && nextQuality(q)) {
                 q = nextQuality(q);
-                return renderPhoto(plan.regions[photoIndex], photoIndex, q, false).then(function (res) { photo = res.parts; return build(); });
+                return renderPhotos(q, false).then(function (res) { photo = res.parts; return build(); });
             }
             if (bytes.length > maxBytes) {
                 throw userError('This PDF would be ' + Math.ceil(bytes.length / 1e6) + ' MB, more than the ' + Math.round(maxBytes / 1e6) + ' MB this download allows. Choose a smaller size and try again.');
@@ -676,7 +698,7 @@
     /** "For screens": one JPEG 1080 px wide at 0.92, the credit at the screen floor; -> Promise<file>. */
     function screens(job, onProgress) {
         if (!job || !job.doc || !job.layoutCtx) return Promise.reject(userError(BROKEN));
-        var P = pc(), C = core(), Pt = painter();
+        var P = pc(), Pt = painter();
         function tick(done, text) {
             if (typeof onProgress === 'function') { try { onProgress({ done: done, total: 2, text: text }); } catch (e) { /* nicety */ } }
         }
@@ -692,10 +714,8 @@
             cv.height = sc.H;
             c.fillStyle = '#ffffff';
             c.fillRect(0, 0, sc.W, sc.H);
-            var m = job.master, rec = job.photos ? job.photos[job.masterFor] : null;
-            var mw = m ? (m.naturalWidth || m.width) : 0;
             var fd = Pt.forDoc(job.doc,
-                { photo: m, photoScale: m && rec && rec.Width ? mw / rec.Width : 1, badge: job.badge },
+                { photo: job.masters, badge: job.badge },
                 { scale: sc.scale, view: { x: 0, y: 0, w: sc.L.trim.w, h: sc.L.trim.h }, clip: null, qr: 'draw', look: true, guides: false });
             Pt.paint(c, sc.L, fd.assets, fd.opts);
             tick(1, 'Saving the image…');
@@ -707,8 +727,7 @@
             tick(2, 'Done.');
             var info = pdfInfo(job);
             var placed = placedRefs({ doc: job.doc, L: sc.L }).map(function (r) { return job.photos ? job.photos[r.id] : null; }).filter(Boolean);
-            var p0 = placed[0] || {};
-            var alt = C.altText({ description: p0.Description, photoTitle: p0.Title, tags: p0.Tags || [], words: P.words(sc.L) });
+            var alt = altOf(placed, P.words(sc.L));
             return {
                 blob: new Blob([bytes], { type: 'image/jpeg' }), name: fileNameFor(job, 'jpg', 'screens', false), mime: 'image/jpeg', kind: 'jpeg',
                 bytes: bytes.length, product: job.doc.product, mode: 'screens', nup: false, dpi: 0, width: sc.W, height: sc.H,

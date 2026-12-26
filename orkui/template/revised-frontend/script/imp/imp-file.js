@@ -4,9 +4,9 @@
  * imp-print-export.js).
  *
  *   loadImage(url) -> Promise<HTMLImageElement>
- *   decodeBounded(blob, w, h) -> Promise<ImageBitmap|HTMLImageElement>
- *       The picture, no larger than MASTER_EDGE on the long side. w, h: its
- *       full size. Rejects when it won't decode (out of memory, a bad body);
+ *   decodeBounded(blob, w, h, edge) -> Promise<ImageBitmap|HTMLImageElement>
+ *       The picture, no larger than edge (never over MASTER_EDGE, the
+ *       default) on the long side. w, h: its full size. Rejects when it won't decode (out of memory, a bad body);
  *       the caller has the words for that.
  *   blobBytes(blob) -> Promise<Uint8Array>
  *   save(blob, name)   downloads it
@@ -37,7 +37,7 @@
         });
     }
 
-    function decodeBounded(blob, w, h) {
+    function decodeBounded(blob, w, h, edge) {
         if (!root.createImageBitmap) {
             var url = URL.createObjectURL(blob);
             return loadImage(url).then(function (img) { URL.revokeObjectURL(url); return img; }, function (e) {
@@ -47,7 +47,7 @@
         }
         // Callers read the decoded width, so the paint scale always matches.
         var long = Math.max(w, h);
-        var k = long > 0 ? Math.min(1, MASTER_EDGE / long) : 1;
+        var k = long > 0 ? Math.min(1, Math.min(edge || MASTER_EDGE, MASTER_EDGE) / long) : 1;
         var opts = k < 1 ? { resizeWidth: Math.max(1, Math.round(w * k)), resizeHeight: Math.max(1, Math.round(h * k)), resizeQuality: 'high' } : undefined;
         var p;
         try { p = opts ? root.createImageBitmap(blob, opts) : root.createImageBitmap(blob); } catch (e) { p = Promise.reject(e); }
