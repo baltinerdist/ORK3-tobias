@@ -296,6 +296,27 @@ final class DisciplineTest extends TestCase
         ] + ($conduct === null ? [] : ['Cites' => $conduct + ['AuthorityBodies' => ['board']]]));
     }
 
+    public function test_an_indefinite_suspension_saves_whatever_the_database_mode(): void
+    {
+        global $DB;
+        foreach (['', 'STRICT_TRANS_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE'] as $sql) {
+            $DB->Clear();
+            $DB->Execute("SET SESSION sql_mode = '$sql'");
+            try {
+                foreach (['2099-01-01', ''] as $until) {
+                    $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => ['1']], ['SuspendedUntil' => $until, 'Suspension' => '']), "mode '$sql', until '$until'");
+                    $this->assertSame($until, (string) $this->fixture->value('mundane', 'suspended_until', "mundane_id = {$this->player}"));
+                    $this->assertSame($until, $this->history()[0]['PlannedUntil']);
+                }
+                $this->assertNull($this->setSuspension('king', $this->player, null, ['Suspended' => 0]));
+            } finally {
+                $DB->Clear();
+                $DB->Execute("SET SESSION sql_mode = ''");
+                $DB->Clear();
+            }
+        }
+    }
+
     public function test_the_suspension_form_must_cite_the_code_and_edits_keep_or_change_it(): void
     {
         $none = ['ConductItems' => [], 'ConductOther' => ''];

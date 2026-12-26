@@ -2895,7 +2895,6 @@ class Player extends Ork3
                     return $cited;
                 }
             }
-            $this->mundane->suspended = $request['Suspended'];
             if (!$request['Suspended']) {
                 $mid_safe = (int)$this->mundane->mundane_id;
                 $lifted = $this->together(function () use ($mid_safe, $mundane_id): bool {
@@ -2909,27 +2908,42 @@ class Player extends Ork3
                 }
                 Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $request['MundaneId'], $prior_suspension);
                 return;
-            } else {
-                $this->mundane->suspended_by_id = $request['SuspendedById'];
-                $this->mundane->suspended_at = $request['SuspendedAt'];
-                if (isset($request['SuspendedUntil'])) {
-                    $this->mundane->suspended_until = $request['SuspendedUntil'];
-                }
-                if (isset($request['Suspension'])) {
-                    $this->mundane->suspension = $request['Suspension'];
-                }
-                $this->mundane->suspension_propagates = isset($request['SuspensionPropagates']) ? (int)(bool)$request['SuspensionPropagates'] : 1;
+            }
+            // Blank dates are NULL: '' is not a date, and a strict database refuses it. Written
+            // here because Yapo's save() leaves NULLs out, and says nothing when it fails.
+            $set = [
+                'suspended'             => 1,
+                'suspended_at'          => ($request['SuspendedAt'] ?? '') ?: null,
+                'suspension_propagates' => isset($request['SuspensionPropagates']) ? (int)(bool)$request['SuspensionPropagates'] : 1,
+            ];
+            if ((int)($request['SuspendedById'] ?? 0) > 0) {
+                $set['suspended_by_id'] = (int)$request['SuspendedById'];
+            }
+            if (isset($request['SuspendedUntil'])) {
+                $set['suspended_until'] = $request['SuspendedUntil'] ?: null;
+            }
+            if (isset($request['Suspension'])) {
+                $set['suspension'] = mb_substr((string)$request['Suspension'], 0, 100);
             }
             // The player, the history and what was cited are saved together, or not at all.
-            $saved = $this->together(function () use ($request, $cited, $mundane_id): bool {
-                $this->mundane->save();
+            $saved = $this->together(function () use ($request, $set, $cited, $mundane_id): bool {
+                $this->db->Clear();
+                foreach ($set as $name => $value) {
+                    $this->db->$name = $value;
+                }
+                $ok = $this->db->ExecuteChecked('UPDATE ' . DB_PREFIX . 'mundane SET ' . implode(', ', array_map(fn ($f) => "$f = :$f", array_keys($set))) . ' WHERE mundane_id = ' . (int)$request['MundaneId']);
+                $this->db->Clear();
 
-                return Ork3::$Lib->suspension->sync((int)$request['MundaneId'], (int)$mundane_id)
+                return $ok
+                    && Ork3::$Lib->suspension->sync((int)$request['MundaneId'], (int)$mundane_id)
                     && ($cited === [] || Ork3::$Lib->suspension->cite((int)$request['MundaneId'], $cited, (int)$mundane_id));
             });
             if (!$saved) {
                 return ProcessingError(self::SUSPENSION_NOT_SAVED);
             }
+            $this->mundane->clear();
+            $this->mundane->mundane_id = $request['MundaneId'];
+            $this->mundane->find();
             $post_suspension = [
                 'Suspended'            => (int)$this->mundane->suspended,
                 'SuspendedById'        => $this->mundane->suspended_by_id,
