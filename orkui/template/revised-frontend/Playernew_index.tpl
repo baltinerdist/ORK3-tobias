@@ -8499,7 +8499,7 @@ $(function() {
 					+ '<td class="ork-card-title">' + esc(n.Note) + '</td>'
 					+ '<td class="pn-note-body">' + esc(n.Description) + '</td>'
 					+ (anyAbout ? '<td data-label="About">' + (esc(n.About) || 'Player') + '</td>' : '')
-					+ (PnConfig.noteOfficer ? '<td data-label="Visible to"><span class="pn-note-level pn-note-level-' + parseInt(n.Level) + '">' + esc(n.LevelLabel) + '</span></td>' : '')
+					+ (PnConfig.noteOfficer ? '<td data-label="Visible to"><span class="ork-note-level ork-note-level-' + parseInt(n.Level) + '">' + esc(n.LevelLabel) + '</span></td>' : '')
 					+ '<td data-label="From">' + esc(n.Origin) + '</td>'
 					+ '<td data-label="Entered by">' + entered + '</td>'
 					+ '<td class="pn-col-nowrap" data-label="Date" data-order="' + esc(n.Date) + '">' + esc(n.Date) + dc + '</td>';

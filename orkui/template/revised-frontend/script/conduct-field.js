@@ -6,6 +6,10 @@ window.orkConduct = (function () {
 	function parts(field) {
 		return { boxes: field.querySelectorAll('input[type=checkbox][name]:not([name="AuthorityOfficers[]"])'), other: field.querySelector('.dr-other-box'), text: field.querySelector('input[type=text]') };
 	}
+	/* p is what parts() gives. */
+	function anyTicked(p) { return p.other.checked || Array.from(p.boxes).some(function (b) { return b.checked; }); }
+	/* DisciplinaryAuthority::form() with no one to offer. */
+	var NOBODY = { officers: [], seats: [], places: [] };
 	function fields(form) { return Array.from(form.querySelectorAll('.dr-code')); }
 
 	document.addEventListener('change', function (e) {
@@ -49,11 +53,36 @@ window.orkConduct = (function () {
 		});
 		showOfficers(field);
 	}
+	/* Offer players in results as input is typed in; pick is given the one chosen. Those of
+	   kingdom are listed first (0 for none). */
+	function searchPlayers(input, results, uir, kingdom, pick) {
+		var timer = 0, asked = 0;
+		// Enter would otherwise submit the form half written.
+		input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
+		input.addEventListener('input', function () {
+			var q = input.value.trim(), mine = ++asked;
+			clearTimeout(timer);
+			if (q.length < 2) { results.textContent = ''; return; }
+			timer = setTimeout(function () {
+				fetch(uir + 'KingdomAjax/playersearch/' + kingdom + '&scope=all&include_inactive=1&include_suspended=1&q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+					.then(function (r) { return r.json(); })
+					.then(function (list) {
+						if (mine !== asked) { return; }
+						results.textContent = list.length ? '' : 'No players found.';
+						list.slice(0, 10).forEach(function (p) {
+							var b = el('button', { type: 'button', textContent: p.Persona + ' (' + [p.KAbbr, p.PAbbr].filter(Boolean).join(':') + ')' });
+							b.addEventListener('click', function () { pick(p); });
+							results.append(b);
+						});
+					})
+					.catch(function () { results.textContent = 'Search is not working right now.'; });
+			}, 250);
+		});
+	}
 	var formers = 0;
 	/* Name someone who held an office at the time but is not in it now. */
 	function formerOfficer(field, box, places) {
 		var more = el('details'), office = el('select'), who = el('input', { type: 'search', placeholder: 'Search players', autocomplete: 'off' }), results = el('div', { className: 'dr-results' });
-		var timer = 0, asked = 0;
 		// The same fields are on a page more than once.
 		var id = 'dr-former-' + (++formers);
 		office.id = id + '-office';
@@ -78,27 +107,7 @@ window.orkConduct = (function () {
 			more.open = false;
 			there.focus();
 		}
-		// Enter would otherwise submit the form half written.
-		who.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
-		who.addEventListener('input', function () {
-			var q = who.value.trim(), mine = ++asked;
-			clearTimeout(timer);
-			if (q.length < 2) { results.textContent = ''; return; }
-			timer = setTimeout(function () {
-				fetch(field.dataset.uir + 'KingdomAjax/playersearch/0&scope=all&include_inactive=1&include_suspended=1&q=' + encodeURIComponent(q), { credentials: 'same-origin' })
-					.then(function (r) { return r.json(); })
-					.then(function (list) {
-						if (mine !== asked) { return; }
-						results.textContent = list.length ? '' : 'No players found.';
-						list.slice(0, 10).forEach(function (p) {
-							var b = el('button', { type: 'button', textContent: p.Persona + ' (' + [p.KAbbr, p.PAbbr].filter(Boolean).join(':') + ')' });
-							b.addEventListener('click', function () { pick(p); });
-							results.append(b);
-						});
-					})
-					.catch(function () { results.textContent = 'Search is not working right now.'; });
-			}, 250);
-		});
+		searchPlayers(who, results, field.dataset.uir, 0, pick);
 		return more;
 	}
 	/* ---- Messages, each beside the field it is about ---- */
@@ -139,7 +148,7 @@ window.orkConduct = (function () {
 		p.other.checked = other !== '';
 		p.text.value = other;
 		p.text.hidden = p.text.disabled = other === '';
-		if (field.dataset.form) { drawOfficers(field, form && form.places ? form : { officers: [], seats: [], places: [] }); }
+		if (field.dataset.form) { drawOfficers(field, form && form.places ? form : NOBODY); }
 	}
 
 	/* Put what is chosen in form into data. Shows what is missing beside its field and
@@ -170,7 +179,7 @@ window.orkConduct = (function () {
 			if (p.other.checked && !text) {
 				problem = problem || 'Fill in Other, or untick it.';
 			}
-			if (field.dataset.required && !p.other.checked && !Array.from(p.boxes).some(function (b) { return b.checked; })) {
+			if (field.dataset.required && !anyTicked(p)) {
 				problem = field.dataset.cites === 'conduct' ? 'Choose which part of the Code of Conduct this involves, or choose Other and say what.' : 'Choose who conducted this action, or choose Other and say who.';
 			}
 			if (problem) { no(field, problem); }
@@ -218,7 +227,7 @@ window.orkConduct = (function () {
 			if (field.dataset.form) {
 				var now = chosenOfficers(field);
 				if (now.length) { field.keptOfficers = now; }
-				drawOfficers(field, { officers: [], seats: [], places: [] }, wait ? 'Loading\u2026' : '');
+				drawOfficers(field, NOBODY, wait ? 'Loading\u2026' : '');
 			}
 			field.hidden = own;
 			field.disabled = wait;
@@ -233,7 +242,7 @@ window.orkConduct = (function () {
 				var lost = [], replaced = false, fromSaved = false;
 				fields(form).forEach(function (field) {
 					var saved = r[field.dataset.cites], has = saved.items.length > 0 || saved.other !== '', p = parts(field);
-					var had = p.other.checked || Array.from(p.boxes).some(function (b) { return b.checked; });
+					var had = anyTicked(p);
 					// The server lets these stay blank only on a suspension from before they were asked for.
 					field.dataset.required = !r.running || has ? '1' : '';
 					field.disabled = false;
@@ -260,10 +269,10 @@ window.orkConduct = (function () {
 			.catch(function () {
 				if (!current()) { return; }
 				// Left disabled: a blank form would look as if nothing had been saved.
-				fields(form).forEach(function (field) { if (field.dataset.form) { drawOfficers(field, { officers: [], seats: [], places: [] }, 'Not loaded.'); } });
+				fields(form).forEach(function (field) { if (field.dataset.form) { drawOfficers(field, NOBODY, 'Not loaded.'); } });
 				notice(form, 'The Code of Conduct and Disciplinary Authority could not be loaded. If this keeps happening, log in again.', function () { load(form, uir, player, viewer); });
 			});
 	}
 
-	return { read: read, load: load, reset: reset, showError: showError, clearErrors: clearErrors, place: place };
+	return { read: read, load: load, reset: reset, showError: showError, clearErrors: clearErrors, place: place, searchPlayers: searchPlayers };
 })();

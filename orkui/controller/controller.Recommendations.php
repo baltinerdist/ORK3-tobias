@@ -690,14 +690,15 @@ class Controller_Recommendations extends Controller
         return $this->rmCourtMapMemo[$key];
     }
 
-    // awards_id => true for the granted rows' awards this viewer may print (the
-    // Scrollery render gate, Model_Scrollery::printable_awards_ids). Batched per page.
+    // Recommendation id => officer notes this viewer may read.
     private function rmNoteCounts(array $groups, int $uid): array
     {
         $this->load_model('Player');
         return $this->Player->recommendation_note_counts($uid, array_column($groups, 'RepRecId'));
     }
 
+    // awards_id => true for the granted rows' awards this viewer may print (the
+    // Scrollery render gate, Model_Scrollery::printable_awards_ids). Batched per page.
     private function rmGrantedPrintable(array $groups, int $uid)
     {
         $ids = [];

@@ -6371,9 +6371,6 @@ html[data-theme="dark"] #pn-award-info-print:hover { color:#fff !important; }
 .pn-note-level-hint { font-size:12px; line-height:1.45; margin-top:5px; color:var(--ork-text-muted,#718096); }
 .pn-note-edited { font-size:12px; margin-top:3px; color:var(--ork-text-muted,#718096); }
 .pn-note-body { white-space:pre-line; }
-.pn-note-level { display:inline-block; font-size:12px; font-weight:600; white-space:nowrap; padding:2px 8px; border-radius:10px; background:#edf2f7; color:#2d3748; }
-.pn-note-level-1, .pn-note-level-2 { background:#fefcbf; color:#744210; }
-.pn-note-level-3 { background:#fed7d7; color:#822727; }
 .pn-addnote-date-row { display:flex; gap:12px; }
 .pn-notes-infobox { display:flex; gap:12px; align-items:flex-start; background:#ebf8ff; border:1px solid #bee3f8; border-radius:8px; padding:14px 16px; margin-bottom:16px; font-size:13px; color:#2c5282; line-height:1.5; }
 .pn-notes-infobox-icon { color:#3182ce; font-size:16px; flex-shrink:0; margin-top:1px; }

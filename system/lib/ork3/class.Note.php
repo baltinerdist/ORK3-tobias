@@ -12,15 +12,16 @@
  *
  * "Officer" is RecommendationVisibility::officerLevel, shared with Monarchy Only
  * recommendations. An attendance record also lets the officers of the park or
- * kingdom that hosted it write a note on it, from there. A note on a recommendation also takes permission to see that
- * recommendation, and is never shown to the player it is about: they may not know
- * it exists.
+ * kingdom that hosted it write a note on it, from there. A note on a recommendation
+ * also takes permission to see that recommendation, and is never shown to the player
+ * it is about: they may not know it exists.
  *
  * A note on a park or a unit (company or household) is for officers only and is about
  * no player: mundane_id is 0 and place() stands in for the player's home. A park is its
  * own home. A unit has none, so its notes are read only from their origin, and never by
- * the unit's own members or managers. $viewer must come from a validated token. This class is not
- * whitelisted in orkservice/Json.
+ * the unit's own members or managers.
+ *
+ * $viewer must come from a validated token. Not whitelisted in orkservice/Json.
  */
 class Note extends Ork3
 {
@@ -197,25 +198,20 @@ class Note extends Ork3
         return ['Level' => $level, 'Label' => $label, 'Hint' => self::PLACE_HINTS[self::ON_UNIT][$level] ?? self::HINTS[$level], 'ParkId' => $parkId, 'KingdomId' => $kingdomId];
     }
 
-    /** @return list<array<string, mixed>> */
-    private function rows(string $sql): array
-    {
-        $this->db->Clear();
-        $rs   = $this->db->DataSet($sql);
-        $rows = [];
-        while ($rs && $rs->Next()) {
-            $rows[] = (array) $rs->CurrentFieldSet();
-        }
-
-        return $rows;
-    }
-
-    /** An officer's reach over a note's origin; notes that recorded none fall back to the player's home. */
-    private function originAuthority(int $viewer, array $note, array $home): int
+    /** @return array{KingdomId: int, ParkId: int} where a note was written from; one that recorded nowhere falls back to the player's home */
+    private static function origin(array $note, array $home): array
     {
         return (int) $note['origin_kingdom_id'] > 0
-            ? $this->authority($viewer, (int) $note['origin_kingdom_id'], (int) $note['origin_park_id'])
-            : $this->authority($viewer, $home['KingdomId'], $home['ParkId']);
+            ? ['KingdomId' => (int) $note['origin_kingdom_id'], 'ParkId' => (int) $note['origin_park_id']]
+            : ['KingdomId' => $home['KingdomId'], 'ParkId' => $home['ParkId']];
+    }
+
+    /** An officer's reach over a note's origin. */
+    private function originAuthority(int $viewer, array $note, array $home): int
+    {
+        $origin = self::origin($note, $home);
+
+        return $this->authority($viewer, $origin['KingdomId'], $origin['ParkId']);
     }
 
     /**
@@ -441,17 +437,16 @@ class Note extends Ork3
     }
 
     /**
-     * @param string $where extra SQL, built from ints only
-     *
      * An attendance row can be reassigned to someone else; a note does not go with it, so
      * it then falls back to the name it was written with.
+     *
+     * @param string $where extra SQL, built from ints only
      *
      * @return list<array<string, mixed>> live notes about a player, whatever they are on, or on a park or unit, unfiltered: callers must apply canRead
      */
     private function load(array $home, int $noteId = 0, string $where = ''): array
     {
-        $this->db->Clear();
-        $rs = $this->db->DataSet(
+        $rows = $this->rows(
             'SELECT n.*, a.persona AS author_persona, e.persona AS editor_persona, p.name AS origin_park, k.name AS origin_kingdom,
                     ' . self::SUBJECT_LABEL . ' AS live_label, sr.recommended_by_id AS rec_by, sr.monarchy_only AS rec_monarchy_only,
                     sr.passed_to_local AS rec_passed
@@ -469,14 +464,8 @@ class Note extends Ork3
             . ($noteId > 0 ? ' AND n.note_id = ' . $noteId : '') . ($where !== '' ? ' AND (' . $where . ')' : '') . '
               ORDER BY n.note_id'
         );
-        $rows = [];
-        while ($rs && $rs->Next()) {
-            $row = (array) $rs->CurrentFieldSet();
-            $row['level'] = self::storedLevel((int) $row['level']);
-            $rows[] = $row;
-        }
 
-        return $rows;
+        return array_map(fn ($row) => array_merge($row, ['level' => self::storedLevel((int) $row['level'])]), $rows);
     }
 
     private function readable(int $viewer, array $home, string $where = ''): array
@@ -611,8 +600,7 @@ class Note extends Ork3
         if ($viewer <= 0 || $ids === []) {
             return [];
         }
-        $this->db->Clear();
-        $rs = $this->db->DataSet(
+        $rows = $this->rows(
             'SELECT t.recommendations_id AS rec_id, t.mundane_id, n.note_id
                FROM ' . DB_PREFIX . 'recommendations t
                JOIN ' . DB_PREFIX . 'recommendations s ON ' . self::SAME_HONOR . '
@@ -620,8 +608,8 @@ class Note extends Ork3
               WHERE t.recommendations_id IN (" . implode(',', $ids) . ')'
         );
         $byPlayer = [];
-        while ($rs && $rs->Next()) {
-            $byPlayer[(int) $rs->mundane_id][] = [(int) $rs->rec_id, (int) $rs->note_id];
+        foreach ($rows as $row) {
+            $byPlayer[(int) $row['mundane_id']][] = [(int) $row['rec_id'], (int) $row['note_id']];
         }
 
         return $this->countReadable($viewer, self::ON_RECOMMENDATION, $byPlayer);
@@ -644,32 +632,29 @@ class Note extends Ork3
             return [];
         }
         $in = ' WHERE a.mundane_id > 0 AND a.attendance_id IN (' . implode(',', $ids) . ')';
-        $this->db->Clear();
-        $rs = $this->db->DataSet(
+        $rows = $this->rows(
             'SELECT a.attendance_id, a.mundane_id, n.note_id
                FROM ' . DB_PREFIX . 'attendance a
                JOIN ' . DB_PREFIX . "note n ON n.subject_type = 'attendance' AND n.subject_id = a.attendance_id
                 AND n.mundane_id = a.mundane_id AND n.deleted_at IS NULL" . $in
         );
         $byPlayer = [];
-        while ($rs && $rs->Next()) {
-            $byPlayer[(int) $rs->mundane_id][] = [(int) $rs->attendance_id, (int) $rs->note_id];
+        foreach ($rows as $row) {
+            $byPlayer[(int) $row['mundane_id']][] = [(int) $row['attendance_id'], (int) $row['note_id']];
         }
         $buttons = $this->countReadable($viewer, self::ON_ATTENDANCE, $byPlayer);
 
-        $this->db->Clear();
-        $rs = $this->db->DataSet('SELECT a.attendance_id, a.mundane_id, a.kingdom_id, a.park_id FROM ' . DB_PREFIX . 'attendance a' . $in);
         $groups = [];
-        while ($rs && $rs->Next()) {
-            if ((int) $rs->mundane_id !== $viewer) {
-                $groups[(int) $rs->kingdom_id . ':' . (int) $rs->park_id][(int) $rs->attendance_id] = (int) $rs->mundane_id;
+        foreach ($this->rows('SELECT a.attendance_id, a.mundane_id, a.kingdom_id, a.park_id FROM ' . DB_PREFIX . 'attendance a' . $in) as $row) {
+            if ((int) $row['mundane_id'] !== $viewer) {
+                $groups[(int) $row['kingdom_id'] . ':' . (int) $row['park_id']][(int) $row['attendance_id']] = (int) $row['mundane_id'];
             }
         }
         $homes = [];
-        foreach ($groups as $key => $rows) {
+        foreach ($groups as $key => $players) {
             [$kingdomId, $parkId] = array_map('intval', explode(':', $key));
             $host = $this->hostAuthority($viewer, $this->hostPlace($kingdomId, $parkId)) > 0;
-            foreach ($rows as $id => $mundaneId) {
+            foreach ($players as $id => $mundaneId) {
                 if (!$host && $checkHome && !isset($homes[$mundaneId])) {
                     $home = $this->home($mundaneId);
                     $homes[$mundaneId] = $home !== null && $this->authority($viewer, $home['KingdomId'], $home['ParkId']) > 0;
@@ -743,18 +728,6 @@ class Note extends Ork3
         return is_numeric($raw) && isset(self::LABELS[(int) $raw]) && (string) (int) $raw === trim((string) $raw) ? (int) $raw : null;
     }
 
-    private function write(string $sql, array $fields): bool
-    {
-        $this->db->Clear();
-        foreach ($fields as $name => $value) {
-            $this->db->$name = $value;
-        }
-        $ok = $this->db->ExecuteChecked($sql);
-        $this->db->Clear();
-
-        return (bool) $ok;
-    }
-
     /** The audit log's view of a note; the key names match the rows ork_mundane_note left there. */
     private static function auditState(array $note): array
     {
@@ -778,7 +751,11 @@ class Note extends Ork3
         Ork3::$Lib->dangeraudit->audit('Player::' . $method, $request, ucfirst($home['Type'] ?? self::ON_PLAYER), $home['Id'] ?? $home['MundaneId'], $prior, $post);
     }
 
-    /** On the player, or on one of their awards, recommendations or attendance records when SubjectType and SubjectId are sent. SubjectType park or unit is on that instead, with no player. */
+    /**
+     * On the player, or on one of their awards, recommendations or attendance records when
+     * SubjectType and SubjectId are sent. SubjectType park or unit is on that instead, with
+     * no player.
+     */
     public function add(int $viewer, array $request): array
     {
         if (in_array($request['SubjectType'] ?? '', self::PLACES, true)) {
@@ -859,11 +836,7 @@ class Note extends Ork3
             'note_date' => self::date($request['Date'] ?? ''), 'date_complete' => self::date($request['DateComplete'] ?? ''),
             'created' => $now, 'modified' => $now,
         ];
-        $saved = $this->write(
-            'INSERT INTO ' . DB_PREFIX . 'note (' . implode(', ', array_keys($fields)) . ') VALUES (:' . implode(', :', array_keys($fields)) . ')',
-            $fields
-        );
-        $noteId = $saved ? (int) $this->db->GetLastInsertId() : 0;
+        $noteId = $this->insertInto('note', $fields) ? (int) $this->db->GetLastInsertId() : 0;
         $note   = $noteId > 0 ? ($this->load($home, $noteId)[0] ?? null) : null;
         if ($note === null) {
             return ProcessingError('The note could not be saved.');
@@ -917,13 +890,8 @@ class Note extends Ork3
         if ($level > $this->originAuthority($viewer, $note, $home)) {
             return NoAuthorization('You cannot move a note to that level.');
         }
-        $known  = (int) $note['origin_kingdom_id'] > 0;
-        $office = $this->office(
-            $viewer,
-            $level,
-            $known ? (int) $note['origin_kingdom_id'] : $home['KingdomId'],
-            $known ? (int) $note['origin_park_id'] : $home['ParkId']
-        );
+        $origin = self::origin($note, $home);
+        $office = $this->office($viewer, $level, $origin['KingdomId'], $origin['ParkId']);
         $fields = [
             'level' => $level, 'editor_id' => $viewer, 'editor_office_role' => $office['role'],
             'editor_office_park_id' => $office['park_id'], 'editor_office_kingdom_id' => $office['kingdom_id'],
@@ -931,8 +899,7 @@ class Note extends Ork3
             'body' => (string) ($request['Description'] ?? ''), 'note_date' => self::date($request['Date'] ?? ''),
             'date_complete' => self::date($request['DateComplete'] ?? ''), 'modified' => date('Y-m-d H:i:s'),
         ];
-        $set = implode(', ', array_map(fn ($f) => "$f = :$f", array_keys($fields)));
-        if (!$this->write('UPDATE ' . DB_PREFIX . 'note SET ' . $set . ' WHERE note_id = ' . (int) $note['note_id'], $fields)) {
+        if (!$this->updateRow('note', $fields, 'note_id = ' . (int) $note['note_id'])) {
             return ProcessingError('The note could not be saved.');
         }
         $after = $this->load($home, (int) $note['note_id'])[0] ?? $note;
@@ -945,10 +912,7 @@ class Note extends Ork3
     {
         $ids = implode(',', array_map(fn ($note) => (int) $note['note_id'], $notes));
 
-        return $ids === '' || $this->write(
-            'UPDATE ' . DB_PREFIX . 'note SET deleted_at = :deleted_at, deleted_by = :deleted_by WHERE note_id IN (' . $ids . ')',
-            ['deleted_at' => date('Y-m-d H:i:s'), 'deleted_by' => $viewer]
-        );
+        return $ids === '' || $this->updateRow('note', ['deleted_at' => date('Y-m-d H:i:s'), 'deleted_by' => $viewer], "note_id IN ($ids)");
     }
 
     public function remove(int $viewer, array $request): array
@@ -1002,13 +966,29 @@ class Note extends Ork3
     }
 
     /**
+     * SQL for the audit log, over its alias da: the rows about notes that $viewer may not
+     * see, as they carry the text. Nobody sees those on notes about themselves, an ORK admin
+     * included, nor about a unit they belong to or manage. A unit or player since merged away
+     * is hidden too: the notes moved to the account that was kept, which may be the viewer's.
+     */
+    public static function hiddenAuditRows(int $viewer): string
+    {
+        return "da.method_call IN ('Player::AddNote', 'Player::EditNote', 'Player::RemoveNote', 'Player::ClearNotes')
+                AND ((da.entity NOT IN ('Park', 'Unit') AND (da.entity_id = {$viewer}
+                    OR NOT EXISTS (SELECT 1 FROM " . DB_PREFIX . "mundane nm WHERE nm.mundane_id = da.entity_id)))
+                  OR (da.entity = 'Unit' AND (NOT EXISTS (SELECT 1 FROM " . DB_PREFIX . 'unit nu WHERE nu.unit_id = da.entity_id)
+                    OR EXISTS (SELECT 1 FROM ' . DB_PREFIX . "unit_mundane num WHERE num.unit_id = da.entity_id AND num.mundane_id = {$viewer} AND num.active = 'Active')
+                    OR EXISTS (SELECT 1 FROM " . DB_PREFIX . "authorization nua WHERE nua.unit_id = da.entity_id AND nua.mundane_id = {$viewer}))))";
+    }
+
+    /**
      * Move the notes on a park or unit when it is merged into another. Joins the caller's
      * transaction. Where they were written from is moved by mergePark(), for a park.
      */
     public function mergePlace(string $type, int $from, int $to): bool
     {
         return in_array($type, self::PLACES, true)
-            && $this->write('UPDATE ' . DB_PREFIX . "note SET subject_id = $to WHERE subject_type = '$type' AND subject_id = $from", []);
+            && $this->write('UPDATE ' . DB_PREFIX . "note SET subject_id = $to WHERE subject_type = '$type' AND subject_id = $from");
     }
 
     /**
@@ -1027,7 +1007,7 @@ class Note extends Ork3
     public function mergePark(int $from, int $to, int $kingdomId): bool
     {
         return $this->mergePlace(self::ON_PARK, $from, $to)
-            && $this->write(self::originSql('note', $from, $to, $kingdomId), []);
+            && $this->write(self::originSql('note', $from, $to, $kingdomId));
     }
 
     /** Re-point every note when player $from is merged into $to. */
@@ -1035,10 +1015,10 @@ class Note extends Ork3
     {
         $table = 'UPDATE ' . DB_PREFIX . 'note SET ';
 
-        return $this->write($table . "subject_id = $to WHERE subject_type = 'player' AND subject_id = $from", [])
-            && $this->write($table . "mundane_id = $to WHERE mundane_id = $from", [])
-            && $this->write($table . "author_id = $to WHERE author_id = $from", [])
-            && $this->write($table . "editor_id = $to WHERE editor_id = $from", [])
-            && $this->write($table . "deleted_by = $to WHERE deleted_by = $from", []);
+        return $this->write($table . "subject_id = $to WHERE subject_type = 'player' AND subject_id = $from")
+            && $this->write($table . "mundane_id = $to WHERE mundane_id = $from")
+            && $this->write($table . "author_id = $to WHERE author_id = $from")
+            && $this->write($table . "editor_id = $to WHERE editor_id = $from")
+            && $this->write($table . "deleted_by = $to WHERE deleted_by = $from");
     }
 }

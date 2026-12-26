@@ -13,6 +13,15 @@ if (!function_exists('drDate')) {
     {
         return htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
     }
+    /** For a table cell: what CodeOfConduct::cited() gives, by short name. '' when that is nothing, so a phone hides the cell. */
+    function drConduct(array $conduct): string
+    {
+        $out = '';
+        foreach ($conduct['Items'] as $n => $text) {
+            $out .= '<div title="' . drE($text) . '">' . $n . '. ' . drE($conduct['Short'][$n]) . '</div>';
+        }
+        return $out . ($conduct['Other'] !== '' ? '<div>Other: ' . drE($conduct['Other']) . '</div>' : '');
+    }
 }
 if (!empty($Error)): ?>
 <div class="dr-wrap"><div class="dr-card"><?= drE($Error) ?></div></div>

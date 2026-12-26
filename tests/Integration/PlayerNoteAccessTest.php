@@ -234,7 +234,7 @@ final class PlayerNoteAccessTest extends TestCase
         $this->assertNotSame(0, $this->add('park', 'x', self::KINGDOM)['Status']);
         $this->assertNotSame(0, $this->add('king', 'x', self::ADMIN)['Status']);
         $this->assertNotSame(0, $this->add('stranger', 'x', self::SHARED)['Status']);
-        $this->assertNotSame(0, $this->add('park', 'x', 7)['Status'], 'not a level');
+        $this->assertNotSame(0, $this->add('park', 'x', null, ['Level' => 'junk'])['Status'], 'not a level');
         $id = $this->mustAdd('park', 'x', self::PARK);
         $this->assertNotSame(0, $this->edit('park', $id, ['Level' => self::KINGDOM])['Status']);
         $this->assertSame([0, 1], array_column($this->note('park', $id)['Levels'], 'Level'));
@@ -253,7 +253,7 @@ final class PlayerNoteAccessTest extends TestCase
 
     public function test_the_office_is_frozen_when_the_note_is_written(): void
     {
-        $seat = $this->fixture->addSeat($this->kingdom, 0, 'Monarch', $this->uid['king']);
+        $this->fixture->addSeat($this->kingdom, 0, 'Monarch', $this->uid['king']);
         $abbr = (string) $this->fixture->value('kingdom', 'abbreviation', 'kingdom_id = ' . $this->kingdom);
         $id   = $this->mustAdd('king', 'Decree', self::KINGDOM);
         $this->assertSame("$abbr Monarch", $this->note('king', $id)['EnteredByOffice']);
@@ -270,7 +270,6 @@ final class PlayerNoteAccessTest extends TestCase
         $note = $this->note('king', $id);
         $this->assertSame("$abbr Monarch", $note['EnteredByOffice']);
         $this->assertSame("$abbr authorized editor", $note['EditedByOffice']);
-        $this->assertNotEmpty($seat);
     }
 
     public function test_the_office_matches_the_level_and_falls_back_sensibly(): void

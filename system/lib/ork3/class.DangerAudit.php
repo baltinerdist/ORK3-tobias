@@ -157,22 +157,12 @@ class Dangeraudit extends Ork3
             $where .= " AND da.entity = '" . mysql_real_escape_string($entityTypeFilter) . "'";
         }
 
-        // Nobody sees officer notes about themselves, an ORK admin included, and
-        // these rows carry the text (class.Note.php). Nor about a unit they belong to or
-        // manage. A unit or player since merged away is hidden too: the notes moved to the
-        // account that was kept, which may be the viewer's own.
+        // What each of these keeps from the viewer, an ORK admin included.
         $viewerId = (int) ($filters['ViewerId'] ?? 0);
         if ($viewerId > 0) {
-            $where .= " AND NOT (da.method_call IN ('Player::AddNote', 'Player::EditNote', 'Player::RemoveNote', 'Player::ClearNotes')
-                AND ((da.entity NOT IN ('Park', 'Unit') AND (da.entity_id = {$viewerId}
-                    OR NOT EXISTS (SELECT 1 FROM " . DB_PREFIX . "mundane nm WHERE nm.mundane_id = da.entity_id)))
-                  OR (da.entity = 'Unit' AND (NOT EXISTS (SELECT 1 FROM " . DB_PREFIX . 'unit nu WHERE nu.unit_id = da.entity_id)
-                    OR EXISTS (SELECT 1 FROM ' . DB_PREFIX . "unit_mundane num WHERE num.unit_id = da.entity_id AND num.mundane_id = {$viewerId} AND num.active = 'Active')
-                    OR EXISTS (SELECT 1 FROM " . DB_PREFIX . "authorization nua WHERE nua.unit_id = da.entity_id AND nua.mundane_id = {$viewerId})))))";
-            // Nor disciplinary records on them, or that name them as involved.
+            $where .= ' AND NOT (' . Note::hiddenAuditRows($viewerId) . ')';
             $where .= " AND NOT (da.entity = 'Discipline' AND da.entity_id IN (" . Discipline::hiddenFrom($viewerId) . '))';
-            // Nor the Code of Conduct items cited for their own suspension.
-            $where .= " AND NOT (da.entity = 'Suspension' AND da.entity_id IN (SELECT sh.suspension_id FROM " . DB_PREFIX . "suspension sh WHERE sh.mundane_id = {$viewerId}))";
+            $where .= " AND NOT (da.entity = 'Suspension' AND da.entity_id IN (" . Suspension::hiddenFrom($viewerId) . '))';
         }
 
         $this->db->Clear();

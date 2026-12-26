@@ -72,20 +72,17 @@ $foot = function (string $save) { ?>
 		<?php if (count($D['Records']) > 1): ?><div class="dr-acts"><button type="button" data-all="1">Expand all</button><button type="button" data-all="0">Collapse all</button></div><?php endif; ?>
 	</div>
 	<?php if ($D['Records'] === []): ?><div class="dr-card">No records.</div><?php endif; ?>
-	<?php foreach ($D['Records'] as $r): $id = 'dr-' . $r['DisciplineId']; $canEdit = $r['CanManage'] && $D['CanAdd']; $canRemove = $r['CanRemove'] && $D['CanAdd']; $closed = $r['Status'] === 'closed'; $n = count($r['Entries']); ?>
+	<?php foreach ($D['Records'] as $r): $id = 'dr-' . $r['DisciplineId']; $canEdit = $r['CanManage'] && $D['CanAdd']; $canRemove = $r['CanRemove'] && $D['CanAdd']; $closed = $r['Status'] === 'closed'; $entryCount = count($r['Entries']); ?>
 	<section class="dr-card" id="record-<?= $r['DisciplineId'] ?>">
 		<?php /* A closed matter starts collapsed; discipline.js opens the one a link points at. */ ?>
 		<details class="dr-record"<?= $closed ? '' : ' open' ?>>
 		<summary class="dr-top">
-			<h3><span class="dr-date"><?= drDate($r['Date']) ?></span><?= drE($r['Title']) ?><span class="dr-count"><?= $n . ($n === 1 ? ' entry' : ' entries') ?></span></h3>
+			<h3><span class="dr-date"><?= drDate($r['Date']) ?></span><?= drE($r['Title']) ?><span class="dr-count"><?= $entryCount . ($entryCount === 1 ? ' entry' : ' entries') ?></span></h3>
 			<div class="dr-tags"><span class="dr-tag<?= $closed ? '' : ' dr-tag-open' ?>"><?= $closed ? 'Closed' : 'Open' ?></span><span class="dr-tag<?= $r['Level'] === Discipline::LEVEL_KINGDOM ? ' dr-tag-kingdom' : '' ?>"><?= drE($r['LevelLabel']) ?></span></div>
 		</summary>
 		<div class="dr-meta">Opened <?= drDate($r['Created']) ?> in <?= drE($r['Origin']) ?>
 			<?php if ($r['SuspensionId'] > 0 && isset($susById[$r['SuspensionId']])): ?><br><?= drE($susLabel($susById[$r['SuspensionId']])) ?><?php endif; ?>
-			<?php
-			// The record's own, or else the one on the suspension it belongs to.
-			$by = DisciplinaryAuthority::label($r['Authority']) ?: DisciplinaryAuthority::label($susById[$r['SuspensionId']]['Authority'] ?? null);
-			if ($by !== ''): ?><br><strong>Disciplinary Authority:</strong> <?= drE($by) ?><?php endif; ?>
+			<?php if ($r['AuthorityLabel'] !== ''): ?><br><strong>Disciplinary Authority:</strong> <?= drE($r['AuthorityLabel']) ?><?php endif; ?>
 			<?php if ($r['Involved'] !== []): ?><br>Also involved, and blocked from this record: <?= drE(implode(', ', $r['Involved'])) ?><?php endif; ?>
 		</div>
 		<ul class="dr-conduct" title="<?= drE($r['Conduct']['Source']) ?>">
@@ -112,8 +109,6 @@ $foot = function (string $save) { ?>
 			<?php if ($canRemove): ?><button type="button" class="dr-danger" data-open="<?= $id ?>-remove">Remove</button><?php endif; ?>
 		</div>
 		<p class="ork-note-error" role="alert"></p>
-		<?php endif; ?>
-		<?php if ($D['CanAdd']): ?>
 		<form class="dr-form ork-note-form" id="<?= $id ?>-entry" data-action="entry" hidden>
 			<input type="hidden" name="DisciplineId" value="<?= $r['DisciplineId'] ?>">
 			<?php $entryFields($id); $foot('Add entry'); ?>
@@ -158,7 +153,7 @@ $foot = function (string $save) { ?>
 	<div class="dr-card dr-table"><table class="ork-cards">
 		<thead><tr><th>Started</th><th>Planned end</th><th>Public reason</th><th>Code of Conduct</th><th>Disciplinary Authority</th><th>Suspended by</th><th>Outcome</th></tr></thead>
 		<tbody><?php foreach ($D['Suspensions'] as $s): $how = ['lifted' => 'Lifted', 'expired' => 'Ran out', 'merged' => 'Ended by a player merge'][$s['EndedHow']] ?? 'Active'; ?>
-			<tr><td data-label="Started"><?= drDate($s['StartedOn']) ?></td><td data-label="Planned end"><?= drDate($s['PlannedUntil']) ?: 'Indefinite' ?></td><td data-label="Public reason"><?= drE($s['Reason']) ?></td><td data-label="Code of Conduct"><?php foreach ($s['Conduct']['Items'] as $n => $text): ?><span title="<?= drE($text) ?>"><?= $n ?>. <?= drE($s['Conduct']['Short'][$n]) ?></span><br><?php endforeach; ?><?= $s['Conduct']['Other'] !== '' ? 'Other: ' . drE($s['Conduct']['Other']) : '' ?></td><td data-label="Disciplinary Authority"><?= drE(DisciplinaryAuthority::label($s['Authority'])) ?></td><td data-label="Suspended by"><?= drE($s['ImposedBy']) ?><div class="dr-meta"><?= drE($s['Kingdom']) ?></div></td>
+			<tr><td data-label="Started"><?= drDate($s['StartedOn']) ?></td><td data-label="Planned end"><?= drDate($s['PlannedUntil']) ?: 'Indefinite' ?></td><td data-label="Public reason"><?= drE($s['Reason']) ?></td><td data-label="Code of Conduct"><?= drConduct($s['Conduct']) ?></td><td data-label="Disciplinary Authority"><?= drE(DisciplinaryAuthority::label($s['Authority'])) ?></td><td data-label="Suspended by"><?= drE($s['ImposedBy']) ?><div class="dr-meta"><?= drE($s['Kingdom']) ?></div></td>
 			<td data-label="Outcome"><?= $how . ($s['EndedOn'] !== '' ? ', ' . drDate($s['EndedOn']) : '') . ($s['EndedBy'] !== '' ? ' by ' . drE($s['EndedBy']) : '') ?></td></tr>
 		<?php endforeach; ?></tbody>
 	</table></div>

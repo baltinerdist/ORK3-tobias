@@ -544,6 +544,31 @@ function orkSuspensionSaved(id, player, message) {
 	overlay.addEventListener('click', function(e) { if (e.target === overlay) leave(); });
 	done.focus();
 }
+/* Send the form in the overlay id (es or sp). A refusal is shown beside what it is about, and
+   the button gets its label back. saved() gives the message for when it went through. */
+function orkSuspensionSend(id, url, fd, label, saved) {
+	var btn = document.getElementById(id + '-submit'), error = document.getElementById(id + '-error');
+	function refuse(message) {
+		error.textContent = message;
+		error.style.display = 'block';
+		btn.innerHTML = label;
+		btn.disabled = false;
+	}
+	var problem = orkConduct.read(document.getElementById(id + '-conduct'), fd);
+	if (problem) { refuse(problem); return; }
+	fetch(url, { method: 'POST', body: fd, redirect: 'follow' })
+		.then(function(r) { return r.json(); })
+		.then(function(d) {
+			if (d.status !== 0) { throw { shown: d.error }; }
+			orkSuspensionSaved(id, fd.get('MundaneId'), saved());
+		})
+		.catch(function(e) {
+			var shown = (e && e.shown) || 'An error occurred. Please try again.';
+			var placed = orkConduct.place(document.getElementById(id + '-body'), shown);
+			refuse(placed ? 'Not saved yet. See what is marked in red above.' : shown);
+			if (!placed) btn.focus();
+		});
+}
 </script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -766,32 +791,9 @@ function orkSuspensionSaved(id, player, message) {
 		fd.append('Suspension',        comment);
 		fd.append('SuspensionPropagates', propagates);
 		fd.append('Suspended', '1'); // 1 = suspend/update
-		var conductProblem = orkConduct.read(document.querySelector('#es-conduct'), fd);
-		if (conductProblem) {
-			var cErr = document.getElementById('es-error');
-			cErr.textContent = conductProblem;
-			cErr.style.display = 'block';
-			btn.innerHTML = '<i class="fas fa-save"></i> Save Changes';
-			btn.disabled  = false;
-			return;
-		}
-
-		fetch(_suspUrl, { method: 'POST', body: fd, redirect: 'follow' })
-			.then(function(r) { return r.json(); })
-			.then(function(d) {
-				if (d.status !== 0) { throw { shown: d.error }; }
-				orkSuspensionSaved('es', mundaneId, 'The suspension of ' + document.getElementById('es-player-name').textContent + ' was updated.');
-			})
-			.catch(function(e) {
-				var err = document.getElementById('es-error');
-				var shown = (e && e.shown) || 'An error occurred. Please try again.';
-				var placed = orkConduct.place(document.getElementById('es-body'), shown);
-				err.textContent = placed ? 'Not saved yet. See what is marked in red above.' : shown;
-				err.style.display = 'block';
-				btn.innerHTML = '<i class="fas fa-save"></i> Save Changes';
-				btn.disabled  = false;
-				if (!placed) btn.focus();
-			});
+		orkSuspensionSend('es', _suspUrl, fd, '<i class="fas fa-save"></i> Save Changes', function() {
+			return 'The suspension of ' + document.getElementById('es-player-name').textContent + ' was updated.';
+		});
 	});
 
 	$(document).on('click', '.rp-edit-suspension', function(e) {
@@ -1133,32 +1135,9 @@ function orkSuspensionSaved(id, player, message) {
 		fd.append('Suspension',   comment);
 		fd.append('SuspensionPropagates', document.getElementById('sp-propagates').checked ? '1' : '0');
 		fd.append('Suspended', '1'); // 1 = suspend
-		var conductProblem = orkConduct.read(document.querySelector('#sp-conduct'), fd);
-		if (conductProblem) {
-			var cErr = document.getElementById('sp-error');
-			cErr.textContent = conductProblem;
-			cErr.style.display = 'block';
-			btn.innerHTML = '<i class="fas fa-ban"></i> Suspend Player';
-			btn.disabled  = false;
-			return;
-		}
-
-		fetch(_suspUrl, { method: 'POST', body: fd, redirect: 'follow' })
-			.then(function(r) { return r.json(); })
-			.then(function(d) {
-				if (d.status !== 0) { throw { shown: d.error }; }
-				orkSuspensionSaved('sp', mundaneId, document.getElementById('sp-player-text').value + ' is now suspended.');
-			})
-			.catch(function(e) {
-				var err = document.getElementById('sp-error');
-				var shown = (e && e.shown) || 'An error occurred. Please try again.';
-				var placed = orkConduct.place(document.getElementById('sp-body'), shown);
-				err.textContent = placed ? 'Not saved yet. See what is marked in red above.' : shown;
-				err.style.display = 'block';
-				btn.innerHTML = '<i class="fas fa-ban"></i> Suspend Player';
-				btn.disabled  = false;
-				if (!placed) btn.focus();
-			});
+		orkSuspensionSend('sp', _suspUrl, fd, '<i class="fas fa-ban"></i> Suspend Player', function() {
+			return document.getElementById('sp-player-text').value + ' is now suspended.';
+		});
 	});
 })();
 </script>

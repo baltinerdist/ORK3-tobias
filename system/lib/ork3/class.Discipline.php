@@ -32,7 +32,8 @@ class Discipline extends Ork3
         'correction'   => 'Correction',
     ];
 
-    private const NOT_FOUND = 'Cannot find that record.';
+    private const NOT_FOUND  = 'Cannot find that record.';
+    private const NOT_ORIGIN = 'Only officers of the park or kingdom that opened this record, or an ORK admin, may change it.';
 
     // ---- Authority ---------------------------------------------------------
 
@@ -80,18 +81,6 @@ class Discipline extends Ork3
     }
 
     // ---- Reading -----------------------------------------------------------
-
-    private function rows(string $sql): array
-    {
-        $this->db->Clear();
-        $rs   = $this->db->DataSet($sql);
-        $rows = [];
-        while ($rs && $rs->Next()) {
-            $rows[] = (array) $rs->CurrentFieldSet();
-        }
-
-        return $rows;
-    }
 
     /**
      * @param string $where SQL over d (record) and m (its player), built from ints only
@@ -181,6 +170,12 @@ class Discipline extends Ork3
         return ['Show' => $count > 0 || $this->homeAuthority($viewer, $home) > 0, 'Count' => $count];
     }
 
+    /** @param array<int, array> $theirs DisciplinaryAuthority::cited() by suspension, used when the record names none of its own */
+    private static function authorityLabel(array $row, array $theirs): string
+    {
+        return DisciplinaryAuthority::label(DisciplinaryAuthority::cited($row)) ?: DisciplinaryAuthority::label($theirs[(int) $row['suspension_id']] ?? null);
+    }
+
     /** Everything $viewer may see on a player, or null when that is nothing at all. */
     public function forPlayer(int $viewer, int $mundaneId): ?array
     {
@@ -211,6 +206,7 @@ class Discipline extends Ork3
         $writable = !Legend::blocksEdit($viewer, $mundaneId);
         $player   = $this->rows('SELECT persona FROM ' . DB_PREFIX . "mundane WHERE mundane_id = $mundaneId")[0];
         $history  = Ork3::$Lib->suspension->history($mundaneId);
+        $theirs   = array_column($history, 'Authority', 'SuspensionId');
         $linked   = array_map(fn ($r) => (int) $r['suspension_id'], $rows);
 
         // A log, newest first, by when it happened and not when it was typed in. Open ones lead.
@@ -220,11 +216,9 @@ class Discipline extends Ork3
         return [
             'MundaneId'   => $mundaneId,
             'Persona'     => (string) $player['persona'],
-            'ParkId'      => $home['ParkId'],
             'KingdomId'   => $home['KingdomId'],
             'CanCreate'   => $authority > 0 && $writable,
             'CanAdd'      => $writable,
-            'Code'        => CodeOfConduct::version(),
             'NewForm'     => Ork3::$Lib->disciplinaryauthority->form([$home], $mundaneId, null),
             'Levels'      => array_filter(self::LEVELS, fn ($level) => $level <= $authority, ARRAY_FILTER_USE_KEY),
             // An officer here only for a record from elsewhere sees just the suspensions it links to.
@@ -232,6 +226,7 @@ class Discipline extends Ork3
             'Records'     => array_map(fn ($r) => $this->present($viewer, $r) + [
                 'Date'    => $dateOf($r),
                 'Entries' => $entries[(int) $r['discipline_id']] ?? [],
+                'AuthorityLabel' => self::authorityLabel($r, $theirs),
                 'Form'    => $this->canManage($viewer, $r) ? Ork3::$Lib->disciplinaryauthority->form(self::homes($r), $mundaneId, DisciplinaryAuthority::cited($r)) : null,
             ], $rows),
         ];
@@ -253,17 +248,16 @@ class Discipline extends Ork3
             ? 'SELECT name FROM ' . DB_PREFIX . "park WHERE park_id = $parkId"
             : 'SELECT name FROM ' . DB_PREFIX . "kingdom WHERE kingdom_id = $kingdomId")[0]['name'] ?? '';
 
-        // As on the player's page: a record with no authority of its own shows its suspension's.
         $theirs = [];
         $ids    = array_filter(array_unique(array_map(fn ($r) => (int) $r['suspension_id'], $rows)));
         if ($ids !== []) {
             foreach ($this->rows('SELECT suspension_id, authority_bodies, authority_officers, authority_other FROM ' . DB_PREFIX . 'suspension WHERE suspension_id IN (' . implode(',', $ids) . ')') as $s) {
-                $theirs[(int) $s['suspension_id']] = DisciplinaryAuthority::label(DisciplinaryAuthority::cited($s));
+                $theirs[(int) $s['suspension_id']] = DisciplinaryAuthority::cited($s);
             }
         }
 
         return ['Name' => (string) $name, 'KingdomId' => $kingdomId, 'ParkId' => $parkId, 'Records' => array_map(fn ($r) => $this->present($viewer, $r) + [
-            'AuthorityLabel' => DisciplinaryAuthority::label(DisciplinaryAuthority::cited($r)) ?: ($theirs[(int) $r['suspension_id']] ?? ''),
+            'AuthorityLabel' => self::authorityLabel($r, $theirs),
         ], $rows)];
     }
 
@@ -304,25 +298,6 @@ class Discipline extends Ork3
 
     // ---- Writing -----------------------------------------------------------
 
-    private function write(string $sql, array $fields): bool
-    {
-        $this->db->Clear();
-        foreach ($fields as $name => $value) {
-            $this->db->$name = $value;
-        }
-        $ok = $this->db->ExecuteChecked($sql);
-        $this->db->Clear();
-
-        return (bool) $ok;
-    }
-
-    private function insert(string $table, array $fields): bool
-    {
-        $names = array_keys($fields);
-
-        return $this->write('INSERT INTO ' . DB_PREFIX . $table . ' (' . implode(', ', $names) . ') VALUES (:' . implode(', :', $names) . ')', $fields);
-    }
-
     /** Rows are filed under the record, not the player, so ListAuditLog can hide them from its subject and those involved. */
     private function audit(int $viewer, string $method, array $request, int $id, $prior, $post): void
     {
@@ -346,10 +321,10 @@ class Discipline extends Ork3
     {
         $now = date('Y-m-d H:i:s');
 
-        return $this->insert('discipline_entry', [
+        return $this->insertInto('discipline_entry', [
             'discipline_id' => (int) $row['discipline_id'], 'kind' => $kind, 'happened_on' => $date, 'body' => $body,
             'author_id' => $viewer, 'author_office_label' => mb_substr($this->office($viewer, $row), 0, 160), 'created' => $now,
-        ]) && $this->write('UPDATE ' . DB_PREFIX . 'discipline SET modified = :modified WHERE discipline_id = ' . (int) $row['discipline_id'], ['modified' => $now]);
+        ]) && $this->updateRow('discipline', ['modified' => $now], 'discipline_id = ' . (int) $row['discipline_id']);
     }
 
     /** @return array{0: string, 1: ?string, 2: string}|array{Status: int} kind, date and text, or the refusal */
@@ -462,10 +437,10 @@ class Discipline extends Ork3
         ] + $conduct + $by;
         $id    = 0;
         $saved = $this->together(function () use ($viewer, $row, $home, $entry, $involved, $now, &$id): bool {
-            $id = $this->insert('discipline', $row) ? (int) $this->db->GetLastInsertId() : 0;
+            $id = $this->insertInto('discipline', $row) ? (int) $this->db->GetLastInsertId() : 0;
             $ok = $id > 0 && $this->addEntryRow($viewer, $row + ['discipline_id' => $id, 'home_park_id' => $home['ParkId'], 'home_kingdom_id' => $home['KingdomId']], ...$entry);
             foreach ($involved as $who) {
-                $ok = $ok && $this->insert('discipline_involved', ['discipline_id' => $id, 'mundane_id' => $who, 'added_by' => $viewer, 'created' => $now]);
+                $ok = $ok && $this->insertInto('discipline_involved', ['discipline_id' => $id, 'mundane_id' => $who, 'added_by' => $viewer, 'created' => $now]);
             }
 
             return $ok;
@@ -478,14 +453,30 @@ class Discipline extends Ork3
         return Success($id);
     }
 
-    public function addEntry(int $viewer, array $request): array
+    /**
+     * The record a change is aimed at, or the refusal. What the change itself takes is for
+     * the caller to check.
+     *
+     * @return array{0: ?array, 1: ?array} record, error
+     */
+    private function target(int $viewer, array $request): array
     {
         $row = $this->find($viewer, (int) ($request['DisciplineId'] ?? 0));
         if ($row === null) {
-            return InvalidParameter(self::NOT_FOUND);
+            return [null, InvalidParameter(self::NOT_FOUND)];
         }
         if (Legend::blocksEdit($viewer, (int) $row['mundane_id'])) {
-            return NoAuthorization(Legend::REFUSED);
+            return [null, NoAuthorization(Legend::REFUSED)];
+        }
+
+        return [$row, null];
+    }
+
+    public function addEntry(int $viewer, array $request): array
+    {
+        [$row, $error] = $this->target($viewer, $request);
+        if ($error !== null) {
+            return $error;
         }
         $entry = self::entryFrom($request);
         if (isset($entry['Status'])) {
@@ -501,19 +492,17 @@ class Discipline extends Ork3
 
     /**
      * Close or reopen a record, change who can see it or which Code of Conduct items or
-     * Disciplinary Authority it names, or link a suspension. Each change is written into the record as an entry.
+     * Disciplinary Authority it names, or link a suspension. Each change is written into the
+     * record as an entry.
      */
     public function update(int $viewer, array $request): array
     {
-        $row = $this->find($viewer, (int) ($request['DisciplineId'] ?? 0));
-        if ($row === null) {
-            return InvalidParameter(self::NOT_FOUND);
-        }
-        if (Legend::blocksEdit($viewer, (int) $row['mundane_id'])) {
-            return NoAuthorization(Legend::REFUSED);
+        [$row, $error] = $this->target($viewer, $request);
+        if ($error !== null) {
+            return $error;
         }
         if (!$this->canManage($viewer, $row)) {
-            return NoAuthorization('Only officers of the park or kingdom that opened this record, or an ORK admin, may change it.');
+            return NoAuthorization(self::NOT_ORIGIN);
         }
         $set  = [];
         $said = [];
@@ -571,8 +560,7 @@ class Discipline extends Ork3
         if ($set === []) {
             return Success();
         }
-        $sql = implode(', ', array_map(fn ($f) => "$f = :$f", array_keys($set)));
-        if (!$this->together(fn () => $this->write('UPDATE ' . DB_PREFIX . 'discipline SET ' . $sql . ' WHERE discipline_id = ' . (int) $row['discipline_id'], $set)
+        if (!$this->together(fn () => $this->updateRow('discipline', $set, 'discipline_id = ' . (int) $row['discipline_id'])
             && $this->addEntryRow($viewer, $row, 'change', null, implode(' ', $said)))) {
             return ProcessingError('The change could not be saved.');
         }
@@ -584,16 +572,13 @@ class Discipline extends Ork3
     /** Name someone as involved, which blocks them, or undo that ($request['Remove']), which takes kingdom authority. */
     public function involve(int $viewer, array $request): array
     {
-        $row = $this->find($viewer, (int) ($request['DisciplineId'] ?? 0));
-        if ($row === null) {
-            return InvalidParameter(self::NOT_FOUND);
-        }
-        if (Legend::blocksEdit($viewer, (int) $row['mundane_id'])) {
-            return NoAuthorization(Legend::REFUSED);
+        [$row, $error] = $this->target($viewer, $request);
+        if ($error !== null) {
+            return $error;
         }
         $undo = !empty($request['Remove']);
         if (!($undo ? $this->canRemove($viewer, $row) : $this->canManage($viewer, $row))) {
-            return NoAuthorization($undo ? 'Only kingdom officers may unblock someone.' : 'Only officers of the park or kingdom that opened this record, or an ORK admin, may change it.');
+            return NoAuthorization($undo ? 'Only kingdom officers may unblock someone.' : self::NOT_ORIGIN);
         }
         $who = (int) ($request['InvolvedId'] ?? 0);
         $id  = (int) $row['discipline_id'];
@@ -602,7 +587,7 @@ class Discipline extends Ork3
                 return InvalidParameter('They are not named on this record.');
             }
             $name = $row['involved'][$who];
-            $save = fn () => $this->write('DELETE FROM ' . DB_PREFIX . "discipline_involved WHERE discipline_id = $id AND mundane_id = $who", []);
+            $save = fn () => $this->write('DELETE FROM ' . DB_PREFIX . "discipline_involved WHERE discipline_id = $id AND mundane_id = $who");
         } else {
             $ids = $this->involvedFrom($viewer, (int) $row['mundane_id'], [$who]);
             if (isset($ids['Status'])) {
@@ -615,7 +600,7 @@ class Discipline extends Ork3
                 return Success();
             }
             $name = (string) $this->rows('SELECT persona FROM ' . DB_PREFIX . "mundane WHERE mundane_id = $who")[0]['persona'];
-            $save = fn () => $this->insert('discipline_involved', ['discipline_id' => $id, 'mundane_id' => $who, 'added_by' => $viewer, 'created' => date('Y-m-d H:i:s')]);
+            $save = fn () => $this->insertInto('discipline_involved', ['discipline_id' => $id, 'mundane_id' => $who, 'added_by' => $viewer, 'created' => date('Y-m-d H:i:s')]);
         }
         $said = $undo ? "Removed $name from those involved. They may see this record if their office allows." : "Named $name as involved. They cannot see this record.";
         if (!$this->together(fn () => $save() && $this->addEntryRow($viewer, $row, 'change', null, $said))) {
@@ -629,12 +614,9 @@ class Discipline extends Ork3
     /** Take a record off every page. The row stays, and the audit log keeps the text and the reason. */
     public function remove(int $viewer, array $request): array
     {
-        $row = $this->find($viewer, (int) ($request['DisciplineId'] ?? 0));
-        if ($row === null) {
-            return InvalidParameter(self::NOT_FOUND);
-        }
-        if (Legend::blocksEdit($viewer, (int) $row['mundane_id'])) {
-            return NoAuthorization(Legend::REFUSED);
+        [$row, $error] = $this->target($viewer, $request);
+        if ($error !== null) {
+            return $error;
         }
         if (!$this->canRemove($viewer, $row)) {
             return NoAuthorization('Only officers of the kingdom that opened this record, or an ORK admin, may remove it.');
@@ -644,14 +626,10 @@ class Discipline extends Ork3
             return InvalidParameter('Say why this record is being removed.');
         }
         $id    = (int) $row['discipline_id'];
-        $prior = array_diff_key($row, ['involved' => 1]) + [
-            'involved' => $row['involved'],
-            'entries'  => $this->rows('SELECT kind, happened_on, body, author_id, author_office_label, created FROM ' . DB_PREFIX . "discipline_entry WHERE discipline_id = $id ORDER BY discipline_entry_id"),
+        $prior = $row + [
+            'entries' => $this->rows('SELECT kind, happened_on, body, author_id, author_office_label, created FROM ' . DB_PREFIX . "discipline_entry WHERE discipline_id = $id ORDER BY discipline_entry_id"),
         ];
-        if (!$this->write(
-            'UPDATE ' . DB_PREFIX . "discipline SET removed_at = :removed_at, removed_by = :removed_by, removed_reason = :removed_reason WHERE discipline_id = $id",
-            ['removed_at' => date('Y-m-d H:i:s'), 'removed_by' => $viewer, 'removed_reason' => $reason]
-        )) {
+        if (!$this->updateRow('discipline', ['removed_at' => date('Y-m-d H:i:s'), 'removed_by' => $viewer, 'removed_reason' => $reason], "discipline_id = $id")) {
             return ProcessingError('The record could not be removed.');
         }
         $this->audit($viewer, 'Remove', $request, $id, $prior, ['removed_reason' => $reason]);
@@ -672,7 +650,7 @@ class Discipline extends Ork3
      */
     public function mergePark(int $from, int $to, int $kingdomId): bool
     {
-        return $this->write(Note::originSql('discipline', $from, $to, $kingdomId), []);
+        return $this->write(Note::originSql('discipline', $from, $to, $kingdomId));
     }
 
     /** Records, and any block for being involved, follow a player who is merged into another. */
@@ -680,12 +658,12 @@ class Discipline extends Ork3
     {
         $p = DB_PREFIX . 'discipline';
 
-        return $this->write("UPDATE $p SET mundane_id = $to WHERE mundane_id = $from", [])
-            && $this->write("UPDATE $p SET removed_by = $to WHERE removed_by = $from", [])
-            && $this->write(DisciplinaryAuthority::mergeSql('discipline', $from, $to), [])
-            && $this->write("UPDATE {$p}_entry SET author_id = $to WHERE author_id = $from", [])
-            && $this->write("INSERT IGNORE INTO {$p}_involved (discipline_id, mundane_id, added_by, created) SELECT discipline_id, $to, added_by, created FROM {$p}_involved WHERE mundane_id = $from", [])
-            && $this->write("DELETE FROM {$p}_involved WHERE mundane_id = $from", [])
-            && $this->write("UPDATE {$p}_involved SET added_by = $to WHERE added_by = $from", []);
+        return $this->write("UPDATE $p SET mundane_id = $to WHERE mundane_id = $from")
+            && $this->write("UPDATE $p SET removed_by = $to WHERE removed_by = $from")
+            && $this->write(DisciplinaryAuthority::mergeSql('discipline', $from, $to))
+            && $this->write("UPDATE {$p}_entry SET author_id = $to WHERE author_id = $from")
+            && $this->write("INSERT IGNORE INTO {$p}_involved (discipline_id, mundane_id, added_by, created) SELECT discipline_id, $to, added_by, created FROM {$p}_involved WHERE mundane_id = $from")
+            && $this->write("DELETE FROM {$p}_involved WHERE mundane_id = $from")
+            && $this->write("UPDATE {$p}_involved SET added_by = $to WHERE added_by = $from");
     }
 }

@@ -36,12 +36,10 @@ class CodeOfConduct extends Ork3
         ],
     ];
 
-    /** @return array{Version: string, Source: string, Intro: string, Items: array<int, string>, Short: array<int, string>, Extends: string} */
+    /** @return array{Source: string, Intro: string, Items: array<int, string>, Short: array<int, string>, Extends: string} */
     public static function version(string $version = self::CURRENT): array
     {
-        $version = isset(self::VERSIONS[$version]) ? $version : self::CURRENT;
-
-        return ['Version' => $version] + self::VERSIONS[$version];
+        return self::VERSIONS[$version] ?? self::VERSIONS[self::CURRENT];
     }
 
     /** @return array{Source: string, Items: array<int, string>, Short: array<int, string>, Other: string} what a row's conduct_* columns cite, in the words they were chosen from */

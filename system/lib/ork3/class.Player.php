@@ -2897,12 +2897,8 @@ class Player extends Ork3
             }
             if (!$request['Suspended']) {
                 $mid_safe = (int)$this->mundane->mundane_id;
-                $lifted = $this->together(function () use ($mid_safe, $mundane_id): bool {
-                    $this->db->Clear();
-
-                    return $this->db->ExecuteChecked("UPDATE " . DB_PREFIX . "mundane SET suspended = 0, suspended_by_id = NULL, suspended_at = NULL, suspended_until = NULL, suspension = NULL, suspension_propagates = 1 WHERE mundane_id = {$mid_safe}")
-                        && Ork3::$Lib->suspension->sync($mid_safe, (int)$mundane_id);
-                });
+                $lifted = $this->together(fn () => $this->write('UPDATE ' . DB_PREFIX . 'mundane SET ' . Suspension::NONE . " WHERE mundane_id = {$mid_safe}")
+                    && Ork3::$Lib->suspension->sync($mid_safe, (int)$mundane_id));
                 if (!$lifted) {
                     return ProcessingError(self::SUSPENSION_NOT_SAVED);
                 }
@@ -2926,18 +2922,9 @@ class Player extends Ork3
                 $set['suspension'] = mb_substr((string)$request['Suspension'], 0, 100);
             }
             // The player, the history and what was cited are saved together, or not at all.
-            $saved = $this->together(function () use ($request, $set, $cited, $mundane_id): bool {
-                $this->db->Clear();
-                foreach ($set as $name => $value) {
-                    $this->db->$name = $value;
-                }
-                $ok = $this->db->ExecuteChecked('UPDATE ' . DB_PREFIX . 'mundane SET ' . implode(', ', array_map(fn ($f) => "$f = :$f", array_keys($set))) . ' WHERE mundane_id = ' . (int)$request['MundaneId']);
-                $this->db->Clear();
-
-                return $ok
-                    && Ork3::$Lib->suspension->sync((int)$request['MundaneId'], (int)$mundane_id)
-                    && ($cited === [] || Ork3::$Lib->suspension->cite((int)$request['MundaneId'], $cited, (int)$mundane_id));
-            });
+            $saved = $this->together(fn () => $this->updateRow('mundane', $set, 'mundane_id = ' . (int)$request['MundaneId'])
+                && Ork3::$Lib->suspension->sync((int)$request['MundaneId'], (int)$mundane_id)
+                && ($cited === [] || Ork3::$Lib->suspension->cite((int)$request['MundaneId'], $cited, (int)$mundane_id)));
             if (!$saved) {
                 return ProcessingError(self::SUSPENSION_NOT_SAVED);
             }

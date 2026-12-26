@@ -296,6 +296,10 @@ final class PlaceNoteAccessTest extends TestCase
         $other = $this->fixture->addPlayer($this->park, 'other')['mundane_id'];
         $this->uid['other'] = $other;
         $this->fixture->addUnitMember($to, $other);
+        // Both hold an office that reads such notes, so only being in the unit keeps them out.
+        foreach (['member', 'other'] as $who) {
+            $this->fixture->addAuthorization($this->uid[$who], ['kingdom_id' => $this->kingdom], AUTH_CREATE);
+        }
         $this->mustAdd('park', 'unit', $this->unit, self::PARK, 'carried', $this->from($this->park, $this->kingdom));
         $r = (new Unit())->MergeUnits(['Token' => $this->tokens['admin'], 'FromUnitId' => $this->unit, 'ToUnitId' => $to]);
         $this->assertSame(0, $r['Status'], (string) json_encode($r));

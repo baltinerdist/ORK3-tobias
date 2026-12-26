@@ -28,7 +28,7 @@ $isPark = $Discipline['ParkId'] > 0;
 			<tr data-status="<?= drE($r['Status']) ?>">
 				<td class="ork-card-title"><a href="<?= UIR ?>Discipline/player/<?= $r['MundaneId'] ?>"><?= drE($r['Persona']) ?></a><div class="dr-meta"><?= drE($r['Home']) ?></div></td>
 				<td data-label="Record"><a href="<?= UIR ?>Discipline/player/<?= $r['MundaneId'] ?>#record-<?= $r['DisciplineId'] ?>"><?= drE($r['Title']) ?></a><div class="dr-meta">Opened by <?= drE($r['Origin']) ?></div></td>
-				<td data-label="Code of Conduct"><?php foreach ($r['Conduct']['Items'] as $n => $text): ?><div title="<?= drE($text) ?>"><?= $n ?>. <?= drE($r['Conduct']['Short'][$n]) ?></div><?php endforeach; ?><?php if ($r['Conduct']['Other'] !== ''): ?><div>Other: <?= drE($r['Conduct']['Other']) ?></div><?php endif; ?></td>
+				<td data-label="Code of Conduct"><?= drConduct($r['Conduct']) ?></td>
 				<td data-label="Disciplinary Authority"><?= drE($r['AuthorityLabel']) ?></td>
 				<td data-label="Status"><?= $r['Status'] === 'closed' ? 'Closed' : 'Open' ?></td>
 				<td data-label="Last entry"><?= drDate($r['Modified']) ?></td>

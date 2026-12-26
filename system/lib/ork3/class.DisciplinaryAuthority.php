@@ -68,19 +68,6 @@ class DisciplinaryAuthority extends Ork3
         return "{$o['Body']}:{$o['PlaceId']}:{$o['Role']}:{$o['MundaneId']}";
     }
 
-    /** @return list<array<string, mixed>> */
-    private function rows(string $sql): array
-    {
-        $this->db->Clear();
-        $rs  = $this->db->DataSet($sql);
-        $out = [];
-        while ($rs && $rs->Next()) {
-            $out[] = (array) $rs->CurrentFieldSet();
-        }
-
-        return $out;
-    }
-
     /**
      * The parks and kingdoms whose officers may be named: each home's park, its kingdom and
      * that kingdom's parent.
@@ -146,7 +133,7 @@ class DisciplinaryAuthority extends Ork3
      *
      * @param list<array{ParkId: int, KingdomId: int}> $homes
      * @param array|null $was what cited() gives for the row being changed
-     * @param bool $required whether it may be blank
+     * @param bool $required whether it must be filled in
      * @return array{authority_bodies: string, authority_officers: string, authority_other: string}|array{Status: int}
      */
     public function chosen(array $request, bool $required, array $homes, int $subject, ?array $was = null): array

@@ -445,7 +445,7 @@ final class DisciplineTest extends TestCase
         }
         $id = $this->mustCreate('park', ['AuthorityBodies' => ['park'], 'AuthorityOfficers' => [$this->seat('park', 'GMR', 'park')]]);
         $this->move($this->newPark, $this->newKingdom);
-        $places = array_column($this->record('newking')['Form']['places'] ?? $this->record('king')['Form']['places'], 'value');
+        $places = array_column($this->record('king')['Form']['places'], 'value');
         $this->assertContains("park:{$this->park}", $places, 'where the record was opened');
         $this->assertContains("park:{$this->newPark}", $places);
         $this->assertSame(0, $this->d()->update($this->uid['king'], ['DisciplineId' => $id, 'AuthorityBodies' => ['park', 'kingdom'],
@@ -571,14 +571,16 @@ final class DisciplineTest extends TestCase
         $this->assertSame(['first', 'second'], array_column($records[1]['Entries'], 'Body'));
     }
 
-    public function test_a_places_list_names_who_conducted_it_from_the_suspension_if_need_be(): void
+    public function test_who_conducted_it_comes_from_the_suspension_if_need_be(): void
     {
         $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => [1]]));
         $this->mustCreate('park', ['Title' => 'linked', 'SuspensionId' => $this->history()[0]['SuspensionId']]);
         $this->mustCreate('park', ['Title' => 'its own', 'AuthorityBodies' => ['althing']]);
         $this->mustCreate('park', ['Title' => 'neither']);
-        $labels = array_column($this->d()->forPlace($this->uid['park'], 0, $this->park)['Records'], 'AuthorityLabel', 'Title');
-        $this->assertSame(['Board of Directors', 'Vote of the Althing', ''], [$labels['linked'], $labels['its own'], $labels['neither']]);
+        foreach ([$this->d()->forPlace($this->uid['park'], 0, $this->park), $this->d()->forPlayer($this->uid['park'], $this->player)] as $seen) {
+            $labels = array_column($seen['Records'], 'AuthorityLabel', 'Title');
+            $this->assertSame(['Board of Directors', 'Vote of the Althing', ''], [$labels['linked'], $labels['its own'], $labels['neither']]);
+        }
     }
 
     public function test_a_legends_records_are_locked_to_officers_who_may_not_manage_them(): void

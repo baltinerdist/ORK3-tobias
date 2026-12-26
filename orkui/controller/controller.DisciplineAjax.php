@@ -37,7 +37,7 @@ class Controller_DisciplineAjax extends Controller
 
     public function create($p = null)
     {
-        $this->send('create', ['MundaneId', 'Title', 'Level', 'SuspensionId', 'ConductItems', 'ConductOther', 'AuthorityBodies', 'AuthorityOfficers', 'AuthorityOther', 'Kind', 'HappenedOn', 'Body', 'Involved']);
+        $this->send('create', ['MundaneId', 'Title', 'Level', 'SuspensionId', ...Suspension::CITE_FIELDS, 'Kind', 'HappenedOn', 'Body', 'Involved']);
     }
 
     public function entry($p = null)
@@ -47,7 +47,7 @@ class Controller_DisciplineAjax extends Controller
 
     public function update($p = null)
     {
-        $this->send('update', ['DisciplineId', 'RecordStatus', 'Level', 'SuspensionId', 'ConductItems', 'ConductOther', 'AuthorityBodies', 'AuthorityOfficers', 'AuthorityOther']);
+        $this->send('update', ['DisciplineId', 'RecordStatus', 'Level', 'SuspensionId', ...Suspension::CITE_FIELDS]);
     }
 
     public function involve($p = null)

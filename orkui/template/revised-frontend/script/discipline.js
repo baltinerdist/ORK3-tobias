@@ -90,7 +90,6 @@
 
 	root.querySelectorAll('.dr-search').forEach(function (input) {
 		var box = input.closest('.dr-form'), results = box.querySelector('.dr-results'), people = box.querySelector('.dr-people');
-		var timer = 0, asked = 0;
 		function pick(p) {
 			results.textContent = '';
 			input.value = '';
@@ -115,29 +114,6 @@
 			chip.append(hidden, x);
 			people.append(chip);
 		}
-		// Enter would otherwise submit the form half written.
-		input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); } });
-		input.addEventListener('input', function () {
-			var q = input.value.trim(), mine = ++asked;
-			clearTimeout(timer);
-			if (q.length < 2) { results.textContent = ''; return; }
-			timer = setTimeout(function () {
-				fetch(uir + 'KingdomAjax/playersearch/' + root.dataset.kingdom + '&scope=all&include_inactive=1&include_suspended=1&q=' + encodeURIComponent(q), { credentials: 'same-origin' })
-					.then(function (r) { return r.json(); })
-					.then(function (list) {
-						if (mine !== asked) { return; }
-						results.textContent = '';
-						list.slice(0, 10).forEach(function (p) {
-							var b = document.createElement('button');
-							b.type = 'button';
-							b.textContent = p.Persona + ' (' + [p.KAbbr, p.PAbbr].filter(Boolean).join(':') + ')';
-							b.addEventListener('click', function () { pick(p); });
-							results.append(b);
-						});
-						if (!list.length) { results.textContent = 'No players found.'; }
-					})
-					.catch(function () { results.textContent = 'Search is not working right now.'; });
-			}, 250);
-		});
+		window.orkConduct.searchPlayers(input, results, uir, root.dataset.kingdom, pick);
 	});
 })();
