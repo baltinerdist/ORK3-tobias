@@ -194,6 +194,7 @@
     var FLYER_JOBS = ['recruit', 'event_poster', 'event_handbill', 'custom'];
     // max: how many photos a layout holds. One that holds several needs at least
     // PHOTOS_MIN, and arranges as many as it is given. share: Photo share sizes it.
+    // scatter: loose prints on that SCATTER surface, which may overlap.
     var PHOTOS_MIN = 2;
     var LAYOUTS = {
         poster: { key: 'poster', label: 'Poster', orients: BOTH, photo: true, max: 1, jobs: FLYER_JOBS, notCards: true },
@@ -203,11 +204,14 @@
         photo_grid: { key: 'photo_grid', label: 'Photo grid', orients: BOTH, photo: true, max: 4, share: true, jobs: FLYER_JOBS, notCards: true },
         photo_strip: { key: 'photo_strip', label: 'One big, more small', orients: BOTH, photo: true, max: 4, share: true, jobs: FLYER_JOBS, notCards: true },
         photo_ends: { key: 'photo_ends', label: 'Photos around the words', orients: BOTH, photo: true, max: 4, share: true, jobs: FLYER_JOBS, notCards: true },
+        photo_board: { key: 'photo_board', label: 'Pinned to a board', orients: BOTH, photo: true, max: 6, share: true, scatter: 'board', jobs: FLYER_JOBS, notCards: true },
+        photo_wall: { key: 'photo_wall', label: 'Taped to a wall', orients: BOTH, photo: true, max: 6, share: true, scatter: 'wall', jobs: FLYER_JOBS, notCards: true },
+        photo_table: { key: 'photo_table', label: 'Laid on a table', orients: BOTH, photo: true, max: 6, share: true, scatter: 'table', jobs: FLYER_JOBS, notCards: true },
         type_only: { key: 'type_only', label: 'Words only', orients: BOTH, photo: false, jobs: FLYER_JOBS },
         table_sign: { key: 'table_sign', label: 'Table sign', orients: ['landscape'], photo: false, jobs: ['table_sign'] },
         site_sign: { key: 'site_sign', label: 'Site sign', orients: ['landscape'], photo: false, jobs: ['site_sign'] }
     };
-    var LAYOUT_KEYS = ['poster', 'photo_hero', 'event_card', 'poster_row', 'photo_grid', 'photo_strip', 'photo_ends', 'type_only', 'table_sign', 'site_sign'];
+    var LAYOUT_KEYS = ['poster', 'photo_hero', 'event_card', 'poster_row', 'photo_grid', 'photo_strip', 'photo_ends', 'photo_board', 'photo_wall', 'photo_table', 'type_only', 'table_sign', 'site_sign'];
     /** True for a layout that holds several photos. */
     function isMulti(layoutKey) { return !!LAYOUTS[layoutKey] && LAYOUTS[layoutKey].max > 1; }
 
@@ -847,7 +851,7 @@
                 accent: '', look: defaultLook(),
                 border: 'none', hero: 'M',
                 badge: { show: true, side: 'left', size: 'M', mark: '', markTouched: false },
-                wordmark: true, mono: false, layoutTouched: false
+                wordmark: true, mono: false, layoutTouched: false, mix: 0
             },
             fill: { kind: 'none', eventId: 0, detailId: 0, parkId: 0, snapshot: null }
         };
@@ -954,7 +958,8 @@
             },
             wordmark: s.wordmark !== false,
             mono: bool(s.mono),
-            layoutTouched: bool(s.layoutTouched)
+            layoutTouched: bool(s.layoutTouched),
+            mix: int(s.mix, 0, MIXES - 1)
         };
 
         var f = isObj(r.fill) ? r.fill : {};
@@ -1561,6 +1566,24 @@
 
     var DROP_ORDER = ['wordmark', 'claims', 'tagline', 'host'];
     var HERO_SHARE = { S: 0.55, M: 0.6, L: 0.65 };
+    // Loose prints: each centre as a part of a wide area (turned for a tall one)
+    // and its tilt in degrees; `size` is each print's part of the area, `cols`
+    // and `rows` how many share its width and height.
+    var SCATTER_AT = {
+        2: { size: 0.4, cols: 1.75, rows: 1, at: [[0.28, 0.34, -5], [0.72, 0.66, 4]] },
+        3: { size: 0.3, cols: 2, rows: 2, at: [[0.25, 0.34, -6], [0.74, 0.33, 5], [0.5, 0.7, -2]] },
+        4: { size: 0.26, cols: 2, rows: 2, at: [[0.26, 0.28, -5], [0.73, 0.27, 4], [0.29, 0.73, 3], [0.74, 0.72, -6]] },
+        5: { size: 0.2, cols: 2.3, rows: 2.3, at: [[0.5, 0.5, 2], [0.21, 0.27, -6], [0.78, 0.26, 5], [0.22, 0.75, 4], [0.79, 0.74, -4]] },
+        6: { size: 0.19, cols: 3.3, rows: 2.2, at: [[0.2, 0.28, -5], [0.51, 0.24, 3], [0.81, 0.3, 6], [0.21, 0.74, 4], [0.5, 0.73, -3], [0.8, 0.75, -6]] }
+    };
+    // tilt and size against SCATTER_AT; the print's white edge and its foot, as parts of its short side.
+    var SCATTER = {
+        board: { tilt: 1, size: 1, edge: 0.035, foot: 0.035, hold: 'pin' },
+        wall: { tilt: 0.7, size: 0.92, edge: 0.045, foot: 0.15, hold: 'tape' },
+        table: { tilt: 1.8, size: 1, edge: 0.035, foot: 0.035, hold: '' }
+    };
+    var MIXES = 8;   // ways 'Mix them up' arranges the prints: swapped across, down, and the other tilt
+
     /**
      * Ways to share a rectangle between n photos: (r, n, gutter) -> [rects],
      * the first the lead photo. 'even' splits the longer side, 'row' the width.
@@ -2255,9 +2278,9 @@
                 if (o.badgeRow) bl.push(badgeRowBlock(area));
                 var at = bl.length;
                 if (o.header) bl = bl.concat(headerBlock(area));
-                else bl.push(textBlock('title', d.text.title, 'title', sz.title, fl.titlePx, 3, { area: area, edit: 'text.title' }));
+                else bl.push(textBlock('title', d.text.title, 'title', sz.title, fl.titlePx, 3, { area: area, ink: o.titleInk, edit: 'text.title' }));
                 if (bl[at]) bl[at].group = 'title';
-                bl.push(textBlock('tagline', d.text.tagline, 'body', sz.body * 1.15, fl.bodyPx, 2, { area: area, edit: 'text.tagline', drop: 'tagline' }));
+                bl.push(textBlock('tagline', d.text.tagline, 'body', sz.body * 1.15, fl.bodyPx, o.taglineLines || 2, { area: area, edit: 'text.tagline', drop: 'tagline' }));
                 if (o.rule) bl.push(ruleBlock());
                 bl = bl.concat(detailBlocks(area, !o.header));
                 bl.push(chipsBlock(area));
@@ -2285,6 +2308,7 @@
             });
         }
         var tileN = Math.max(PHOTOS_MIN, d.photos.length);
+        var PINS = [d.style.accent || '#d62828', '#1f6fb2', '#f0b429', '#2f8f4e'];
         // The landscape photo share, narrowed only when the panel would be too
         // narrow for the QR block at its size (qrColumn keeps the plate to 60%
         // of the column): a pocket card keeps its 1 in code. Never under 30%.
@@ -2336,6 +2360,67 @@
                 area: BAND, credit: true, creditAt: 'bottom', creditAlign: 'left',
                 qr: 'column', blocks: flyerBlocks({ badgeRow: true })
             });
+        }
+        // Loose prints on a board, wall or table, with the words on a sheet of paper over them.
+        function photoScatter(kind) {
+            var K = SCATTER[kind], tall = portraitArr, m = isMat ? 1.5 * u : SF.x + u;
+            var share = HERO_SHARE[d.style.hero] - (tall ? 0.03 : 0.08);
+            var least = d.qr.kind === 'none' ? 0 : qrBoxPx(d.product, d.job, d.qr.size) / 0.6 + 2 * pad + 2;
+            var note, zone;
+            if (tall) {
+                var nh = frame.h * (1 - share) - m;
+                note = rect(frame.x + m, frame.y + frame.h - m - nh, frame.w - 2 * m, nh);
+                zone = rect(frame.x, frame.y, frame.w, note.y - frame.y + 3 * u);
+            } else {
+                var nw = Math.max(frame.w * (1 - share) - m, least);
+                note = rect(frame.x + frame.w - m - nw, frame.y + m, nw, frame.h - 2 * m);
+                zone = rect(frame.x, frame.y, note.x - frame.x + 3 * u, frame.h);
+            }
+            var full = bg(frame), x2 = note.x + note.w, y2 = note.y + note.h;
+            // The PDF keeps the sheet and its words sharp; the rest is a photo to it.
+            L.photoRects.push(rect(full.x, full.y, full.w, note.y - full.y), rect(full.x, note.y, note.x - full.x, note.h),
+                rect(x2, note.y, full.x + full.w - x2, note.h), rect(full.x, y2, full.w, full.y + full.h - y2));
+            if (mono) ground(full, PAPER, 'surface');
+            else push({ kind: 'surface', x: full.x, y: full.y, w: full.w, h: full.h, u: u, look: kind });
+
+            var way = SCATTER_AT[tileN], mix = d.style.mix, area = zone.w * zone.h * way.size * K.size;
+            var wide = zone.w >= zone.h, room = insetR(zone, 1.5 * u), prints = [], most = 1.16 * K.size;
+            way.at.forEach(function (a, i) {
+                var at = [a[0], a[1]], tilt = a[2] * K.tilt * (mix & 4 ? -1 : 1);
+                if (mix & 1) at[0] = 1 - at[0];
+                if (mix & 2) at[1] = 1 - at[1];
+                if (!wide) at.reverse();
+                var dim = photoDims(placed[i]);
+                var ar = dim ? Math.max(0.75, Math.min(4 / 3, dim.w / dim.h)) : 4 / 3;
+                var w = Math.sqrt(area * ar), h = w / ar, edge = Math.min(w, h) * K.edge, foot = Math.min(w, h) * K.foot;
+                // The whole tilted print, edges and all, stays on the page.
+                var r = Math.abs(tilt) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), dy = (foot - edge) / 2;
+                var bw = w * c + h * s, bh = w * s + h * c;
+                var k = Math.min(1, zone.w * most / (wide ? way.cols : way.rows) / w, zone.h * most / (wide ? way.rows : way.cols) / h, room.w / bw, room.h / bh);
+                w *= k; h *= k; bw *= k; bh *= k; edge *= k; foot *= k; dy *= k;
+                var cx = Math.max(room.x + bw / 2, Math.min(room.x + room.w - bw / 2, zone.x + zone.w * at[0]));
+                var cy = Math.max(room.y + bh / 2, Math.min(room.y + room.h - bh / 2, zone.y + zone.h * at[1]));
+                var it = {
+                    kind: 'photo', x: cx - w / 2 + edge, y: cy - h / 2 + edge, w: w - 2 * edge, h: h - edge - foot, ref: i,
+                    print: { angle: tilt, cx: cx, cy: cy, w: w, h: h, hold: K.hold, u: u, line: mono ? INK : '', pin: mono ? INK : PINS[i % PINS.length] }
+                };
+                if (!d.photos[i]) it.empty = true;
+                prints.push(it);
+            });
+            // From the top down, so a print covers the feet of those above it and not
+            // the faces of those below; of five, the one in the middle lies on top.
+            var lead = tileN === 5 ? prints.shift() : null;
+            prints.sort(function (a, b) { return a.print.cy - b.print.cy; });
+            prints.concat(lead || []).forEach(push);
+            if (!mono) sheet(note, BAND.on, -1.3, '');
+            sheet(note, PAPER, 0, K.hold);
+            content(interR(insetR(note, pad), TS), {
+                area: PAPER_AREA, credit: true, creditAt: 'bottom', creditAlign: 'left',
+                qr: 'column', blocks: flyerBlocks({ badgeRow: true, titleInk: onPaper, taglineLines: 3 })
+            });
+        }
+        function sheet(r, color, angle, hold) {
+            push({ kind: 'sheet', x: r.x, y: r.y, w: r.w, h: r.h, color: color, angle: angle, hold: hold, u: u, line: mono ? INK : '', pin: mono ? INK : PINS[0] });
         }
         // The largest size a title can take in W x H, in the fewest lines that
         // cost it nothing; words are never broken. null when it won't fit whole.
@@ -2599,6 +2684,7 @@
         else if (d.layout === 'photo_grid') hero(false, 'grid');
         else if (d.layout === 'photo_strip') hero(false, 'strip');
         else if (d.layout === 'photo_ends') photoEnds();
+        else if (LAYOUTS[d.layout].scatter) photoScatter(LAYOUTS[d.layout].scatter);
         else if (d.layout === 'type_only') typeOnly();
         else if (d.layout === 'table_sign') tableSign();
         else siteSign();
@@ -2811,6 +2897,7 @@
         inch: inch,
         layoutsFor: layoutsFor,
         isMulti: isMulti,
+        MIXES: MIXES,
         jobTakesPhoto: jobTakesPhoto,
         jobsFor: jobsFor,
         floorKey: floorKey,

@@ -62,7 +62,7 @@ function docFor({ product, orient, layout, photo, title, qr, extras, mono, borde
   const job = jobFor(layout, extras);
   return P.normalizeDoc({
     v: 1, job, product, orient, layout,
-    photos: [9, 10, 11, 12].slice(0, +photo).map(id => ({ id, fx: 0.5, fy: 0.4, zoom: 1 })),   // photo: how many (true is one)
+    photos: [9, 10, 11, 12, 13, 14].slice(0, +photo).map(id => ({ id, fx: 0.5, fy: 0.4, zoom: 1 })),   // photo: how many (true is one)
     text: {
       title, tagline: extras ? P.TAGLINES[0] : '',
       claims: extras ? Object.keys(P.CLAIMS) : [],
@@ -85,7 +85,7 @@ function ctxFor(photo, credit, qr, extra) {
     level: 'park',
     wordmark: { rank: 'Barony of', name: 'Rivermoor' },
     badge: { w: 600, h: 700 },
-    photos: Object.fromEntries([9, 10, 11, 12].slice(0, +photo).map((id, i) => {
+    photos: Object.fromEntries([9, 10, 11, 12, 13, 14].slice(0, +photo).map((id, i) => {
       const c = credit && i ? 'Artist ' + i : credit;
       return [id, { Width: 4000, Height: 3000, Credit: c, CreditRequired: c ? 1 : 0 }];
     })),
@@ -126,15 +126,21 @@ function checkInvariants(L, o) {
     assert.ok(t.lines.length > 0, t.role + ' has lines');
   }
   assert.equal(overlaps(texts.map(t => t.box)), 0, 'text boxes overlap');
-  const phs = L.items.filter(i => i.kind === 'photo'), ph = phs[0];
-  assert.equal(overlaps(phs), 0, 'photos overlap');
+  const phs = L.items.filter(i => i.kind === 'photo').sort((a, b) => a.ref - b.ref), ph = phs[0];
+  const loose = P.LAYOUTS[o.layout].scatter;
+  if (!loose) assert.equal(overlaps(phs), 0, 'photos overlap');
   if (P.isMulti(o.layout)) {
-    assert.deepEqual(phs.map(i => i.ref), [0, 1, 2, 3].slice(0, Math.max(2, +photo)), 'every photo placed once, in order');
+    assert.deepEqual(phs.map(i => i.ref), [0, 1, 2, 3, 4, 5].slice(0, Math.max(2, +photo)), 'every photo placed once, in order');
     assert.deepEqual(phs.map(i => !!i.empty), phs.map(i => i.ref >= +photo), 'only the missing ones are empty');
     assert.ok(phs.every(i => i.w > 200 && i.h > 200), 'no sliver of a photo');
   }
   // Words on a photo (the poster) always have the ground faded in under them.
-  for (const p of phs) for (const t of texts) if (meets(t.box, p)) {
+  // On loose prints they lie on a sheet of paper over the photos.
+  if (loose) {
+    const paper = L.items.filter(i => i.kind === 'sheet').pop();
+    for (const t of texts) assert.ok(inside(t.box, paper), t.role + ' is on the paper');
+    assert.ok(L.items.indexOf(paper) > Math.max(...phs.map(p => L.items.indexOf(p))), 'the paper lies over the prints');
+  } else for (const p of phs) for (const t of texts) if (meets(t.box, p)) {
     assert.ok(/^poster/.test(o.layout), t.role + ' on the photo');
     assert.ok(worstOnPhoto(L, t, p) >= 3, t.role + ' unreadable on the photo: ' + worstOnPhoto(L, t, p).toFixed(2));
   }
@@ -142,7 +148,7 @@ function checkInvariants(L, o) {
   if (L.qr) for (const t of texts) assert.equal(meets(t.box, qrBox(L.qr)), false, t.role + ' on the QR code');
   // Backgrounds cover the Shop viewport.
   const vp = P.viewport(P.pageGeom(product, o.orient), 'shop');
-  const bgs = L.items.filter(i => i.kind === 'fill' || i.kind === 'photo');
+  const bgs = L.items.filter(i => i.kind === 'fill' || i.kind === 'photo' || i.kind === 'surface');
   for (let a = 0; a <= 8; a++) for (let b = 0; b <= 8; b++) {
     const x = vp.x + vp.w * a / 8, y = vp.y + vp.h * b / 8;
     assert.ok(bgs.some(f => x >= f.x - EPS && x <= f.x + f.w + EPS && y >= f.y - EPS && y <= f.y + f.h + EPS), 'viewport covered at ' + x + ',' + y);
@@ -151,7 +157,7 @@ function checkInvariants(L, o) {
   if (ph && credit) {
     const c = texts.filter(t => t.role === 'credit');
     if (!L.creditBlocked) {
-      assert.equal(noWs(c.map(t => t.lines.join(' ')).join(' ')), noWs(photo > 1 ? 'Photos: ' + [credit, 'Artist 1', 'Artist 2', 'Artist 3'].slice(0, photo).join(', ') : 'Photo: ' + credit));
+      assert.equal(noWs(c.map(t => t.lines.join(' ')).join(' ')), noWs(photo > 1 ? 'Photos: ' + [credit, 'Artist 1', 'Artist 2', 'Artist 3', 'Artist 4', 'Artist 5'].slice(0, photo).join(', ') : 'Photo: ' + credit));
       assert.ok(c.every(t => t.px >= P.pt(7) - EPS));
       assert.ok(c.every(t => !t.lines.some(l => l.endsWith('…'))), 'credit never ellipsized');
     }
@@ -181,7 +187,7 @@ function checkInvariants(L, o) {
 for (const product of P.PRODUCT_KEYS) for (const orient of orientsFor(product)) for (const layout of layoutsFor(product, orient)) {
   test(`sweep ${product} ${orient} ${layout}`, () => {
     let n = 0;
-    const counts = [0, 1, 2, 3, 4].slice(0, P.LAYOUTS[layout].max + 1 || 2);
+    const counts = [0, 1, 2, 3, 4, 5, 6].slice(0, P.LAYOUTS[layout].max + 1 || 2);
     for (const photo of counts) for (const credit of (photo ? ['', 'Jo Smith', LONG_CREDIT] : [''])) for (const title of ['Spring War', TITLE_80])
     for (const qr of [false, true]) for (const extras of [false, true]) {
       const o = { product, orient, layout, photo, credit, title, qr, extras };

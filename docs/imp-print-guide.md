@@ -43,16 +43,19 @@ and the code.
 
 ### Flyers with several photos
 
-Under **Layout**, the **Several photos** row shows your flyer in four ways. Each changes shape to
+Under **Layout**, the **Several photos** row shows your flyer in seven ways. Each changes shape to
 fit the number of photos you give it:
 
 - **Poster, side by side**: the poster, with 2 or 3 photos across the top.
 - **Photo grid**: 2 to 4 photos of about the same size.
 - **One big, more small**: a large photo with up to 3 small ones.
 - **Photos around the words**: 2 to 4 photos above and below the words, or on both sides of a wide flyer.
+- **Pinned to a board**, **Taped to a wall** and **Laid on a table**: 2 to 6 printed photos on cork,
+  castle stone or wood, tilted and overlapping, with the words on a sheet of paper. Tap
+  **Mix them up** under **Photo** until you like how they fall.
 
-Tap photos to add them, and tap one again to take it out. The numbers show their order; the first
-photo gets the largest place. When the flyer is full, the next photo you tap takes the place of
+Tap photos to add them, and tap one again to take it out. The numbers show their order; in the
+first four, photo 1 gets the best place. When the flyer is full, the next photo you tap takes the place of
 the one you are working on. Tap a photo on the flyer to work on it, then drag, pinch or zoom it.
 Under **Photo** you can also **Put first** or **Take out**.
 

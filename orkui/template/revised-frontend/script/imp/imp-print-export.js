@@ -267,7 +267,7 @@
             var r = refs[+it.ref || 0];
             if (isObj(r) && out.indexOf(r) < 0) out.push(r);
         });
-        return out;
+        return refs.filter(function (r) { return out.indexOf(r) >= 0; });   // loose prints are painted from the top down
     }
     function photoMapOf(job) {
         if (isObj(job.photos)) return job.photos;

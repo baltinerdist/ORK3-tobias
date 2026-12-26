@@ -45,7 +45,8 @@
  *       in the canvas, clipped to the trim, the QR drawn as a plate.
  *   hit(L, x, y) -> item|null              the topmost editable item at a
  *       layout point (text with an edit path, the photo, the badge, the QR
- *       code, the sign arrow), or null on paper and fills.
+ *       code, the sign arrow), or null on paper and fills. A sheet covers the
+ *       prints under it.
  *
  * Rules: QR modules are fillRect runs at integer canvas pixels, never a
  * scaled bitmap, and adjacent modules share their pixel edge (no seams);
@@ -143,8 +144,22 @@
                 return { y0: Math.min(it.y1, it.y2) - hw, y1: Math.max(it.y1, it.y2) + hw };
             }
             case 'border': return null;
+            case 'sheet': return tiltedY(it.x + it.w / 2, it.y + it.h / 2, it.w, it.h, it.angle, it.u);
+            case 'photo':
+                if (it.print) return tiltedY(it.print.cx, it.print.cy, it.print.w, it.print.h, it.print.angle, it.print.u);
+                return { y0: it.y, y1: it.y + it.h };
             default: return { y0: it.y, y1: it.y + it.h };
         }
+    }
+    // A tilted piece of paper, with room for its shadow, pin or tape.
+    function tiltedY(cx, cy, w, h, angle, u) {
+        var a = Math.abs(angle) * Math.PI / 180, half = (w * Math.sin(a) + h * Math.cos(a)) / 2 + 5 * u;
+        return { y0: cy - half, y1: cy + half };
+    }
+    // (x, y) turned back about a print's centre, where its photo's box is upright.
+    function untilt(p, x, y) {
+        var a = -p.angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), dx = x - p.cx, dy = y - p.cy;
+        return { x: p.cx + dx * c - dy * s, y: p.cy + dx * s + dy * c };
     }
     function meetsStrip(y0, y1, clip) { return !clip || (y0 < clip.y + clip.h && y1 > clip.y); }
 
@@ -153,7 +168,7 @@
         if (!isObj(it)) return null;
         if (it.kind === 'text') return it.edit && it.box ? it.box : null;
         if (it.kind === 'qr') return { x: it.x, y: it.y, w: it.size, h: it.size };
-        if (it.kind === 'photo' || it.kind === 'badge' || it.kind === 'arrow') return { x: it.x, y: it.y, w: it.w, h: it.h };
+        if (it.kind === 'photo' || it.kind === 'badge' || it.kind === 'arrow' || it.kind === 'sheet') return { x: it.x, y: it.y, w: it.w, h: it.h };
         return null;
     }
 
@@ -161,8 +176,8 @@
     function hit(L, x, y) {
         if (!isObj(L) || !Array.isArray(L.items)) return null;
         for (var i = L.items.length - 1; i >= 0; i--) {
-            var b = hitBox(L.items[i]);
-            if (b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return L.items[i];
+            var it = L.items[i], b = hitBox(it), q = it && it.print ? untilt(it.print, x, y) : { x: x, y: y };
+            if (b && q.x >= b.x && q.x <= b.x + b.w && q.y >= b.y && q.y <= b.y + b.h) return it.kind === 'sheet' ? null : it;
         }
         return null;
     }
@@ -212,12 +227,154 @@
         return { fx: 0.5, fy: 0.5, zoom: 1 };
     }
 
+    // ---- loose prints: the surface, the paper, what holds it ----
+
+    // The same numbers every time, so each strip of a page draws the same grain.
+    function dice(seed) {
+        return function () {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            return seed / 2147483648;
+        };
+    }
+    function mix(a, b, k) {
+        function ch(h, i) { return parseInt(h.substr(i, 2), 16); }
+        return 'rgb(' + [1, 3, 5].map(function (i) { return Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * k); }).join(',') + ')';
+    }
+    var SURFACES = {
+        board: function (c, it, M) {
+            var rnd = dice(7), n = Math.round(it.w * it.h / (it.u * it.u) * 1.1), tones = ['#a87440', '#8f5f30', '#dcb27a', '#e6c391', '#b98149'];
+            fill(c, it, M, '#c8965a');
+            for (var i = 0; i < n; i++) {
+                var x = it.x + rnd() * it.w, y = it.y + rnd() * it.h, a = (0.12 + rnd() * rnd() * 0.75) * it.u, b = a * (0.4 + rnd() * 0.6), t = tones[Math.floor(rnd() * tones.length)];
+                if (a * M.s < 0.35 || !meetsStrip(y - a, y + a, M.clip)) continue;
+                c.fillStyle = t;
+                c.beginPath();
+                c.moveTo(M.X(x - a), M.Y(y));
+                c.lineTo(M.X(x - a * 0.2), M.Y(y - b));
+                c.lineTo(M.X(x + a), M.Y(y - b * 0.3));
+                c.lineTo(M.X(x + a * 0.3), M.Y(y + b));
+                c.fill();
+            }
+        },
+        table: function (c, it, M) {
+            var rnd = dice(23), ph = 15 * it.u, y = it.y - 6 * it.u;
+            fill(c, it, M, '#7a5233');
+            for (; y < it.y + it.h; y += ph) {
+                var shade = rnd(), lines = 16, seen = meetsStrip(y - it.u, y + ph + it.u, M.clip);
+                if (seen) { c.fillStyle = mix('#6d4729', '#94683f', shade); c.fillRect(M.X(it.x), M.Y(y), it.w * M.s, ph * M.s); }
+                for (var i = 0; i < lines; i++) {
+                    var gy = y + ph * (i + rnd()) / lines, bend = (rnd() - 0.5) * 2.4 * it.u, a = 0.1 + rnd() * 0.22, dark = rnd() < 0.72, lw = (0.08 + rnd() * 0.3) * it.u;
+                    if (!seen || lw * M.s < 0.12) continue;
+                    c.strokeStyle = dark ? 'rgba(48,26,10,' + a + ')' : 'rgba(214,168,118,' + a * 0.8 + ')';
+                    c.lineWidth = lw * M.s;
+                    c.beginPath();
+                    c.moveTo(M.X(it.x), M.Y(gy));
+                    c.bezierCurveTo(M.X(it.x + it.w * 0.3), M.Y(gy + bend), M.X(it.x + it.w * 0.7), M.Y(gy - bend), M.X(it.x + it.w), M.Y(gy + bend * 0.3));
+                    c.stroke();
+                }
+                if (seen) { c.fillStyle = '#38200f'; c.fillRect(M.X(it.x), M.Y(y), it.w * M.s, Math.max(1, 0.35 * it.u * M.s)); }
+            }
+        },
+        wall: function (c, it, M) {
+            var rnd = dice(41), rh = 11 * it.u, y = it.y - 4 * it.u, gap = 0.7 * it.u;
+            fill(c, it, M, '#6d6a64');
+            for (; y < it.y + it.h; y += rh) {
+                for (var x = it.x - rnd() * 18 * it.u; x < it.x + it.w;) {
+                    var w = (15 + rnd() * 13) * it.u, tone = rnd(), specks = 26;
+                    if (meetsStrip(y, y + rh, M.clip)) {
+                        var r = M.rect(x + gap / 2, y + gap / 2, w - gap, rh - gap), e = Math.max(1, 0.35 * it.u * M.s);
+                        c.fillStyle = 'rgba(255,255,255,0.28)';
+                        roundRectPath(c, r.x, r.y, r.w, r.h, it.u * M.s);
+                        c.fill();
+                        c.fillStyle = 'rgba(30,28,25,0.35)';
+                        roundRectPath(c, r.x + e, r.y + e, r.w - e, r.h - e, it.u * M.s);
+                        c.fill();
+                        c.fillStyle = mix('#8f8b84', '#aeaaa1', tone);
+                        roundRectPath(c, r.x + e, r.y + e, r.w - 2 * e, r.h - 2 * e, it.u * M.s);
+                        c.fill();
+                    }
+                    for (var i = 0; i < specks; i++) {
+                        var sx = x + gap + rnd() * (w - 3 * gap), sy = y + gap + rnd() * (rh - 3 * gap), a = (0.15 + rnd() * 0.5) * it.u, lit = rnd() < 0.4;
+                        if (a * M.s < 0.35 || !meetsStrip(sy, sy + a, M.clip)) continue;
+                        c.fillStyle = lit ? 'rgba(255,255,255,0.14)' : 'rgba(40,36,30,0.16)';
+                        c.fillRect(M.X(sx), M.Y(sy), a * M.s, a * 0.7 * M.s);
+                    }
+                    x += w;
+                }
+            }
+        }
+    };
+    function fill(c, it, M, color) {
+        var r = M.rect(it.x, it.y, it.w, it.h);
+        c.fillStyle = color;
+        c.fillRect(r.x, r.y, r.w, r.h);
+    }
+    // A w x h paper about the origin, already turned: its shadow, the paper, an outline when line is set.
+    function paper(c, w, h, color, line, us) {
+        if (!line) { c.shadowColor = 'rgba(0,0,0,0.42)'; c.shadowBlur = 1.8 * us; c.shadowOffsetX = 0.35 * us; c.shadowOffsetY = 0.8 * us; }
+        c.fillStyle = color;
+        c.fillRect(-w / 2, -h / 2, w, h);
+        c.shadowColor = 'rgba(0,0,0,0)';
+        if (line) { c.strokeStyle = line; c.lineWidth = Math.max(1, 0.25 * us); c.strokeRect(-w / 2, -h / 2, w, h); }
+    }
+    function dot(c, x, y, r, color) {
+        c.fillStyle = color;
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.fill();
+    }
+    // What holds a paper up, at (x, y): a push pin, or a strip of tape.
+    function holder(c, hold, x, y, pin, us, plain) {
+        if (hold === 'pin') {
+            if (!plain) dot(c, x + 0.5 * us, y + 0.8 * us, 1.15 * us, 'rgba(0,0,0,0.35)');
+            dot(c, x, y, 1.25 * us, pin);
+            if (plain) return;
+            dot(c, x, y, 0.75 * us, 'rgba(0,0,0,0.2)');
+            dot(c, x - 0.15 * us, y - 0.2 * us, 0.7 * us, pin);
+            dot(c, x - 0.35 * us, y - 0.45 * us, 0.25 * us, 'rgba(255,255,255,0.75)');
+        } else if (hold === 'tape') {
+            c.save();
+            c.translate(x, y);
+            c.rotate(-0.06);
+            c.fillStyle = plain ? '#ffffff' : 'rgba(240,226,176,0.82)';
+            c.fillRect(-5 * us, -1.5 * us, 10 * us, 3 * us);
+            if (plain) { c.strokeStyle = pin; c.lineWidth = Math.max(1, 0.25 * us); c.strokeRect(-5 * us, -1.5 * us, 10 * us, 3 * us); }
+            c.restore();
+        }
+    }
+    function paintSheet(c, it, M) {
+        var us = it.u * M.s, w = it.w * M.s, h = it.h * M.s;
+        c.translate(M.X(it.x + it.w / 2), M.Y(it.y + it.h / 2));
+        c.rotate(it.angle * Math.PI / 180);
+        paper(c, w, h, it.color, it.line, us);
+        if (it.hold) [-1, 1].forEach(function (side) { holder(c, it.hold, side * (w / 2 - (it.hold === 'tape' ? 6 : 2) * us), -h / 2 + (it.hold === 'tape' ? 0 : 1.6) * us, it.pin, us, !!it.line); });
+    }
+    // A tilted print. A look is applied on a canvas of its own, so what lies under the print keeps its colors.
+    function paintPrint(c, it, img, crop, M, look) {
+        var p = it.print, s = M.s, us = p.u * s;
+        var x = (it.x - p.cx) * s, y = (it.y - p.cy) * s, w = it.w * s, h = it.h * s;
+        c.translate(M.X(p.cx), M.Y(p.cy));
+        c.rotate(p.angle * Math.PI / 180);
+        paper(c, p.w * s, p.h * s, PAPER, p.line, us);
+        if (!crop) { c.fillStyle = PLACEHOLDER; c.fillRect(x, y, w, h); } else if (look && root && root.document) {
+            var cv = root.document.createElement('canvas');
+            cv.width = Math.max(1, Math.ceil(w));
+            cv.height = Math.max(1, Math.ceil(h));
+            var g = cv.getContext('2d');
+            g.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, cv.width, cv.height);
+            applyLookTo(g, { x: 0, y: 0, w: cv.width, h: cv.height }, { clipPx: null }, look);
+            c.drawImage(cv, x, y, w, h);
+        } else c.drawImage(img, crop.x, crop.y, crop.w, crop.h, x, y, w, h);
+        holder(c, p.hold, 0, -p.h * s / 2 + (p.hold === 'pin' ? 1.3 : 0) * us, p.pin, us, !!p.line);
+    }
+
     function paintPhoto(c, it, assets, M, look) {
         var r = M.rect(it.x, it.y, it.w, it.h);
         var img = Array.isArray(assets.photo) ? assets.photo[num(it.ref, 0)] : assets.photo;
         var sz = it.empty ? null : sourceSize(img);
         var P = pcore();
         var crop = sz && P ? P.photoCrop({ Width: sz.w, Height: sz.h }, refFor(it, assets), { w: it.w, h: it.h }) : null;
+        if (it.print) { paintPrint(c, it, img, crop, M, look); return; }
         if (!crop) {
             c.fillStyle = PLACEHOLDER;
             c.fillRect(r.x, r.y, r.w, r.h);
@@ -567,6 +724,8 @@
             c.save();
             switch (it.kind) {
                 case 'fill': paintFill(c, it, M); break;
+                case 'surface': (SURFACES[it.look] || SURFACES.board)(c, it, M); break;
+                case 'sheet': paintSheet(c, it, M); break;
                 case 'photo': paintPhoto(c, it, assets, M, look); break;
                 case 'badge': paintBadge(c, it, assets, M); break;
                 case 'text': paintText(c, it, M, style); break;
@@ -634,6 +793,7 @@
         paint: paint,
         thumb: thumb,
         hit: hit,
+        untilt: untilt,
         forDoc: forDoc,
         INK_OVERFLOW: INK_OVERFLOW,
         photocopyData: photocopyData,

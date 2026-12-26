@@ -647,13 +647,20 @@
             var x = Math.max(it.x, 0) * k, y = Math.max(it.y, 0) * k;
             var w = Math.min(it.x + it.w, L.trim.w) * k - x, h = Math.min(it.y + it.h, L.trim.h) * k - y;
             cctx.save();
+            if (it.print) {   // about its own centre, as it is painted
+                cctx.translate(it.print.cx * k, it.print.cy * k);
+                cctx.rotate(it.print.angle * Math.PI / 180);
+                cctx.translate(-it.print.cx * k, -it.print.cy * k);
+            }
             if (it.empty) {
-                cctx.fillStyle = '#ffffff';
-                cctx.fillRect(x, y, w, h);
-                cctx.strokeStyle = '#5b6472';
-                cctx.lineWidth = Math.max(1, u * 0.4);
-                cctx.setLineDash([u * 1.6, u * 1.2]);
-                cctx.strokeRect(x + u * 1.5, y + u * 1.5, w - u * 3, h - u * 3);
+                if (!it.print) {   // a loose print already shows as blank paper, and others may lie over it
+                    cctx.fillStyle = '#ffffff';
+                    cctx.fillRect(x, y, w, h);
+                    cctx.strokeStyle = '#5b6472';
+                    cctx.lineWidth = Math.max(1, u * 0.4);
+                    cctx.setLineDash([u * 1.6, u * 1.2]);
+                    cctx.strokeRect(x + u * 1.5, y + u * 1.5, w - u * 3, h - u * 3);
+                }
                 cctx.fillStyle = '#3b4351';
                 cctx.textAlign = 'center';
                 cctx.textBaseline = 'middle';
@@ -996,6 +1003,11 @@
         var crop = PC.photoCrop(rec, ref, { w: it.w, h: it.h });
         if (!crop) return;
         var perCss = view.T.w / view.cssW;                 // layout px per CSS px
+        if (it.print) {   // the drag as the tilted print sees it
+            var q = Paint.untilt({ cx: 0, cy: 0, angle: it.print.angle }, dxCss, dyCss);
+            dxCss = q.x;
+            dyCss = q.y;
+        }
         var dxSrc = -dxCss * perCss * crop.w / it.w, dySrc = -dyCss * perCss * crop.h / it.h;
         var n = sel();
         change(function (d) {
@@ -1659,6 +1671,7 @@
                 + act('photo-centre', 'crosshairs', 'Centre on the subject')
                 + (at ? act('photo-first', 'arrow-up-wide-short', 'Put first') : '')
                 + act('photo-out', 'xmark', 'Take out') + '</div>';
+            if (PC.LAYOUTS[S.doc.layout].scatter) h += '<p class="imp-hint">Photos may overlap. Mix them up until you like how they fall.</p>' + act('photo-mix', 'shuffle', 'Mix them up');
         } else h += '<p class="imp-hint">Choose 2 to ' + maxPhotos() + ' photos' + (isSheet() ? '' : ' from the strip') + '. Only photos from the library can go on a flyer.</p>';
         var recs = ps.map(function (p) { return S.photos[p.id]; }).filter(Boolean);
         var must = PC.creditsFor(recs, null), all = PC.creditsFor(recs, { credit: { show: true } });
@@ -2007,6 +2020,7 @@
         var n = sel();
         change(function (d) { d.photos.unshift(d.photos.splice(n, 1)[0]); S.sel = 0; }, null);
     };
+    actions['photo-mix'] = function () { change(function (d) { d.style.mix = (d.style.mix + 1) % PC.MIXES; }, null); };
     actions['photo-out'] = function () { takeOut(sel()); };
     actions['badge-small'] = function () { change(function (d) { d.style.badge.size = 'S'; }, null); };
     actions['park-fill'] = function () { loadPark(true); };

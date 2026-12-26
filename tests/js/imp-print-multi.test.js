@@ -36,8 +36,8 @@ test('every required credit is printed, each name once; the others only when swi
 });
 
 test('when only the credits that are needed fit, those still print', () => {
-  const photos = { 1: rec('Ann', true), 2: rec('B'.repeat(30000), false) };
-  const L = lay(doc('photo_grid', [1, 2], { credit: { show: true } }), photos);
+  const photos = { 1: rec('Ann', true), 2: rec('B'.repeat(1500), false) };
+  const L = lay(doc('photo_grid', [1, 2], { product: 'quarter_letter', credit: { show: true } }), photos);
   assert.equal(creditOf(L), 'Photo: Ann');
   assert.equal(L.creditBlocked, false);
   assert.ok(L.dropped.includes('credit'));
@@ -106,4 +106,68 @@ test('a title is never broken inside a word that would fit smaller', () => {
   const L = lay(doc('photo_grid', [1, 2], { orient: 'landscape', text: { title: 'Midsummer Tournaments' }, qr: { kind: 'none', touched: true } }));
   const t = L.items.find(i => i.role === 'title');
   assert.ok(t.lines.every(l => l.split(' ').every(w => ['Midsummer', 'Tournaments'].includes(w))), t.lines.join('|'));
+});
+
+// ---- loose prints: pinned, taped or laid down ----
+
+const LOOSE = Object.keys(P.LAYOUTS).filter(k => P.LAYOUTS[k].scatter);
+const SIX = Object.fromEntries([1, 2, 3, 4, 5, 6].map(i => [i, i % 3 ? rec('Ann', true) : { Width: 4000, Height: 6000, Credit: 'Bo', CreditRequired: 1 }]));
+const inPrint = (p, x, y) => { const q = Paint.untilt(p, x, y); return Math.abs(q.x - p.cx) <= p.w / 2 && Math.abs(q.y - p.cy) <= p.h / 2; };
+// How much of each photo can be seen past the prints and the paper over it.
+function shown(L) {
+  const over = L.items.filter(i => i.kind === 'photo' || i.kind === 'sheet');
+  return photoItems(L).map(it => {
+    const back = Object.assign({}, it.print, { angle: -it.print.angle }), above = over.slice(over.indexOf(it) + 1);
+    let seen = 0;
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) {
+      const q = Paint.untilt(back, it.x + it.w * (a + 0.5) / 12, it.y + it.h * (b + 0.5) / 12);
+      if (!above.some(o => (o.print ? inPrint(o.print, q.x, q.y) : q.x >= o.x && q.x <= o.x + o.w && q.y >= o.y && q.y <= o.y + o.h))) seen++;
+    }
+    return { ref: it.ref, part: seen / 144 };
+  });
+}
+
+test('loose prints stay whole on the page, and every photo can be seen in every mix', () => {
+  let least = { part: 1 };
+  for (const layout of LOOSE) for (const product of ['letter', 'tabloid', 'quarter_letter']) for (const orient of ['portrait', 'landscape'])
+    for (let n = 2; n <= 6; n++) for (let mix = 0; mix < (product === 'letter' ? P.MIXES : 1); mix++) {
+      const L = lay(doc(layout, [1, 2, 3, 4, 5, 6].slice(0, n), { product, orient, style: { mix } }), SIX);
+      const at = [layout, product, orient, n, mix].join(' ');
+      for (const { print: p } of photoItems(L)) {
+        const r = Math.abs(p.angle) * Math.PI / 180, hw = (p.w * Math.cos(r) + p.h * Math.sin(r)) / 2, hh = (p.w * Math.sin(r) + p.h * Math.cos(r)) / 2;
+        assert.ok(p.cx - hw >= -1 && p.cx + hw <= L.trim.w + 1 && p.cy - hh >= -1 && p.cy + hh <= L.trim.h + 1, at + ' is cut by the edge');
+      }
+      for (const s of shown(L)) if (s.part < least.part) least = { part: s.part, at: at + ' photo ' + (s.ref + 1) };
+    }
+  assert.ok(least.part >= 0.45, 'least seen: ' + JSON.stringify(least));
+});
+
+test('a tap finds the tilted print under it, and nothing through the paper', () => {
+  const L = lay(doc('photo_table', [1, 2]), SIX);
+  const [a, b] = photoItems(L), sheet = L.items.filter(i => i.kind === 'sheet').pop();
+  assert.equal(Paint.hit(L, b.print.cx, b.print.cy).ref, b.ref);
+  const p = a.print, up = p.angle < 0 ? 1 : -1;
+  // The upright box's corner that the tilt left empty is not the print.
+  const miss = Paint.hit(L, p.cx - up * p.w * 0.49, p.cy - p.h * 0.49);
+  assert.ok(!miss || miss.ref !== a.ref);
+  const gap = Paint.hit(L, sheet.x + 2, sheet.y + 2);
+  assert.equal(gap, null);
+});
+
+test('in the PDF the sheet of words is lossless and the page is covered once', () => {
+  for (const layout of LOOSE) for (const orient of ['portrait', 'landscape']) for (const mode of ['home', 'shop']) {
+    const L = lay(doc(layout, [1, 2, 3], { orient }), SIX), vp = P.viewport(P.pageGeom('letter', orient), mode), rs = P.regions(L, vp);
+    assert.equal(rs.reduce((n, r) => n + r.w * r.h, 0), vp.pxW * vp.pxH);
+    const k = vp.pxW / vp.w;
+    for (const t of L.items.filter(i => i.kind === 'text')) {
+      const x = (t.box.x + t.box.w / 2 - vp.x) * k, y = (t.box.y + t.box.h / 2 - vp.y) * k;
+      assert.equal(rs.find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h).kind, 'flat', t.role);
+    }
+  }
+});
+
+test('the mix is kept with the design and held to those there are', () => {
+  assert.equal(doc('photo_wall', [1, 2], { style: { mix: 3 } }).style.mix, 3);
+  assert.equal(doc('photo_wall', [1, 2], { style: { mix: 99 } }).style.mix, P.MIXES - 1);
+  assert.equal(doc('photo_wall', [1, 2]).style.mix, 0);
 });
