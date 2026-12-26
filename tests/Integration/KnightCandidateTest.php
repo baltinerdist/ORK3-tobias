@@ -462,6 +462,16 @@ final class KnightCandidateTest extends TestCase
         $this->assertSame('', $by[$never]['LastSignIn']);
     }
 
+    public function testTiedLaddersAlwaysSuggestTheSameOne(): void
+    {
+        $mid = $this->player('tied');
+        foreach ([23, 22, 21] as $ladder) {
+            $this->fixture->insertLadderAward($mid, $this->park, $this->kingdom, $this->kingdomAward($ladder, 'KC test ladder ' . $ladder), $ladder, 9);
+        }
+        $mine = array_values(array_filter($this->kc->suggestions($this->kingdom, 9)['Suggestions'], fn ($s) => $s['MundaneId'] === $mid));
+        $this->assertSame([21], array_column($mine, 'LadderAwardId'), 'one suggestion for the order, the first ladder of the tie');
+    }
+
     // ---- board / candidate / notes ----------------------------------------
 
     public function testKnightedLaneShowsRecentKnightsOnlyIncludingThoseNeverInThePipeline(): void
@@ -790,5 +800,48 @@ final class KnightCandidateTest extends TestCase
         $this->kc->onAwardGranted(0, 0, 0);
         $this->kc->onAwardGranted(-5, 99999999, 99999999);
         $this->assertTrue(true);
+    }
+
+    /** Player::AddAward swallows a throw from the hook and goes on writing, so none may leave a transaction open. */
+    public function testAThrowPartwayThroughAMoveRollsBackAndClosesTheTransaction(): void
+    {
+        $gmok = $this->gmok();
+        $mid  = $this->player('thrown');
+        $cid  = $this->add($gmok, $mid, 17);
+        $awardsId = $this->knight($mid, 17);
+
+        $db   = Ork3::$Lib->player->db;
+        $prop = new ReflectionProperty(KnightCandidate::class, 'db');
+        $prop->setValue($this->kc, new class ($db) {
+            public function __construct(private $db)
+            {
+            }
+            public function ExecuteChecked($sql)
+            {
+                if (str_contains($sql, 'knight_candidate_history')) {
+                    throw new RuntimeException('connection lost');
+                }
+                return $this->db->ExecuteChecked($sql);
+            }
+            public function __call($name, $args)
+            {
+                return $this->db->$name(...$args);
+            }
+        });
+        $thrown = false;
+        try {
+            $this->kc->onAwardGranted($mid, 17, $awardsId);
+        } catch (RuntimeException $e) {
+            $thrown = true;
+        } finally {
+            $prop->setValue($this->kc, $db);
+        }
+        $open = $db->InTrans();
+        while ($db->RollbackTrans()) {
+            // leave nothing behind for the next test, whatever happened
+        }
+        $this->assertTrue($thrown);
+        $this->assertFalse($open, 'no transaction left open');
+        $this->assertSame('watchlist', $this->row($cid)['stage']);
     }
 }

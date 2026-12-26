@@ -351,7 +351,7 @@ class KnightCandidate
                AND ' . KnightCircle::goodStandingSql() . ' AND m.kingdom_id IN (' . $fam . ')
              GROUP BY ma.mundane_id, ma.award_id
              HAVING ladder_rank >= ' . (int) $minRank . '
-             ORDER BY ladder_rank DESC, m.persona'
+             ORDER BY ladder_rank DESC, m.persona, ma.mundane_id, ma.award_id'
         );
         if ($rs) {
             while ($rs->Next()) {
@@ -902,25 +902,22 @@ class KnightCandidate
             return;
         }
         $now = date('Y-m-d H:i:s');
-        $kingdoms = [];
         if (isset(KnightCircle::ORDERS[$baseId])) {
             $this->db->Clear();
             $rs = $this->db->DataSet(
-                'SELECT candidate_id, kingdom_id, stage FROM ' . DB_PREFIX . 'knight_candidate
+                'SELECT candidate_id, stage FROM ' . DB_PREFIX . 'knight_candidate
                  WHERE mundane_id = ' . (int) $mundaneId . ' AND award_id = ' . (int) $baseId . " AND stage <> 'knighted'"
             );
             $rows = [];
             if ($rs) {
                 while ($rs->Next()) {
-                    $rows[] = [(int) $rs->candidate_id, (int) $rs->kingdom_id, (string) $rs->stage];
+                    $rows[] = [(int) $rs->candidate_id, (string) $rs->stage];
                 }
             }
-            foreach ($rows as [$cid, $kid, $from]) {
-                if ($this->setKnighted($cid, $from, $awardsId, 'Automatic: knighthood recorded.', $now)) {
-                    $kingdoms[$kid] = true;
-                }
+            foreach ($rows as [$cid, $from]) {
+                $this->setKnighted($cid, $from, $awardsId, 'Automatic: knighthood recorded.', $now);
             }
-            $this->bustHomeRoster($mundaneId, array_keys($kingdoms));
+            $this->circle()->bustRostersFor($mundaneId);
             return;
         }
         $order = KnightCircle::masterOrderMap()[$baseId] ?? 0;
@@ -1348,17 +1345,24 @@ class KnightCandidate
     private function changeStage(int $candidateId, string $from, string $to, int $actor, string $comment, ?array $votes, string $now, string $also): bool
     {
         $this->db->BeginTrans();
-        if ($this->currentStage($candidateId, true) !== $from) {
-            $this->db->CommitTrans(); // nothing written: only lets the lock go, and leaves any outer transaction whole
-            return false;
+        try {
+            if ($this->currentStage($candidateId, true) !== $from) {
+                $this->db->CommitTrans(); // nothing written: only lets the lock go, and leaves any outer transaction whole
+                return false;
+            }
+            $this->db->Clear();
+            $ok = $this->db->ExecuteChecked(
+                'UPDATE ' . DB_PREFIX . "knight_candidate SET stage = '" . $this->esc($to) . "', stage_changed_at = '" . $now . "',
+                   stage_changed_by = " . (int) $actor . ', ' . $also . '
+                 WHERE candidate_id = ' . (int) $candidateId
+            );
+            $ok = $ok && $this->history($candidateId, $from, $to, $actor, $comment, $votes, $now);
+        } catch (Throwable $e) {
+            // Player::AddAward carries on after a throw: an open transaction would swallow its later writes.
+            $this->db->RollbackTrans();
+            throw $e;
         }
-        $this->db->Clear();
-        $ok = $this->db->ExecuteChecked(
-            'UPDATE ' . DB_PREFIX . "knight_candidate SET stage = '" . $this->esc($to) . "', stage_changed_at = '" . $now . "',
-               stage_changed_by = " . (int) $actor . ', ' . $also . '
-             WHERE candidate_id = ' . (int) $candidateId
-        );
-        if (!$ok || !$this->history($candidateId, $from, $to, $actor, $comment, $votes, $now)) {
+        if (!$ok) {
             $this->db->RollbackTrans();
             return false;
         }
@@ -1383,21 +1387,6 @@ class KnightCandidate
             . ($votes === null ? 'NULL, NULL, NULL' : (int) $votes['For'] . ', ' . (int) $votes['Against'] . ', ' . (int) $votes['Abstain'])
             . ", '" . $now . "')"
         );
-    }
-
-    /** A new knighthood changes the roster: drop the cached roster for the player's home kingdom and the candidacy kingdoms. */
-    private function bustHomeRoster(int $mundaneId, array $kingdomIds): void
-    {
-        $this->db->Clear();
-        $rs = $this->db->DataSet('SELECT kingdom_id FROM ' . DB_PREFIX . 'mundane WHERE mundane_id = ' . (int) $mundaneId . ' LIMIT 1');
-        if ($rs && $rs->Next()) {
-            $kingdomIds[] = (int) $rs->kingdom_id;
-        }
-        foreach (array_unique(array_map('intval', $kingdomIds)) as $kid) {
-            if ($kid > 0) {
-                $this->circle()->bustRoster($kid);
-            }
-        }
     }
 
     private function audit(string $action, array $params, int $entityId, $prior, $post): void

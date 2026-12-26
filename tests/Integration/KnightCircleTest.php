@@ -75,7 +75,9 @@ final class KnightCircleTest extends TestCase
             if ($this->mundaneIds) {
                 $in = implode(',', $this->mundaneIds);
                 $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'knight_circle_admin WHERE mundane_id IN (' . $in . ')');
-                $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE method_call LIKE 'KnightCircle::%' AND by_whom_id IN (" . $in . ')');
+                $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE (method_call LIKE 'KnightCircle::%' OR method_call LIKE 'Player::%') AND by_whom_id IN (" . $in . ')');
+                $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'awards WHERE mundane_id IN (' . $in . ') OR stripped_from IN (' . $in . ')');
+                $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'session WHERE mundane_id IN (' . $in . ')');
             }
             if (!$this->hadConfigRow && $this->kingdom > 0) {
                 $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'knight_circle_config WHERE kingdom_id = ' . $this->kingdom);
@@ -712,5 +714,69 @@ final class KnightCircleTest extends TestCase
         $this->fixture->insertAttendance($mid, $this->park, $this->kingdom, $day, 900000001); // same day, second row (an event sign-in)
         $this->assertSame(0, $this->circle->saveConfig($admin, $this->kingdom, ['signin_mode' => 'days'])['Status']);
         $this->assertSame(1, $this->rosterById($admin)[$mid]['SignIns']);
+    }
+
+    /** The roster is cached: every way an award changes has to drop it, wherever the player is listed. */
+    public function testAwardChangesReachTheCachedRosterAtOnce(): void
+    {
+        $admin = $this->orkAdmin();
+        $token = $this->session($admin);
+        $mid   = $this->player('stripped');
+        $awardsId = $this->knight($mid);
+        $player = Ork3::$Lib->player;
+        $flame  = $this->kingdomAwards['knight 17'];
+        $rose   = $this->fixture->insertKingdomAward($this->kingdom, 21, 'KC test rose');
+        $on     = fn () => isset($this->rosterById($admin)[$mid]);
+        $edit   = ['Token' => $token, 'AwardsId' => $awardsId, 'Rank' => 0, 'Date' => '2020-01-01', 'GivenById' => $admin,
+                   'Note' => 'KC test', 'ParkId' => $this->park, 'KingdomId' => 0, 'EventId' => 0];
+
+        $this->assertTrue($on());
+        $player->RevokeAward(['Token' => $token, 'AwardsId' => $awardsId, 'Revocation' => 'test']);
+        $this->assertFalse($on(), 'RevokeAward');
+        $player->ReactivateAward(['Token' => $token, 'AwardsId' => $awardsId]);
+        $this->assertTrue($on(), 'ReactivateAward');
+        $player->ReconcileAward(['KingdomAwardId' => $rose] + $edit);
+        $this->assertFalse($on(), 'ReconcileAward to another award');
+        $player->ReconcileAward(['KingdomAwardId' => $flame] + $edit);
+        $this->assertTrue($on(), 'ReconcileAward back to the knighthood');
+        $player->UpdateAward(['Date' => date('Y-m-d')] + $edit);
+        $this->assertSame(0, $this->rosterById($admin)[$mid]['KnightMonths'], 'UpdateAward');
+        $player->RevokeAllAwards(['Token' => $token, 'MundaneId' => $mid, 'Revocation' => 'test']);
+        $this->assertFalse($on(), 'RevokeAllAwards');
+        $player->ReactivateAward(['Token' => $token, 'AwardsId' => $awardsId]);
+        $this->assertTrue($on());
+        $player->RemoveAward(['Token' => $token, 'AwardsId' => $awardsId]);
+        $this->assertFalse($on(), 'RemoveAward');
+    }
+
+    public function testANewKnightReachesTheParentKingdomsAndVisitedKingdomsCachedRosters(): void
+    {
+        $row = $this->pdo->query(
+            'SELECT parent_kingdom_id, kingdom_id FROM ' . DB_PREFIX . "kingdom WHERE parent_kingdom_id > 0 AND active = 'Active' LIMIT 1"
+        )->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            $this->markTestSkipped('The sandbox needs an active principality.');
+        }
+        $parent = (int) $row['parent_kingdom_id'];
+        $admin  = $this->orkAdmin();
+        $mid    = $this->player('princess');
+        $this->moveHome($mid, (int) $row['kingdom_id']);
+        $this->signIns($mid, 1); // at home in the principality, a visitor in $this->kingdom
+        $listed = fn (int $kid) => in_array($mid, array_column($this->circle->roster($admin, $kid)['Knights'], 'MundaneId'), true);
+
+        $this->assertFalse($listed($parent));
+        $this->assertFalse($listed($this->kingdom));
+        Ork3::$Lib->knightcandidate->onAwardGranted($mid, 17, $this->knight($mid));
+        $this->assertTrue($listed($parent), 'the parent kingdom');
+        $this->assertTrue($listed($this->kingdom), 'a kingdom they visit');
+    }
+
+    private function session(int $mid): string
+    {
+        $token = md5('kctest' . bin2hex(random_bytes(8)));
+        $this->pdo->prepare(
+            'INSERT INTO ' . DB_PREFIX . 'session (mundane_id, token, created, last_seen, expires) VALUES (?, ?, NOW(), NOW(), NOW() + INTERVAL 1 DAY)'
+        )->execute([$mid, $token]);
+        return $token;
     }
 }

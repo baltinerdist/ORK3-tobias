@@ -636,6 +636,38 @@ class KnightCircle
         Ork3::$Lib->ghettocache->bust(self::CACHE_CALL, $this->cacheKey($kingdomId));
     }
 
+    /**
+     * Drop every cached roster $mundaneId can be on, after their awards changed: their home
+     * kingdom's and those they signed in with in the longest window, plus the parent kingdoms.
+     */
+    public function bustRostersFor(int $mundaneId): void
+    {
+        if ($mundaneId <= 0) {
+            return;
+        }
+        $since = $this->windowStart(['window_months' => self::RANGES['window_months'][1], 'signin_mode' => 'weeks']);
+        $this->db->Clear();
+        $rs = $this->db->DataSet(
+            'SELECT k.kingdom_id, k.parent_kingdom_id
+             FROM ' . DB_PREFIX . 'kingdom k
+             JOIN (SELECT m.kingdom_id FROM ' . DB_PREFIX . 'mundane m WHERE m.mundane_id = ' . $mundaneId . '
+                   UNION
+                   SELECT COALESCE(p.kingdom_id, a.kingdom_id) FROM ' . DB_PREFIX . 'attendance a
+                   LEFT JOIN ' . DB_PREFIX . 'park p ON p.park_id = a.park_id
+                   WHERE a.mundane_id = ' . $mundaneId . " AND a.date >= '" . $this->esc($since) . "') x ON x.kingdom_id = k.kingdom_id"
+        );
+        $kingdomIds = [];
+        if ($rs) {
+            while ($rs->Next()) {
+                $kingdomIds[] = (int) $rs->kingdom_id;
+                $kingdomIds[] = (int) $rs->parent_kingdom_id;
+            }
+        }
+        foreach (array_unique(array_filter($kingdomIds)) as $kid) {
+            $this->bustRoster($kid);
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Internals
     // -----------------------------------------------------------------------

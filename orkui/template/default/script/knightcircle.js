@@ -525,6 +525,7 @@
     ];
     if (!SORTS.some(function (o) { return o.k === B.sort; })) { B.sort = ''; }
 
+    /** Loads and draws the board. Resolves to whether it loaded; a failure is already shown in its place. */
     function loadBoard() {
         var msg = $('kc-board-msg');
         if (B.loadedOnce) { msg.hidden = true; } else { loadingMsg(msg, 'Loading candidates...'); }
@@ -534,10 +535,12 @@
             B.stages = j.stages || {};
             B.suggestions = j.suggestions || [];
             renderBoard();
+            return true;
         }).catch(function (e) {
             errorMsg(msg, e.message);
             $('kc-board').innerHTML = '';
             $('kc-suggest').hidden = true;
+            return false;
         });
     }
 
@@ -1096,7 +1099,10 @@
     $('kc-refresh').addEventListener('click', function () {
         var b = this;
         b.disabled = true;
-        loadBoard().then(function () { toast('Board refreshed.'); }).then(function () { b.disabled = false; }, function () { b.disabled = false; });
+        loadBoard().then(function (ok) {
+            b.disabled = false;
+            if (ok) { toast('Board refreshed.'); }
+        });
     });
 
     var addBtn = $('kc-add-cand');
@@ -1242,7 +1248,7 @@
         p.appendChild(el('h3', 'kc-sec', 'Notes'));
         var nl = el('div', 'kc-notes');
         (j.notes || []).forEach(function (n) {
-            var d = el('div', 'kc-note', '<div class="kc-note-top"><strong>' + esc(n.Author) + '</strong> <span class="kc-dim">' + esc(niceDate(n.CreatedAt)) + '</span></div><div class="kc-note-b">' + esc(n.Body) + '</div>');
+            var d = el('div', 'kc-note', '<div class="kc-note-top"><strong>' + esc(n.Author || 'Someone') + '</strong> <span class="kc-dim">' + esc(niceDate(n.CreatedAt)) + '</span></div><div class="kc-note-b">' + esc(n.Body) + '</div>');
             if (CAN_MANAGE) {
                 var del = el('button', 'kc-link-btn', 'Delete');
                 del.type = 'button';
@@ -1480,9 +1486,10 @@
                 d.type = 'button';
                 d.addEventListener('click', function () {
                     if (!needPick()) { return; }
+                    var p = picked;   // typing in the search box clears picked
                     d.disabled = true;
-                    api('deputy_add', { MundaneId: picked.MundaneId }, true)
-                        .then(function (j) { toast(picked.Persona + ' added as a deputy.'); renderOfficers(j.admins || []); })
+                    api('deputy_add', { MundaneId: p.MundaneId }, true)
+                        .then(function (j) { toast(p.Persona + ' added as a deputy.'); renderOfficers(j.admins || []); })
                         .catch(function (e) { d.disabled = false; toast(e.message, true); });
                 });
                 add.appendChild(d);
