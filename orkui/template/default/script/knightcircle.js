@@ -58,11 +58,11 @@
         if (!o) { return '<span class="kc-ochip kc-o-none">Order not set</span>'; }
         return '<span class="kc-ochip kc-o-' + esc(o.short.toLowerCase()) + '" data-tip="' + esc(o.name) + '">' + esc(o.short) + '</span>';
     }
-    /** The profile's coloured belts, one per knighthood the player already holds. */
+    /** The profile's coloured belts, one per knighthood the player already holds. The tip is on a span: an img draws no ::after. */
     function belts(p) {
         var imgs = (p.KnightOrders || []).map(function (id) {
             var o = ORDER_BY_ID[id];
-            return o ? '<img class="kc-belt" draggable="false" src="' + esc(C.urls.images + 'belt-' + o.short.toLowerCase() + '.png') + '" alt="' + esc(o.name) + '" data-tip="' + esc(o.name) + '">' : '';
+            return o ? '<span data-tip="' + esc(o.name) + '"><img class="kc-belt" draggable="false" src="' + esc(C.urls.images + 'belt-' + o.short.toLowerCase() + '.png') + '" alt="' + esc(o.name) + '"></span>' : '';
         }).join('');
         return imgs && ' <span class="kc-belts">' + imgs + '</span>';
     }

@@ -436,6 +436,55 @@ final class KnightCircleTest extends TestCase
         }
     }
 
+    public function testNewYearsWeekCountsOnceAndOnlineNamedEventsAreExcluded(): void
+    {
+        $cfg   = array_merge(KnightCircle::DEFAULTS, ['window_months' => 24, 'signin_mode' => 'weeks']);
+        $count = fn (int $mid, array $over = []): int => $this->circle->playerFacts($this->kingdom, $mid, array_merge($cfg, $over))['SignIns'];
+
+        $weeks = $this->player('weeks');
+        $year  = (int) date('Y');
+        foreach (range(1, 9) as $back) { // the last New Year that falls midweek, so both days share an ISO week
+            $eve = ($year - $back) . '-12-31';
+            if ((int) date('N', strtotime($eve)) < 7) {
+                break;
+            }
+        }
+        $this->fixture->insertAttendance($weeks, $this->park, $this->kingdom, $eve);
+        $this->fixture->insertAttendance($weeks, $this->park, $this->kingdom, date('Y-m-d', strtotime($eve . ' +1 day')));
+        $this->assertSame(1, $count($weeks));
+
+        $online = $this->player('online');
+        $this->signIns($online, 2);
+        $this->assertSame(2, $count($online, ['signin_mode' => 'count', 'online_mode' => 'exclude']));
+        $name = $this->pdo->query('SELECT name FROM ' . DB_PREFIX . 'park WHERE park_id = ' . $this->park)->fetchColumn();
+        $set  = $this->pdo->prepare('UPDATE ' . DB_PREFIX . 'park SET name = ? WHERE park_id = ' . $this->park);
+        try {
+            $set->execute(['KC Online Park']);
+            $this->assertSame(0, $count($online, ['signin_mode' => 'count', 'online_mode' => 'exclude']));
+            $this->assertSame(2, $count($online, ['signin_mode' => 'count', 'online_mode' => 'include']));
+        } finally {
+            $set->execute([$name]);
+        }
+    }
+
+    public function testAFailedAppointmentKeepsTheCurrentGmok(): void
+    {
+        $admin = $this->orkAdmin();
+        $gmok  = $this->player('gmok');
+        $next  = $this->player('next');
+        $this->makeGmok($gmok);
+        $this->pdo->exec('CREATE TRIGGER kc_test_fail BEFORE INSERT ON ' . DB_PREFIX . "knight_circle_admin FOR EACH ROW
+            BEGIN IF NEW.mundane_id = $next THEN SIGNAL SQLSTATE '45000'; END IF; END");
+        try {
+            $this->assertSame(1, @$this->circle->setGmok($admin, $this->kingdom, $next)['Status']);
+        } finally {
+            $this->pdo->exec('DROP TRIGGER kc_test_fail');
+        }
+        $this->assertTrue($this->circle->isGmok($gmok, $this->kingdom));
+        $this->assertSame(0, $this->circle->setGmok($admin, $this->kingdom, $next)['Status']);
+        $this->assertFalse($this->circle->isGmok($gmok, $this->kingdom));
+    }
+
     private function lapsed(int $viewer, int $mid): string
     {
         return array_column($this->circle->admins($viewer, $this->kingdom)['Admins'], 'Lapsed', 'MundaneId')[$mid];
@@ -459,7 +508,7 @@ final class KnightCircleTest extends TestCase
 
             $this->fixture->setPlayerState($mid, 1, 1);
             $this->assertFalse($this->circle->access($mid, $this->kingdom)['CanManage'], 'suspended');
-            $this->assertSame('suspended', $this->lapsed($admin, $mid));
+            $this->assertSame('suspended or banned', $this->lapsed($admin, $mid));
             $this->pdo->exec('UPDATE ' . DB_PREFIX . "mundane SET suspended_until = CURDATE() - INTERVAL 1 DAY WHERE mundane_id = $mid");
             $this->assertTrue($this->circle->isCircleAdmin($mid, $this->kingdom), 'the suspension has run out');
 

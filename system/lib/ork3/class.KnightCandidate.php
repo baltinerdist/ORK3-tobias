@@ -69,7 +69,10 @@ class KnightCandidate
     private const VOTE_MAX = 9999;
 
     private const OWN = 'You cannot see or act on your own candidacy. Ask another Circle officer.';
-    private const SUSPENDED = 'That player is currently suspended and cannot be considered until the suspension ends.';
+    private const SUSPENDED = 'That player is currently suspended or banned and cannot be considered until that ends.';
+
+    /** The award an ork_awards row (alias ma) stands for: a Custom Title counts as the award it is aliased to. */
+    private const MASTER_ID_SQL = 'COALESCE(NULLIF(ma.alias_award_id, 0), ma.award_id)';
 
     private $db;
 
@@ -232,7 +235,7 @@ class KnightCandidate
 
         $rec = $this->reconcile($kingdomId);
 
-        $where = 'c.kingdom_id = ' . (int) $kingdomId . ' AND c.mundane_id <> ' . (int) $uid . ' AND ' . KnightCircle::notSuspendedSql();
+        $where = 'c.kingdom_id = ' . (int) $kingdomId . ' AND c.mundane_id <> ' . (int) $uid . ' AND m.is_legend = 0 AND ' . KnightCircle::notSuspendedSql();
         $family = $this->family($kingdomId, $config);
         $cards  = $this->cards($where, $family, (int) $config['watchlist_min_rank']);
 
@@ -276,7 +279,7 @@ class KnightCandidate
     public const KNIGHTED_LANE_MONTHS = 6;
 
     /**
-     * The Knighted lane: everyone granted a knighthood in the past
+     * The Knighted lane: everyone first granted a knighthood of that order in the past
      * KNIGHTED_LANE_MONTHS who lives in (or was knighted by) the kingdom family,
      * newest first. A knighting that closed a candidacy shows that candidate's
      * card; anyone knighted without passing through the pipeline gets a
@@ -315,7 +318,12 @@ class KnightCandidate
              WHERE COALESCE(alias.award_id, ka.award_id) IN (' . implode(',', array_keys(KnightCircle::ORDERS)) . ')
                AND (ma.revoked = 0 OR ma.revoked IS NULL)
                AND ma.date >= \'' . $since . '\'
-               AND ' . KnightCircle::notSuspendedSql() . '
+               AND NOT EXISTS (SELECT 1 FROM ' . DB_PREFIX . 'awards e
+                               JOIN ' . DB_PREFIX . 'kingdomaward ek ON ek.kingdomaward_id = e.kingdomaward_id
+                               LEFT JOIN ' . DB_PREFIX . 'award ea ON ea.award_id = e.alias_award_id
+                               WHERE e.mundane_id = ma.mundane_id AND e.date < \'' . $since . '\' AND (e.revoked = 0 OR e.revoked IS NULL)
+                                 AND COALESCE(ea.award_id, ek.award_id) = COALESCE(alias.award_id, ka.award_id))
+               AND m.is_legend = 0 AND ' . KnightCircle::notSuspendedSql() . '
                AND (m.kingdom_id IN (' . $fam . ') OR ma.kingdom_id IN (' . $fam . '))
              ORDER BY ma.date DESC, ma.awards_id DESC'
         );
@@ -515,16 +523,20 @@ class KnightCandidate
             }
         }
 
-        // 2. Masterhood: a Watchlist candidate holds the matching Master.
+        // 2. Masterhood: a Watchlist candidate holds the matching Master. One an officer moved back
+        // (or reinstated) to the Watchlist stays there unless a Master is entered after that move.
         $todo = [];
         foreach ($this->mastersByOrder() as $order => $masterIds) {
             $this->db->Clear();
             $rs = $this->db->DataSet(
                 'SELECT c.candidate_id FROM ' . DB_PREFIX . 'knight_candidate c
                  WHERE c.kingdom_id = ' . $kid . " AND c.stage = 'watchlist' AND c.award_id = " . (int) $order . '
-                   AND EXISTS (SELECT 1 FROM ' . DB_PREFIX . 'awards mo
-                               WHERE mo.mundane_id = c.mundane_id AND mo.award_id IN (' . implode(',', $masterIds) . ')
-                                 AND (mo.revoked = 0 OR mo.revoked IS NULL))'
+                   AND EXISTS (SELECT 1 FROM ' . DB_PREFIX . 'awards ma
+                               WHERE ma.mundane_id = c.mundane_id AND ' . self::MASTER_ID_SQL . ' IN (' . implode(',', $masterIds) . ')
+                                 AND (ma.revoked = 0 OR ma.revoked IS NULL)
+                                 AND NOT EXISTS (SELECT 1 FROM ' . DB_PREFIX . "knight_candidate_history h
+                                                 WHERE h.candidate_id = c.candidate_id AND h.to_stage = 'watchlist' AND h.from_stage IS NOT NULL
+                                                   AND h.actor_id > 0 AND h.created_at >= ma.entered_at))"
             );
             if ($rs) {
                 while ($rs->Next()) {
@@ -546,7 +558,7 @@ class KnightCandidate
         $rs = $this->db->DataSet(
             'SELECT DISTINCT ma.mundane_id, mm.order_id
              FROM ' . DB_PREFIX . 'awards ma
-             JOIN (' . $this->masterMapSql() . ') mm ON mm.master_id = ma.award_id
+             JOIN (' . $this->masterMapSql() . ') mm ON mm.master_id = ' . self::MASTER_ID_SQL . '
              JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = ma.mundane_id
              WHERE (ma.revoked = 0 OR ma.revoked IS NULL)
                AND m.active = 1 AND m.is_legend = 0 AND ' . KnightCircle::notSuspendedSql() . ' AND m.kingdom_id IN (' . $fam . ')
@@ -564,6 +576,7 @@ class KnightCandidate
             }
         }
         foreach ($pairs as [$mid, $order]) {
+            $this->db->BeginTrans();
             $this->db->Clear();
             $this->db->ExecuteChecked(
                 'INSERT IGNORE INTO ' . DB_PREFIX . 'knight_candidate
@@ -571,10 +584,15 @@ class KnightCandidate
                  VALUES (' . $kid . ', ' . (int) $mid . ', ' . (int) $order . ", 'masterhood', 'master_auto', 0, '" . $now . "', 0, 0, '" . $now . "')"
             );
             $cid = $this->findCandidateId($kid, $mid, $order);
+            // Another reader may have added the row first: its history is then already there.
             if ($cid > 0 && $this->historyCount($cid) === 0) {
-                $this->history($cid, null, 'masterhood', 0, 'Automatic: added as a Master without the knighthood.', null, $now);
+                if (!$this->history($cid, null, 'masterhood', 0, 'Automatic: added as a Master without the knighthood.', null, $now)) {
+                    $this->db->RollbackTrans();
+                    continue;
+                }
                 $out['Added']++;
             }
+            $this->db->CommitTrans();
         }
         return $out;
     }
@@ -648,18 +666,21 @@ class KnightCandidate
             return ['Status' => 0, 'CandidateId' => $existing, 'Stage' => $stage, 'Reinstated' => true];
         }
 
+        $sort = $this->nextSort($kingdomId, $stage);
+        $this->db->BeginTrans();
         $this->db->Clear();
         $ok = $this->db->ExecuteChecked(
             'INSERT INTO ' . DB_PREFIX . 'knight_candidate
                (kingdom_id, mundane_id, award_id, stage, source, sort_order, stage_changed_at, stage_changed_by, created_by, created_at)
              VALUES (' . (int) $kingdomId . ', ' . (int) $mundaneId . ', ' . (int) $orderAwardId . ", '" . $stage . "', '" . $source . "', "
-            . $this->nextSort($kingdomId, $stage) . ", '" . $now . "', " . (int) $uid . ', ' . (int) $uid . ", '" . $now . "')"
+            . $sort . ", '" . $now . "', " . (int) $uid . ', ' . (int) $uid . ", '" . $now . "')"
         );
         $cid = $ok === false ? 0 : $this->findCandidateId($kingdomId, $mundaneId, $orderAwardId);
-        if ($cid <= 0) {
+        if ($cid <= 0 || !$this->history($cid, null, $stage, $uid, $comment, null, $now)) {
+            $this->db->RollbackTrans();
             return $this->fail('Could not add the candidate.');
         }
-        $this->history($cid, null, $stage, $uid, $comment, null, $now);
+        $this->db->CommitTrans();
         $this->audit('addCandidate', ['KingdomId' => $kingdomId, 'MundaneId' => $mundaneId, 'OrderAwardId' => $orderAwardId, 'by_whom_id' => $uid], $cid, null, ['Stage' => $stage, 'Source' => $source]);
         return ['Status' => 0, 'CandidateId' => $cid, 'Stage' => $stage, 'Reinstated' => false];
     }
@@ -682,9 +703,6 @@ class KnightCandidate
         if ($bar !== null) {
             return $bar;
         }
-        if (Legend::isLegend($row['MundaneId'])) {
-            return $this->denied(Legend::REFUSED);
-        }
         if (!in_array($toStage, self::STAGES, true)) {
             return $this->fail('Unknown stage.');
         }
@@ -704,7 +722,9 @@ class KnightCandidate
         }
         $comment = self::clipText($comment, self::COMMENT_MAX);
         if (!$this->setStage($candidateId, $row['Stage'], $toStage, $uid, $comment, $tally, date('Y-m-d H:i:s'), true)) {
-            return $this->fail('The candidate was moved by someone else. Refresh the board.');
+            return $this->fail($this->currentStage($candidateId) === $row['Stage']
+                ? 'The move could not be saved. Nothing was changed; please try again.'
+                : 'The candidate was moved by someone else. Refresh the board.');
         }
         $this->audit('moveCandidate', ['CandidateId' => $candidateId, 'To' => $toStage, 'by_whom_id' => $uid], $candidateId, ['Stage' => $row['Stage']], ['Stage' => $toStage, 'Votes' => $tally]);
         return ['Status' => 0, 'CandidateId' => $candidateId, 'From' => $row['Stage'], 'To' => $toStage, 'Votes' => $tally];
@@ -820,9 +840,6 @@ class KnightCandidate
         if ($bar !== null) {
             return $bar;
         }
-        if (Legend::isLegend($row['MundaneId'])) {
-            return $this->denied(Legend::REFUSED);
-        }
         $body = self::clipText($body, self::NOTE_MAX);
         if ($body === '') {
             return $this->fail('Write something first.');
@@ -915,7 +932,7 @@ class KnightCandidate
                     $baseId  = (int) $rs->order_id;
                     $revoked = (int) $rs->revoked === 1;
                     $own     = (int) $rs->award_id;
-                    if (!isset(KnightCircle::ORDERS[$baseId]) && $own > 0) {
+                    if (!isset(KnightCircle::ORDERS[$baseId]) && !isset(KnightCircle::masterOrderMap()[$baseId]) && $own > 0) {
                         $baseId = $own;
                     }
                 }
@@ -965,6 +982,62 @@ class KnightCandidate
         } catch (\Throwable $e) {
             // Best effort: the award itself is already saved.
         }
+    }
+
+    /**
+     * Player::MergePlayer: hand everything $from has in the Circle to $to, all of it or nothing.
+     * Where both are candidates for the same order in a kingdom, the row an officer moved last
+     * stands (an automatic one only if neither was moved by hand) and takes the other's history
+     * and notes. Where both are Circle officers in a kingdom, the higher office stands.
+     */
+    public function mergePlayer(int $from, int $to): bool
+    {
+        if ($from <= 0 || $to <= 0 || $from === $to) {
+            return false;
+        }
+        $p = DB_PREFIX;
+        $this->db->BeginTrans();
+        $sql = [];
+        $this->db->Clear();
+        $rs = $this->db->DataSet(
+            "SELECT f.candidate_id AS from_id, t.candidate_id AS to_id,
+                    (f.stage_changed_by > 0, f.stage_changed_at) > (t.stage_changed_by > 0, t.stage_changed_at) AS from_stands
+             FROM {$p}knight_candidate f
+             JOIN {$p}knight_candidate t ON t.kingdom_id = f.kingdom_id AND t.award_id = f.award_id AND t.mundane_id = $to
+             WHERE f.mundane_id = $from FOR UPDATE"
+        );
+        if ($rs) {
+            while ($rs->Next()) {
+                [$keep, $drop] = (int) $rs->from_stands === 1
+                    ? [(int) $rs->from_id, (int) $rs->to_id] : [(int) $rs->to_id, (int) $rs->from_id];
+                $sql[] = "UPDATE {$p}knight_candidate_history SET candidate_id = $keep WHERE candidate_id = $drop";
+                $sql[] = "UPDATE {$p}knight_candidate_note SET candidate_id = $keep WHERE candidate_id = $drop";
+                $sql[] = "DELETE FROM {$p}knight_candidate WHERE candidate_id = $drop";
+            }
+        }
+        $sql[] = "UPDATE {$p}knight_candidate SET mundane_id = $to WHERE mundane_id = $from";
+        $sql[] = "UPDATE {$p}knight_circle_admin t JOIN {$p}knight_circle_admin f ON f.kingdom_id = t.kingdom_id AND f.mundane_id = $from AND f.role = 'gmok'
+                  SET t.role = 'gmok' WHERE t.mundane_id = $to";
+        $sql[] = "DELETE f FROM {$p}knight_circle_admin f JOIN {$p}knight_circle_admin t ON t.kingdom_id = f.kingdom_id AND t.mundane_id = $to
+                  WHERE f.mundane_id = $from";
+        $sql[] = "UPDATE {$p}knight_circle_admin SET mundane_id = $to WHERE mundane_id = $from";
+        foreach ([
+            'knight_circle_admin' => ['added_by'], 'knight_circle_config' => ['updated_by'],
+            'knight_candidate' => ['stage_changed_by', 'created_by'], 'knight_candidate_history' => ['actor_id'],
+            'knight_candidate_note' => ['author_id', 'deleted_by'],
+        ] as $table => $columns) {
+            foreach ($columns as $column) {
+                $sql[] = "UPDATE {$p}$table SET $column = $to WHERE $column = $from";
+            }
+        }
+        foreach ($sql as $q) {
+            $this->db->Clear();
+            if (!$this->db->ExecuteChecked($q)) {
+                $this->db->RollbackTrans();
+                return false;
+            }
+        }
+        return (bool) $this->db->CommitTrans();
     }
 
     // -----------------------------------------------------------------------
@@ -1091,7 +1164,7 @@ class KnightCandidate
         $rs = $this->db->DataSet(
             'SELECT c.candidate_id, c.kingdom_id, c.mundane_id, c.award_id, c.stage, c.source, c.sort_order, c.stage_changed_at,
                     c.stage_changed_by, c.knighted_awards_id, c.created_at,
-                    m.persona, m.park_id, p.name AS park_name, m.kingdom_id AS home_kingdom_id, m.active, m.is_legend,
+                    m.persona, m.park_id, p.name AS park_name, m.kingdom_id AS home_kingdom_id, m.active,
                     TIMESTAMPDIFF(DAY, c.stage_changed_at, NOW()) AS days_in_stage,
                     (SELECT COUNT(*) FROM ' . DB_PREFIX . 'knight_candidate_note n
                       WHERE n.candidate_id = c.candidate_id AND n.deleted_at IS NULL) AS note_count
@@ -1164,11 +1237,11 @@ class KnightCandidate
         $masterOrder = KnightCircle::masterOrderMap();
         $this->db->Clear();
         $rs = $this->db->DataSet(
-            'SELECT ma.mundane_id, ma.award_id, a.name, MIN(NULLIF(ma.date, \'0000-00-00\')) AS first_on FROM ' . DB_PREFIX . 'awards ma
-             JOIN ' . DB_PREFIX . 'award a ON a.award_id = ma.award_id
-             WHERE ma.mundane_id IN (' . $in . ') AND ma.award_id IN (' . (implode(',', array_map('intval', array_keys($masterOrder))) ?: '0') . ')
+            'SELECT ma.mundane_id, a.award_id, a.name, MIN(NULLIF(ma.date, \'0000-00-00\')) AS first_on FROM ' . DB_PREFIX . 'awards ma
+             JOIN ' . DB_PREFIX . 'award a ON a.award_id = ' . self::MASTER_ID_SQL . '
+             WHERE ma.mundane_id IN (' . $in . ') AND a.award_id IN (' . (implode(',', array_map('intval', array_keys($masterOrder))) ?: '0') . ')
                AND (ma.revoked = 0 OR ma.revoked IS NULL)
-             GROUP BY ma.mundane_id, ma.award_id, a.name
+             GROUP BY ma.mundane_id, a.award_id, a.name
              ORDER BY a.name'
         );
         if ($rs) {
@@ -1233,10 +1306,13 @@ class KnightCandidate
         if ($row['MundaneId'] === $uid) {
             return $this->denied(self::OWN);
         }
+        if ($row['Legend']) {
+            return $this->denied(Legend::REFUSED);
+        }
         return $row['Suspended'] ? $this->fail(self::SUSPENDED) : null;
     }
 
-    /** @return array{CandidateId:int,KingdomId:int,MundaneId:int,OrderAwardId:int,Stage:string,Suspended:bool}|null */
+    /** @return array{CandidateId:int,KingdomId:int,MundaneId:int,OrderAwardId:int,Stage:string,Suspended:bool,Legend:bool}|null */
     private function loadRow(int $candidateId): ?array
     {
         if (!valid_id($candidateId)) {
@@ -1244,7 +1320,7 @@ class KnightCandidate
         }
         $this->db->Clear();
         $rs = $this->db->DataSet(
-            'SELECT c.candidate_id, c.kingdom_id, c.mundane_id, c.award_id, c.stage, ' . KnightCircle::notSuspendedSql() . ' AS clear_now
+            'SELECT c.candidate_id, c.kingdom_id, c.mundane_id, c.award_id, c.stage, m.is_legend, ' . KnightCircle::notSuspendedSql() . ' AS clear_now
              FROM ' . DB_PREFIX . 'knight_candidate c
              JOIN ' . DB_PREFIX . 'mundane m ON m.mundane_id = c.mundane_id
              WHERE c.candidate_id = ' . (int) $candidateId . ' LIMIT 1'
@@ -1255,7 +1331,7 @@ class KnightCandidate
         return [
             'CandidateId' => (int) $rs->candidate_id, 'KingdomId' => (int) $rs->kingdom_id,
             'MundaneId' => (int) $rs->mundane_id, 'OrderAwardId' => (int) $rs->award_id, 'Stage' => (string) $rs->stage,
-            'Suspended' => (int) $rs->clear_now !== 1,
+            'Suspended' => (int) $rs->clear_now !== 1, 'Legend' => (int) $rs->is_legend === 1,
         ];
     }
 
@@ -1300,8 +1376,8 @@ class KnightCandidate
     }
 
     /**
-     * Move a row $from -> $to (guarded on the current stage so two writers cannot
-     * both win) and write its history. Returns false if the row was not in $from.
+     * Move a row $from -> $to and write its history, or neither. The row is locked first, so of
+     * two writers only one finds it still in $from. Returns false if it was not, or on a failed write.
      */
     private function setStage(int $candidateId, string $from, string $to, int $actor, string $comment, ?array $votes, string $now, bool $newSort = false): bool
     {
@@ -1312,45 +1388,46 @@ class KnightCandidate
                 $sort = ', sort_order = ' . $this->nextSort($row['KingdomId'], $to);
             }
         }
-        $this->db->Clear();
-        $ok = $this->db->ExecuteChecked(
-            'UPDATE ' . DB_PREFIX . "knight_candidate SET stage = '" . $this->esc($to) . "', stage_changed_at = '" . $now . "',
-               knighted_awards_id = NULL, stage_changed_by = " . (int) $actor . $sort . '
-             WHERE candidate_id = ' . (int) $candidateId . " AND stage = '" . $this->esc($from) . "'"
-        );
-        if ($ok === false || $this->currentStage($candidateId) !== $to) {
-            return false;
-        }
-        $this->history($candidateId, $from, $to, $actor, $comment, $votes, $now);
-        return true;
+        return $this->changeStage($candidateId, $from, $to, $actor, $comment, $votes, $now, 'knighted_awards_id = NULL' . $sort);
     }
 
     private function setKnighted(int $candidateId, string $from, int $awardsId, string $comment, string $now): bool
     {
-        $this->db->Clear();
-        $ok = $this->db->ExecuteChecked(
-            'UPDATE ' . DB_PREFIX . "knight_candidate SET stage = 'knighted', stage_changed_at = '" . $now . "', stage_changed_by = 0,
-               knighted_awards_id = " . ($awardsId > 0 ? (int) $awardsId : 'NULL') . '
-             WHERE candidate_id = ' . (int) $candidateId . " AND stage = '" . $this->esc($from) . "'"
-        );
-        if ($ok === false || $this->currentStage($candidateId) !== 'knighted') {
-            return false;
-        }
-        $this->history($candidateId, $from, 'knighted', 0, $comment, null, $now);
-        return true;
+        return $this->changeStage($candidateId, $from, 'knighted', 0, $comment, null, $now, 'knighted_awards_id = ' . ($awardsId > 0 ? (int) $awardsId : 'NULL'));
     }
 
-    private function currentStage(int $candidateId): string
+    /** The one place a stage changes; see setStage. $also is further SET SQL. */
+    private function changeStage(int $candidateId, string $from, string $to, int $actor, string $comment, ?array $votes, string $now, string $also): bool
+    {
+        $this->db->BeginTrans();
+        if ($this->currentStage($candidateId, true) !== $from) {
+            $this->db->CommitTrans(); // nothing written: only lets the lock go, and leaves any outer transaction whole
+            return false;
+        }
+        $this->db->Clear();
+        $ok = $this->db->ExecuteChecked(
+            'UPDATE ' . DB_PREFIX . "knight_candidate SET stage = '" . $this->esc($to) . "', stage_changed_at = '" . $now . "',
+               stage_changed_by = " . (int) $actor . ', ' . $also . '
+             WHERE candidate_id = ' . (int) $candidateId
+        );
+        if (!$ok || !$this->history($candidateId, $from, $to, $actor, $comment, $votes, $now)) {
+            $this->db->RollbackTrans();
+            return false;
+        }
+        return (bool) $this->db->CommitTrans();
+    }
+
+    private function currentStage(int $candidateId, bool $lock = false): string
     {
         $this->db->Clear();
-        $rs = $this->db->DataSet('SELECT stage FROM ' . DB_PREFIX . 'knight_candidate WHERE candidate_id = ' . (int) $candidateId . ' LIMIT 1');
+        $rs = $this->db->DataSet('SELECT stage FROM ' . DB_PREFIX . 'knight_candidate WHERE candidate_id = ' . (int) $candidateId . ' LIMIT 1' . ($lock ? ' FOR UPDATE' : ''));
         return ($rs && $rs->Next()) ? (string) $rs->stage : '';
     }
 
-    private function history(int $candidateId, ?string $from, string $to, int $actor, string $comment, ?array $votes, string $now): void
+    private function history(int $candidateId, ?string $from, string $to, int $actor, string $comment, ?array $votes, string $now): bool
     {
         $this->db->Clear();
-        $this->db->ExecuteChecked(
+        return (bool) $this->db->ExecuteChecked(
             'INSERT INTO ' . DB_PREFIX . 'knight_candidate_history
                (candidate_id, from_stage, to_stage, actor_id, comment, votes_for, votes_against, votes_abstain, created_at)
              VALUES (' . (int) $candidateId . ', ' . ($from === null ? 'NULL' : "'" . $this->esc($from) . "'") . ", '" . $this->esc($to) . "', "

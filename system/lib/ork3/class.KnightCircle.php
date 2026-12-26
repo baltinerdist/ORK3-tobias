@@ -144,13 +144,13 @@ class KnightCircle
     }
 
     /**
-     * SQL condition: the player (alias $m) is not suspended today. A suspension whose
+     * SQL condition: the player (alias $m) is neither banned nor suspended today. A suspension whose
      * end date has passed no longer counts, even before the ORK clears the flag.
      */
     public static function notSuspendedSql(string $m = 'm'): string
     {
-        return 'COALESCE(' . $m . '.suspended = 1 AND (' . $m . '.suspended_until IS NULL OR ' . $m . ".suspended_until = '0000-00-00'"
-            . ' OR ' . $m . '.suspended_until >= CURDATE()), 0) = 0';
+        return '(COALESCE(' . $m . '.penalty_box, 0) = 0 AND COALESCE(' . $m . '.suspended = 1 AND (' . $m . '.suspended_until IS NULL OR ' . $m . ".suspended_until = '0000-00-00'"
+            . ' OR ' . $m . '.suspended_until >= CURDATE()), 0) = 0)';
     }
 
     /** $uid's Circle office in this kingdom ('gmok', 'deputy' or ''), while they are in good standing and live here. */
@@ -458,6 +458,10 @@ class KnightCircle
         if (!$this->isOrkAdmin($uid) && !$this->holdsKnighthood($mundaneId)) {
             return $this->fail('The Guildmaster of Knights must hold a knighthood.');
         }
+        // Both statements or neither; the lock keeps two appointments at once from leaving two GMoKs.
+        $this->db->BeginTrans();
+        $this->db->Clear();
+        $this->db->DataSet('SELECT circle_admin_id FROM ' . DB_PREFIX . 'knight_circle_admin WHERE kingdom_id = ' . (int) $kingdomId . ' FOR UPDATE');
         $prior = $this->adminRows($kingdomId);
         $this->db->Clear();
         $ok = $this->db->ExecuteChecked(
@@ -465,6 +469,7 @@ class KnightCircle
             . " AND role = 'gmok' AND mundane_id <> " . (int) $mundaneId
         );
         if ($ok === false) {
+            $this->db->RollbackTrans();
             return $this->fail('Could not replace the Guildmaster of Knights.');
         }
         $this->db->Clear();
@@ -474,6 +479,10 @@ class KnightCircle
              ON DUPLICATE KEY UPDATE role = 'gmok'"
         );
         if ($ok === false) {
+            $this->db->RollbackTrans();
+            return $this->fail('Could not name the Guildmaster of Knights.');
+        }
+        if (!$this->db->CommitTrans()) {
             return $this->fail('Could not name the Guildmaster of Knights.');
         }
         $post = $this->adminRows($kingdomId);
@@ -701,7 +710,7 @@ class KnightCircle
      * events (park_id = 0); online attendance follows the kingdom's own setting
      * unless the Circle overrides it, as GetVotingEligible does.
      *
-     * @return array{family:int[], fam:string, start:string, inScope:string, attScope:string, expr:string, online:string, duesLive:string}
+     * @return array{family:int[], fam:string, start:string, inScope:string, attScope:string, expr:string, onlineJoin:string, online:string, duesLive:string}
      */
     private function factScope(int $kingdomId, array $config): array
     {
@@ -723,8 +732,11 @@ class KnightCircle
             'inScope'  => $inScope,
             'attScope' => $config['signin_scope'] === 'anywhere' ? '1 = 1' : $inScope,
             'expr'     => ['count' => 'COUNT(*)', 'days' => 'COUNT(DISTINCT a.date)',
-                           'weeks' => "COUNT(DISTINCT CONCAT(a.date_year, '-', a.date_week3))"][$config['signin_mode']],
-            'online'   => $excludeOnline ? ' AND a.online = 0' : '',
+                           'weeks' => 'COUNT(DISTINCT YEARWEEK(a.date, 3))'][$config['signin_mode']],
+            // As GetVotingEligible: rows from before the online flag are known by their event or park name.
+            'onlineJoin' => $excludeOnline ? ' LEFT JOIN ' . DB_PREFIX . 'event _oe ON _oe.event_id = a.event_id AND a.event_id != 0
+                             LEFT JOIN ' . DB_PREFIX . 'park _op ON _op.park_id = a.park_id' : '',
+            'online'   => $excludeOnline ? " AND a.online = 0 AND (_oe.name IS NULL OR _oe.name NOT LIKE '%Online%') AND (_op.name IS NULL OR _op.name NOT LIKE '%Online%')" : '',
             'duesLive' => 'd.mundane_id = m.mundane_id' . $duesPark . ' AND d.revoked != 1 AND (d.dues_until >= CURDATE() OR d.dues_for_life = 1)',
         ];
     }
@@ -744,7 +756,7 @@ class KnightCircle
     {
         return 'LEFT JOIN (SELECT a.mundane_id, ' . $scope['expr'] . ' AS cnt, MAX(CASE WHEN ' . $scope['inScope'] . ' THEN 1 ELSE 0 END) AS in_fam
                              FROM ' . DB_PREFIX . 'attendance a
-                             JOIN (' . $playersSql . ') hk ON hk.mundane_id = a.mundane_id
+                             JOIN (' . $playersSql . ') hk ON hk.mundane_id = a.mundane_id' . $scope['onlineJoin'] . '
                             WHERE ' . $scope['attScope'] . ' AND a.date >= \'' . $this->esc($scope['start']) . '\'' . $scope['online'] . '
                             GROUP BY a.mundane_id) att ON att.mundane_id = m.mundane_id';
     }
@@ -903,7 +915,7 @@ class KnightCircle
             return 'That player does not exist or is not active.';
         }
         if ((int) $rs->clear_now !== 1) {
-            return 'That player is currently suspended.';
+            return 'That player is currently suspended or banned.';
         }
         return in_array((int) $rs->kingdom_id, $this->kingdomFamily($kingdomId), true) ? null : 'That player does not live in this Kingdom.';
     }
@@ -945,7 +957,7 @@ class KnightCircle
                 if ((int) $rs->is_legend === 1 || (int) $rs->active !== 1) {
                     $lapsed = 'not an active player';
                 } elseif ((int) $rs->clear_now !== 1) {
-                    $lapsed = 'suspended';
+                    $lapsed = 'suspended or banned';
                 } elseif (!in_array((int) $rs->home_kingdom_id, $family, true)) {
                     $lapsed = 'lives in another kingdom';
                 }

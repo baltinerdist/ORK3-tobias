@@ -529,6 +529,141 @@ final class KnightCandidateTest extends TestCase
         $this->assertSame([17, 20], $this->kc->candidate($gmok, $cid)['Candidate']['KnightOrders']);
     }
 
+    public function testAMasterMovedBackToTheWatchlistStaysUntilANewMasterIsEntered(): void
+    {
+        $gmok = $this->gmok();
+        $mid  = $this->player('stepback');
+        $old  = $this->master($mid);
+        $this->pdo->exec('UPDATE ' . DB_PREFIX . "awards SET entered_at = '2020-01-01' WHERE awards_id = $old");
+        $cid = $this->add($gmok, $mid);
+        $this->kc->reconcile($this->kingdom);
+        $this->assertSame('masterhood', $this->row($cid)['stage'], 'a new card for a Master is promoted');
+
+        $this->assertSame(0, $this->kc->moveCandidate($gmok, $cid, 'watchlist')['Status']);
+        $this->kc->reconcile($this->kingdom);
+        $this->assertSame('watchlist', $this->row($cid)['stage']);
+
+        $this->assertSame(0, $this->kc->moveCandidate($gmok, $cid, 'dismissed')['Status']);
+        $this->add($gmok, $mid);
+        $this->kc->reconcile($this->kingdom);
+        $this->assertSame('watchlist', $this->row($cid)['stage'], 'reinstated by an officer');
+
+        $new = $this->master($mid, 1);
+        $this->pdo->exec('UPDATE ' . DB_PREFIX . "awards SET entered_at = NOW() + INTERVAL 1 MINUTE WHERE awards_id = $new");
+        $this->kc->reconcile($this->kingdom);
+        $this->assertSame('masterhood', $this->row($cid)['stage']);
+    }
+
+    public function testMastersEnteredAsCustomTitlesCount(): void
+    {
+        $gmok  = $this->gmok();
+        $title = $this->kingdomAward(94, 'KC test custom title');
+        $give  = function (int $mid) use ($title): int {
+            $id = $this->fixture->insertAwardOn($mid, $this->park, $this->kingdom, $title, 94, 0, '2020-01-01');
+            $this->pdo->exec('UPDATE ' . DB_PREFIX . "awards SET alias_award_id = 1 WHERE awards_id = $id");
+            return $id;
+        };
+        $auto = $this->player('aliasauto');
+        $give($auto);
+        $hooked = $this->player('aliashook');
+        $cid = $this->add($gmok, $hooked);
+        $this->kc->onAwardGranted($hooked, 94, $give($hooked));
+        $this->assertSame('masterhood', $this->row($cid)['stage'], 'the grant hook');
+
+        $by = array_column($this->kc->board($gmok, $this->kingdom)['Stages']['masterhood'], null, 'MundaneId');
+        $this->assertArrayHasKey($auto, $by, 'added automatically');
+        $this->assertSame([1], array_column($by[$auto]['Masters'], 'AwardId'));
+    }
+
+    public function testBannedPlayersAndLegendsAreSuppressed(): void
+    {
+        $gmok = $this->gmok();
+        $mid  = $this->player('barred');
+        $cid  = $this->add($gmok, $mid);
+        $this->fixture->insertAwardOn($mid, $this->park, $this->kingdom, $this->kingdomAward(19, 'KC test recent'), 19, 0, date('Y-m-d'));
+        $seen = function () use ($gmok, $mid): bool {
+            $b = $this->kc->board($gmok, $this->kingdom);
+            return in_array($mid, array_column(array_merge(...array_values($b['Stages'])), 'MundaneId'), true);
+        };
+        $this->assertTrue($seen());
+        foreach (['penalty_box' => 1, 'is_legend' => 3] as $flag => $status) {
+            $this->pdo->exec('UPDATE ' . DB_PREFIX . "mundane SET $flag = 1 WHERE mundane_id = $mid");
+            $this->assertFalse($seen(), $flag);
+            $this->assertSame($status, $this->kc->candidate($gmok, $cid)['Status'], $flag);
+            $this->assertSame($status, $this->kc->moveCandidate($gmok, $cid, 'voting')['Status'], $flag);
+            $this->assertSame($status, $this->kc->addNote($gmok, $cid, 'x')['Status'], $flag);
+            $this->pdo->exec('UPDATE ' . DB_PREFIX . "mundane SET $flag = 0 WHERE mundane_id = $mid");
+        }
+        $this->assertTrue($seen());
+    }
+
+    public function testAStageChangeAndItsHistoryAreSavedTogetherAndOnlyOnce(): void
+    {
+        $gmok = $this->gmok();
+        $cid  = $this->add($gmok, $this->player('race'));
+        $set  = new ReflectionMethod($this->kc, 'setStage');
+        $move = fn (?array $votes) => $set->invoke($this->kc, $cid, 'watchlist', 'elect', $gmok, '', $votes, date('Y-m-d H:i:s'));
+
+        // A history row that cannot be saved takes the move back with it.
+        $this->pdo->exec('CREATE TRIGGER kc_test_fail BEFORE INSERT ON ' . DB_PREFIX . "knight_candidate_history FOR EACH ROW
+            BEGIN IF NEW.votes_for = 7777 THEN SIGNAL SQLSTATE '45000'; END IF; END");
+        try {
+            $this->assertFalse(@$move(['For' => 7777, 'Against' => 0, 'Abstain' => 0]));
+        } finally {
+            $this->pdo->exec('DROP TRIGGER kc_test_fail');
+        }
+        $this->assertSame('watchlist', $this->row($cid)['stage']);
+        $this->assertSame(1, $this->historyCount($cid));
+
+        // The second of two identical moves finds the card already gone.
+        $this->assertTrue($move(['For' => 8, 'Against' => 2, 'Abstain' => 0]));
+        $this->assertFalse($move(['For' => 7, 'Against' => 3, 'Abstain' => 0]));
+        $this->assertSame(2, $this->historyCount($cid));
+    }
+
+    public function testAReenteredKnighthoodDoesNotLookRecent(): void
+    {
+        $gmok = $this->gmok();
+        $mid  = $this->player('oldknight');
+        $this->knight($mid, 17);
+        $this->fixture->insertAwardOn($mid, $this->park, $this->kingdom, $this->kingdomAward(17, 'KC test again'), 17, 0, date('Y-m-d', strtotime('-1 month')));
+        $lane = fn () => array_column($this->kc->board($gmok, $this->kingdom)['Stages']['knighted'], 'OrderAwardId', 'MundaneId');
+        $this->assertArrayNotHasKey($mid, $lane());
+        $this->fixture->insertAwardOn($mid, $this->park, $this->kingdom, $this->kingdomAward(19, 'KC test second order'), 19, 0, date('Y-m-d', strtotime('-1 month')));
+        $this->assertSame(19, $lane()[$mid] ?? 0, 'a new order is recent');
+    }
+
+    public function testMergingPlayersKeepsTheirCandidaciesAndOffices(): void
+    {
+        $gmok = $this->gmok();
+        $from = $this->player('mergefrom');
+        $to   = $this->player('mergeto');
+        $shared = $this->add($gmok, $from, 17);
+        $this->kc->moveCandidate($gmok, $shared, 'voting');
+        $this->kc->addNote($gmok, $shared, 'from note');
+        $only = $this->add($gmok, $from, 19);
+        $dupe = $this->add($gmok, $to, 17);
+        $this->kc->addNote($gmok, $dupe, 'to note');
+        $this->pdo->exec('UPDATE ' . DB_PREFIX . "knight_candidate SET stage_changed_at = '2026-01-01' WHERE candidate_id = $dupe");
+
+        $this->assertTrue($this->kc->mergePlayer($from, $to));
+        $this->assertSame([], $this->row($dupe) ? array_filter($this->row($dupe)) : []);
+        foreach ([$shared => 'voting', $only => 'watchlist'] as $cid => $stage) {
+            $this->assertSame($to, (int) $this->row($cid)['mundane_id']);
+            $this->assertSame($stage, $this->row($cid)['stage']);
+        }
+        $this->assertSame(3, $this->historyCount($shared));
+        $this->assertCount(2, $this->kc->candidate($gmok, $shared)['Notes']);
+
+        // Office: a merged-away GMoK who was also a deputy under the other record stays GMoK.
+        $this->assertSame(0, $this->circle->addDeputy($gmok, $this->kingdom, $to)['Status']);
+        $this->assertTrue($this->kc->mergePlayer($gmok, $to));
+        $this->assertTrue($this->circle->isGmok($to, $this->kingdom));
+        $this->assertFalse($this->circle->isGmok($gmok, $this->kingdom));
+        $actors = $this->pdo->query('SELECT DISTINCT actor_id FROM ' . DB_PREFIX . "knight_candidate_history WHERE candidate_id = $only")->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertSame([$to], array_map('intval', $actors));
+    }
+
     public function testNotesAreAddedAndSoftDeleted(): void
     {
         $gmok = $this->gmok();

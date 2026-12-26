@@ -26,16 +26,16 @@ Nobody sees or acts on their own candidacy, the GMoK, deputies and ORK admins in
 officer handles it.
 
 The GMoK must be a knight (an ORK admin may waive that), and the GMoK and deputies must be active,
-non-Legend players who live in the kingdom or one of its principalities and are not suspended. If that
+non-Legend players who live in the kingdom or one of its principalities and are not suspended or banned. If that
 stops being true, their access stops too; the officer list marks them **No access** with the reason, and
 access returns if it is put right. Naming a new GMoK replaces the old one.
 Deputies do not need to be knights. Players marked as Legends
-are never listed as candidates or appointed. Every appointment and removal is recorded in the ORK's audit
+are never listed as candidates or appointed; someone who becomes a Legend leaves the board. Every appointment and removal is recorded in the ORK's audit
 log.
 
-**Suspended players** are left out of the Circle altogether while the suspension lasts: they are not on the
+**Suspended and banned players** are left out of the Circle altogether while that lasts: they are not on the
 Roster, the Candidates board or the suggestions, and cannot be added, moved or voted on. Their candidacies
-stay on record and come back when the suspension ends.
+stay on record and come back when the suspension or ban ends.
 
 ---
 
@@ -172,7 +172,8 @@ The system keeps the pipeline honest and never moves anyone backwards:
 * When a player is **granted the knighthood** for the order, that candidacy becomes **Knighted**, from any stage.
 * Only the candidacy for the order they were knighted in moves. A new Knight of the Crown who is also a
   Master Rose stays in the columns tracking them toward the Flame.
-* When a **Watchlist** player is granted the matching **master** title, they move to **Masterhood**.
+* When a **Watchlist** player is granted the matching **master** title, they move to **Masterhood**. A Master
+  an officer moves back to the Watchlist stays there.
 * Residents who already hold a master title but not the matching knighthood and have no candidacy are
   added to **Masterhood** automatically.
 * Automatic moves are recorded in history as "Automatic: ..." with no human actor. The **Refresh** button

@@ -2721,6 +2721,10 @@ class Player extends Ork3
                     return ProcessingError('The merge was stopped before the player was removed: memories could not be moved.');
                 }
             }
+            // Candidacies, votes, notes and Circle offices likewise.
+            if (!Ork3::$Lib->knightcandidate->mergePlayer($_lf, $_lt)) {
+                return ProcessingError('The merge was stopped before the player was removed: Circle of Knights records could not be moved.');
+            }
 
             $sql = "DELETE FROM
 						" . DB_PREFIX . "attendance
