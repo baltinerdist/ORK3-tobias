@@ -75,7 +75,13 @@ class ImpPrint
         $limit = max(1, min($limit, self::EVENT_LIST_LIMIT));
         $px = DB_PREFIX;
         $where = $p > 0 ? 'e.park_id = :scope' : 'e.kingdom_id = :scope';
-        $drafts = Ork3::$Lib->impaccess->isManager($this->actor, $k, $p) ? '' : " AND e.status <> 'draft'";
+        // A lead's role stops at their own group: a kingdom's lead doesn't see its parks' drafts.
+        $access = Ork3::$Lib->impaccess;
+        $drafts = match (true) {
+            $access->isOfficer($this->actor, $k, $p) => '',
+            $access->isLead($this->actor, $k, $p) => " AND (e.status <> 'draft' OR e.park_id = {$p})",
+            default => " AND e.status <> 'draft'",
+        };
         $rows = $this->rows(
             "SELECT e.event_id, e.name, e.status, cd.event_calendardetail_id, cd.event_start, cd.event_end,
                     cd.at_park_id, cd.city, cd.province, ap.name AS at_park_name

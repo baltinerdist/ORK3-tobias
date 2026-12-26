@@ -583,7 +583,7 @@ class ImpPlanAnchor
      * The event moved: every open item of [k,p] linked to the occurrence that
      * still sits at the old date moves with it, keeping its offset
      * (plan_date = new start date + anchor_offset_days), its UTC due columns
-     * recomputed and its due reminders cleared, logged as 'shift'. Closed
+     * recomputed and its due reminders cleared (its follow-up date moves by as much), logged as 'shift'. Closed
      * items (posted, done, skipped) never move: they only take the new
      * anchor_date, with anchor_offset_days kept equal to plan_date -
      * anchor_date. Need view; refused when the event is gone, has not moved,
@@ -629,13 +629,22 @@ class ImpPlanAnchor
                 } else {
                     $date = $this->addDays($new, (int) $r['anchor_offset_days']);
                     $due = ImpPlanItem::dueUtc($date, (int) $r['has_time'] === 1, substr((string) $r['plan_time'], 0, 5), (string) $r['tz'], $defaultTime);
+                    // A follow-up keeps its distance from the item it follows.
+                    $follow = (string) $r['followup_date'];
+                    $followUtc = (string) $r['followup_utc'];
+                    if ($this->validDate($follow)) {
+                        $follow = $this->addDays($follow, $this->daysBetween((string) $r['plan_date'], $date));
+                        $followUtc = ImpPlanItem::dueUtc($follow, false, '', $due['Tz'], $defaultTime)['DueUtc'];
+                    }
                     $ok = $this->exec(
                         'UPDATE ' . DB_PREFIX . 'imp_plan_item
                             SET plan_date = :d, due_utc = :due, overdue_utc = :over, tz = :tz, anchor_date = :a,
+                                followup_date = :f, followup_utc = :fu,
                                 version = version + 1, updated_by = :u_by, updated_at = :u_at
                           WHERE imp_plan_item_id = :id',
                         [
                             'd' => $date, 'due' => $due['DueUtc'], 'over' => $due['OverdueUtc'], 'tz' => $due['Tz'], 'a' => $new,
+                            'f' => $follow, 'fu' => $followUtc,
                             'u_by' => $this->actor, 'u_at' => gmdate('Y-m-d H:i:s'), 'id' => $id,
                         ]
                     );
@@ -1323,7 +1332,7 @@ class ImpPlanAnchor
     private function itemInput(string $key, array $src, array $vars, int $detailId, string $date, string $time, string $defaultTime, string $tz, array $channelIds, string $title, int $p, bool $late): array
     {
         if ($src['kind'] === 'previous') {
-            $details = json_decode((string) $src['details'], true);
+            $details = json_decode(ImpPlanItem::copiedDetails((string) $src['details']), true);
             $srcTime = (int) $src['has_time'] === 1 ? substr((string) $src['plan_time'], 0, 5) : '';
             return [
                 'Type' => (string) $src['type'],

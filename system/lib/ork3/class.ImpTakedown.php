@@ -316,7 +316,8 @@ class ImpTakedown
         foreach ($this->rows("{$select} AND ({$where})", $bind) as $r) {
             $rows[(int) $r['imp_takedown_id']] = $r;
         }
-        if ($k > 0 && $p === 0) {
+        // The parks' own reports go up to the kingdom's officers; its leads have no role in the parks.
+        if ($k > 0 && $p === 0 && Ork3::$Lib->impaccess->isOfficer($this->actor, $k, 0)) {
             $access = Ork3::$Lib->impaccess;
             $hide = "'" . implode("','", self::HIDE_REASONS) . "'";
             foreach ($this->rows("{$select} AND t.reason IN ({$hide}) AND ph.owner_kingdom_id = :k AND ph.owner_park_id > 0", ['k' => $k]) as $r) {

@@ -648,7 +648,7 @@ final class ImpPlanAnchorTest extends TestCase
     {
         [$event, $detail] = $this->planEvent($this->K, $this->Y, 'Y Feast', '2026-12-10', '2026-12-10');
         $draft = $this->planItem($this->K, $this->Y, $this->memberY, $this->link($event, $detail, '2026-12-10', -7));
-        $todo = $this->planItem($this->K, $this->Y, $this->memberY, $this->link($event, $detail, '2026-12-10', -1) + ['type' => 'print', 'status' => 'todo']);
+        $todo = $this->planItem($this->K, $this->Y, $this->memberY, $this->link($event, $detail, '2026-12-10', -1) + ['type' => 'print', 'status' => 'todo', 'followup_date' => '2026-12-14', 'followup_utc' => '2026-12-14 15:00:00']);
         $posted = $this->planItem($this->K, $this->Y, $this->memberY, $this->link($event, $detail, '2026-12-10', -7) + ['status' => 'posted']);
         $this->pdo->prepare(
             'INSERT INTO ' . DB_PREFIX . "imp_plan_notice (imp_plan_item_id, mundane_id, kind, ref, claim, sent_at) VALUES (?, ?, 'due_soon', 0, 'anchortest', UTC_TIMESTAMP())"
@@ -670,6 +670,9 @@ final class ImpPlanAnchorTest extends TestCase
 
         $this->assertSame('2026-12-10', $this->itemRow($draft)['plan_date']);
         $this->assertSame('2026-12-16', $this->itemRow($todo)['plan_date']);
+        $this->assertSame('2026-12-21', $this->itemRow($todo)['followup_date'], 'the follow-up moves with it');
+        $this->assertStringStartsWith('2026-12-2', (string) $this->itemRow($todo)['followup_utc']);
+        $this->assertSame($this->itemRow($draft)['followup_date'], $this->itemRow($posted)['followup_date'], 'no follow-up stays none');
         $this->assertSame('2026-12-03', $this->itemRow($posted)['plan_date'], 'a posted item never moves');
         foreach ([$draft, $todo, $posted] as $id) {
             $this->assertSame('2026-12-17', $this->itemRow($id)['anchor_date']);

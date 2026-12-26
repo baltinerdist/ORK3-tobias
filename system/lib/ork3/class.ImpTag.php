@@ -106,7 +106,7 @@ class ImpTag
         $kingdoms = [];
         $managed = [];
         foreach ($access->myScopes($this->actor) as $s) {
-            if ($s['role'] === 'manager' && (int) $s['park_id'] === 0 && (int) $s['kingdom_id'] > 0) {
+            if ((int) $s['park_id'] === 0 && (int) $s['kingdom_id'] > 0 && $access->isOfficer($this->actor, (int) $s['kingdom_id'], 0)) {
                 $managed[(int) $s['kingdom_id']] = (int) $s['kingdom_id'];
             }
             foreach ($access->ancestors((int) $s['kingdom_id'], (int) $s['park_id']) as [$k, $pk]) {

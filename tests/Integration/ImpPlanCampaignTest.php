@@ -570,6 +570,37 @@ final class ImpPlanCampaignTest extends TestCase
     // helpers
     // -----------------------------------------------------------------------
 
+    public function testAnUnpublishedLinkedEventIsNamedOnlyToThoseWhoManageIt(): void
+    {
+        $id = $this->campaign('Secret spring', '2027-03-01', '2027-04-01');
+        [$event, $detail] = $this->planEvent($this->K, $this->Y, 'Hush Hush', '2027-03-20', '2027-03-21', 'draft');
+        $this->linkEvent($id, $event, $detail);
+        $seen = fn (int $uid): array => $this->as($uid)->get($id)['Campaign']['Events'][0];
+        $this->assertSame('Hush Hush', $seen($this->yOfficer)['Name']);
+        $m = $seen($this->memberY);
+        $this->assertSame([$detail, ''], [$m['DetailId'], $m['Start']]);
+        $this->assertStringNotContainsString('Hush', $m['Name']);
+    }
+
+    public function testACopiedPitchStartsWithNoResult(): void
+    {
+        $id = $this->campaign('Press spring', '2027-03-01', '2027-04-01');
+        $details = json_encode(['outlet' => 'The Gazette', 'outcome' => 'covered', 'coverage_url' => 'https://example.org/a']);
+        $src = $this->planItem($this->K, $this->Y, $this->memberY, ['type' => 'press', 'status' => 'done', 'plan_date' => '2027-03-10',
+            'details' => $details, 'imp_plan_campaign_id' => $id]);
+        $items = new ImpPlanItem();
+        $items->setActor($this->memberY);
+        $dup = (int) $items->duplicate($src, 7)['ItemId'];
+        $new = (int) $this->as($this->memberY)->copy($id, '2028-03-01')['CampaignId'];
+        $copies = $this->pdo->query('SELECT details FROM ' . DB_PREFIX . "imp_plan_item WHERE imp_plan_item_id = {$dup} OR imp_plan_campaign_id = {$new}")->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertCount(3, $copies, 'the duplicate, and the campaign copy of both');
+        foreach ($copies as $d) {
+            $this->assertSame(['outlet' => 'The Gazette'], json_decode((string) $d, true));
+        }
+        $this->assertSame('', ImpPlanItem::copiedDetails(''));
+        $this->assertSame('{}', ImpPlanItem::copiedDetails('{}'));
+    }
+
     private function linkEvent(int $campaignId, int $eventId, int $detailId): void
     {
         $this->pdo->prepare(

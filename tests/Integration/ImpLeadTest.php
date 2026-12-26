@@ -339,6 +339,58 @@ final class ImpLeadTest extends TestCase
         $this->assertSame(['team'], $keys(false));
     }
 
+    public function testAKingdomLeadSeesNothingThatBelongsToItsParks(): void
+    {
+        // A sensitive report on a park officer's own upload goes up to the kingdom's officers only.
+        $yOfficer = $this->player('impLdYO', $this->y, $this->k);
+        $this->officer($yOfficer, AUTH_PARK, $this->y, AUTH_CREATE);
+        $photo = $this->photoAt($this->k, $this->y, $yOfficer);
+        $td = new ImpTakedown();
+        $td->setActor($this->admin);
+        $id = (int) $td->request($photo, 'no_consent', 'private words')['TakedownId'];
+        foreach ([[$this->officer, 1], [$this->lead, 0]] as [$uid, $n]) {
+            $td->setActor($uid);
+            $this->assertSame($n, count($td->queue($this->k, 0)['Takedowns']));
+            $this->assertSame($n, $td->openCount($this->k, 0));
+        }
+        $td->setActor($this->admin);
+        $this->assertOk($td->decide($id, 'reinstate', 'Checked.'));
+
+        // A tag only a park's photo carries.
+        $word = 'zq' . $this->marker;
+        $this->photos->setActor($yOfficer);
+        $this->assertOk($this->photos->update($photo, ['Title' => 'T', 'Description' => '', 'Tags' => [$word]]));
+        $tag = new ImpTag();
+        foreach ([[$this->officer, true], [$this->lead, false]] as [$uid, $sees]) {
+            $tag->setActor($uid);
+            $this->assertSame($sees, str_contains(json_encode($tag->suggest($word)), $word));
+        }
+
+        // Unpublished events: the kingdom's own, not the parks'.
+        $events = [];
+        foreach ([0, $this->y] as $p) {
+            $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "event (kingdom_id, park_id, mundane_id, unit_id, name, status) VALUES (?, ?, 0, 0, ?, 'draft')")
+                ->execute([$this->k, $p, 'Lead test ' . $this->marker]);
+            $events[$p] = (int) $this->pdo->lastInsertId();
+            $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "event_calendardetail (event_id, event_start, event_end, description, url, url_name, city, province, country, postal_code, map_url, map_url_name, address, google_geocode, location, price, at_park_id, current)
+                SELECT ?, NOW() + INTERVAL 20 DAY, NOW() + INTERVAL 21 DAY, '', '', '', '', '', '', '', '', '', '', '', '', 0, 0, 1")->execute([$events[$p]]);
+        }
+        try {
+            $print = new ImpPrint();
+            $listed = function (int $uid) use ($print): array {
+                $print->setActor($uid);
+                return array_column($print->events($this->k, 0)['Events'], 'EventId');
+            };
+            $this->assertEqualsCanonicalizing(array_values($events), $listed($this->officer));
+            $this->assertSame([$events[0]], $listed($this->lead));
+            $this->assertSame([], $listed($this->member));
+        } finally {
+            $in = implode(',', $events);
+            $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "event_calendardetail WHERE event_id IN ({$in})");
+            $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "event WHERE event_id IN ({$in})");
+        }
+    }
+
     public function testAMergeKeepsTheLeadRole(): void
     {
         $this->assertTrue((new ImpAccess())->mergePlayer($this->lead, $this->member));

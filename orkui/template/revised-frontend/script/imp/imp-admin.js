@@ -842,6 +842,31 @@
             });
         }
 
+        // ---- work left in closed tools (ORK admins, Marketing off) ----
+        var leftOpen = $('imp-leftovers-open');
+        var leftBox = $('imp-leftovers-confirm');
+        if (leftOpen && leftBox) {
+            var leftGo = $('imp-leftovers-go');
+            var leftErr = $('imp-leftovers-error');
+            var showLeft = function (on) {
+                leftBox.hidden = !on;
+                leftOpen.setAttribute('aria-expanded', on ? 'true' : 'false');
+                say(leftErr, '');
+                (on ? $('imp-leftovers-cancel') : leftOpen).focus();
+            };
+            leftOpen.addEventListener('click', function () { showLeft(leftBox.hidden); });
+            $('imp-leftovers-cancel').addEventListener('click', function () { showLeft(false); });
+            leftGo.addEventListener('click', function () {
+                busy(leftGo, true, 'Deleting…');
+                Api.post('clearpark', { scope: C.scope }).then(function () {
+                    window.location.reload();
+                }, function (e2) {
+                    busy(leftGo, false);
+                    say(leftErr, e2.message);
+                });
+            });
+        }
+
         if (!C.enabled) return;
 
         // ---- review banner: "Access looks right" ----

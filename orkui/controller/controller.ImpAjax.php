@@ -575,6 +575,15 @@ class Controller_ImpAjax extends Controller
         $this->jsonOut(['status' => 0]);
     }
 
+    /** ORK admins: delete what a park left behind in the closed tools, while Marketing is off (ImpAccess checks). */
+    public function clearpark($p = null)
+    {
+        $uid = $this->requireLogin();
+        $scope = $this->requireScope($uid, 'membership');
+        $r = $this->ok($this->Imp->access_clear_park((int) $scope['park_id']));
+        $this->jsonOut(['status' => 0, 'left' => (string) $r['Left']]);
+    }
+
     public function revoke($p = null)
     {
         $uid = $this->requireLogin();

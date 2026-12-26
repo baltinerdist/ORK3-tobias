@@ -1108,7 +1108,7 @@ class ImpPlanCampaign
             'overdue_utc' => $due['OverdueUtc'],
             'caption' => (string) $r['caption'],
             'notes' => (string) $r['notes'],
-            'details' => (string) $r['details'],
+            'details' => ImpPlanItem::copiedDetails((string) $r['details']),
             'image_elsewhere' => (int) $r['image_elsewhere'],
             'assignee_id' => $assignee,
             'imp_plan_campaign_id' => $newId,
@@ -1154,25 +1154,30 @@ class ImpPlanCampaign
     // Shapes
     // -----------------------------------------------------------------------
 
-    /** @return list<array{DetailId:int, EventId:int, Name:string, Start:string}> the linked occurrences that still exist */
+    /** @return list<array{DetailId:int, EventId:int, Name:string, Start:string}> the linked occurrences that still exist; an
+     *  unpublished event keeps its place but not its name or date, for anyone who doesn't manage it */
     private function eventsOf(int $id): array
     {
         $px = DB_PREFIX;
         $out = [];
         foreach ($this->rows(
-            "SELECT ce.event_calendardetail_id, ce.event_id, e.name, cd.event_start
+            "SELECT ce.event_calendardetail_id, ce.event_id, e.name, cd.event_start, e.status,
+                    e.park_id, COALESCE(pk.kingdom_id, e.kingdom_id) AS host_kingdom_id
                FROM {$px}imp_plan_campaign_event ce
                JOIN {$px}event_calendardetail cd ON cd.event_calendardetail_id = ce.event_calendardetail_id
                JOIN {$px}event e ON e.event_id = cd.event_id
+               LEFT JOIN {$px}park pk ON pk.park_id = e.park_id AND e.park_id > 0
               WHERE ce.imp_plan_campaign_id = :id
               ORDER BY cd.event_start, ce.event_calendardetail_id",
             ['id' => $id]
         ) as $r) {
+            $hidden = (string) $r['status'] !== 'published'
+                && !$this->isManagerHere((int) $r['host_kingdom_id'], (int) $r['park_id']);
             $out[] = [
                 'DetailId' => (int) $r['event_calendardetail_id'],
                 'EventId' => (int) $r['event_id'],
-                'Name' => (string) $r['name'],
-                'Start' => (string) $r['event_start'],
+                'Name' => $hidden ? 'An event that isn’t published yet' : (string) $r['name'],
+                'Start' => $hidden ? '' : (string) $r['event_start'],
             ];
         }
         return $out;

@@ -63,6 +63,17 @@ class Model_Imp extends Model
         return $this->access()->myScopes($uid);
     }
 
+    /** "2 saved designs, 1 planner item": what a park still has in tools that shut with Marketing; '' for none. */
+    public function access_park_leftovers(int $parkId): string
+    {
+        return $this->access()->parkLeftovers($parkId);
+    }
+
+    public function access_clear_park(int $parkId): array
+    {
+        return $this->access()->clearParkLeftovers($parkId);
+    }
+
     public function access_grant(int $k, int $p, int $mundaneId, string $role = 'member'): array
     {
         return $this->access()->grant($k, $p, $mundaneId, $role);
@@ -611,8 +622,12 @@ class Model_Imp extends Model
             if (!$found['ImpEnabled']) {
                 $found['ImpCanToggle'] = $this->access_can_toggle($uid, $k, $p);
                 // Marketing is off, but its photos are still kept: an ORK admin can look after them.
-                if ($this->access_is_admin($uid) && $this->photo_kept_at($k, $p)) {
-                    $found['ImpOversightUrl'] = UIR . 'Imp/index/' . $token;
+                if ($this->access_is_admin($uid)) {
+                    if ($this->photo_kept_at($k, $p)) {
+                        $found['ImpOversightUrl'] = UIR . 'Imp/index/' . $token;
+                    } elseif ($p > 0 && $this->access_park_leftovers($p) !== '') {
+                        $found['ImpOversightUrl'] = UIR . 'Imp/access/' . $token;
+                    }
                 }
                 return $found;
             }

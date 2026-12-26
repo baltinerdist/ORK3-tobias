@@ -522,7 +522,7 @@ class ImpPlanItem
             'overdue_utc' => $due['OverdueUtc'],
             'caption' => (string) $row['caption'],
             'notes' => (string) $row['notes'],
-            'details' => (string) $row['details'],
+            'details' => self::copiedDetails((string) $row['details']),
             'image_elsewhere' => (int) $row['image_elsewhere'],
             'assignee_id' => 0,
             'imp_plan_campaign_id' => (int) $row['imp_plan_campaign_id'],
@@ -587,9 +587,13 @@ class ImpPlanItem
      */
     public function delete(int $itemId): array
     {
-        [$row, $refusal] = $this->editable($itemId);
-        if ($refusal !== null) {
-            return $refusal;
+        // An ORK admin may clear what a park left behind while Marketing is off (ImpAccess::clearParkLeftovers).
+        $row = $itemId > 0 && Ork3::$Lib->impaccess->isOrkAdmin($this->actor) ? $this->loadRow($itemId) : null;
+        if ($row === null) {
+            [$row, $refusal] = $this->editable($itemId);
+            if ($refusal !== null) {
+                return $refusal;
+            }
         }
         $k = (int) $row['kingdom_id'];
         $p = (int) $row['park_id'];
@@ -2633,6 +2637,21 @@ class ImpPlanItem
     {
         return (int) $row['created_by'] === $this->actor
             || $this->isManagerHere((int) $row['kingdom_id'], (int) $row['park_id']);
+    }
+
+    /**
+     * An item's details JSON for a copy of it: a press pitch's result (outcome,
+     * coverage_url) belongs to the pitch that got it, and a copy that kept it
+     * would never be followed up.
+     */
+    public static function copiedDetails(string $json): string
+    {
+        $d = json_decode($json, true);
+        if (!is_array($d) || (!isset($d['outcome']) && !isset($d['coverage_url']))) {
+            return $json;
+        }
+        unset($d['outcome'], $d['coverage_url']);
+        return $d === [] ? '' : (string) json_encode($d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /** Insert an item row; → the new id or 0. */

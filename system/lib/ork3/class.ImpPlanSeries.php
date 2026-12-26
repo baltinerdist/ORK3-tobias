@@ -103,7 +103,7 @@ class ImpPlanSeries
             'Title' => (string) $row['title'],
             'Caption' => (string) $row['caption'],
             'Notes' => (string) $row['notes'],
-            'Details' => self::decodeJson((string) $row['details']),
+            'Details' => self::decodeJson(ImpPlanItem::copiedDetails((string) $row['details'])),
             'ChannelIds' => $this->channelIdsOf($itemId),
             'AssigneeId' => (int) $row['assignee_id'],
             'CampaignId' => (int) $row['imp_plan_campaign_id'],

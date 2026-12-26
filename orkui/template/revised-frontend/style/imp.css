@@ -583,6 +583,8 @@ html[data-theme="dark"] .imp-subbar > .imp-rule { background: transparent; borde
 
 .imp-btn-danger { background: var(--imp-danger); color: #fff; }
 .imp-btn-danger:hover:not(:disabled) { background: var(--imp-danger-hover); }
+html[data-theme="dark"] .imp-btn-danger { background: #c53030; }
+html[data-theme="dark"] .imp-btn-danger:hover:not(:disabled) { background: #9b2c2c; }
 
 .imp-btn-danger-quiet {
     background: transparent;

@@ -135,6 +135,26 @@ $impConfig = [
             <p class="imp-note"><i class="fas fa-circle-info" aria-hidden="true"></i><span>As an ORK administrator you can still look after the photos here. <a class="imp-link" href="<?= $impH(UIR . 'Imp/index/' . $ImpScope['token']) ?>">Open the photo library</a></span></p>
         <?php endif; ?>
 
+        <?php if (($Leftovers ?? '') !== ''): // ORK admins, Marketing off ?>
+            <section class="imp-switch-card" id="imp-leftovers" aria-labelledby="imp-leftovers-title">
+                <div class="imp-switch-text">
+                    <h2 id="imp-leftovers-title">Work left behind: <?= $impH($Leftovers) ?></h2>
+                    <p><?= $impH($aName) ?> can’t be merged into another park while it still has these. If its officers want to keep them, turn Marketing on for the kingdom first.</p>
+                </div>
+                <div class="imp-form-actions">
+                    <button type="button" class="imp-btn imp-btn-danger-quiet" id="imp-leftovers-open" aria-expanded="false" aria-controls="imp-leftovers-confirm">Delete them</button>
+                </div>
+                <div class="imp-confirm" id="imp-leftovers-confirm" hidden>
+                    <p>Delete <?= $impH($Leftovers) ?> from <?= $impH($aName) ?>? This can’t be undone. Photos are not deleted.</p>
+                    <div class="imp-form-actions">
+                        <button type="button" class="imp-btn imp-btn-danger" id="imp-leftovers-go">Delete for good</button>
+                        <button type="button" class="imp-btn imp-btn-secondary" id="imp-leftovers-cancel">Keep them</button>
+                    </div>
+                    <div class="imp-msg imp-msg-error" id="imp-leftovers-error" role="alert" hidden></div>
+                </div>
+            </section>
+        <?php endif; ?>
+
         <?php if (is_array($ParkMove ?? null)): ?>
             <div class="imp-msg imp-msg-error" id="imp-park-move" role="status">
                 <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>

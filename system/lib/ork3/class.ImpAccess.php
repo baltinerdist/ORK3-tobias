@@ -918,13 +918,82 @@ class ImpAccess
      */
     public function parkContent(int $parkId): string
     {
+        return $this->countWords($parkId, [
+            'imp_photo' => ["owner_park_id = {$parkId} AND status <> 'removed'", 'photo', 'photos'],
+        ] + self::leftoverKinds($parkId));
+    }
+
+    /**
+     * The part of parkContent() that is out of reach while Marketing is off:
+     * "2 saved designs, 1 planner item"; '' when there is none. Photos stay in
+     * reach of ORK admins (NEED_LIBRARY), so they aren't in it.
+     */
+    public function parkLeftovers(int $parkId): string
+    {
+        return $this->countWords($parkId, self::leftoverKinds($parkId));
+    }
+
+    /**
+     * ORK admins, for a park whose Marketing is off: delete its saved designs,
+     * planner items and press kit items, so the park can be merged. Each goes
+     * through its own class's delete(), with its files and its audit row; one
+     * that fails stops the rest, and running it again carries on. Photos are
+     * not touched: they come down one by one, in the library.
+     *
+     * @return array{Status:int, Error:string, Left?:string}
+     */
+    public function clearParkLeftovers(int $parkId): array
+    {
+        if (!$this->isOrkAdmin($this->actor)) {
+            return $this->denied('Only an ORK administrator can do that.');
+        }
+        $scope = $parkId > 0 ? $this->resolveScope('p' . $parkId) : null;
+        if ($scope === null) {
+            return $this->fail('Unknown park.');
+        }
+        if ($this->isEnabled((int) $scope['kingdom_id'], $parkId)) {
+            return $this->fail('Marketing is on for this park, so delete these in its own tools.');
+        }
         $px = DB_PREFIX;
-        $kinds = [
-            'imp_photo'      => ["owner_park_id = {$parkId} AND status <> 'removed'", 'photo', 'photos'],
+        $was = $this->parkLeftovers($parkId);
+        $have = $this->impTables();
+        // Press items and plan items go before the designs they were made from.
+        $libs = ['imp_press_item' => fn () => new ImpPress(), 'imp_plan_item' => fn () => new ImpPlanItem(), 'imp_design' => fn () => new ImpDesign()];
+        foreach ($libs as $table => $make) {
+            if (!in_array($px . $table, $have, true)) {
+                continue;
+            }
+            $where = self::leftoverKinds($parkId)[$table][0];
+            foreach ($this->rows("SELECT * FROM {$px}{$table} WHERE {$where} ORDER BY {$table}_id") as $r) {
+                $lib = $make();
+                if ($lib instanceof ImpDesign) {
+                    $lib = $lib->forModule((string) $r['module']);
+                }
+                $lib->setActor($this->actor);
+                $done = $lib->delete((int) $r[$table . '_id']);
+                if ((int) $done['Status'] !== 0) {
+                    return $done;
+                }
+            }
+        }
+        $this->audit('parkCleared', ['park_id' => $parkId, 'cleared' => $was], 'imp_park', $parkId);
+        return $this->ok(['Left' => $this->parkLeftovers($parkId)]);
+    }
+
+    /** @return array<string, array{0:string, 1:string, 2:string}> table => [where, one, many] */
+    private static function leftoverKinds(int $parkId): array
+    {
+        return [
             'imp_design'     => ["park_id = {$parkId} AND status = 'active'", 'saved design', 'saved designs'],
             'imp_plan_item'  => ["park_id = {$parkId}", 'planner item', 'planner items'],
             'imp_press_item' => ["park_id = {$parkId} AND status <> 'deleted'", 'press kit item', 'press kit items'],
         ];
+    }
+
+    /** @param array<string, array{0:string, 1:string, 2:string}> $kinds */
+    private function countWords(int $parkId, array $kinds): string
+    {
+        $px = DB_PREFIX;
         $have = $parkId > 0 ? $this->impTables() : [];
         $out = [];
         foreach ($kinds as $table => [$where, $one, $many]) {

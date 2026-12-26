@@ -86,7 +86,7 @@ trait ImpPlanBase
                 return true;
             }
         }
-        return Ork3::$Lib->impaccess->isManager($uid, 0, 0);
+        return Ork3::$Lib->impaccess->isOrkAdmin($uid);
     }
 
     /** One ork_imp_plan_log row; logged_at is UTC, detail a JSON object. */

@@ -89,7 +89,7 @@ class Park extends Ork3
         $marketing = Ork3::$Lib->impaccess->parkContent($from_park_id);
         if ($marketing !== '') {
             return ProcessingError(
-                'The source park still has Marketing content (' . $marketing . "), and a merge would leave it behind. Take it down or delete it in the source park's Marketing tools, then merge. Nothing was changed.",
+                'The source park still has Marketing content (' . $marketing . "), and a merge would leave it behind. Take down its photos and delete the rest in the source park's Marketing tools, then merge. If Marketing is off there, an ORK administrator can do both from the Marketing button on the park's page. Nothing was changed.",
                 "These parks can't be merged yet"
             );
         }

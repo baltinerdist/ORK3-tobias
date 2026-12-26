@@ -206,6 +206,10 @@ final class ImpPlanFileTest extends TestCase
         $this->assertTrue($b->call('isExactTeam', $yOfficer, $k, $y));
         $this->assertTrue($b->call('isExactTeam', $yMember, $k, $y));
         $this->assertFalse($b->call('isExactTeam', $kOfficer, $k, $y), 'Climbed authority does not open the exact team.');
+        // An Amtgard lead isn't an ORK admin.
+        $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (0, 0, ?, 'lead', 0, NOW())")->execute([$kOfficer]);
+        ImpAccess::forget();
+        $this->assertFalse($b->call('isExactTeam', $kOfficer, $k, $y), 'Nor does being an Amtgard lead.');
         $this->assertTrue($b->call('isExactTeam', $kOfficer, $k, 0));
         $this->assertFalse($b->call('isExactTeam', $yOfficer, $k, 0));
         $this->assertFalse($b->call('isExactTeam', $outsider, $k, $y));

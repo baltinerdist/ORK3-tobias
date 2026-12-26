@@ -436,5 +436,5 @@ or not) can't be changed this way or any other way.
 | Why can't I add more tags? | A photo can have up to 20 tags. Remove one to add another. |
 | Can a park in another kingdom use our photo? | Only once it has been shared up to Amtgard-wide. Until then it stays with your kingdom and the places below it. |
 | Two of my player records were merged. What happens to my photos? | Photos, team access, assignments and reports all move to the record that was kept. |
-| Why won't the ORK merge our park into another one? | The park still has photos, saved designs, planner items or press kit items, and a merge would leave them behind. Take down or delete them first. Moving a park to another kingdom is different: its Marketing goes with it. |
+| Why won't the ORK merge our park into another one? | The park still has photos, saved designs, planner items or press kit items, and a merge would leave them behind. Take down or delete them first. If Marketing is off, an ORK admin can do it: the photos in the library, and the rest from the park's **Team** page (**Work left behind**). Moving a park to another kingdom is different: its Marketing goes with it. |
 | Can a fork or another ORK server use these photos? | No. The release grants nothing to anyone outside Amtgard. |

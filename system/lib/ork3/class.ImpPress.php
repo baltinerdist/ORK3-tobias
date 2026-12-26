@@ -95,6 +95,7 @@ class ImpPress
     private const E_DESIGN_SAVE = 'Save the design first.';
     private const E_DESIGN_PHOTO = 'This design uses a photo that is no longer available.';
     private const E_DESIGN_PDF = 'Publish the design as a PDF.';
+    private const E_DESIGN_NOT_LIVE = "That file isn't on the press kit any more. Publish it as a new file.";
     private const E_DESIGN_ITEM = 'That item was not published from this design.';
 
     /** Types a manager may schedule for later (presskit-design 4.4). */
@@ -1126,8 +1127,12 @@ class ImpPress
         $set = array_merge($set, [
             "status = 'live'", 'audience = :audience',
             'published_by = :a1', 'published_at = NOW()', 'reviewed_by = :a2', 'reviewed_at = NOW()',
-            'public_requested = 0', 'updated_by = :a3', 'updated_at = NOW()',
+            'updated_by = :a3', 'updated_at = NOW()',
         ]);
+        // Going public, or a manager's own choice of audience, answers a request to make it public. A member's publish doesn't.
+        if ($manager) {
+            $set[] = 'public_requested = 0';
+        }
         $bind += ['audience' => $audience, 'a1' => $this->actor, 'a2' => $this->actor, 'a3' => $this->actor, 'id' => $itemId];
         if (!$this->exec('UPDATE ' . DB_PREFIX . 'imp_press_item SET ' . implode(', ', $set) . ' WHERE imp_press_item_id = :id', $bind)) {
             return $this->fail(self::E_SAVE);
@@ -1246,7 +1251,8 @@ class ImpPress
         if ($row === null) {
             return $this->fail(self::E_FOUND);
         }
-        $gate = $this->removeGate($row);
+        // An ORK admin may clear what a park left behind while Marketing is off (ImpAccess::clearParkLeftovers).
+        $gate = Ork3::$Lib->impaccess->isOrkAdmin($this->actor) ? null : $this->removeGate($row);
         if ($gate !== null) {
             return $gate;
         }
@@ -1442,8 +1448,8 @@ class ImpPress
     /**
      * Store a PDF exported from a saved design as a document item: a new one,
      * or a new version of the item this design was published to before
-     * ($in['ItemId'] names it; 0 finds the scope's newest item from this
-     * design). $in: ItemId, Title (defaults to the design's name), Summary,
+     * ($in['ItemId'] names it; 0 finds the scope's newest live item
+     * from this design). $in: ItemId, Title (defaults to the design's name), Summary,
      * Audience (new items; a non-manager asking public lands at team with a
      * request), Note (new versions; defaults to "Updated from Print Studio").
      *
@@ -1487,10 +1493,13 @@ class ImpPress
                 || (int) $row['source_design_id'] !== $designId) {
                 return $this->fail(self::E_DESIGN_ITEM);
             }
+            if ((string) $row['status'] !== 'live') {
+                return $this->fail(self::E_DESIGN_NOT_LIVE);
+            }
         } else {
             $prev = $this->row(
                 'SELECT imp_press_item_id FROM ' . DB_PREFIX . 'imp_press_item i
-                  WHERE ' . self::scopeSql('i', $k, $p) . " AND i.type = 'document' AND i.status <> 'deleted'
+                  WHERE ' . self::scopeSql('i', $k, $p) . " AND i.type = 'document' AND i.status = 'live'
                     AND i.source_design_id = :d
                   ORDER BY i.imp_press_item_id DESC LIMIT 1",
                 ['d' => $designId]
@@ -1515,8 +1524,9 @@ class ImpPress
     }
 
     /**
-     * The scope's non-deleted items published from $designId, newest first,
-     * as the team sees them; [] for a viewer without a role at [k,p].
+     * The scope's live items published from $designId, newest first (an
+     * archived or unpublished one takes no new version: publishing again makes
+     * a new item), as the team sees them; [] for a viewer without a role at [k,p].
      *
      * @return list<array>
      */
@@ -1525,7 +1535,7 @@ class ImpPress
         if ($designId <= 0 || !is_string($this->roleAt($k, $p))) {
             return [];
         }
-        $rows = $this->itemRows(self::scopeSql('i', $k, $p) . " AND i.status <> 'deleted' AND i.source_design_id = " . (int) $designId);
+        $rows = $this->itemRows(self::scopeSql('i', $k, $p) . " AND i.status = 'live' AND i.source_design_id = " . (int) $designId);
         usort($rows, static fn (array $a, array $b): int => (int) $b['imp_press_item_id'] <=> (int) $a['imp_press_item_id']);
         return $this->buildItems($rows, false);
     }

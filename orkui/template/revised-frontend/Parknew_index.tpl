@@ -374,7 +374,7 @@
 						<?php if ($_impWaiting > 0): ?><span class="imp-mkt-count" aria-hidden="true"><?= $_impWaiting ?></span><?php endif; ?>
 					</a>
 				<?php elseif (($ImpOversightUrl ?? '') !== ''): // Marketing is off here; ORK admins still look after its photos ?>
-					<a class="pk-btn pk-btn-outline imp-mkt-btn" href="<?= htmlspecialchars($ImpOversightUrl) ?>"><i class="fas fa-images"></i> Marketing photos</a>
+					<a class="pk-btn pk-btn-outline imp-mkt-btn" href="<?= htmlspecialchars($ImpOversightUrl) ?>"><i class="fas fa-images"></i> Marketing<?= strpos($ImpOversightUrl, 'Imp/access/') === false ? ' photos' : '' ?></a>
 				<?php endif; ?>
 				<?php /* imp-entry:end */ ?>
 				<?php if (!empty($CanAdminPark)): ?>

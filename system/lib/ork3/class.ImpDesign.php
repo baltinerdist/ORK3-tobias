@@ -444,7 +444,8 @@ class ImpDesign
         if ($r === null) {
             return $this->fail(self::E_FOUND);
         }
-        $refusal = $this->ownerOrManager($r);
+        // An ORK admin may clear what a park left behind while Marketing is off (ImpAccess::clearParkLeftovers).
+        $refusal = Ork3::$Lib->impaccess->isOrkAdmin($this->actor) ? null : $this->ownerOrManager($r);
         if ($refusal !== null) {
             return $refusal;
         }

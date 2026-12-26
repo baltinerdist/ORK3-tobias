@@ -257,6 +257,34 @@ final class ImpMergeTest extends TestCase
         $this->assertSame(0, $this->tally('mundane', "park_id = {$this->Y}"));
     }
 
+    public function testAnOrkAdminClearsWhatAClosedParkLeftBehind(): void
+    {
+        $this->planItem($this->K, $this->Y, $this->keep, ['title' => 'Left', 'is_private' => 1]);
+        foreach (['print', 'image'] as $module) {
+            $this->put('imp_design', ['module' => $module, 'kingdom_id' => $this->K, 'park_id' => $this->Y, 'name' => 'Left', 'doc' => '{}',
+                'status' => 'active', 'rev' => 1, 'created_by' => $this->keep, 'created_at' => $this->now(), 'updated_by' => $this->keep, 'updated_at' => $this->now()]);
+        }
+        $this->put('imp_press_item', ['kingdom_id' => $this->K, 'park_id' => $this->Y, 'type' => 'release', 'title' => 'Left', 'summary' => '', 'body' => '{}',
+            'draft_body' => '', 'status' => 'draft', 'audience' => 'public', 'created_by' => $this->keep, 'created_at' => $this->now(),
+            'updated_by' => $this->keep, 'updated_at' => $this->now()]);
+        $keepOther = $this->planItem($this->K, $this->Z, $this->keep, ['title' => 'Another park']);
+        $photo = $this->photo($this->keep);
+        $a = new ImpAccess();
+        $a->setActor($this->admin);
+        $this->assertSame('2 saved designs, 1 planner item, 1 press kit item', $a->parkLeftovers($this->Y));
+        $this->assertSame(1, $a->clearParkLeftovers($this->Y)['Status'], 'its own tools are open while Marketing is on');
+
+        $this->assertSame(0, $a->setEnabled($this->K, false)['Status']);
+        $a->setActor($this->keep);
+        $this->assertSame(3, $a->clearParkLeftovers($this->Y)['Status']);
+        $a->setActor($this->admin);
+        $r = $a->clearParkLeftovers($this->Y);
+        $this->assertSame([0, ''], [$r['Status'], $r['Left'] ?? $r['Error']]);
+        $this->assertSame('1 photo', $a->parkContent($this->Y), 'photos are never cleared in bulk');
+        $this->assertSame(1, $this->tally('imp_photo', "imp_photo_id = {$photo} AND status = 'active'"));
+        $this->assertSame(1, $this->tally('imp_plan_item', "imp_plan_item_id = {$keepOther}"));
+    }
+
     // -----------------------------------------------------------------------
     // Per-request memory
     // -----------------------------------------------------------------------

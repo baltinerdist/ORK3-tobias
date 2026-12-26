@@ -366,6 +366,10 @@ final class ImpPressLifecycleTest extends TestCase
         $this->assertFalse($this->pressAs($this->memberK)->get($id, $this->K, 0)['ReviewDue']);
         $this->assertSame(1, $this->auditCount('pressReviewed', $id));
 
+        // A member's own publish to a smaller audience leaves it waiting.
+        $this->assertSame(0, $this->pressAs($this->memberK)->publish($id, 'team')['Status']);
+        $this->assertSame(1, (int) $this->itemRow($id)['public_requested']);
+
         // Making it public clears the request.
         $this->assertSame(0, $this->pressAs($this->kOfficer)->publish($id, 'public')['Status']);
         $this->assertSame(0, (int) $this->itemRow($id)['public_requested']);

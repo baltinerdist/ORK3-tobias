@@ -158,6 +158,20 @@ final class ImpPressDesignTest extends TestCase
     // Tests
     // -----------------------------------------------------------------------
 
+    public function testAnArchivedItemTakesNoNewVersion(): void
+    {
+        $first = $this->publish();
+        $this->assertSame(0, $first['Status'], $first['Error']);
+        $press = $this->pressAs($this->kOfficer);
+        $this->assertSame(0, $press->archive((int) $first['ItemId'])['Status']);
+        $this->assertSame([], $press->designItems($this->K, 0, $this->design));
+        $this->assertSame(1, $this->publish([], ['ItemId' => $first['ItemId']])['Status']);
+        $again = $this->publish();
+        $this->assertSame(0, $again['Status'], $again['Error']);
+        $this->assertNotSame((int) $first['ItemId'], (int) $again['ItemId']);
+        $this->assertSame([(int) $again['ItemId']], array_column($press->designItems($this->K, 0, $this->design), 'ItemId'));
+    }
+
     public function testPublishMakesADocumentItemWithTheDesignAndItsPhotos(): void
     {
         $r = $this->publish([$this->photo]);
