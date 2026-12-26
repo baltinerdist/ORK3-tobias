@@ -140,6 +140,11 @@ trait TournamentFinish
             if (count($losers) !== 2) {
                 return InvalidParameter('Expected exactly two semifinal losers');
             }
+            $in = $this->q('SELECT COUNT(*) AS n FROM ' . DB_PREFIX . 'participant WHERE participant_id IN (' . implode(',', $losers) . ')
+				AND (status IS NULL OR status NOT IN (\'withdrawn\', \'disqualified\'))');
+            if ($in && $in->next() && (int)$in->n === 0) {
+                return InvalidParameter('No 3rd place match: both semifinal losers are out of the bracket.');
+            }
 
             $maxOrd = $this->q('SELECT MAX(`order`) AS m FROM ' . DB_PREFIX . 'match WHERE bracket_id = ' . $bracket_id);
             $next_order = ($maxOrd && $maxOrd->next() && $maxOrd->m !== null) ? (int)$maxOrd->m + 1 : 1;

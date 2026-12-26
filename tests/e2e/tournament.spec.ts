@@ -12,6 +12,8 @@
  *  5. Dialogs and keyboard: Enter does not confirm a destructive dialog, two dialogs queue,
  *     a player is picked with the arrow keys, a cancelled Track Fights result is not saved.
  *  6. Phone (375px): the Add Bracket steps set a Points bracket's rounds and scale.
+ *  7. Phone (320px): only the Undo button undoes a result, a best of 5 fits the Record Result
+ *     dialog, and a lost session says so and offers to sign in.
  *
  * Set ORK3_E2E_TN_USERNAME / ORK3_E2E_TN_PASSWORD to a dedicated test account that can run
  * tournaments in park ORK3_E2E_TN_PARK (e.g. trassess_td, park 917 on the local mirror).
@@ -461,6 +463,49 @@ test('phone 375px: the Add Bracket steps set up a Points bracket', async ({ brow
     const b = await page.evaluate(() => Object.values((window as any).TnConfig?.bracketData ?? {})[0] as any).catch(() => null);
     return b ? [b.Bracket.Method, Number(b.Bracket.PointRounds), String(b.Bracket.PointScale)] : null;
   }, { timeout: 15_000 }).toEqual(['points', 4, '4,2,0']);
+  ok(await deleteTournament(page, tid), 'delete');
+  await ctx.close();
+});
+
+// ---- 7. Phone: recording results ----
+
+test('phone 320px: Undo is a button of its own, best of 5 fits, a lost session offers to sign in', async ({ browser }, testInfo) => {
+  needSetup(testInfo);
+  const { ctx, page } = await signIn(browser, { width: 320, height: 568, touch: true });
+  const tid = await apiTournament(page, `${PREFIX} phone results`);
+  const bid = await apiBracket(page, tid, { Method: 'single', BestOf: 5 }, ['Ash', 'Birch', 'Cedar', 'Dale']);
+  const recorded = async () => (ok(await get(page, `TournamentAjax/bracket/${bid}/matches`), 'matches').matches as any[]).filter((m) => m.Result).length;
+  await openTournament(page, tid, 'bracketviz');
+
+  await page.locator('.tn-nu-btn[data-mid][data-r="1-wins"]').first().tap();
+  const notice = page.locator('.tn-toast-has-btn');
+  await expect(notice).toContainText(' beat ');
+  // A tap on the notice itself goes through to the page; only its button takes the result back.
+  expect(await notice.evaluate((n) => getComputedStyle(n).pointerEvents)).toBe('none');
+  await notice.locator('.tn-toast-btn').tap();
+  await expect.poll(recorded).toBe(0);
+
+  // The bout pips of both fighters are inside the dialog.
+  await page.locator('.tn-nu-btn-more').first().tap();
+  await expect(page.locator('#tn-recordresult-overlay')).toHaveClass(/tn-open/);
+  const outside = await page.evaluate(() => {
+    const box = document.querySelector('.tn-rr-box')!.getBoundingClientRect();
+    return [...document.querySelectorAll('.tn-rr-box .tn-bout-pip')].map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width > 0 && (r.right > box.right || r.left < box.left)).length;
+  });
+  expect(outside).toBe(0);
+
+  // The session ends while the dialog is open: the result is not saved, and the page says why.
+  await ctx.clearCookies();
+  await page.locator('#tn-recordresult-overlay .tn-win[data-val="1-wins"]').tap();
+  await page.locator('#tn-recordresult-submit').tap();
+  await expect(page.locator('#tn-confirm-overlay')).toContainText('You have been signed out');
+  await Promise.all([page.waitForURL(/Route=Login/), page.locator('#tn-confirm-ok').tap()]);
+  await page.fill('input[name="username"]', USER);
+  await page.fill('input[name="password"]', PASS);
+  await Promise.all([page.waitForURL(new RegExp(`Tournament/profile/${tid}`), { timeout: 20_000 }), page.click('#lg-submit-btn')]);
+  await dismissWhatsNew(page);
+  expect(await recorded()).toBe(0);
   ok(await deleteTournament(page, tid), 'delete');
   await ctx.close();
 });

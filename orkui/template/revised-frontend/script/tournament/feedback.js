@@ -110,11 +110,28 @@ window.tnToast = function(msg, ms, opts) {
 		var act = function() { try { opts.onClick(); } finally { if (t.parentNode) t.parentNode.removeChild(t); } };
 		t.addEventListener('click', act);
 		t.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+	} else if (opts && opts.button) {
+		// A named button inside the toast, for what must not happen by a stray tap: only the
+		// button takes the tap, the rest lets it through to the page. One such notice at a time.
+		var old = wrap.querySelector('.tn-toast-has-btn');
+		if (old) old.parentNode.removeChild(old);
+		t.classList.add('tn-toast-has-btn');
+		t.textContent = '';
+		var txt = document.createElement('span');
+		txt.textContent = msg;
+		var btn = document.createElement('button');
+		btn.type = 'button';
+		btn.className = 'tn-toast-btn';
+		btn.textContent = opts.button.label;
+		btn.setAttribute('aria-label', opts.button.label + ': ' + msg);
+		btn.addEventListener('click', function() { try { opts.button.onClick(); } finally { if (t.parentNode) t.parentNode.removeChild(t); } });
+		t.appendChild(txt);
+		t.appendChild(btn);
 	} else if (_isErr) {
 		t.setAttribute('role', 'alert');   // assertive announcement for errors (#77)
 	}
 	// Stack new toasts ABOVE existing ones: the wrap is bottom-anchored, so appending
-	// pushed a live toast (e.g. "tap to undo") upward and slid the new one under the
+	// pushed a live toast (e.g. one with Undo) upward and slid the new one under the
 	// user's finger — a tap meant for Undo hit a collab "tap to view" toast instead
 	// and jumped the Run view to the other bracket.
 	wrap.insertBefore(t, wrap.firstChild);
@@ -147,11 +164,11 @@ window.tnResetMatchAjax = function(matchId, bid) {
 };
 
 // #35: one helper every record-result success path shares — shows "Result recorded"
-// and, when the just-recorded match can actually be reset, offers a tap-to-Undo that
+// and, when the just-recorded match can actually be reset, offers an Undo button that
 // reuses tnResetMatchAjax. Call AFTER the post-result refresh so the resettability
 // test sees current downstream state. Accepts a matchId (+ optional bracket id).
 window.tnResultRecordedToast = function(matchId, bid) {
-	var resettable = false, b = parseInt(bid) || 0;
+	var resettable = false, what = 'Result recorded', b = parseInt(bid) || 0;
 	if (!b) { var _bsel = document.getElementById('tn-bv-bracket-select'); b = _bsel ? (parseInt(_bsel.value) || 0) : 0; }
 	window.tnAfterResultRecorded(b);
 	try {
@@ -161,12 +178,19 @@ window.tnResultRecordedToast = function(matchId, bid) {
 		if (mo) {
 			if (mo.BracketId == null) mo.BracketId = b;
 			resettable = window.tnIsMatchResettable(mo);
+			// Say which match it would undo: the next one may already be on screen.
+			var side = tnWinnerSide(mo.Result), names = [mo.Participant1Id, mo.Participant2Id].map(function(id) {
+				var p = (TnConfig.bracketData[b].Participants || []).find(function(x) { return parseInt(x.ParticipantId) === parseInt(id); });
+				var n = Array.from(p ? (p.Alias || p.Persona || '') : '');
+				return n.length > 24 ? n.slice(0, 23).join('') + '…' : n.join('');
+			});
+			if (names[0] && names[1]) what = side ? names[side - 1] + ' beat ' + names[2 - side] : names[0] + ' tied ' + names[1];
 		}
 	} catch (e) {}
 	if (resettable && matchId) {
-		window.tnToast('Result recorded — tap to undo', 6000, { onClick: function() { window.tnResetMatchAjax(matchId, b); } });
+		window.tnToast(what, 6000, { button: { label: 'Undo', onClick: function() { window.tnResetMatchAjax(matchId, b); } } });
 	} else {
-		window.tnToast('Result recorded', 2500);
+		window.tnToast(what, 2500);
 	}
 };
 

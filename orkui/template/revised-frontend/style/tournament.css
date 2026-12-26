@@ -117,7 +117,7 @@ html[data-theme="dark"] [data-tip]::before { border-top-color:#1a202c; }
 .tn-tab-panel { padding:16px 18px; }
 
 /* Bracket cards */
-.tn-bracket-card { border:1px solid #e2e8f0; border-radius:8px; margin-bottom:14px; overflow:hidden; border-left:4px solid #a0aec0; }
+.tn-bracket-card { border:1px solid #e2e8f0; border-radius:8px; margin-bottom:14px; overflow:hidden; overflow:clip; border-left:4px solid #a0aec0; }
 .tn-bracket-card[data-method="single"] { border-left-color:#276749; }
 .tn-bracket-card[data-method="double"] { border-left-color:#2b6cb0; }
 .tn-bracket-card[data-method="swiss"] { border-left-color:#d69e2e; }
@@ -1051,6 +1051,10 @@ html[data-theme="dark"] .tn-status-btn:hover { background:#4a5568; }
 .tn-mobile .tn-participant-list li > .tn-participant-seed,
 .tn-mobile .tn-participant-list li > .tn-seed-enhanced { order:1; }
 .tn-mobile .tn-participant-list li > span[style*="flex:1"] { order:2; flex:1 1 auto; min-width:0; font-size:14px; }
+/* The bracket list beside the tabs shares the class but is not a roster: number first, no roster row height. */
+.tn-mobile .tn-sidebar .tn-participant-list li { min-height:44px; padding:6px 0; }
+.tn-mobile .tn-sidebar .tn-participant-list li > .tn-participant-seed { order:0; }
+.tn-mobile .tn-participant-list li > .tn-team-roster-btn { order:10; margin-left:28px; min-height:32px; }
 .tn-mobile .tn-participant-list li > .tn-status-wrap { order:8; margin-left:auto; }
 .tn-mobile .tn-participant-list li > .tn-remove-participant { order:9; }
 /* Park / persona name drops to its own full-width line 2 */
@@ -1552,6 +1556,13 @@ html[data-theme="dark"] .tn-plink { color:#9ae6b4; }
 html[data-theme="dark"] .tn-mt-icon { color:#9ae6b4; }
 .tn-rr-box { background:#f7fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-bottom:14px; }
 html[data-theme="dark"] .tn-rr-box { background:#1a202c; border-color:#4a5568; }
+.tn-rr-sides { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.tn-rr-side { flex:1; min-width:0; text-align:center; overflow-wrap:anywhere; }
+.tn-rr-side .tn-bout-pips { flex-wrap:wrap; }
+.tn-rr-vs { font-size:12px; font-weight:600; padding-top:4px; flex-shrink:0; }
+/* Phone: one fighter above the other, so a best of 5 or more keeps its pips inside the box. */
+.tn-mobile .tn-rr-sides { flex-direction:column; align-items:stretch; gap:6px; }
+.tn-mobile .tn-rr-vs { text-align:center; padding:0; }
 .tn-rr-pname { font-size:14px; font-weight:700; color:#1a202c; }
 html[data-theme="dark"] .tn-rr-pname { color:#f7fafc; }
 .tn-std-win { color:#276749; }
@@ -1601,11 +1612,10 @@ html[data-theme="dark"] .tn-focus-bar { background:linear-gradient(135deg,#0f141
 	--tn-safe-top: env(safe-area-inset-top, 0px);
 }
 
-/* Floating mobile/desktop toggle pill — persistent control, bottom-right. */
+/* Mobile/desktop toggle pill: sits at the end of the page, not floating, so it never covers a
+   result button. */
 .tn-mq-toggle {
-	position:fixed;
-	right:16px;
-	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+	margin:0 16px calc(16px + env(safe-area-inset-bottom, 0px));
 	z-index:1200;                                      /* above page content; below open sheets (which use higher) */
 	display:inline-flex;
 	align-items:center;
@@ -2235,6 +2245,10 @@ html[data-theme="dark"] .tn-team-count-chip { background:#2a4a6b; color:#90cdf4;
 /* ==== Toasts ==== */
 .tn-toast-wrap { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: var(--z-modal-top); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .tn-toast { background: #1f2937; color: #f9fafb; border: 1px solid #374151; border-radius: 8px; padding: 9px 14px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.25); opacity: 0; transform: translateY(8px); transition: opacity .18s, transform .18s; max-width: 88vw; }
+.tn-toast-has-btn { display:flex; align-items:center; gap:12px; padding:4px 6px 4px 14px; }
+.tn-toast-btn { pointer-events:auto; flex:none; min-height:40px; min-width:60px; padding:0 14px; border:1px solid currentColor; border-radius:6px; background:transparent; color:inherit; font:inherit; font-weight:700; cursor:pointer; }
+/* With a dialog open the notices move to the top, off its Save button. */
+body:has(.tn-overlay.tn-open) .tn-toast-wrap { bottom:auto; top:12px; }
 .tn-toast.tn-toast-show { opacity: 1; transform: translateY(0); }
 html[data-theme="dark"] .tn-toast { background: #e5e7eb; color: #111827; border-color: #d1d5db; }
 .tn-match-pending { animation: tnPendingPulse 1s ease-in-out infinite; }
@@ -2320,6 +2334,7 @@ html[data-theme="dark"] .tn-menu-item:hover, html[data-theme="dark"] .tn-menu-it
 html[data-theme="dark"] .tn-menu-danger strong, html[data-theme="dark"] .tn-menu-danger > i { color:#feb2b2 !important; }
 html[data-theme="dark"] .tn-menu-danger:hover { background:rgba(229,62,62,.16) !important; }
 html[data-theme="dark"] .tn-menu-sep { background:#4a5568; }
+.tn-mobile .tn-bracket-header { flex-wrap:wrap; }
 .tn-mobile .tn-card-actions { width:100%; justify-content:stretch; }
 .tn-mobile .tn-card-actions > .tn-btn-primary { flex:1 1 auto; min-height:44px; order:1; }
 .tn-mobile .tn-card-actions .tn-bracket-actions-mobile { order:2; display:flex; }
@@ -2365,6 +2380,7 @@ html[data-theme="dark"] .tn-namesub { color:#cbd5e0; }
 #tn-roster-table .tn-pid { vertical-align:1px; }
 @media (min-width:601px) { #tn-roster-table .tn-actcell { width:1%; } #tn-roster-table .tn-actcell .tn-reg-actions { flex-wrap:nowrap; } }
 .tn-reg-chip, .tn-team-chip { display:inline-flex; align-items:center; gap:0; }
+.tn-chip-team { margin-left:6px; font-weight:400; overflow-wrap:anywhere; }
 .tn-reg-chip .tn-bnum, .tn-team-chip .tn-bnum { min-width:18px; height:18px; font-size:12px; margin-right:5px; }
 @media (max-width:600px) {
 	.tn-cardtable thead, #tn-teams-table thead { display:none; }
@@ -2386,7 +2402,7 @@ html[data-theme="dark"] .tn-namesub { color:#cbd5e0; }
 	#tn-roster-table tr { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name act" "meta awards" "brk brk"; gap:2px 8px; padding:8px 10px; }
 	#tn-roster-table td { padding:0 !important; }
 	#tn-roster-table td[data-label]::before { display:none; }
-	#tn-roster-table td[data-label="Name"] { grid-area:name; align-self:center; }
+	#tn-roster-table td[data-label="Name"] { grid-area:name; align-self:center; overflow-wrap:anywhere; }
 	#tn-roster-table td.tn-actcell { grid-area:act; }
 	#tn-roster-table td[data-label="Park"] { grid-area:meta; font-size:12px; }
 	#tn-roster-table td[data-label="Awards"] { grid-area:awards; justify-content:flex-end; }
@@ -2535,8 +2551,15 @@ html[data-theme="dark"] .tn-rr-more > summary { color:#90cdf4; }
 html[data-theme="dark"] .tn-boutlist-side { background:#4a5568 !important; color:#f7fafc !important; }
 
 /* Standings */
-/* Phone: Park and Brackets give way so Total Pts stays on screen. */
-.tn-mobile #tn-leaderboard-table :is(th, td):is(:nth-child(3), :nth-child(4)):not([colspan]) { display:none; }
+/* Phone: Park and Brackets give way so Total Pts stays on screen. DataTables puts colspan="1" on
+   every heading, so only a cell that really spans (the empty-table message) is left alone. */
+.tn-mobile #tn-leaderboard-table :is(th, td):is(:nth-child(3), :nth-child(4)):not(td[colspan]) { display:none; }
+/* What is left still has to fit: narrower cells, Recommend links one above the other, and a sideways scroll as the last resort. */
+.tn-mobile :is(#tn-leaderboard-table, #tn-team-leaderboard-table) :is(th, td) { padding-left:6px; padding-right:6px; }
+.tn-mobile :is(#tn-leaderboard-table, #tn-team-leaderboard-table) thead th { padding-right:18px; letter-spacing:0; }
+.tn-mobile #tn-leaderboard-table .tn-rec-actions { flex-direction:column; }
+.tn-mobile #tn-team-leaderboard-table :is(th, td):nth-child(3):not(td[colspan]) { display:none; }
+.tn-mobile .tn-standings-section { overflow-x:auto; }
 .tn-std-key { font-size:12px; color:#4a5568; margin:0 0 8px; line-height:1.5; }
 html[data-theme="dark"] .tn-std-key { color:#cbd5e0; }
 

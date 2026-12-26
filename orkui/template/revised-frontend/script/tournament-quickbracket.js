@@ -569,6 +569,24 @@
         dd.classList.add('kn-ac-open');
     }
 
+    // What Enter takes when nothing was picked with the arrows: the exact name, else a name with a
+    // word that starts as typed, else the name as typed. A match in the middle of a word ("Jem" in
+    // "Intehjem"), or one on something not shown, stays in the list but is never the default.
+    function defaultHighlight(items, term) {
+        var t = String(term || '').trim().toLowerCase();
+        if (!t) return 0;
+        var starts = -1, alias = 0;
+        for (var i = 0; i < items.length; i++) {
+            var l = String(items[i].label || '').trim().toLowerCase();
+            if (items[i].kind === 'alias') { alias = i; continue; }
+            if (l === t) return i;
+            for (var at = l.indexOf(t); at >= 0 && starts < 0; at = l.indexOf(t, at + 1)) {
+                if (at === 0 || !/[\p{L}\p{N}]/u.test(l.charAt(at - 1))) starts = i;
+            }
+        }
+        return starts >= 0 ? starts : alias;
+    }
+
     function setItems(term, players) {
         var inB = bracketMundanes(), roster = rosterItems(term), rosterMids = {};
         roster.forEach(function (r) { if (r.MundaneId) rosterMids[r.MundaneId] = true; });
@@ -583,7 +601,7 @@
         _ed.items = items;
         _ed.players = players || [];
         _ed.playersTerm = term;
-        _ed.hi = 0;
+        _ed.hi = defaultHighlight(items, term);
         renderItems();
     }
 
@@ -902,6 +920,7 @@
             pick: pick,
             runNote: runNote,
             draftLayout: draftLayout,
+            defaultHighlight: defaultHighlight,
             getSwapSrc: function () { return _swapSrc; },
             setSwapSrc: function (v) { _swapSrc = v; }
         }

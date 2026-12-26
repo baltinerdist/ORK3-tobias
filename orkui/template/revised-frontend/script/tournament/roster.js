@@ -356,7 +356,8 @@ function tnBracketChip(b, cls) {
 	var br = bd && bd.Bracket;
 	var style = (TnConfig.styleLabels || {})[b.BracketStyle] || b.BracketStyle || '';
 	var tip = (n ? 'Bracket ' + n + ': ' : '') + (br ? tnBracketLabel(br).replace(/^#\d+ /, '') + ' \u2014 ' + ((TnConfig.methodLabels || {})[br.Method] || br.Method) : style);
-	return '<span class="' + cls + '" data-tip="' + tnEsc(tip) + '">' + (n ? '<span class="tn-bnum" aria-label="Bracket ' + n + '">' + n + '</span>' : '') + tnEsc(style) + (br && TnConfig.methodShort[br.Method] ? '<span class="tn-chip-fmt">' + TnConfig.methodShort[br.Method] + '</span>' : '') + '</span>';
+	return '<span class="' + cls + '" data-tip="' + tnEsc(tip) + '">' + (n ? '<span class="tn-bnum" aria-label="Bracket ' + n + '">' + n + '</span>' : '') + tnEsc(style) + (br && TnConfig.methodShort[br.Method] ? '<span class="tn-chip-fmt">' + TnConfig.methodShort[br.Method] + '</span>' : '')
+		+ (b.TeamName ? '<span class="tn-chip-team"><i class="fas fa-users" aria-hidden="true"></i> ' + tnEsc(b.TeamName) + '</span>' : '') + '</span>';
 }
 // tnRenderTeamsRoster() rebuilds the Teams table from TnConfig.registeredTeams.
 // Defined unconditionally (mirror of tnRenderRoster) so later tasks can refresh
@@ -761,9 +762,9 @@ function tnRenderRoster() {
 		var mid = parseInt(r.MundaneId, 10) || 0;
 
 		// Brackets cell
-		var bracketsCell;
-		if (r.Brackets && r.Brackets.length) {
-			bracketsCell = r.Brackets.map(function(b) { return tnBracketChip(b, 'tn-reg-chip'); }).join('');
+		var bracketsCell, inBrackets = (r.Brackets || []).concat(r.TeamBrackets || []);
+		if (inBrackets.length) {
+			bracketsCell = inBrackets.map(function(b) { return tnBracketChip(b, 'tn-reg-chip'); }).join('');
 		} else {
 			bracketsCell = '<span class="tn-reg-unassigned">Unassigned</span>';
 		}
@@ -928,9 +929,12 @@ function tnInitRosterTable() {
 					savedThisVisit++;
 					if (!addAnother) { tnCloseModal(OVERLAY); return; }
 					// Bracket ticks stay, so a run of fighters can go into the same brackets.
-					regClearFighter();
+					// On a slow connection the reeve may already be typing the next fighter: keep that.
+					var untouched = (playerInput ? playerInput.value : '').trim() === typed
+						&& document.getElementById('tn-register-alias').value.trim() === alias;
+					if (untouched) regClearFighter();
 					tnShowFeedback('tn-register-feedback', 'Registered ' + (alias || typed) + ' (#' + pnum + '). Add the next fighter.', true);
-					if (playerInput) playerInput.focus();
+					if (untouched && playerInput) playerInput.focus();
 				});
 			})
 			.catch(function(err) {

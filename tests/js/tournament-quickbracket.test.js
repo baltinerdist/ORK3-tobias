@@ -30,7 +30,7 @@ function loadQuickBracket(canManage = true) {
   vm.runInNewContext(src, sandbox);
   const T = window.TnQuickBracket._test;
   // Plain copies: objects made inside the vm context have another realm's prototypes.
-  return { draftLayout: (b, p) => JSON.parse(JSON.stringify(T.draftLayout(b, p))) };
+  return { defaultHighlight: T.defaultHighlight, draftLayout: (b, p) => JSON.parse(JSON.stringify(T.draftLayout(b, p))) };
 }
 
 const parts = (n) => Array.from({ length: n }, (_, i) => ({ ParticipantId: 100 + i, DraftSeat: i + 1, Alias: 'F' + (i + 1) }));
@@ -77,4 +77,20 @@ test('once the extra seat is filled the draw is the size it now needs', () => {
   assert.equal(lay.eff, 9);
   assert.equal(lay.slots, 16);
   assert.deepEqual(lay.round1, pairsOf(16));
+});
+
+test('Enter takes a name that starts as typed, never one that only contains it', () => {
+  const { defaultHighlight } = loadQuickBracket();
+  const pick = (term, ...names) => {
+    const items = names.map((label) => ({ kind: 'player', label })).concat({ kind: 'alias', label: term });
+    const it = items[defaultHighlight(items, term)];
+    return it.kind === 'alias' ? 'as typed' : it.label;
+  };
+  assert.equal(pick('Jem', 'Andrios Intehjem'), 'as typed');
+  assert.equal(pick('Yon', 'Altair'), 'as typed', 'found by something the list does not show');
+  assert.equal(pick('Jem', 'Andrios Intehjem', 'Jem Peppercorn', 'jem'), 'jem', 'the exact name wins');
+  assert.equal(pick('andri', 'Andrios Intehjem'), 'Andrios Intehjem');
+  assert.equal(pick('jace', 'Menjace', 'Saint Jace Lanes'), 'Saint Jace Lanes', 'any word of the name');
+  assert.equal(pick('óg', 'Tomás Róg', 'Ógma'), 'Ógma', 'accented letters are letters');
+  assert.equal(defaultHighlight([{ kind: 'roster', label: 'Ash' }], ''), 0, 'nothing typed: the first on the roster');
 });

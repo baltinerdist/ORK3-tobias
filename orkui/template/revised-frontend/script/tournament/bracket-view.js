@@ -815,8 +815,15 @@
 			var realSemis = matches.filter(function(m) {
 				return (m.BracketSide || 'winners') === 'winners' && (parseInt(m.Round) || 0) === maxWRRound - 1
 					&& parseInt(m.Participant1Id) > 0 && parseInt(m.Participant2Id) > 0;
-			}).length;
-			if ((bracketDone || finalsReady) && bracketStatus2 !== 'finalized' && !hasTiebreaker && maxWRRound >= 2 && realSemis >= 2) {
+			});
+			// ...and at least one of them still in the tournament.
+			var someoneFor3rd = realSemis.some(function(m) {
+				var loser = parseInt(tnWinnerSide(m.Result) === 1 ? m.Participant2Id : m.Participant1Id);
+				return ((bd2 && bd2.Participants) || []).some(function(p) {
+					return parseInt(p.ParticipantId) === loser && !/^(withdrawn|disqualified)$/i.test(p.Status || '');
+				});
+			});
+			if ((bracketDone || finalsReady) && bracketStatus2 !== 'finalized' && !hasTiebreaker && maxWRRound >= 2 && realSemis.length >= 2 && someoneFor3rd) {
 				var tid2 = TnConfig.tournamentId;
 
 				var doTiebreakerYes = function() {

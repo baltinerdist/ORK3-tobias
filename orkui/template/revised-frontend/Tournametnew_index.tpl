@@ -607,8 +607,8 @@ if (!function_exists('tnFirstRunHtml')) {
 								<td class="tn-lb-muted" data-label="Park"><?= htmlspecialchars(!empty($_r['ParkName']) ? $_r['ParkName'] : '') ?: '&mdash;' ?></td>
 								<td data-label="Awards"><?= tnParticipantPills($_r) ?: '<span class="tn-muted">&mdash;</span>' ?></td>
 								<td data-label="Brackets">
-<?php if (!empty($_r['Brackets'])): ?>
-<?php foreach ($_r['Brackets'] as $_b): $_bNum = $bracketNum[(int)$_b['BracketId']] ?? 0; $_bBr = $bracketData[(int)$_b['BracketId']]['Bracket'] ?? []; ?><span class="tn-reg-chip" data-tip="<?= htmlspecialchars('Bracket ' . $_bNum . ': ' . ($styleLabelMap[$_b['BracketStyle']] ?? $_b['BracketStyle']) . ' — ' . ($methodLabelMap[$_bBr['Method'] ?? ''] ?? '')) ?>"><?= tnBracketNumHtml($_bNum) ?><?= htmlspecialchars($styleLabelMap[$_b['BracketStyle']] ?? $_b['BracketStyle']) ?><?php if (isset($methodShortMap[$_bBr['Method'] ?? ''])): ?><span class="tn-chip-fmt"><?= $methodShortMap[$_bBr['Method']] ?></span><?php endif; ?></span><?php endforeach; ?>
+<?php $_rBrackets = array_merge($_r['Brackets'] ?? [], $_r['TeamBrackets'] ?? []); if ($_rBrackets): ?>
+<?php foreach ($_rBrackets as $_b): $_bNum = $bracketNum[(int)$_b['BracketId']] ?? 0; $_bBr = $bracketData[(int)$_b['BracketId']]['Bracket'] ?? []; ?><span class="tn-reg-chip" data-tip="<?= htmlspecialchars('Bracket ' . $_bNum . ': ' . ($styleLabelMap[$_b['BracketStyle']] ?? $_b['BracketStyle']) . ' — ' . ($methodLabelMap[$_bBr['Method'] ?? ''] ?? '')) ?>"><?= tnBracketNumHtml($_bNum) ?><?= htmlspecialchars($styleLabelMap[$_b['BracketStyle']] ?? $_b['BracketStyle']) ?><?php if (isset($methodShortMap[$_bBr['Method'] ?? ''])): ?><span class="tn-chip-fmt"><?= $methodShortMap[$_bBr['Method']] ?></span><?php endif; ?><?php if (!empty($_b['TeamName'])): ?><span class="tn-chip-team"><i class="fas fa-users" aria-hidden="true"></i> <?= htmlspecialchars($_b['TeamName']) ?></span><?php endif; ?></span><?php endforeach; ?>
 <?php else: ?>
 									<span class="tn-reg-unassigned">Unassigned</span>
 <?php endif; ?>
@@ -1394,8 +1394,8 @@ if (!function_exists('tnFirstRunHtml')) {
 			<input type="hidden" id="tn-recordresult-match-id" value="">
 			<input type="hidden" id="tn-recordresult-tournament-id" value="<?= $tid ?>">
 			<div class="tn-rr-box">
-				<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-					<div style="flex:1;text-align:center">
+				<div class="tn-rr-sides">
+					<div class="tn-rr-side">
 						<div id="tn-rr-p1-name" class="tn-rr-pname">—</div>
 						<div class="tn-bout-pips" id="tn-rr-pips-1"><?php for ($__i = 0; $__i < 9; $__i++): ?>
 
@@ -1403,8 +1403,8 @@ if (!function_exists('tnFirstRunHtml')) {
 
 						</div>
 					</div>
-					<div class="tn-muted" style="font-size:12px;font-weight:600;padding-top:4px;flex-shrink:0">vs</div>
-					<div style="flex:1;text-align:center">
+					<div class="tn-muted tn-rr-vs">vs</div>
+					<div class="tn-rr-side">
 						<div id="tn-rr-p2-name" class="tn-rr-pname">—</div>
 						<div class="tn-bout-pips" id="tn-rr-pips-2"><?php for ($__i = 0; $__i < 9; $__i++): ?>
 

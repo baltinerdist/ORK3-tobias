@@ -10,9 +10,30 @@
 		if (/^[A-Z]/.test(path)) return TnConfig.uir + path;
 		return TnConfig.uir + 'TournamentAjax/' + path.replace(/^tournament\//, 'tournament/' + TnConfig.tournamentId + '/');
 	}
+	// A session that ended (it expired, or this account signed in on too many devices) answers the
+	// first request with the sign-in page and later ones with 'Not logged in'. Either way nothing
+	// was saved: say so, instead of 'may or may not have saved'.
+	var asked = false;
+	function signedOut() {
+		if ((TnConfig.canManage || TnConfig.canRecordResult) && !asked) {
+			asked = true;
+			tnConfirm({
+				title: 'You have been signed out',
+				body: 'Nothing you do on this page is saved until you sign in again. Everything recorded before this is safe.',
+				confirmLabel: 'Sign in', cancelLabel: 'Not now', safe: true,
+				onConfirm: function() { location.href = TnConfig.uir + 'Login&return=' + encodeURIComponent('Tournament/profile/' + TnConfig.tournamentId); },
+				onClose: function() { asked = false; }
+			});
+		}
+		return { status: 5, signedOut: true, error: 'You have been signed out, so that was not saved. Sign in again, then repeat it.' };
+	}
+	function reply(r) {
+		if (r.redirected && /[?&]Route=Login\b/.test(r.url)) return signedOut();
+		return r.json().then(function(d) { return d && d.status === 5 && d.error === 'Not logged in' ? signedOut() : d; });
+	}
 	// opts: signal, cache (as for fetch)
 	window.tnGet = function(path, opts) {
-		return fetch(url(path), opts || {}).then(function(r) { return r.json(); });
+		return fetch(url(path), opts || {}).then(reply);
 	};
 	// fields: a plain object. opts: signal; tag (send an ActionId, so the live sync knows this
 	// change as ours. Call tnOwnAction directly when the id is needed afterwards).
@@ -21,7 +42,7 @@
 		Object.keys(fields || {}).forEach(function(k) { fd.append(k, fields[k]); });
 		if (opts && opts.tag) fd.append('ActionId', tnOwnAction());
 		if (opts && opts.signal) o.signal = opts.signal;
-		return fetch(url(path), o).then(function(r) { return r.json(); });
+		return fetch(url(path), o).then(reply);
 	};
 })();
 

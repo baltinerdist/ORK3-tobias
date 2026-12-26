@@ -27,7 +27,14 @@ final class TournamentReviewFixesTest extends TestCase
             '$p = new PDO("mysql:host=%s;port=%d;dbname=%s", "%s", "%s"); $p->beginTransaction();'
             . ' $p->query("SELECT tournament_id FROM %stournament WHERE tournament_id = %d FOR UPDATE")->fetchAll();'
             . ' echo "locked\n"; usleep(600000); $p->exec(%s); $p->commit();',
-            DB_HOSTNAME, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD, DB_PREFIX, $this->tournament, var_export($sql, true)
+            DB_HOSTNAME,
+            DB_PORT,
+            DB_DATABASE,
+            DB_USERNAME,
+            DB_PASSWORD,
+            DB_PREFIX,
+            $this->tournament,
+            var_export($sql, true)
         );
         $proc = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         try {
@@ -511,5 +518,37 @@ final class TournamentReviewFixesTest extends TestCase
         $this->assertGreaterThan(0, $months[date('Y-m', strtotime('+2 days'))] ?? 0, 'the newest month is charted');
         $labels = array_column($stats['ByMethod'], 'Label', 'Key');
         $this->assertSame('Round Robin', $labels['round-robin']);
+    }
+
+    /** Found by simulated tournaments: the match could be made for two fighters who had both left. */
+    public function testNoThirdPlaceMatchOnceBothSemifinalLosersAreOut(): void
+    {
+        [$b, $p] = $this->seeded('single', 4);
+        $losers = [];
+        foreach ($this->openMatches($b) as $m) {
+            $this->win($m, (int) $m['Participant1Id']);
+            $losers[] = (int) $m['Participant2Id'];
+        }
+        $this->assertCount(2, $losers);
+        foreach ($losers as $pid) {
+            $this->setStatus($b, $pid, 'withdrawn');
+        }
+        $this->refused('CreateTiebreakerMatch', ['BracketId' => $b], 'both semifinal losers are out');
+        $this->setStatus($b, $losers[0], 'active');
+        $this->ok('CreateTiebreakerMatch', ['BracketId' => $b]);
+    }
+
+    /** A fighter whose only bracket is their team's was listed as unassigned. */
+    public function testARegistrantOnATeamListsTheTeamsBracket(): void
+    {
+        $b = $this->addBracket('single', ['Participants' => 'team']);
+        $on = $this->fixture->addPlayer($this->park, 'onteam')['mundane_id'];
+        $off = $this->fixture->addPlayer($this->park, 'noteam')['mundane_id'];
+        $this->ok('RegisterParticipant', ['Alias' => 'Not On A Team', 'MundaneId' => $off]);
+        $this->ok('AddParticipant', ['BracketId' => $b, 'Alias' => 'Raven Crew', 'MundaneId' => 0, 'Members' => [['MundaneId' => $on]]]);
+        $regs = array_column((new Tournament())->GetRegistrants(['TournamentId' => $this->tournament])['Detail'], null, 'MundaneId');
+        $this->assertSame([['BracketId' => $b, 'BracketStyle' => 'Single Sword', 'TeamName' => 'Raven Crew']], $regs[$on]['TeamBrackets']);
+        $this->assertSame([], $regs[$on]['Brackets'], 'the team fights there, not the fighter');
+        $this->assertSame([], $regs[$off]['TeamBrackets']);
     }
 }

@@ -905,6 +905,7 @@ trait TournamentRoster
                     'IsWarlord'         => false, 'IsKnightSword' => false,
                     'Status'            => $r->status,
                     'Brackets'          => [],
+                    'TeamBrackets'      => [],
                 ];
                 $regs[] = $row;
                 $byNum[(int)$r->participant_number] = count($regs) - 1;
@@ -938,6 +939,26 @@ trait TournamentRoster
                     }
                 }
             }
+        }
+        // Someone fighting on a team has no entry of their own in that bracket: list it apart,
+        // with the team's name, so they do not read as unassigned.
+        if (!empty($mids)) {
+            $onTeam = [];
+            $tr = $this->q(
+                "SELECT ptm.mundane_id AS mid, pt.name AS team_name, b.bracket_id AS bid, b.style AS style
+				 FROM " . DB_PREFIX . "participant_team_members ptm
+				 JOIN " . DB_PREFIX . "participant_teams pt ON pt.team_id = ptm.team_id
+				 JOIN " . DB_PREFIX . "bracket b ON b.bracket_id = pt.bracket_id
+				 WHERE pt.tournament_id = $tid AND ptm.mundane_id > 0
+				 ORDER BY b.bracket_id"
+            );
+            while ($tr && $tr->next()) {
+                $onTeam[(int)$tr->mid][] = ['BracketId' => (int)$tr->bid, 'BracketStyle' => $tr->style, 'TeamName' => $tr->team_name];
+            }
+            foreach ($regs as &$rg) {
+                $rg['TeamBrackets'] = $onTeam[$rg['MundaneId']] ?? [];
+            }
+            unset($rg);
         }
         return Success($regs);
     }

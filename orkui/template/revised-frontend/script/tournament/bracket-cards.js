@@ -613,9 +613,11 @@ window.tnMobileBracketMore = function(bracketId, tournamentId, isTeam, editData)
 	if (_st === 'setup') {
 		if (isTeam) {
 			items.push({ label: 'Add team', onTap: function() { tnOpenAddTeamModal(bracketId, tournamentId); } });
+			items.push({ label: 'Add teams from the roster', onTap: function() { tnOpenAssignTeamsModal(bracketId); } });
 		} else {
 			items.push({ label: 'Add participant', onTap: function() { tnOpenAddParticipantModal(bracketId, tournamentId); } });
-			items.push({ label: 'Paste roster', onTap: function() { tnOpenBulkAddModal(bracketId, tournamentId); } });
+			items.push({ label: 'Add from the roster', onTap: function() { tnOpenAssignParticipantsModal(bracketId); } });
+			items.push({ label: 'Paste a list of names', onTap: function() { tnOpenBulkAddModal(bracketId, tournamentId); } });
 		}
 	} else if (_st === 'active') {
 		// Late entrants: a running Points or Swiss bracket takes a new fighter (or team).
