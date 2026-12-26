@@ -13,5 +13,5 @@ $authorityForm ??= ['items' => [], 'other' => '', 'officers' => [], 'seats' => [
 	<?php if (in_array($_key, DisciplinaryAuthority::NAMED, true)): ?><div class="dr-officers" data-body="<?= $_key ?>" data-roles="<?= htmlspecialchars((string) json_encode(DisciplinaryAuthority::ROLES), ENT_QUOTES, 'UTF-8') ?>" role="group" aria-label="<?= $_label ?>" hidden></div><?php endif; ?>
 	<?php endforeach; ?>
 	<label class="dr-check"><input type="checkbox" class="dr-other-box"<?= $authorityForm['other'] !== '' ? ' checked' : '' ?>><span>Other</span></label>
-	<input type="text" name="AuthorityOther" maxlength="400" aria-label="Other: who conducted it" placeholder="Who conducted it" value="<?= htmlspecialchars($authorityForm['other'], ENT_QUOTES, 'UTF-8') ?>"<?= $authorityForm['other'] !== '' ? '' : ' hidden' ?>>
+	<input type="text" name="AuthorityOther" maxlength="400" aria-label="Other: who conducted it" placeholder="Who conducted it" value="<?= htmlspecialchars($authorityForm['other'], ENT_QUOTES, 'UTF-8') ?>"<?= $authorityForm['other'] !== '' ? '' : ' hidden disabled' ?>>
 </fieldset>

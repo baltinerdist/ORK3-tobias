@@ -187,7 +187,7 @@ The redacted dump handed to new developers is built with `tools/dev-dump/`, whic
 
 Snapshots of your real data go to `~/ork-db-snapshots`; the shareable dump goes to `~/ork-db-redacted`. Separate trees on purpose, so the file that must never leave the machine is never sitting next to the one being sent.
 
-What gets removed, and what deliberately does not, is documented at the top of `tools/dev-dump/redact.sql`. In short: names, emails and stored credentials go, along with the audit log and every **live** token — sessions, OAuth, attendance links and self-reg links, all of which authenticate against *production*. Usernames and free-text notes stay, which is a judgement call appropriate to a dump for someone getting started; revisit it if the audience changes.
+What gets removed, and what deliberately does not, is documented at the top of `tools/dev-dump/redact.sql`. In short: names, emails and stored credentials go, along with the audit log and every **live** token — sessions, OAuth, attendance links and self-reg links, all of which authenticate against *production*. Disciplinary records, suspension history and officer notes go too. Usernames and the old free-text player notes stay, which is a judgement call appropriate to a dump for someone getting started; revisit it if the audience changes.
 
 `verify` is read-only and can be run at any time; every count it prints must be zero. `export` additionally scans the finished file for email-shaped strings, so a mistake surfaces before the file reaches anyone.
 

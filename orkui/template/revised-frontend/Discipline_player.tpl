@@ -3,6 +3,8 @@ include __DIR__ . '/_discipline_shell.tpl';
 if (!empty($Error)) { return; }
 $D     = $Discipline;
 $today = date('Y-m-d');
+// The officer's day can be ahead of the server's; Discipline::entryFrom() allows for it too.
+$latest = date('Y-m-d', strtotime('+1 day'));
 $susLabel = function ($s) {
     return 'Suspended ' . (drDate($s['StartedOn']) ?: 'on an unrecorded date') . ($s['Reason'] !== '' ? ': ' . $s['Reason'] : '');
 };
@@ -18,11 +20,11 @@ $byField = function (?array $authorityForm) use ($D) {
     $authorityHint = $D['Suspensions'] === [] ? 'Leave blank if there was none.' : 'Leave blank to use the one on the suspension it belongs to, if that has one.';
     include __DIR__ . '/_authority_field.tpl';
 };
-$entryFields = function (string $id) use ($today) { ?>
+$entryFields = function (string $id) use ($today, $latest) { ?>
 	<div class="dr-two">
 		<div><label for="<?= $id ?>-kind">Type of entry</label>
 			<select id="<?= $id ?>-kind" name="Kind"><?php foreach (Discipline::KINDS as $k => $label): ?><option value="<?= $k ?>"><?= $label ?></option><?php endforeach; ?></select></div>
-		<div><label for="<?= $id ?>-date">Date it happened</label><input type="date" id="<?= $id ?>-date" name="HappenedOn" value="<?= $today ?>" max="<?= $today ?>" required></div>
+		<div><label for="<?= $id ?>-date">Date it happened</label><input type="date" id="<?= $id ?>-date" name="HappenedOn" value="<?= $today ?>" max="<?= $latest ?>" required></div>
 	</div>
 	<label for="<?= $id ?>-body">What happened</label>
 	<textarea id="<?= $id ?>-body" name="Body" rows="5" maxlength="10000" required></textarea>

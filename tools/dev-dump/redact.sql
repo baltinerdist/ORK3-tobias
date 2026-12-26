@@ -13,6 +13,9 @@
 --   ork_recommendations.reason           (44k award write-ups about people)
 --   ork_mundane_design.about_*           (user-written bios)
 --   ork_rate_limit.ip_address
+--   ork_note rows copied from ork_mundane_note and untouched since (as above)
+-- Officer-only disciplinary records, suspension history and officer notes DO go;
+-- see the end.
 -- Revisit that list if the audience for this dump ever changes.
 
 SET SESSION sql_mode = '';
@@ -68,3 +71,22 @@ DELETE FROM ork_idp_auth;
 -- working credentials, so they stay and the dump looks more like a real DB.
 DELETE FROM ork_attendance_link;
 DELETE FROM ork_selfreg_link;
+
+-- Disciplinary records, suspension history and officer notes. The site hides these
+-- from the player they are about, and some from park officers, so nobody gets them
+-- in a developer dump. ork_mundane still says who is suspended now, as the public
+-- pages do. Notes copied unchanged from ork_mundane_note stay: that table does too.
+-- Skipped for a backup from before these tables existed.
+DELIMITER //
+IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'ork_discipline') THEN
+    DELETE FROM ork_discipline_entry;
+    DELETE FROM ork_discipline_involved;
+    DELETE FROM ork_discipline;
+END IF//
+IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'ork_suspension') THEN
+    DELETE FROM ork_suspension;
+END IF//
+IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'ork_note') THEN
+    DELETE FROM ork_note WHERE legacy_note_id IS NULL OR editor_id <> 0 OR deleted_at IS NOT NULL;
+END IF//
+DELIMITER ;

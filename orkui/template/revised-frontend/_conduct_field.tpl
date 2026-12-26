@@ -15,6 +15,6 @@ $_e    = fn ($text) => htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
 	<label class="dr-check"><input type="checkbox" name="ConductItems[]" value="<?= $_n ?>"<?= isset($conductItems[$_n]) ? ' checked' : '' ?>><span><?= $_n ?>. <?= $_e($_code['Short'][$_n]) ?><span class="dr-when-full dr-text"><?= $_e($_text) ?></span></span></label>
 	<?php endforeach; ?>
 	<label class="dr-check"><input type="checkbox" class="dr-other-box"<?= $conductOther !== '' ? ' checked' : '' ?>><span>Other</span></label>
-	<input type="text" name="ConductOther" maxlength="400" aria-label="Other: what it involves" placeholder="What it involves, such as a kingdom rule or policy" value="<?= $_e($conductOther) ?>"<?= $conductOther !== '' ? '' : ' hidden' ?>>
+	<input type="text" name="ConductOther" maxlength="400" aria-label="Other: what it involves" placeholder="What it involves, such as a kingdom rule or policy" value="<?= $_e($conductOther) ?>"<?= $conductOther !== '' ? '' : ' hidden disabled' ?>>
 	<p class="ork-note-hint dr-when-full" style="margin:8px 0 0"><?= $_e($_code['Extends']) ?> <em><?= $_e($_code['Source']) ?></em></p>
 </fieldset>

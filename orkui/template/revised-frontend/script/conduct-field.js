@@ -12,7 +12,8 @@ window.orkConduct = (function () {
 		if (e.target.name === 'AuthorityBodies[]') { showOfficers(e.target.closest('fieldset')); }
 		if (!e.target.classList || !e.target.classList.contains('dr-other-box')) { return; }
 		var text = parts(e.target.closest('fieldset')).text;
-		text.hidden = !e.target.checked;
+		// Disabled too, or a plain form post would still send what is hidden.
+		text.hidden = text.disabled = !e.target.checked;
 		if (e.target.checked) { text.focus(); }
 	});
 
@@ -137,7 +138,7 @@ window.orkConduct = (function () {
 		p.boxes.forEach(function (b) { b.checked = items.indexOf(b.value) !== -1; });
 		p.other.checked = other !== '';
 		p.text.value = other;
-		p.text.hidden = other === '';
+		p.text.hidden = p.text.disabled = other === '';
 		if (field.dataset.form) { drawOfficers(field, form && form.places ? form : { officers: [], seats: [], places: [] }); }
 	}
 

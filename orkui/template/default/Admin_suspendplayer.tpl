@@ -145,8 +145,10 @@
 			<span>Code of Conduct:</span>
 			<span class='ork-note-form sp-conduct'>
 			<?php
-				$conductItems = array_flip(array_map('intval', (array)($_POST['ConductItems'] ?? [])));
-				$conductOther = (string)($_POST['ConductOther'] ?? '');
+				// Only after a refusal: once saved, the form is blank for the next player.
+				$sent = !empty($Error) ? $_POST : [];
+				$conductItems = array_flip(array_map('intval', (array)($sent['ConductItems'] ?? [])));
+				$conductOther = (string)($sent['ConductOther'] ?? '');
 				$conductHint  = "For officers only; the player is never shown this. Not needed to restore a player.";
 				include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl';
 			?>
