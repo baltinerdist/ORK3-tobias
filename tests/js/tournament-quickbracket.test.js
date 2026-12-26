@@ -30,7 +30,7 @@ function loadQuickBracket(canManage = true) {
   vm.runInNewContext(src, sandbox);
   const T = window.TnQuickBracket._test;
   // Plain copies: objects made inside the vm context have another realm's prototypes.
-  return { defaultHighlight: T.defaultHighlight, draftLayout: (b, p) => JSON.parse(JSON.stringify(T.draftLayout(b, p))) };
+  return { defaultHighlight: T.defaultHighlight, enteredItem: T.enteredItem, draftLayout: (b, p) => JSON.parse(JSON.stringify(T.draftLayout(b, p))) };
 }
 
 const parts = (n) => Array.from({ length: n }, (_, i) => ({ ParticipantId: 100 + i, DraftSeat: i + 1, Alias: 'F' + (i + 1) }));
@@ -93,4 +93,11 @@ test('Enter takes a name that starts as typed, never one that only contains it',
   assert.equal(pick('jace', 'Menjace', 'Saint Jace Lanes'), 'Saint Jace Lanes', 'any word of the name');
   assert.equal(pick('óg', 'Tomás Róg', 'Ógma'), 'Ógma', 'accented letters are letters');
   assert.equal(defaultHighlight([{ kind: 'roster', label: 'Ash' }], ''), 0, 'nothing typed: the first on the roster');
+});
+
+test('Enter before the search answers takes only the very name typed', () => {
+  const { enteredItem } = loadQuickBracket();
+  const items = ['Eire Larkspur', 'Lark'].map((label) => ({ kind: 'player', label })).concat({ kind: 'alias', label: 'lark' });
+  assert.equal(enteredItem(items, 'lark').label, 'Lark', 'the exact name, linked to its player');
+  assert.equal(enteredItem([items[0], items[2]], 'lark').kind, 'alias', 'never someone who was not on screen yet');
 });

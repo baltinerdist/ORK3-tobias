@@ -633,7 +633,15 @@
     function flushPendingEnter(ed) {
         if (!ed.pendingEnter) return;
         ed.pendingEnter = false;
-        if (ed.items[ed.hi]) pick(ed.items[ed.hi]);
+        // Enter came before the results were shown: only the very name typed is taken from them. "Lark"
+        // must not seat "Eire Larkspur", whom nobody picked.
+        var it = enteredItem(ed.items, ed.playersTerm);
+        if (it) pick(it);
+    }
+    function enteredItem(items, term) {
+        var t = String(term || '').trim().toLowerCase();
+        return items.filter(function (i) { return i.kind !== 'alias' && String(i.label || '').trim().toLowerCase() === t; })[0]
+            || items.filter(function (i) { return i.kind === 'alias'; })[0];
     }
 
     function search(term) {
@@ -1007,6 +1015,7 @@
             runNote: runNote,
             draftLayout: draftLayout,
             defaultHighlight: defaultHighlight,
+            enteredItem: enteredItem,
             getSwapSrc: function () { return _swapSrc; },
             setSwapSrc: function (v) { _swapSrc = v; }
         }
