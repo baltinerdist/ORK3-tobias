@@ -37,10 +37,23 @@
 		return section ? section.id.replace('record-', '') : '';
 	}
 
+	function records() { return Array.from(root.querySelectorAll('.dr-record')); }
+	// Links here, and every save, name the record they are about: show it open.
+	function showLinked() {
+		var section = /^#record-\d+$/.test(location.hash) && document.getElementById(location.hash.slice(1));
+		if (!section) { return; }
+		section.querySelector('.dr-record').open = true;
+		section.scrollIntoView();
+	}
+	showLinked();
+	window.addEventListener('hashchange', showLinked);
+
 	root.addEventListener('click', function (e) {
 		var b = e.target.closest('button');
 		if (!b) { return; }
-		if (b.dataset.open) {
+		if (b.dataset.all) {
+			records().forEach(function (d) { d.open = b.dataset.all === '1'; });
+		} else if (b.dataset.open) {
 			var form = document.getElementById(b.dataset.open);
 			form.hidden = !form.hidden;
 			if (!form.hidden) { form.querySelector('input:not([type=hidden]), select, textarea').focus(); }

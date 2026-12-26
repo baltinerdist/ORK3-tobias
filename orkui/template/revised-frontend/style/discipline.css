@@ -3,10 +3,27 @@
 .dr-wrap { max-width:960px; margin:0 auto; text-align:left; color:var(--ork-text); }
 .dr-wrap h2, .dr-wrap h3 { margin:0; padding:0; color:var(--ork-text); background:none !important; border:none; border-radius:0; text-shadow:none; }
 .dr-wrap h2 { margin:24px 0 10px; font-size:18px; }
-.dr-wrap h3 { font-size:16px; }
+.dr-wrap h3 { font-size:15px; font-weight:600; }
+.dr-wrap h4 { margin:0; padding:0; font-size:14px; font-weight:600; color:inherit; background:none !important; border:none; text-shadow:none; }
 .dr-wrap a { color:var(--ork-link); }
 .dr-wrap .rp-header a { color:inherit; }
 .dr-card { margin:0 0 16px; padding:16px 18px; background:var(--ork-card-bg); border:1px solid var(--ork-border); border-radius:10px; overflow-wrap:anywhere; }
+.dr-top.dr-log-head { align-items:center; margin:24px 0 10px; }
+.dr-log-head h2, .dr-log-head .dr-acts { margin:0; }
+/* A record is one dated item in the log: its date leads, and it opens and closes. */
+.dr-record > summary { position:relative; margin:-16px -18px; padding:16px 18px 16px 42px; border-radius:10px; list-style:none; cursor:pointer; }
+.dr-record[open] > summary { margin-bottom:0; padding-bottom:6px; }
+.dr-record > summary::-webkit-details-marker { display:none; }
+.dr-record > summary::before { content:''; position:absolute; left:20px; top:23px; width:8px; height:8px; border:solid var(--ork-text-muted); border-width:0 2px 2px 0; transform:rotate(-45deg); }
+.dr-record[open] > summary::before { transform:rotate(45deg); }
+.dr-record > summary:hover { background:var(--ork-bg-inset); }
+.dr-record > summary:focus-visible { outline:2px solid var(--ork-link); outline-offset:-2px; }
+.dr-date { display:block; font-weight:800; color:var(--ork-text); }
+.dr-wrap h3 .dr-date { margin-bottom:2px; font-size:18px; }
+.dr-wrap h4 .dr-date { font-size:15px; }
+.dr-count { display:block; margin-top:2px; font-size:13px; font-weight:400; color:var(--ork-text-muted); }
+.dr-record[open] .dr-count { display:none; }
+.dr-card[id] { scroll-margin-top:64px; }
 .dr-card:target { outline:2px solid var(--ork-link); }
 .dr-top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:6px 12px; }
 .dr-tags { display:flex; flex-wrap:wrap; gap:6px; }

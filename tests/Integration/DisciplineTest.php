@@ -559,6 +559,18 @@ final class DisciplineTest extends TestCase
         $this->assertSame([false, [], []], [$cites['running'], $cites['conduct']['items'], $cites['authority']['items']]);
     }
 
+    public function test_a_players_page_is_a_log_by_date_with_open_records_first(): void
+    {
+        $this->mustCreate('park', ['Title' => 'newer', 'HappenedOn' => '2026-11-20']);
+        $older = $this->mustCreate('park', ['Title' => 'older', 'HappenedOn' => '2026-10-05', 'Body' => 'second']);
+        $done  = $this->mustCreate('park', ['Title' => 'done', 'HappenedOn' => '2026-12-01']);
+        $this->assertSame(0, $this->d()->update($this->uid['park'], ['DisciplineId' => $done, 'RecordStatus' => 'closed'])['Status']);
+        $this->assertSame(0, $this->d()->addEntry($this->uid['park'], ['DisciplineId' => $older, 'Kind' => 'incident', 'HappenedOn' => '2026-10-01', 'Body' => 'first'])['Status']);
+        $records = $this->d()->forPlayer($this->uid['park'], $this->player)['Records'];
+        $this->assertSame(['newer' => '2026-11-20', 'older' => '2026-10-01', 'done' => '2026-12-01'], array_column($records, 'Date', 'Title'));
+        $this->assertSame(['first', 'second'], array_column($records[1]['Entries'], 'Body'));
+    }
+
     public function test_a_places_list_names_who_conducted_it_from_the_suspension_if_need_be(): void
     {
         $this->assertNull($this->setSuspension('king', $this->player, ['ConductItems' => [1]]));

@@ -198,7 +198,7 @@ class Discipline extends Ork3
             foreach ($this->rows('SELECT e.*, a.persona FROM ' . DB_PREFIX . 'discipline_entry e
                     LEFT JOIN ' . DB_PREFIX . 'mundane a ON a.mundane_id = e.author_id
                    WHERE e.discipline_id IN (' . implode(',', array_map(fn ($r) => (int) $r['discipline_id'], $rows)) . ')
-                   ORDER BY e.discipline_entry_id') as $e) {
+                   ORDER BY IFNULL(e.happened_on, DATE(e.created)), e.discipline_entry_id') as $e) {
                 $entries[(int) $e['discipline_id']][] = [
                     'Kind' => (string) $e['kind'], 'KindLabel' => self::KINDS[$e['kind']] ?? 'Change', 'HappenedOn' => (string) $e['happened_on'],
                     'Body' => (string) $e['body'], 'AuthorId' => (int) $e['author_id'], 'Author' => (string) $e['persona'],
@@ -213,6 +213,10 @@ class Discipline extends Ork3
         $history  = Ork3::$Lib->suspension->history($mundaneId);
         $linked   = array_map(fn ($r) => (int) $r['suspension_id'], $rows);
 
+        // A log, newest first, by when it happened and not when it was typed in. Open ones lead.
+        $dateOf  = fn ($r) => ($entries[(int) $r['discipline_id']][0]['HappenedOn'] ?? '') ?: substr((string) $r['created'], 0, 10);
+        usort($rows, fn ($a, $b) => [$a['status'] === 'closed', $dateOf($b), (int) $b['discipline_id']] <=> [$b['status'] === 'closed', $dateOf($a), (int) $a['discipline_id']]);
+
         return [
             'MundaneId'   => $mundaneId,
             'Persona'     => (string) $player['persona'],
@@ -226,6 +230,7 @@ class Discipline extends Ork3
             // An officer here only for a record from elsewhere sees just the suspensions it links to.
             'Suspensions' => $authority > 0 ? $history : array_values(array_filter($history, fn ($s) => in_array($s['SuspensionId'], $linked, true))),
             'Records'     => array_map(fn ($r) => $this->present($viewer, $r) + [
+                'Date'    => $dateOf($r),
                 'Entries' => $entries[(int) $r['discipline_id']] ?? [],
                 'Form'    => $this->canManage($viewer, $r) ? Ork3::$Lib->disciplinaryauthority->form(self::homes($r), $mundaneId, DisciplinaryAuthority::cited($r)) : null,
             ], $rows),

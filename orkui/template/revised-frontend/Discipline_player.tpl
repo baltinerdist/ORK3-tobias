@@ -65,14 +65,19 @@ $foot = function (string $save) { ?>
 	</form>
 	<?php endif; ?>
 
-	<h2>Records</h2>
+	<div class="dr-top dr-log-head">
+		<h2>Records</h2>
+		<?php if (count($D['Records']) > 1): ?><div class="dr-acts"><button type="button" data-all="1">Expand all</button><button type="button" data-all="0">Collapse all</button></div><?php endif; ?>
+	</div>
 	<?php if ($D['Records'] === []): ?><div class="dr-card">No records.</div><?php endif; ?>
-	<?php foreach ($D['Records'] as $r): $id = 'dr-' . $r['DisciplineId']; $canEdit = $r['CanManage'] && $D['CanAdd']; $canRemove = $r['CanRemove'] && $D['CanAdd']; $closed = $r['Status'] === 'closed'; ?>
+	<?php foreach ($D['Records'] as $r): $id = 'dr-' . $r['DisciplineId']; $canEdit = $r['CanManage'] && $D['CanAdd']; $canRemove = $r['CanRemove'] && $D['CanAdd']; $closed = $r['Status'] === 'closed'; $n = count($r['Entries']); ?>
 	<section class="dr-card" id="record-<?= $r['DisciplineId'] ?>">
-		<div class="dr-top">
-			<h3><?= drE($r['Title']) ?></h3>
+		<?php /* A closed matter starts collapsed; discipline.js opens the one a link points at. */ ?>
+		<details class="dr-record"<?= $closed ? '' : ' open' ?>>
+		<summary class="dr-top">
+			<h3><span class="dr-date"><?= drDate($r['Date']) ?></span><?= drE($r['Title']) ?><span class="dr-count"><?= $n . ($n === 1 ? ' entry' : ' entries') ?></span></h3>
 			<div class="dr-tags"><span class="dr-tag<?= $closed ? '' : ' dr-tag-open' ?>"><?= $closed ? 'Closed' : 'Open' ?></span><span class="dr-tag<?= $r['Level'] === Discipline::LEVEL_KINGDOM ? ' dr-tag-kingdom' : '' ?>"><?= drE($r['LevelLabel']) ?></span></div>
-		</div>
+		</summary>
 		<div class="dr-meta">Opened <?= drDate($r['Created']) ?> in <?= drE($r['Origin']) ?>
 			<?php if ($r['SuspensionId'] > 0 && isset($susById[$r['SuspensionId']])): ?><br><?= drE($susLabel($susById[$r['SuspensionId']])) ?><?php endif; ?>
 			<?php
@@ -88,7 +93,7 @@ $foot = function (string $save) { ?>
 		<ol class="dr-entries">
 			<?php foreach ($r['Entries'] as $e): ?>
 			<li class="dr-entry-<?= drE($e['Kind']) ?>">
-				<strong><?= drE($e['KindLabel']) ?></strong><?= $e['HappenedOn'] !== '' ? ', ' . drDate($e['HappenedOn']) : '' ?>
+				<h4><span class="dr-date"><?= drDate($e['HappenedOn'] ?: $e['Created']) ?></span><?= drE($e['KindLabel']) ?></h4>
 				<div class="dr-body"><?= drE($e['Body']) ?></div>
 				<div class="dr-meta">Entered by <a href="<?= UIR ?>Player/profile/<?= $e['AuthorId'] ?>"><?= drE($e['Author'] !== '' ? $e['Author'] : 'Unknown') ?></a><?= $e['Office'] !== '' ? ' (' . drE($e['Office']) . ')' : '' ?> on <?= drDate($e['Created']) ?></div>
 			</li>
@@ -142,6 +147,7 @@ $foot = function (string $save) { ?>
 			<?php $foot('Remove record'); ?>
 		</form>
 		<?php endif; ?>
+		</details>
 	</section>
 	<?php endforeach; ?>
 
