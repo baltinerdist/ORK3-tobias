@@ -270,7 +270,7 @@ html[data-theme="dark"] .imp-root h3.imp-hub-group-late { color: var(--ork-badge
 
 .imp-hub-row {
     display: grid;
-    grid-template-columns: minmax(88px, 104px) minmax(0, 1fr) auto;
+    grid-template-columns: 90px minmax(0, 1fr) auto;
     align-items: center;
     gap: 2px 12px;
     padding: 8px 0;
@@ -613,6 +613,37 @@ html[data-theme="dark"] .imp-hub-recent-link i { color: var(--ork-text-secondary
 .imp-hub-recent-link:hover .imp-hub-title { text-decoration: underline; }
 .imp-hub-recent-link:focus-visible { outline: 2px solid var(--imp-focus); outline-offset: 2px; }
 html[data-theme="dark"] .imp-hub-recent-link:focus-visible { outline-color: var(--imp-focus); }
+
+/* ── A row above phone size ────────────────────────────────── */
+
+/* The one button has the right-hand column to itself. An Overdue row's "Did this go
+   out? Mark posted" is about the title, so it sits under it: beside the button it took
+   the title's room and broke it into a few letters a line. */
+@media (min-width: 601px) {
+    .imp-hub-row > .imp-hub-when { grid-row: 1 / span 2; align-self: center; }
+    .imp-hub-row > .imp-hub-what { grid-column: 2; grid-row: 1; }
+    .imp-hub-row > .imp-hub-do { display: contents; }
+    .imp-hub-do > * { grid-column: 3; grid-row: 1 / span 2; }
+    .imp-hub-do > .imp-btn:not(.imp-btn-link) { min-width: 116px; }
+    .imp-hub-do > :is(.imp-hub-posted, .imp-hub-posted-done) {
+        grid-column: 2;
+        grid-row: 2;
+        justify-self: start;
+        margin-left: 28px;   /* under the title, past the channel icon */
+        min-height: 26px;
+        padding-inline: 0;
+        text-align: left;
+    }
+    .imp-hub-row > .imp-hub-row-msg { grid-row: 3; }
+}
+/* Narrow: the day is a line of its own over the title. */
+@media (min-width: 601px) and (max-width: 768px) {
+    .imp-hub-row > .imp-hub-when { grid-row: 1; }
+    .imp-hub-row > .imp-hub-what { grid-column: 1; grid-row: 2; }
+    .imp-hub-do > * { grid-column: 2; grid-row: 2 / span 2; }
+    .imp-hub-do > :is(.imp-hub-posted, .imp-hub-posted-done) { grid-column: 1; grid-row: 3; }
+    .imp-hub-row > .imp-hub-row-msg { grid-row: 4; }
+}
 
 /* ── Phone and narrow tablet ───────────────────────────────── */
 
