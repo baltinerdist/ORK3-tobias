@@ -280,6 +280,26 @@ class TournamentReport extends Ork3
     }
 
     /**
+     * SELECT columns wins, losses, rated_wins and rated_losses of one fighter, over
+     * participant p LEFT JOINed to its matches m and its bracket b. Losses leave ironman
+     * out; the rated pair counts only FOUGHT_SQL matches.
+     */
+    private static function recordColumnsSql()
+    {
+        $p1w = self::sqlP1Wins();
+        $p2w = self::sqlP2Wins();
+        $won = "((m.participant_1_id=p.participant_id AND m.result IN ($p1w))
+		             OR (m.participant_2_id=p.participant_id AND m.result IN ($p2w)))";
+        $lost = "((m.participant_1_id=p.participant_id AND m.result IN ($p2w))
+		             OR (m.participant_2_id=p.participant_id AND m.result IN ($p1w)))";
+        $fought = self::FOUGHT_SQL;
+        return "SUM($won) AS wins,
+		           SUM(b.method <> 'ironman' AND $lost) AS losses,
+		           SUM($fought AND $won) AS rated_wins,
+		           SUM($fought AND $lost) AS rated_losses";
+    }
+
+    /**
      * Builds the shared scope + date WHERE fragment for tournament queries.
      * $alias is the ork_tournament alias (e.g. 't'). Scope matches tournament.kingdom_id/park_id.
      * Dates are sanitized to digits/hyphen (Y-m-d) — there is no db->escape() in this wrapper.
@@ -457,18 +477,10 @@ class TournamentReport extends Ork3
         // Wins and losses are the main record GetStandings shows: tiebreaker fights only order
         // fighters who are still level, so they are left out.
         // Assumes one participant row per mundane per individual bracket (the normal case); duplicate entries in a single bracket would inflate W/L.
-        $fought = self::FOUGHT_SQL;
         $sql = "SELECT pm.mundane_id, mn.persona,
 		           COUNT(DISTINCT p.tournament_id) AS tournaments_entered,
 		           COUNT(DISTINCT p.bracket_id)    AS brackets_entered,
-		           SUM((m.participant_1_id=p.participant_id AND m.result IN ($p1w))
-		             OR (m.participant_2_id=p.participant_id AND m.result IN ($p2w))) AS wins,
-		           SUM(b.method <> 'ironman' AND ((m.participant_1_id=p.participant_id AND m.result IN ($p2w))
-		           OR (m.participant_2_id=p.participant_id AND m.result IN ($p1w)))) AS losses,
-		           SUM($fought AND ((m.participant_1_id=p.participant_id AND m.result IN ($p1w))
-		             OR (m.participant_2_id=p.participant_id AND m.result IN ($p2w)))) AS rated_wins,
-		           SUM($fought AND ((m.participant_1_id=p.participant_id AND m.result IN ($p2w))
-		             OR (m.participant_2_id=p.participant_id AND m.result IN ($p1w)))) AS rated_losses
+		           " . self::recordColumnsSql() . "
 FROM " . DB_PREFIX . "participant p
 		         JOIN " . DB_PREFIX . "tournament t ON t.tournament_id = p.tournament_id
 		         JOIN " . DB_PREFIX . "bracket b ON b.bracket_id = p.bracket_id AND b.participants = 'individual'
@@ -511,7 +523,7 @@ FROM " . DB_PREFIX . "participant p
         }
 
         // Championships / podiums via GetBracketPlacements over completed individual brackets in scope.
-        $bids = $this->completedIndividualBracketIds($where);
+        $bids = $this->individualBracketIds($where, "b.status IN ('complete','finalized')");
         foreach ($this->GetBracketPlacementsBatch($bids) as $pl) {
             foreach ($pl['Placements'] as $place) {
                 $mid = (int)$place['MundaneId'];
@@ -554,9 +566,9 @@ FROM " . DB_PREFIX . "participant p
 
         // Current warrior level (live, from awards) — the ranking column.
         if (!empty($mids)) {
-            $levels = $this->warriorLevels(array_keys($mids));
+            $levels = Ork3::$Lib->tournament->LadderLevels(array_keys($mids));
             foreach ($rows as $mid => &$row) {
-                $row['WarriorLevel'] = $levels[$mid] ?? 0;
+                $row['WarriorLevel'] = max(0, $levels[$mid]['warrior'] ?? 0);
                 $row['Rating'] = $this->GetFighterRating(['MundaneId' => $mid]);
             }
             unset($row);
@@ -569,14 +581,14 @@ FROM " . DB_PREFIX . "participant p
         return Ork3::$Lib->ghettocache->cache(__CLASS__ . '.' . __FUNCTION__, $ckey, $response);
     }
 
-    /** bracket_ids of the completed/finalized individual brackets matching a scopeWhere() fragment. */
-    private function completedIndividualBracketIds($where)
+    /** bracket_ids of the individual brackets matching a scopeWhere() fragment and a condition on bracket b. */
+    private function individualBracketIds(string $where, string $condition): array
     {
         $bids = [];
         $br = $this->db->query(
             "SELECT b.bracket_id FROM " . DB_PREFIX . "bracket b
 			 JOIN " . DB_PREFIX . "tournament t ON t.tournament_id=b.tournament_id
-			 WHERE b.participants='individual' AND b.status IN ('complete','finalized') AND 1 $where"
+			 WHERE b.participants='individual' AND $condition AND 1 $where"
         );
         if ($br !== false) {
             while ($br->next()) {
@@ -589,19 +601,8 @@ FROM " . DB_PREFIX . "participant p
     /** mundane_id => longest ironman streak across the individual ironman brackets in scope. */
     private function ironmanStreaks($where)
     {
-        $bids = [];
-        $br = $this->db->query(
-            "SELECT b.bracket_id FROM " . DB_PREFIX . "bracket b
-				 JOIN " . DB_PREFIX . "tournament t ON t.tournament_id=b.tournament_id
-				 WHERE b.participants='individual' AND b.method='ironman' AND 1 $where"
-        );
-        if ($br !== false) {
-            while ($br->next()) {
-                $bids[] = (int)$br->bracket_id;
-            }
-        }
         $out = [];
-        foreach ($bids as $bid) {
+        foreach ($this->individualBracketIds($where, "b.method = 'ironman'") as $bid) {
             foreach ($this->standings($bid) as $row) {
                 $mid = (int)($row['MundaneId'] ?? 0);
                 if ($mid > 0) {
@@ -621,39 +622,6 @@ FROM " . DB_PREFIX . "participant p
         return ($wins + $losses) > 0 ? round(100 * $wins / ($wins + $losses)) : null;
     }
 
-    /** Live OotW level (0-12) per mundane: award 27=rank, 12=Warlord(11), 20=Sword Knight(12). */
-    private function warriorLevels(array $mundane_ids)
-    {
-        $ids = array_filter(array_map('intval', $mundane_ids), fn ($x) => $x > 0);
-        $out = [];
-        if (empty($ids)) {
-            return $out;
-        }
-        $idlist = implode(',', array_unique($ids));
-        $r = $this->db->query(
-            "SELECT mundane_id, award_id, IFNULL(MAX(`rank`),0) rnk, COUNT(*) cnt
-			 FROM " . DB_PREFIX . "awards WHERE mundane_id IN ($idlist) AND award_id IN (12,20,27) AND revoked=0
-			 GROUP BY mundane_id, award_id"
-        );
-        $acc = [];
-        if ($r !== false) {
-            while ($r->next()) {
-                $m = (int)$r->mundane_id;
-                $acc[$m][(int)$r->award_id] = ['rnk' => (int)$r->rnk,'cnt' => (int)$r->cnt];
-            }
-        }
-        foreach ($acc as $m => $a) {
-            if (!empty($a[20]['cnt'])) {
-                $out[$m] = 12;
-            } elseif (!empty($a[12]['cnt'])) {
-                $out[$m] = 11;
-            } else {
-                $out[$m] = min(10, max(0, $a[27]['rnk'] ?? 0));
-            }
-        }
-        return $out;
-    }
-
     /** Pluggable skill-rating hook. Returns null until a Glicko2/Elo pipeline exists. */
     public function GetFighterRating($request)
     {
@@ -665,7 +633,7 @@ FROM " . DB_PREFIX . "participant p
      * thresholds in range. Headline reason flags those dominating fields above their
      * current Warrior rank (Order of the Warrior candidates).
      */
-    public function GetTournamentAwardCandidates($request, $precomputedBoard = null)
+    public function GetTournamentAwardCandidates($request)
     {
         $ckey = Ork3::$Lib->ghettocache->key($request);
         if (($cache = Ork3::$Lib->ghettocache->get(__CLASS__ . '.' . __FUNCTION__, $ckey, 300)) !== false) {
@@ -675,12 +643,7 @@ FROM " . DB_PREFIX . "participant p
         $minChamp  = (int)($request['MinChampionships'] ?? 1);
         $minPodium = (int)($request['MinPodiums'] ?? 2);
 
-        // Reuse a leaderboard the caller already computed for this scope when provided;
-        // otherwise fetch it (GetFighterLeaderboard is itself GhettoCache-memoized on the
-        // same scope key, so the fallback still avoids a redundant recompute).
-        $board = is_array($precomputedBoard) && isset($precomputedBoard['Fighters'])
-            ? $precomputedBoard
-            : $this->GetFighterLeaderboard($request);
+        $board = $this->GetFighterLeaderboard($request);
         $cands = [];
         foreach ($board['Fighters'] as $f) {
             if ($f['Championships'] < $minChamp && $f['Podiums'] < $minPodium) {
@@ -869,7 +832,7 @@ FROM " . DB_PREFIX . "participant p
                 $parks[(int)$r->park_id] = [
                     'ParkId' => (int)$r->park_id, 'ParkName' => $r->park_name,
                     'TournamentsHosted' => (int)$r->hosted, 'Participants' => (int)$r->participants,
-                    'AvgWarriorLevel' => round((float)$r->avg_wl, 1), 'Championships' => 0, 'TopFighter' => '',
+                    'AvgWarriorLevel' => round((float)$r->avg_wl, 1), 'Championships' => 0,
                 ];
             }
         }
@@ -879,7 +842,7 @@ FROM " . DB_PREFIX . "participant p
         // ensure every same-kingdom park that produced a champion has a row (so a park that
         // won but hosted nothing still shows its count); visiting champions from other
         // kingdoms are not part of this kingdom's park comparison and are dropped.
-        $bids = $this->completedIndividualBracketIds($where);
+        $bids = $this->individualBracketIds($where, "b.status IN ('complete','finalized')");
         $champByPark = [];
         foreach ($this->GetBracketPlacementsBatch($bids) as $pl) {
             foreach ($pl['Placements'] as $place) {
@@ -904,7 +867,7 @@ FROM " . DB_PREFIX . "participant p
                     $parks[(int)$nr->park_id] = [
                         'ParkId' => (int)$nr->park_id, 'ParkName' => $nr->name,
                         'TournamentsHosted' => 0, 'Participants' => 0,
-                        'AvgWarriorLevel' => 0, 'Championships' => 0, 'TopFighter' => '',
+                        'AvgWarriorLevel' => 0, 'Championships' => 0,
                     ];
                 }
             }
@@ -933,8 +896,6 @@ FROM " . DB_PREFIX . "participant p
         }
 
         $where = $this->scopeWhere($request, 't');
-        $p1w = self::sqlP1Wins();
-        $p2w = self::sqlP2Wins();
 
         // Per tournament, per mundane: collective wins/losses across individual brackets only + warrior level.
         // The bracket JOIN with participants='individual' mirrors GetFighterLeaderboard and prevents
@@ -947,7 +908,6 @@ FROM " . DB_PREFIX . "participant p
         //
         // Every tournament in scope is listed (LEFT JOIN onto the top-fighter rows), so
         // alias-only and team-only tournaments still appear with an empty roster.
-        $fought = self::FOUGHT_SQL;
         $sql = "SELECT t.tournament_id, t.name, t.date_time, COALESCE(pk.name,'') AS park_name,
 		              q.mundane_id, q.persona, q.wl, q.wins, q.losses, q.rated_wins, q.rated_losses
 FROM " . DB_PREFIX . "tournament t
@@ -957,14 +917,7 @@ FROM " . DB_PREFIX . "tournament t
 		         FROM (
 		           SELECT t.tournament_id,
 		                  pm.mundane_id, mn.persona, MAX(p.warrior_level) AS wl,
-		                  SUM((m.participant_1_id=p.participant_id AND m.result IN ($p1w))
-		                    OR (m.participant_2_id=p.participant_id AND m.result IN ($p2w))) AS wins,
-		                  SUM(b.method <> 'ironman' AND ((m.participant_1_id=p.participant_id AND m.result IN ($p2w))
-		                    OR (m.participant_2_id=p.participant_id AND m.result IN ($p1w)))) AS losses,
-		                  SUM($fought AND ((m.participant_1_id=p.participant_id AND m.result IN ($p1w))
-		                    OR (m.participant_2_id=p.participant_id AND m.result IN ($p2w)))) AS rated_wins,
-		                  SUM($fought AND ((m.participant_1_id=p.participant_id AND m.result IN ($p2w))
-		                    OR (m.participant_2_id=p.participant_id AND m.result IN ($p1w)))) AS rated_losses
+		                  " . self::recordColumnsSql() . "
 		           FROM " . DB_PREFIX . "tournament t
 		             JOIN " . DB_PREFIX . "participant p ON p.tournament_id = t.tournament_id
 		             JOIN " . DB_PREFIX . "bracket b ON b.bracket_id = p.bracket_id AND b.participants = 'individual'

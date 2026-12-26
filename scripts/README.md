@@ -9,7 +9,10 @@ live app produces.
 
 What it creates:
 - 8–32 random participants drawn from members who have signed in within the past year
-- 3–5 brackets (always at least one single- and one double-elimination), played to completion
+- 3–5 random individual brackets (always at least one single- and one double-elimination)
+- One bracket each of Swiss, ironman, points, round robin with an annulled withdrawal, and
+  single-elimination teams
+- Every bracket is played to completion
 - A tournament dated on a random day within the past 90 days, with standings
 
 Run it (against the Docker app container):
@@ -24,7 +27,9 @@ It prints the new tournament id, per-bracket standings, and a link to view the r
 the Tournament Report (`Reports/tournaments&KingdomId=<id>`).
 
 Notes:
-- Auth is handled in-process via `$_SESSION['is_authorized_mundane_id']` — no tokens are
-  written and no existing rows are modified; each run only inserts a new tournament.
+- The script logs in through `Authorize()` as a player with edit rights over the kingdom or
+  park, using a random password, so it needs the local login bypass in
+  `class.Authorization.php`. On exit it ends that session and deletes the credential row the
+  login stored.
 - To remove a simulated tournament, use `Tournament::DeleteTournament` (cascades to its
   brackets/participants/matches).

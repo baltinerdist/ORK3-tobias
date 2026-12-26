@@ -125,9 +125,9 @@ class Model_Reports extends Model
     {
         return $this->TournamentReport->GetFighterLeaderboard($request);
     }
-    public function tournament_award_candidates($request, $precomputedBoard = null)
+    public function tournament_award_candidates($request)
     {
-        return $this->TournamentReport->GetTournamentAwardCandidates($request, $precomputedBoard);
+        return $this->TournamentReport->GetTournamentAwardCandidates($request);
     }
     public function tournament_park_comparison($request)
     {

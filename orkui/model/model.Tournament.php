@@ -396,11 +396,6 @@ class Model_Tournament extends Model
         return $this->Tournament->GetChanges($request);
     }
 
-    public function get_reeve_role($request)
-    {
-        return $this->Tournament->GetReeveRole($request);
-    }
-
     public function reeve_presence($request)
     {
         return $this->Tournament->ReevePresence($request);

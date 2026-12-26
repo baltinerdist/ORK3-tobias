@@ -19,12 +19,12 @@ trait TournamentStandings
         $bpRow = $this->q("SELECT participants, method, status FROM " . DB_PREFIX . "bracket WHERE bracket_id = $bracket_id LIMIT 1");
         $bpRow && $bpRow->next();
         $bracketParticipants = $bpRow ? (string)$bpRow->participants : 'individual';
-        $bracketMethodGs     = $bpRow ? (string)$bpRow->method : '';
+        $method              = $bpRow ? (string)$bpRow->method : '';
         // Places are final only once the bracket is complete or finalized; before that every
         // row carries Provisional=true and no one is champion yet.
         $provisional = !in_array($bpRow ? (string)$bpRow->status : '', ['complete', 'finalized'], true);
 
-        if ($bracketMethodGs === 'points') {
+        if ($method === 'points') {
             // Points rows carry Place (null for non-active); expose it as Rank, with
             // non-active participants numbered after the active ones, so standings
             // consumers (leaderboard place points) can rank points brackets too.
@@ -72,6 +72,33 @@ trait TournamentStandings
         $p1Wins = TournamentReport::sqlP1Wins();
         $p2Wins = TournamentReport::sqlP2Wins();
 
+        $recordCols = "COUNT(CASE WHEN (m.participant_1_id = p.participant_id AND m.result IN ($p1Wins)) OR (m.participant_2_id = p.participant_id AND m.result IN ($p2Wins)) THEN 1 END) AS wins,
+					COUNT(CASE WHEN (m.participant_1_id = p.participant_id AND m.result IN ($p2Wins)) OR (m.participant_2_id = p.participant_id AND m.result IN ($p1Wins)) THEN 1 END) AS losses,
+					COUNT(CASE WHEN (m.participant_1_id = p.participant_id OR m.participant_2_id = p.participant_id) AND m.result = 'tie' THEN 1 END) AS ties,
+					COUNT(CASE WHEN m.result IS NULL OR m.result = '' THEN NULL
+					            WHEN m.participant_1_id = p.participant_id AND m.participant_2_id = 0 THEN 1
+					            WHEN m.participant_2_id = p.participant_id AND m.participant_1_id = 0 THEN 1 END) AS byes,
+					p.im_wins, p.im_current_streak, p.im_max_streak,
+					p.status, p.withdraw_mode";
+        // The fields team and individual rows share.
+        $commonFields = fn ($r): array => [
+            'ParticipantId'     => (int)$r->participant_id,
+            'ParticipantNumber' => (int)$r->participant_number,
+            'Alias'             => $r->alias,
+            'ParkId'            => (int)$r->park_id,
+            'ParkName'          => $r->park_name,
+            'Wins'              => (int)$r->wins,
+            'Losses'            => (int)$r->losses,
+            'Ties'              => (int)$r->ties,
+            'Byes'              => (int)$r->byes,
+            'Points'            => (int)$r->wins * 3 + (int)$r->ties,
+            'ImWins'            => (int)$r->im_wins,
+            'ImCurStreak'       => (int)$r->im_current_streak,
+            'ImMaxStreak'       => (int)$r->im_max_streak,
+            'Status'            => (string)$r->status,
+            'WithdrawMode'      => (string)$r->withdraw_mode,
+        ];
+
         if ($bracketParticipants === 'team') {
             // Team brackets: group only by participant (not by mundane_id) so each team
             // yields exactly one standings row. No per-member award decoration.
@@ -82,14 +109,7 @@ trait TournamentStandings
 					p.park_id,
 					pk.name AS park_name,
 					p.warrior_level,
-					COUNT(CASE WHEN (m.participant_1_id = p.participant_id AND m.result IN ($p1Wins)) OR (m.participant_2_id = p.participant_id AND m.result IN ($p2Wins)) THEN 1 END) AS wins,
-					COUNT(CASE WHEN (m.participant_1_id = p.participant_id AND m.result IN ($p2Wins)) OR (m.participant_2_id = p.participant_id AND m.result IN ($p1Wins)) THEN 1 END) AS losses,
-					COUNT(CASE WHEN (m.participant_1_id = p.participant_id OR m.participant_2_id = p.participant_id) AND m.result = 'tie' THEN 1 END) AS ties,
-					COUNT(CASE WHEN m.result IS NULL OR m.result = '' THEN NULL
-					            WHEN m.participant_1_id = p.participant_id AND m.participant_2_id = 0 THEN 1
-					            WHEN m.participant_2_id = p.participant_id AND m.participant_1_id = 0 THEN 1 END) AS byes,
-					p.im_wins, p.im_current_streak, p.im_max_streak,
-					p.status, p.withdraw_mode
+					$recordCols
 				FROM " . DB_PREFIX . "participant p
 					LEFT JOIN " . DB_PREFIX . "match m ON (m.participant_1_id = p.participant_id OR m.participant_2_id = p.participant_id) AND m.bracket_id = $bracket_id AND m.voided = 0
 					LEFT JOIN " . DB_PREFIX . "park pk ON pk.park_id = p.park_id
@@ -102,35 +122,16 @@ trait TournamentStandings
             $roster = $this->teamRoster($bracket_id);
             if ($r !== false && $r->size() > 0) {
                 while ($r->next()) {
-                    $wins   = (int)$r->wins;
-                    $losses = (int)$r->losses;
-                    $ties   = (int)$r->ties;
-                    $pid    = (int)$r->participant_id;
-                    $standings[] = [
-                        'ParticipantId'    => $pid,
-                        'ParticipantNumber' => (int)$r->participant_number,
-                        'Alias'            => $r->alias,
-                        'ParkId'           => (int)$r->park_id,
-                        'ParkName'         => $r->park_name,
+                    $standings[] = $commonFields($r) + [
                         'MundaneId'        => 0,
                         'IsTeam'           => true,
                         'TeamWarriorLevel' => (int)$r->warrior_level,
-                        'Members'          => $roster[$pid] ?? [],
-                        'Wins'             => $wins,
-                        'Losses'           => $losses,
-                        'Ties'             => $ties,
-                        'Byes'             => (int)$r->byes,
-                        'Points'           => ($wins * 3) + ($ties * 1),
-                        'ImWins'           => (int)$r->im_wins,
-                        'ImCurStreak'      => (int)$r->im_current_streak,
-                        'ImMaxStreak'      => (int)$r->im_max_streak,
-                        'Status'           => (string)$r->status,
-                        'WithdrawMode'     => (string)$r->withdraw_mode,
+                        'Members'          => $roster[(int)$r->participant_id] ?? [],
                     ];
                 }
             }
         } else {
-            // Individual bracket path (unchanged)
+            // Individual brackets: one row per fighter, with their awards.
             $sql = "SELECT
 					p.participant_id,
 					p.participant_number,
@@ -138,14 +139,7 @@ trait TournamentStandings
 					p.park_id,
 					COALESCE(pk.name, mpark.name) AS park_name,
 					pm.mundane_id,
-					COUNT(CASE WHEN (m.participant_1_id = p.participant_id AND m.result IN ($p1Wins)) OR (m.participant_2_id = p.participant_id AND m.result IN ($p2Wins)) THEN 1 END) AS wins,
-					COUNT(CASE WHEN (m.participant_1_id = p.participant_id AND m.result IN ($p2Wins)) OR (m.participant_2_id = p.participant_id AND m.result IN ($p1Wins)) THEN 1 END) AS losses,
-					COUNT(CASE WHEN (m.participant_1_id = p.participant_id OR m.participant_2_id = p.participant_id) AND m.result = 'tie' THEN 1 END) AS ties,
-					COUNT(CASE WHEN m.result IS NULL OR m.result = '' THEN NULL
-					            WHEN m.participant_1_id = p.participant_id AND m.participant_2_id = 0 THEN 1
-					            WHEN m.participant_2_id = p.participant_id AND m.participant_1_id = 0 THEN 1 END) AS byes,
-					p.im_wins, p.im_current_streak, p.im_max_streak,
-					p.status, p.withdraw_mode
+					$recordCols
 				FROM " . DB_PREFIX . "participant p
 					LEFT JOIN " . DB_PREFIX . "participant_mundane pm ON pm.participant_id = p.participant_id
 						LEFT JOIN " . DB_PREFIX . "mundane mn ON mn.mundane_id = pm.mundane_id
@@ -158,72 +152,28 @@ trait TournamentStandings
 
             $r = $this->q($sql);
             $standings = [];
-            $std_mids = [];
             if ($r !== false && $r->size() > 0) {
                 while ($r->next()) {
-                    $wins   = (int)$r->wins;
-                    $losses = (int)$r->losses;
-                    $ties   = (int)$r->ties;
                     $mid = (int)$r->mundane_id;
-                    if ($mid > 0) {
-                        $std_mids[$mid] = true;
-                    }
-                    $standings[] = [
-                        'ParticipantId' => (int)$r->participant_id,
-                        'ParticipantNumber' => (int)$r->participant_number,
-                        'Alias'         => $r->alias,
-                        'ParkId'        => (int)$r->park_id,
-                        'ParkName'      => $r->park_name,
+                    $standings[] = $commonFields($r) + [
                         'MundaneId'     => $mid,
                         'WarriorCount'  => 0,
                         'WarriorRank'   => 0,
                         'IsWarlord'     => false,
                         'IsKnightSword' => false,
-                        'Wins'          => $wins,
-                        'Losses'        => $losses,
-                        'Ties'          => $ties,
-                        'Byes'          => (int)$r->byes,
-                        'Points'        => ($wins * 3) + ($ties * 1),
-                        'ImWins'        => (int)$r->im_wins,
-                        'ImCurStreak'   => (int)$r->im_current_streak,
-                        'ImMaxStreak'   => (int)$r->im_max_streak,
-                        'Status'        => (string)$r->status,
-                        'WithdrawMode'  => (string)$r->withdraw_mode,
                     ];
                 }
             }
 
-            // Batched award decoration (replaces 4 correlated subqueries per row)
-            if (!empty($std_mids)) {
-                $awards_map = $this->fetchAwardsForMundanes(array_keys($std_mids));
-                foreach ($standings as &$s) {
-                    $mid = (int)$s['MundaneId'];
-                    if ($mid > 0 && isset($awards_map[$mid])) {
-                        $s['WarriorCount']  = $awards_map[$mid]['warrior_count'];
-                        $s['WarriorRank']   = $awards_map[$mid]['warrior_rank'];
-                        $s['IsWarlord']     = $awards_map[$mid]['is_warlord'];
-                        $s['IsKnightSword'] = $awards_map[$mid]['is_knight_sword'];
-                    }
-                }
-                unset($s);
-            }
+            // Batched award decoration
+            $standings = $this->addAwardPills($standings);
         }
 
-        // Assign competition ranking: tied participants share a rank, next rank skips
-        // Prefer the already-loaded $this->Bracket->method when it matches the requested
-        // bracket_id (mirrors getRoundRobinTopTied) — falls back to a query otherwise.
-        // Look up the bracket method by id. $this->Bracket may have no active record
-        // in this call path (e.g. standings for a tournament with no participants),
-        // and reading its fields would throw "no active record set".
-        // Reuse the bracket method already loaded at the top of GetStandings
-        // ($bracketMethodGs) instead of re-querying the same bracket row.
-        $bracketMethod = $bracketMethodGs;
-
-        if ($bracketMethod === 'ironman') {
+        if ($method === 'ironman') {
             // Wins and streaks are denormalized onto ork_participant (maintained incrementally
             // by RecordIronmanWin) and are GLOBAL across rings. Defensively rebuild them from
             // ork_match here so standings self-heal from any drift left by the incremental
-            // maintenance (whose transaction is a no-op on MyISAM). Only drifted rows are written.
+            // maintenance. Only drifted rows are written.
             $imStats = $this->RecomputeIronmanStats($bracket_id);
             foreach ($standings as &$s) {
                 $pid = (int)$s['ParticipantId'];
@@ -245,35 +195,20 @@ trait TournamentStandings
                 }
                 return ($b['MaxStreak'] ?? 0) - ($a['MaxStreak'] ?? 0);
             });
-            $rank = 1;
-            $count = count($standings);
-            for ($i = 0; $i < $count;) {
-                $j = $i;
-                while ($j < $count
-                    && $standings[$j]['Wins'] === $standings[$i]['Wins']
-                    && ($standings[$j]['MaxStreak'] ?? 0) === ($standings[$i]['MaxStreak'] ?? 0)) {
-                    $j++;
-                }
-                for ($k = $i; $k < $j; $k++) {
-                    $standings[$k]['Rank'] = $rank;
-                }
-                $rank += ($j - $i);
-                $i = $j;
-            }
-        } elseif ($bracketMethod === 'single' || $bracketMethod === 'double') {
+            self::assignSharedRanks($standings, fn ($s) => [$s['Wins'], $s['MaxStreak'] ?? 0]);
+        } elseif ($method === 'single' || $method === 'double') {
             // Elimination placement is derived from BRACKET DEPTH (how far each competitor
             // advanced before being eliminated), not a raw win-count proxy: champion (never
             // eliminated) = 1st, the final's loser = 2nd, semifinal losers tie for 3rd, etc.
             // Byes count as advancement (they record a win, never an elimination). Win count
             // survives only as a display/secondary tiebreak inside a shared depth.
-            $this->assignEliminationRanks($standings, $bracket_id, $bracketMethod);
-        } elseif ($bracketMethod === 'round-robin' || $bracketMethod === 'swiss') {
+            $this->assignEliminationRanks($standings, $bracket_id, $method);
+        } elseif ($method === 'round-robin' || $method === 'swiss') {
             // Main record without tiebreaker matches, Swiss tiebreaks, shared ranks.
-            $this->rankNonElim($standings, $bracketMethod, $this->recordTable($bracket_id));
+            $this->rankNonElim($standings, $method, $this->recordTable($bracket_id));
         } else {
-            // Order by points then fewest losses so the competition-ranking loop
-            // below (which groups consecutive equal Points+Losses) sees the array
-            // in the order it assumes. The SQL ORDER BY (wins DESC) diverges from
+            // Order by points then fewest losses, so rows level on both are next to each
+            // other for assignSharedRanks. The SQL ORDER BY (wins DESC) diverges from
             // points order when ties exist, so re-sort here.
             usort($standings, function ($a, $b) {
                 if ($b['Points'] !== $a['Points']) {
@@ -281,19 +216,7 @@ trait TournamentStandings
                 }
                 return $a['Losses'] - $b['Losses'];
             });
-            $rank = 1;
-            $count = count($standings);
-            for ($i = 0; $i < $count;) {
-                $j = $i;
-                while ($j < $count && $standings[$j]['Points'] === $standings[$i]['Points'] && $standings[$j]['Losses'] === $standings[$i]['Losses']) {
-                    $j++;
-                }
-                for ($k = $i; $k < $j; $k++) {
-                    $standings[$k]['Rank'] = $rank;
-                }
-                $rank += ($j - $i);
-                $i = $j;
-            }
+            self::assignSharedRanks($standings, fn ($s) => [$s['Points'], $s['Losses']]);
         }
 
         // Who is placed. Withdrawal keeps the place earned (elimination: by how far they got,
@@ -302,10 +225,10 @@ trait TournamentStandings
         // round-robin annulled withdrawals, and in a drawn format (single, double, Swiss,
         // round-robin) anyone who is in no match at all (left out of the draw as a no-show).
         // Relative order inside each group is kept; ranks are renumbered so ties still share.
-        $drawn = in_array($bracketMethod, ['single', 'double', 'swiss', 'round-robin'], true) ? $this->drawnParticipants($bracket_id) : [];
+        $drawn = in_array($method, ['single', 'double', 'swiss', 'round-robin'], true) ? $this->drawnParticipants($bracket_id) : [];
         $tiers = [[], []];
         foreach ($standings as $s) {
-            $unplaced = self::isUnplacedRow($s, $drawn, $bracketMethod);
+            $unplaced = self::isUnplacedRow($s, $drawn, $method);
             $s['Placed'] = !$unplaced;
             $tiers[$unplaced ? 1 : 0][] = $s;
         }
@@ -327,6 +250,25 @@ trait TournamentStandings
             }
         }
         return Success($standings);
+    }
+
+    /**
+     * Competition ranking of rows already in order: rows with an equal $key share a Rank and
+     * the next rank skips (1, 2, 2, 4).
+     */
+    private static function assignSharedRanks(array &$rows, callable $key): void
+    {
+        $rank = 1;
+        $previous = null;
+        foreach ($rows as $i => $row) {
+            $current = $key($row);
+            // Loose comparison: a key can mix int and float (0 and 0.0 are level).
+            if ($i === 0 || $current != $previous) {
+                $rank = $i + 1;
+            }
+            $rows[$i]['Rank'] = $rank;
+            $previous = $current;
+        }
     }
 
     /**
@@ -472,19 +414,7 @@ trait TournamentStandings
         });
 
         // Competition ranks group strictly by elimination depth so tied depths share a place.
-        $rank = 1;
-        $count = count($standings);
-        for ($i = 0; $i < $count;) {
-            $j = $i;
-            while ($j < $count && $standings[$j]['_elimDepth'] === $standings[$i]['_elimDepth']) {
-                $j++;
-            }
-            for ($k = $i; $k < $j; $k++) {
-                $standings[$k]['Rank'] = $rank;
-            }
-            $rank += ($j - $i);
-            $i = $j;
-        }
+        self::assignSharedRanks($standings, fn ($s) => $s['_elimDepth']);
         foreach ($standings as &$s) {
             unset($s['_elimDepth']);
         }
@@ -667,19 +597,7 @@ trait TournamentStandings
                 ?: ((int)($a['Seed'] ?? 0) <=> (int)($b['Seed'] ?? 0))
                 ?: ((int)$a['ParticipantId'] <=> (int)$b['ParticipantId']);
         });
-        $rank = 1;
-        $n = count($standings);
-        for ($i = 0; $i < $n;) {
-            $j = $i;
-            while ($j < $n && $key($standings[$j]) == $key($standings[$i])) {
-                $j++;
-            }
-            for ($k = $i; $k < $j; $k++) {
-                $standings[$k]['Rank'] = $rank;
-            }
-            $rank += ($j - $i);
-            $i = $j;
-        }
+        self::assignSharedRanks($standings, $key);
     }
 
     /**

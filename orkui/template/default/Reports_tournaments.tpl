@@ -28,7 +28,7 @@
 		if ($dateTo   !== '') $sectionBase .= '&DateTo='   . rawurlencode($dateTo);
 	}
 ?>
-<div class="rp-root" id="tnr-report" data-scope="<?=htmlspecialchars($scopeType)?>" data-id="<?=(int)$ScopeId?>">
+<div class="rp-root" id="tnr-report">
 
 	<!-- Header -->
 	<div class="rp-header">

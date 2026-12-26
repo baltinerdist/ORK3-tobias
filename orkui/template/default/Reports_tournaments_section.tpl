@@ -33,7 +33,7 @@
 		</div>
 		<div class="tnr-card"><h4 class="tnr-h">By Method</h4>
 <?php foreach (($ProgramStats['ByMethod']??[]) as $s): ?>
-			<div class="tnr-bar-row"><span><?=htmlspecialchars($s['Label'] ?? $s['Key'])?></span><b><?=(int)$s['Count']?></b></div>
+			<div class="tnr-bar-row"><span><?=htmlspecialchars($s['Label'])?></span><b><?=(int)$s['Count']?></b></div>
 <?php endforeach; ?>
 <?php if (empty($ProgramStats['ByMethod'])): ?><div class="tnr-empty">No tournaments in range.</div><?php endif; ?>
 		</div>
@@ -163,8 +163,8 @@
 		<div class="tnr-tc-podium">
 <?php
 	// Tied places show every team that shares them.
-	$champs  = $tc['Champions'] ?? [$tc['Champion']];
-	$runners = $tc['RunnersUp'] ?? array_filter([$tc['RunnerUp']]);
+	$champs  = $tc['Champions'];
+	$runners = $tc['RunnersUp'];
 	$cards   = [];
 	foreach ($champs as $team)  $cards[] = ['tnr-tc-first', 'fa-trophy', count($champs) > 1 ? 'Joint Champion' : 'Champion', $team];
 	foreach ($runners as $team) $cards[] = ['tnr-tc-second', 'fa-medal', count($runners) > 1 ? 'Joint Runner-up' : 'Runner-up', $team];

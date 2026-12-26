@@ -156,25 +156,14 @@ class Controller_TournamentAjax extends Controller
     }
 
     /**
-     * CSRF guard for state-changing (POST) tournament AJAX. (#12)
-     *
-     * This branch has no per-session CSRF token infrastructure (no CmsAjax _begin()
-     * to mirror, and the spectator/organizer JS does not send an X-CSRF-Token header),
-     * so we enforce same-origin via the Origin / Referer headers — the standard
-     * token-less CSRF defense (OWASP). A browser-driven cross-site POST always carries
-     * an Origin header, so this blocks the CSRF attack vector without breaking the
-     * existing client. Requests with no Origin/Referer at all (e.g. curl tooling) are
-     * allowed through, as they cannot be forged by a third-party site. Read-only GET
-     * endpoints are unaffected. When an app-wide session CSRF token + header lands,
-     * upgrade this to validate it.
-     *
-     * Returns true when the request may proceed; on rejection it emits JSON and
-     * returns false (caller must exit).
+     * Ends a POST from another site with status 5 (CSRF guard): the Origin header, or the
+     * Referer when there is none, must name this host. Requests with neither (non-browser
+     * tools such as curl) are allowed.
      */
-    private function csrfOk(): bool
+    private function requireSameOrigin(): void
     {
         if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-            return true;
+            return;
         }
         // Compare host WITHOUT the port: HTTP_HOST carries the port (e.g. "localhost:19080")
         // but parse_url(origin, PHP_URL_HOST) never does, so a raw compare would reject
@@ -188,16 +177,14 @@ class Controller_TournamentAjax extends Controller
         // Cannot determine origin (non-browser tooling) — allow; a forging site
         // could not suppress the Origin header on a real cross-site POST.
         if ($origin === '' || $host === '') {
-            return true;
+            return;
         }
         // An origin with no host (notably "Origin: null" from sandboxed iframes and
         // some redirects) is not same-origin, so it is rejected too.
         $ohost = strtolower((string)parse_url($origin, PHP_URL_HOST));
         if ($ohost !== $host) {
-            echo json_encode(['status' => 5, 'error' => 'Invalid request origin.']);
-            return false;
+            $this->fail('Invalid request origin.', 5);
         }
-        return true;
     }
 
     /**
@@ -234,9 +221,7 @@ class Controller_TournamentAjax extends Controller
     public function tournament($p = null)
     {
         header('Content-Type: application/json');
-        if (!$this->csrfOk()) {
-            exit;
-        }
+        $this->requireSameOrigin();
         $parts         = explode('/', $p ?? '');
         $tournament_id = $this->routeId($parts[0] ?? '');
         $action        = $parts[1] ?? '';
@@ -265,12 +250,7 @@ class Controller_TournamentAjax extends Controller
                 'Since'        => $since,
                 'Token'        => $this->session->token ?? '',
             ]);
-            if ($r['Status'] != 0) {
-                echo $this->modelError($r);
-                exit;
-            }
-            echo json_encode([
-                'status' => 0,
+            $this->respond($r, fn () => [
                 'resync' => !empty($r['Detail']['Resync']),
                 'seq'    => (int)($r['Detail']['Seq'] ?? 0),
                 'events' => $r['Detail']['Events'] ?? [],
@@ -602,14 +582,11 @@ class Controller_TournamentAjax extends Controller
                 'ParkId'    => (int)($_POST['ParkId'] ?? 0),
                 'KingdomId' => (int)($_POST['KingdomId'] ?? 0),
             ]));
-            $this->respond($r, function () use ($r) {
-                $detail = $r['Detail'];
-                return [
-                    'participantNumber' => is_array($detail) ? (int)($detail['ParticipantNumber'] ?? 0) : 0,
-                    'registrationId'    => is_array($detail) ? (int)($detail['RegistrationId'] ?? 0) : (int)$detail,
-                    'alreadyRegistered' => is_array($detail) && !empty($detail['AlreadyRegistered']),
-                ];
-            });
+            $this->respond($r, fn () => [
+                'participantNumber' => (int)$r['Detail']['ParticipantNumber'],
+                'registrationId'    => (int)$r['Detail']['RegistrationId'],
+                'alreadyRegistered' => (bool)$r['Detail']['AlreadyRegistered'],
+            ]);
 
         } elseif ($action === 'registrationstatus') {
             $participant_number = $this->requirePostId('ParticipantNumber', 'ParticipantNumber required.');
@@ -636,9 +613,6 @@ class Controller_TournamentAjax extends Controller
 
         } elseif ($action === 'linkregistrant') {
             // Link a name-only entrant to their ORK player (every bracket row with that number).
-            if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-                $this->fail('POST required.');
-            }
             $participant_number = $this->requirePostId('ParticipantNumber', 'ParticipantNumber required.');
             $mundane_id         = $this->requirePostId('MundaneId', 'Pick a player from the list.');
             $r = $this->Tournament->link_registrant($this->tokenRequest($tournament_id, [
@@ -652,11 +626,8 @@ class Controller_TournamentAjax extends Controller
             ]);
 
         } elseif ($action === 'deletetournament') {
-            // Delete the whole tournament. POST only; DeleteTournament checks kingdom, park or
-            // event edit rights (an organizer reeve is refused).
-            if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-                $this->fail('POST required.');
-            }
+            // Delete the whole tournament. DeleteTournament checks kingdom, park or event edit
+            // rights (an organizer reeve is refused).
             if ((int)($_POST['Confirm'] ?? 0) !== $tournament_id) {
                 $this->fail('Confirm the tournament to delete.');
             }
@@ -719,9 +690,7 @@ class Controller_TournamentAjax extends Controller
     public function bracket($p = null)
     {
         header('Content-Type: application/json');
-        if (!$this->csrfOk()) {
-            exit;
-        }
+        $this->requireSameOrigin();
         $parts      = explode('/', $p ?? '');
         $bracket_id = $this->routeId($parts[0] ?? '');
         $action     = $parts[1] ?? '';
@@ -797,15 +766,12 @@ class Controller_TournamentAjax extends Controller
             }
 
             $r = $this->Tournament->add_participant($params);
-            $this->respond($r, function () use ($r) {
-                $detail = $r['Detail'];
-                return [
-                    'participantId'     => is_array($detail) ? (int)($detail['ParticipantId'] ?? 0) : (int)$detail,
-                    'participantNumber' => is_array($detail) ? (int)($detail['ParticipantNumber'] ?? 0) : 0,
-                    // Late entry into a running bracket: where they join (Swiss) or that their cells are empty (Points).
-                    'note'              => is_array($detail) ? (string)($detail['Note'] ?? '') : '',
-                ];
-            });
+            $this->respond($r, fn () => [
+                'participantId'     => (int)$r['Detail']['ParticipantId'],
+                'participantNumber' => (int)$r['Detail']['ParticipantNumber'],
+                // Late entry into a running bracket: where they join (Swiss) or that their cells are empty (Points).
+                'note'              => (string)$r['Detail']['Note'],
+            ]);
 
         } elseif ($action === 'quickplace') {
             $tid = $this->requirePostId('TournamentId', 'TournamentId required.');
@@ -816,14 +782,11 @@ class Controller_TournamentAjax extends Controller
                 'Alias'     => trim($_POST['Alias'] ?? ''),
                 'ActionId'  => trim($_POST['ActionId'] ?? ''),
             ]));
-            $this->respond($r, function () use ($r) {
-                $d = is_array($r['Detail'] ?? null) ? $r['Detail'] : [];
-                return [
-                    'participantId'     => (int)($d['ParticipantId'] ?? 0),
-                    'participantNumber' => (int)($d['ParticipantNumber'] ?? 0),
-                    'seq'               => (int)($d['Seq'] ?? 0),
-                ];
-            });
+            $this->respond($r, fn () => [
+                'participantId'     => (int)$r['Detail']['ParticipantId'],
+                'participantNumber' => (int)$r['Detail']['ParticipantNumber'],
+                'seq'               => (int)$r['Detail']['Seq'],
+            ]);
 
         } elseif ($action === 'quickstart') {
             $tid = $this->requirePostId('TournamentId', 'TournamentId required.');
@@ -871,8 +834,7 @@ class Controller_TournamentAjax extends Controller
             if ($this->respondStale($r, ['ringFightNum' => (int)($r['RingFightNum'] ?? 0), 'ringFightId' => (int)($r['RingFightId'] ?? 0), 'undone' => !empty($r['Undone']) ? 1 : 0])) {
                 exit;
             }
-            $detail = is_array($r['Detail'] ?? null) ? $r['Detail'] : ['FightNum' => (int)($r['Detail'] ?? 0)];
-            $this->respond($r, fn () => array_merge($detail, ['seq' => (int)($detail['Seq'] ?? 0)]));
+            $this->respond($r, fn () => array_merge($r['Detail'], ['seq' => (int)$r['Detail']['Seq']]));
 
         } elseif ($action === 'ironmanundo') {
             // Take back the latest fight of one ring.
@@ -886,8 +848,7 @@ class Controller_TournamentAjax extends Controller
                 $fields['FightNum'] = (int)$_POST['FightNum'];
             }
             $r = $this->Tournament->undo_ironman_fight($this->tokenRequest($tid, $fields));
-            if ($r['Status'] != 0 && !empty($r['Stale'])) {
-                echo json_encode(['status' => $r['Status'], 'error' => (string)($r['Detail'] ?? 'The fights changed.'), 'stale' => 1]);
+            if ($this->respondStale($r)) {
                 exit;
             }
             $this->respond($r, fn () => [
@@ -901,9 +862,6 @@ class Controller_TournamentAjax extends Controller
 
         } elseif ($action === 'ironmancorrect') {
             // "Change winner" of a past fight, kept in its place in the log.
-            if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-                $this->fail('Use POST to change a fight.');
-            }
             $tid = $this->requirePostId('TournamentId', 'TournamentId required.');
             $fields = [
                 'BracketId' => $bracket_id,
@@ -916,8 +874,7 @@ class Controller_TournamentAjax extends Controller
                 $fields['SeenWinnerId'] = max(0, (int)$_POST['SeenWinnerId']);
             }
             $r = $this->Tournament->correct_ironman_fight($this->tokenRequest($tid, $fields));
-            if ($r['Status'] != 0 && !empty($r['Stale'])) {
-                echo json_encode(['status' => $r['Status'], 'error' => (string)($r['Detail'] ?? 'The fights changed.'), 'stale' => 1]);
+            if ($this->respondStale($r)) {
                 exit;
             }
             $this->respond($r, fn () => [
@@ -1061,9 +1018,7 @@ class Controller_TournamentAjax extends Controller
     public function match($p = null)
     {
         header('Content-Type: application/json');
-        if (!$this->csrfOk()) {
-            exit;
-        }
+        $this->requireSameOrigin();
         $parts         = explode('/', $p ?? '');
         $match_id      = $this->routeId($parts[0] ?? '');
         $tournament_id = $this->routeId($parts[1] ?? '');
@@ -1085,8 +1040,8 @@ class Controller_TournamentAjax extends Controller
             ]));
             $this->respond($r, fn () => [
                 'matchId'       => $match_id,
-                'seq'           => (int)(is_array($r['Detail'] ?? null) ? ($r['Detail']['Seq'] ?? 0) : 0),
-                'redrawnRounds' => is_array($r['Detail'] ?? null) ? ($r['Detail']['RedrawnRounds'] ?? []) : [],
+                'seq'           => (int)$r['Detail']['Seq'],
+                'redrawnRounds' => $r['Detail']['RedrawnRounds'],
             ]);
             exit;
         }
@@ -1112,8 +1067,7 @@ class Controller_TournamentAjax extends Controller
             }
         }
         $r = $this->Tournament->post_match_result($this->tokenRequest($tournament_id, $fields));
-        if ($r['Status'] != 0 && !empty($r['Stale'])) {
-            echo json_encode(['status' => $r['Status'], 'error' => (string)($r['Detail'] ?? 'This match changed.'), 'stale' => 1]);
+        if ($this->respondStale($r)) {
             exit;
         }
         // settled: the match held a withdrawn / disqualified fighter and was settled

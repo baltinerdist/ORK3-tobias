@@ -52,29 +52,14 @@ trait TournamentFeed
 
     /**
      * Logs a setup change (bracket added, roster or team change, standings points) to the
-     * change feed so other open screens refresh. Inside a tnTransaction the event joins it
-     * and its cursor is published once the transaction commits; outside one it runs in its
-     * own small transaction afterwards. Inside the caller's transaction the event is part of
-     * the save: a failed event insert throws, so the caller's change is rolled back (and
-     * retried like any statement in tnTransaction). Outside one, a failed event leaves the
-     * already-saved change in place and only other screens stay stale.
+     * change feed so other open screens refresh. Call it inside a tnTransaction: the event is
+     * part of the save, so a failed event insert rolls the caller's change back.
+     * It carries no ActionId: one request may log several setup events, and the (tournament,
+     * action) key would silently drop all but the first.
      */
     private function tnSetupEvent(int $tournament_id, int $bracket_id, string $type, array $payload, $request): void
     {
-        if (!valid_id($tournament_id)) {
-            return;
-        }
-        $emit = function () use ($tournament_id, $bracket_id, $type, $payload, $request) {
-            // No ActionId: one request may log several setup events, and the (tournament,
-            // action) key would silently drop all but the first.
-            $this->tnEmitEvent($tournament_id, $bracket_id, $type, $payload, $request, null);
-            return Success(true);
-        };
-        if ($this->tnTxDepth > 0) {
-            $emit();
-            return;
-        }
-        $this->tnTransaction($tournament_id, $emit);
+        $this->tnEmitEvent($tournament_id, $bracket_id, $type, $payload, $request, null);
     }
 
     /**
@@ -102,10 +87,9 @@ trait TournamentFeed
     {
         try {
             if (isset(Ork3::$Lib->ghettocache)) {
-                // Never move the mirror backwards: two saves committed as seq N and N+1 can
-                // publish in the other order, which left the cursor at N and peers never
-                // fetched N+1 (a points cell saved at the same moment stayed stale). Publish
-                // the committed high-water mark, and only when it is ahead of the mirror.
+                // Never move the mirror backwards: two saves can publish out of order, and peers
+                // would miss the later one. Publish the committed high-water mark, and only
+                // when it is ahead of the mirror.
                 $tid  = (int)$tournament_id;
                 $this->db->Clear();
                 $sr   = $this->db->query("SELECT last_seq FROM " . DB_PREFIX . "tournament_seq WHERE tournament_id = $tid");
@@ -130,7 +114,7 @@ trait TournamentFeed
     }
 
     /**
-     * Ephemeral reeve-presence heartbeat (#36). Maintains a short-lived Memcache map of the
+     * Ephemeral reeve-presence heartbeat. Maintains a short-lived Memcache map of the
      * reeves currently viewing this tournament so the UI can render an "others here" badge on
      * each bracket. Purely an accelerator — the map lives only in Memcache, never the DB, and a
      * cache miss simply reports this caller alone.
@@ -152,43 +136,25 @@ trait TournamentFeed
         if ($actor_id <= 0) {
             return NoAuthorization();
         }
-        $name = $this->tnActorName($actor_id);
 
-        $now = time();
-        $key = 'tnpresence.' . $tid;
-        $map = [];
-        try {
-            if (isset(Ork3::$Lib->ghettocache) && isset(Ork3::$Lib->ghettocache->memcache)) {
-                $mc  = Ork3::$Lib->ghettocache->memcache;
-                $raw = $mc->get($key);
-                if (is_string($raw) && $raw !== '') {
-                    $decoded = json_decode($raw, true);
-                    if (is_array($decoded)) {
-                        $map = $decoded;
-                    }
-                }
-                // Prune entries with no heartbeat in the last 25s.
-                foreach ($map as $rid => $ent) {
-                    if (!is_array($ent) || (int)($ent['ts'] ?? 0) < $now - 25) {
-                        unset($map[$rid]);
-                    }
-                }
-                // Upsert this actor and rewrite with a 60s TTL.
-                $map[$actor_id] = ['name' => $name, 'bracket_id' => $bid, 'ts' => $now];
-                $mc->set($key, json_encode($map) ?: '{}', 60);
-            } else {
-                $map[$actor_id] = ['name' => $name, 'bracket_id' => $bid, 'ts' => $now];
-            }
-        } catch (\Throwable $e) {
-            // Cache is an accelerator only — on any failure just report this caller.
-            $map = [$actor_id => ['name' => $name, 'bracket_id' => $bid, 'ts' => $now]];
+        $now   = time();
+        $key   = 'tnpresence.' . $tid;
+        $cache = Ork3::$Lib->ghettocache;
+        $map   = json_decode((string)$cache->counterGet($key), true);
+        if (!is_array($map)) {
+            $map = [];
         }
+        // Prune entries with no heartbeat in the last 25s.
+        foreach ($map as $rid => $ent) {
+            if (!is_array($ent) || (int)($ent['ts'] ?? 0) < $now - 25) {
+                unset($map[$rid]);
+            }
+        }
+        $map[$actor_id] = ['name' => $this->tnActorName($actor_id), 'bracket_id' => $bid, 'ts' => $now];
+        $cache->counterSet($key, json_encode($map) ?: '{}', 60);
 
         $presence = [];
         foreach ($map as $rid => $ent) {
-            if (!is_array($ent)) {
-                continue;
-            }
             $presence[] = [
                 'ReeveId'   => (int)$rid,
                 'Name'      => (string)($ent['name'] ?? ''),

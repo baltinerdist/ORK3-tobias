@@ -86,15 +86,6 @@ function check_response($resp, $label)
     return $resp['Detail'];
 }
 
-/** AddParticipant returns Detail = ['ParticipantId'=>int, ...]; older paths returned a bare int. Normalize. */
-function sim_participant_id($detail)
-{
-    if (is_array($detail)) {
-        return (int)($detail['ParticipantId'] ?? 0);
-    }
-    return (int)$detail;
-}
-
 /** Current ork_bracket.status for $bracket_id, or 'unknown'. */
 function sim_bracket_status($bracket_id)
 {
@@ -108,6 +99,17 @@ function sim_bracket_participants($T, $tournament_id, $bracket_id)
 {
     $r = $T->GetParticipants(['TournamentId' => $tournament_id, 'BracketId' => $bracket_id]);
     return ($r['Status'] === 0) ? $r['Detail'] : [];
+}
+
+/** Completes a bracket; logs a warning and returns false when the lib refuses. */
+function sim_complete_bracket($T, $token, $tournament_id, $bracket_id, $label)
+{
+    $r = $T->CompleteBracket(['Token' => $token, 'TournamentId' => $tournament_id, 'BracketId' => $bracket_id]);
+    if ($r['Status'] !== 0) {
+        sim_log("  WARN: CompleteBracket($label) failed: " . json_encode($r));
+        return false;
+    }
+    return true;
 }
 
 /** Probabilistic match winner based on warrior_level */
@@ -254,30 +256,7 @@ sim_log("Tournament participants: $participant_count selected from pool");
 
 // ── Fetch warrior levels for weighting ───────────────────────────────────────
 
-$mundane_ids_str = implode(',', array_column($participants, 'mundane_id'));
-// warrior_level is snapshotted onto ork_participant at AddParticipant time, but we
-// also want it for probabilistic match weighting before we post results.
-// We read it from ork_participant.warrior_level AFTER adding participants.
-// For now, pre-fetch from ork_awards to use in match simulation.
-$wl_map = [];
-$aw_r = $DB->query("
-	SELECT mundane_id,
-		IFNULL(MAX(`rank`), 0) AS warrior_rank,
-		COUNT(CASE WHEN award_id = 20 THEN 1 END) AS is_knight_sword,
-		COUNT(CASE WHEN award_id = 12 THEN 1 END) AS is_warlord
-	FROM ork_awards
-	WHERE mundane_id IN ($mundane_ids_str) AND award_id IN (12, 20, 27) AND revoked = 0
-	GROUP BY mundane_id
-");
-if ($aw_r && $aw_r->size() > 0) {
-    while ($aw_r->next()) {
-        $mid = (int)$aw_r->mundane_id;
-        $is_ks = (int)$aw_r->is_knight_sword;
-        $is_wl = (int)$aw_r->is_warlord;
-        $wr    = (int)$aw_r->warrior_rank;
-        $wl_map[$mid] = $is_ks ? 12 : ($is_wl ? 11 : min(10, $wr));
-    }
-}
+$wl_map = array_map(fn ($l) => $l['warrior'], $T->LadderLevels(array_column($participants, 'mundane_id')));
 
 // ── Determine tournament date (within past 90 days) ───────────────────────────
 
@@ -337,7 +316,7 @@ for ($i = 0; $i < $num_random; $i++) {
     ];
 }
 
-// Guarantee a forfeit result is exercised on the first (single-elim) bracket.
+// Guarantee a forfeit result is exercised, on the first of the random brackets.
 $bracket_configs[0]['force_forfeit'] = true;
 
 // ── Dedicated brackets for the bespoke-schema formats ─────────────────────────
@@ -390,7 +369,7 @@ $num_brackets = count($bracket_configs);
 
 sim_log("Bracket plan ($num_brackets brackets):");
 foreach ($bracket_configs as $bi => $bc) {
-    $pmode = $bc['participants'] ?? 'individual';
+    $pmode = $bc['participants'];
     sim_log("  Bracket " . ($bi + 1) . ": method={$bc['method']}, style={$bc['style']}, seeding={$bc['seeding']}, participants=$pmode");
 }
 
@@ -400,7 +379,7 @@ $bracket_summaries = [];
 
 foreach ($bracket_configs as $bi => $bc) {
     $bnum  = $bi + 1;
-    $pmode = $bc['participants'] ?? 'individual';
+    $pmode = $bc['participants'];
     sim_log("--- Bracket $bnum/{$num_brackets}: {$bc['method']} ({$bc['style']}, $pmode) ---");
 
     // Add bracket. Swiss carries its round count in Rings; Points carries its grid config.
@@ -410,7 +389,7 @@ foreach ($bracket_configs as $bi => $bc) {
         'Style'           => $bc['style'],
         'StyleNote'       => '',
         'Method'          => $bc['method'],
-        'Rings'           => ($bc['method'] === 'swiss') ? (int)($bc['swiss_rounds'] ?? 3) : 1,
+        'Rings'           => ($bc['method'] === 'swiss') ? $bc['swiss_rounds'] : 1,
         'Participants'    => $pmode,
         'Seeding'         => $bc['seeding'],
         'DurationMinutes' => 0,
@@ -418,9 +397,9 @@ foreach ($bracket_configs as $bi => $bc) {
         'CopyOfId'        => 0,
     ];
     if ($bc['method'] === 'points') {
-        $add_bracket_req['PointRounds'] = (int)($bc['point_rounds'] ?? 3);
-        $add_bracket_req['PointMode']   = $bc['point_mode'] ?? 'open';
-        $add_bracket_req['PointScale']  = $bc['point_scale'] ?? '';
+        $add_bracket_req['PointRounds'] = $bc['point_rounds'];
+        $add_bracket_req['PointMode']   = $bc['point_mode'];
+        $add_bracket_req['PointScale']  = $bc['point_scale'];
     }
     $resp       = $T->AddBracket($add_bracket_req);
     $bracket_id = check_response($resp, "AddBracket[$bnum]");
@@ -456,7 +435,7 @@ foreach ($bracket_configs as $bi => $bc) {
                 'Members'       => $member_payload,
             ];
             $resp = $T->AddParticipant($add_p_req);
-            $p_id = sim_participant_id(check_response($resp, "AddParticipant[team=$team_name]"));
+            $p_id = (int)check_response($resp, "AddParticipant[team=$team_name]")['ParticipantId'];
             // Team weighting is handled by the lib snapshot; keep the harness neutral.
             $warrior_level_map[$p_id] = 0;
         }
@@ -476,7 +455,7 @@ foreach ($bracket_configs as $bi => $bc) {
                 'Members'      => [],
             ];
             $resp  = $T->AddParticipant($add_p_req);
-            $p_id  = sim_participant_id(check_response($resp, "AddParticipant[mundane={$p['mundane_id']}]"));
+            $p_id  = (int)check_response($resp, "AddParticipant[mundane={$p['mundane_id']}]")['ParticipantId'];
             $warrior_level_map[$p_id] = $wl_map[$p['mundane_id']] ?? 0;
         }
         sim_log("  Added " . count($roster) . " participants");
@@ -503,7 +482,7 @@ foreach ($bracket_configs as $bi => $bc) {
     if ($bc['method'] === 'points') {
         // Fill every participant's cell for every round via SavePointScore.
         $plist   = sim_bracket_participants($T, $tournament_id, $bracket_id);
-        $prounds = (int)($bc['point_rounds'] ?? 3);
+        $prounds = $bc['point_rounds'];
         foreach ($plist as $pp) {
             for ($rd = 1; $rd <= $prounds; $rd++) {
                 $pts = number_format(mt_rand(0, 500) / 100, 2, '.', '');
@@ -522,10 +501,7 @@ foreach ($bracket_configs as $bi => $bc) {
                 }
             }
         }
-        $cm = $T->CompleteBracket(['Token' => $token, 'TournamentId' => $tournament_id, 'BracketId' => $bracket_id]);
-        if ($cm['Status'] !== 0) {
-            sim_log("  WARN: CompleteBracket(points) failed: " . json_encode($cm));
-        }
+        sim_complete_bracket($T, $token, $tournament_id, $bracket_id, 'points');
         sim_log("  Points grid filled: $total_matches_posted cell(s) across $prounds round(s)");
     } elseif ($bc['method'] === 'ironman') {
         // Record a series of live fights among random pairs of the roster.
@@ -551,16 +527,13 @@ foreach ($bracket_configs as $bi => $bc) {
                 sim_log("  WARN: RecordIronmanWin failed: " . json_encode($rw));
             }
         }
-        $cm = $T->CompleteBracket(['Token' => $token, 'TournamentId' => $tournament_id, 'BracketId' => $bracket_id]);
-        if ($cm['Status'] !== 0) {
-            sim_log("  WARN: CompleteBracket(ironman) failed: " . json_encode($cm));
-        }
+        sim_complete_bracket($T, $token, $tournament_id, $bracket_id, 'ironman');
         sim_log("  Ironman fights recorded: $total_matches_posted");
     }
 
     // Annul withdrawal (round-robin only): pull one entrant with Mode='annul' before
     // playing so their matches are voided and the bracket still completes in place.
-    if ($match_based && !empty($bc['withdraw_annul']) && $bc['method'] === 'round-robin') {
+    if ($match_based && !empty($bc['withdraw_annul'])) {
         $plist = sim_bracket_participants($T, $tournament_id, $bracket_id);
         if (!empty($plist)) {
             $victim = (int)$plist[array_rand($plist)]['ParticipantId'];
@@ -664,17 +637,9 @@ foreach ($bracket_configs as $bi => $bc) {
             // Swiss never auto-marks 'complete' (its matches close but the bracket
             // status stays 'active' so extra rounds can be appended). Once no pairings
             // remain, finalize explicitly and break.
-            if ($bc['method'] === 'swiss') {
-                $cm = $T->CompleteBracket([
-                    'Token'        => $token,
-                    'TournamentId' => $tournament_id,
-                    'BracketId'    => $bracket_id,
-                ]);
-                if ($cm['Status'] === 0) {
-                    sim_log("  Swiss bracket finalized after $iteration iteration(s)");
-                    break;
-                }
-                sim_log("  WARN: CompleteBracket(swiss) failed: " . json_encode($cm));
+            if ($bc['method'] === 'swiss' && sim_complete_bracket($T, $token, $tournament_id, $bracket_id, 'swiss')) {
+                sim_log("  Swiss bracket finalized after $iteration iteration(s)");
+                break;
             }
 
             // Still no pending matches and no confirmation match needed — genuinely stuck
@@ -742,7 +707,8 @@ foreach ($bracket_configs as $bi => $bc) {
 
     // The loop checks completion only at the top, so re-check: a bracket finished by the
     // last allowed iteration is not a failure.
-    if ($iteration >= $max_iterations && !in_array($bstat = sim_bracket_status($bracket_id), ['complete', 'finalized'])) {
+    $bstat = sim_bracket_status($bracket_id);
+    if ($iteration >= $max_iterations && !in_array($bstat, ['complete', 'finalized'])) {
         // Hit iteration cap — dump unresolved matches for diagnosis
         $match_resp = $T->GetMatches(['TournamentId' => $tournament_id, 'BracketId' => $bracket_id]);
         $all_m      = $match_resp['Detail'] ?? [];
@@ -765,8 +731,6 @@ foreach ($bracket_configs as $bi => $bc) {
         );
     }
 
-    // Final bracket status
-    $bstat = sim_bracket_status($bracket_id);
     sim_log("  Final bracket status: $bstat");
 
     // Get standings for the summary

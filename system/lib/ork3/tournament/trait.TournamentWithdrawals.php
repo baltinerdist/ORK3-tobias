@@ -92,7 +92,7 @@ trait TournamentWithdrawals
     }
 
     /**
-     * resolveEliminationWalkovers($bracket_id, $tournament_id)
+     * resolveWalkovers($bracket_id, $tournament_id)
      * Single/double elimination: settleElimination (walkovers, void pairs, byes, completion).
      * Swiss: repeatedly finds a pending match where exactly one participant is non-active
      * (withdrawn/disqualified) and the other is active, and auto-resolves it as a forfeit win
@@ -100,10 +100,9 @@ trait TournamentWithdrawals
      * loop re-scans after each wave so walkovers cascade into newly paired rounds.
      * Returns null on success or an error string. Runs inside the caller's transaction.
      */
-    private function resolveEliminationWalkovers($bracket_id, $tournament_id)
+    private function resolveWalkovers($bracket_id, $tournament_id)
     {
-        $bm      = $this->q("SELECT method FROM " . DB_PREFIX . "bracket WHERE bracket_id = " . (int)$bracket_id);
-        $method  = ($bm && $bm->next()) ? (string)$bm->method : '';
+        $method = $this->bracketMethodOf((int)$bracket_id);
         if ($method === 'single' || $method === 'double') {
             return $this->settleElimination((int)$bracket_id, (int)$tournament_id);
         }
@@ -152,7 +151,7 @@ trait TournamentWithdrawals
     }
 
     /**
-     * reverseEliminationWithdrawal($bracket_id, $tournament_id, $participant_id, $request)
+     * reverseWithdrawal($bracket_id, $tournament_id, $participant_id, $request)
      * Undo for an elimination/Swiss reactivation. Only what this participant FORFEITED is
      * undone: automatic results they lost (walkovers) and void matches they were in. Byes and
      * walkovers they won stay. Matches are undone latest first, together with any automatic
@@ -161,12 +160,11 @@ trait TournamentWithdrawals
      * when a fought result downstream depends on a forfeited match (it must be reset first).
      * Runs in the caller's transaction.
      */
-    private function reverseEliminationWithdrawal($bracket_id, $tournament_id, $participant_id, $request)
+    private function reverseWithdrawal($bracket_id, $tournament_id, $participant_id, $request)
     {
         $bracket_id     = (int)$bracket_id;
         $participant_id = (int)$participant_id;
-        $bm     = $this->q("SELECT method FROM " . DB_PREFIX . "bracket WHERE bracket_id = $bracket_id");
-        $method = ($bm && $bm->next()) ? (string)$bm->method : '';
+        $method = $this->bracketMethodOf($bracket_id);
         $isElim = ($method === 'single' || $method === 'double');
         $p1Loses = TournamentReport::sqlP2Wins();
         $p2Loses = TournamentReport::sqlP1Wins();
@@ -215,8 +213,8 @@ trait TournamentWithdrawals
             }
             // Internal reset: the actor was authorized by the UpdateParticipantStatus caller.
             $resp = $this->resetMatchInternal($mid, (int)$tournament_id, $req);
-            if (!is_array($resp) || ($resp['Status'] ?? 1) != 0) {
-                return $refusalFor($mid, is_array($resp) ? (string)($resp['Detail'] ?? '') : '');
+            if (($resp['Status'] ?? 1) != 0) {
+                return $refusalFor($mid, (string)($resp['Detail'] ?? ''));
             }
         }
         return null;
@@ -234,8 +232,17 @@ trait TournamentWithdrawals
         $label = function (array $m): string {
             $a = $m['p1'] > 0 ? $this->participantName($m['p1']) : 'empty';
             $b = $m['p2'] > 0 ? $this->participantName($m['p2']) : 'empty';
-            $where = $m['side'] === 'losers' ? 'Second Chance round ' . $m['round'] : ($m['side'] === 'grand-final' ? ($m['round'] > 1 ? 'Grand Final rematch' : 'Grand Final') : 'round ' . $m['round']);
-            return "$a v $b ($where)";
+            return "$a v $b (" . self::matchPlaceLabel($m['side'], $m['round']) . ')';
+        };
+        // The other fighters of a match who are withdrawn or disqualified: [participant id => name].
+        $outFighters = function (array $m) use ($participant_id): array {
+            $out = [];
+            foreach (['p1' => 's1', 'p2' => 's2'] as $pk => $sk) {
+                if ($m[$pk] > 0 && $m[$pk] !== $participant_id && !in_array($m[$sk], ['active', ''], true)) {
+                    $out[$m[$pk]] = $this->participantName($m[$pk]);
+                }
+            }
+            return $out;
         };
         $fought = [];
         $others = [];
@@ -254,19 +261,11 @@ trait TournamentWithdrawals
                     if ($dm['result'] !== '' && !$dm['auto'] && !$dm['voided']) {
                         $fought[$d] = $label($dm);
                         // A fought result whose fighter is out now cannot be reset until they are back.
-                        foreach (['p1' => 's1', 'p2' => 's2'] as $pk => $sk) {
-                            if ($dm[$pk] > 0 && $dm[$pk] !== $participant_id && !in_array($dm[$sk], ['active', ''], true)) {
-                                $blockers[$dm[$pk]] = $this->participantName($dm[$pk]);
-                            }
-                        }
+                        $blockers += $outFighters($dm);
                         continue;
                     }
                     if ($dm['auto'] || $dm['voided'] || $dm['result'] !== '') {
-                        foreach (['p1' => 's1', 'p2' => 's2'] as $pk => $sk) {
-                            if ($dm[$pk] > 0 && $dm[$pk] !== $participant_id && !in_array($dm[$sk], ['active', ''], true)) {
-                                $others[$dm[$pk]] = $this->participantName($dm[$pk]);
-                            }
-                        }
+                        $others += $outFighters($dm);
                         $queue[] = $d;
                     }
                 }
@@ -281,11 +280,7 @@ trait TournamentWithdrawals
                     if ($g['side'] === 'grand-final' && $g['id'] !== $mid && $g['result'] !== '' && !$g['auto'] && !$g['voided']
                         && array_intersect($involved, [$g['p1'], $g['p2']])) {
                         $fought[$g['id']] = $label($g);
-                        foreach (['p1' => 's1', 'p2' => 's2'] as $pk => $sk) {
-                            if ($g[$pk] > 0 && $g[$pk] !== $participant_id && !in_array($g[$sk], ['active', ''], true)) {
-                                $blockers[$g[$pk]] = $this->participantName($g[$pk]);
-                            }
-                        }
+                        $blockers += $outFighters($g);
                     }
                 }
             }
@@ -406,13 +401,13 @@ trait TournamentWithdrawals
                 if (!$inDraw) {
                     $note = $this->roundRobinAddLateFighter($bracket_id, $tournament_id, $participant_id);
                 }
-                $this->resolveRoundRobinWithdrawals($bracket_id, $tournament_id);
+                $this->resolveRoundRobinWithdrawals($bracket_id);
             } elseif ($running && ($isElim || $method === 'swiss')) {
-                $revErr = $this->reverseEliminationWithdrawal($bracket_id, $tournament_id, $participant_id, $request);
+                $revErr = $this->reverseWithdrawal($bracket_id, $tournament_id, $participant_id, $request);
                 if ($revErr !== null) {
                     return InvalidParameter($revErr);
                 }
-                $wErr = $this->resolveEliminationWalkovers($bracket_id, $tournament_id);
+                $wErr = $this->resolveWalkovers($bracket_id, $tournament_id);
                 if ($wErr !== null) {
                     return InvalidParameter($wErr);
                 }
@@ -426,7 +421,7 @@ trait TournamentWithdrawals
             $this->q("UPDATE " . DB_PREFIX . "participant SET status = '" . $status . "', withdraw_mode = $mode_sql WHERE participant_id = $participant_id AND bracket_id = $bracket_id");
             if ($running && $method === 'round-robin') {
                 // Recompute match voiding/forfeits so the bracket can complete in place.
-                $this->resolveRoundRobinWithdrawals($bracket_id, $tournament_id);
+                $this->resolveRoundRobinWithdrawals($bracket_id);
             } elseif ($running && ($isElim || $method === 'swiss')) {
                 // The withdrawn player forfeits what remains: walkovers for their opponents,
                 // void pairs when both are out, byes cascading forward.
@@ -436,7 +431,7 @@ trait TournamentWithdrawals
                 if ($method === 'swiss') {
                     $note = $this->swissRepairWithout($bracket_id, $tournament_id, $participant_id);
                 }
-                $wErr = $this->resolveEliminationWalkovers($bracket_id, $tournament_id);
+                $wErr = $this->resolveWalkovers($bracket_id, $tournament_id);
                 if ($wErr !== null) {
                     return InvalidParameter($wErr);
                 }
@@ -481,17 +476,15 @@ trait TournamentWithdrawals
      */
     private function roundRobinAddLateFighter(int $bracket_id, int $tournament_id, int $participant_id): string
     {
-        $r = $this->q("SELECT match_id, round + 0 AS rnd, `order` AS ord, participant_1_id AS a, participant_2_id AS b, result, voided
+        $r = $this->q("SELECT match_id, round + 0 AS rnd, participant_1_id AS a, participant_2_id AS b, result, voided
 				FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND bracket_side = 'winners'");
         $opp = [];
         $byeRows = [];
         $maxRound = 0;
-        $maxOrder = 0;
         while ($r && $r->next()) {
             $a = (int)$r->a;
             $b = (int)$r->b;
             $maxRound = max($maxRound, (int)$r->rnd);
-            $maxOrder = max($maxOrder, (int)$r->ord);
             foreach ([$a, $b] as $x) {
                 if ($x > 0 && $x !== $participant_id) {
                     $opp[$x] = true;
@@ -500,10 +493,6 @@ trait TournamentWithdrawals
             if ((($a > 0) xor ($b > 0)) && (string)$r->result === '' && (int)$r->voided === 0) {
                 $byeRows[(int)$r->match_id] = $a > 0 ? $a : $b;
             }
-        }
-        $o = $this->q("SELECT MAX(`order`) AS mo FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id");
-        if ($o && $o->next()) {
-            $maxOrder = max($maxOrder, (int)$o->mo);
         }
         $opp = array_keys($opp);
         sort($opp);
@@ -519,12 +508,13 @@ trait TournamentWithdrawals
             }
             $how = 'take the bye seat in every round';
         } else {
+            $nextOrder = $this->nextMatchOrder($bracket_id);
             foreach ($opp as $k => $x) {
-                $this->insert_match($bracket_id, $tournament_id, $maxRound + $k + 1, 1, $maxOrder + $k + 1, $x, $participant_id, 'winners');
+                $this->insert_match($bracket_id, $tournament_id, $maxRound + $k + 1, 1, $nextOrder + $k, $x, $participant_id, 'winners');
             }
             $how = count($opp) === 1 ? 'get a new round ' . ($maxRound + 1) : 'get new rounds ' . ($maxRound + 1) . '-' . ($maxRound + count($opp));
         }
-        $this->q("DELETE FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND bracket_side = 'tiebreaker' AND (result IS NULL OR result = '' OR auto_resolved = 1 OR voided = 1)");
+        $this->dropUnfoughtTiebreakers($bracket_id);
         return $this->participantName($participant_id) . ' was left out of the draw and now joins it: they ' . $how . ', ' . count($opp) . ' match' . (count($opp) === 1 ? '' : 'es') . ' in all.';
     }
 
@@ -575,9 +565,7 @@ trait TournamentWithdrawals
                     }
                 }
             }
-            $earlier = $this->q("SELECT COUNT(*) AS n FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND voided = 0
-					AND round + 0 < $cur AND (result IS NULL OR result = '') AND participant_1_id > 0 AND participant_2_id > 0");
-            $earlierOpen = ($earlier && $earlier->next()) ? (int)$earlier->n : 0;
+            $earlierOpen = $this->openPairCount($bracket_id, "AND round + 0 < $cur");
             if (!$in && $foughtIds && $earlierOpen === 0) {
                 // Nothing of the round left to pair (only spare rows): they sit it out, with no
                 // free bye in a round everyone else fought.
@@ -676,7 +664,7 @@ trait TournamentWithdrawals
      *  - re-activation: prior auto-written forfeits revert to unplayed; voids fall away
      *    because everything is recomputed from scratch each call.
      */
-    private function resolveRoundRobinWithdrawals(int $bracket_id, int $tournament_id)
+    private function resolveRoundRobinWithdrawals(int $bracket_id)
     {
         // 1) Reset derived state: clear all voids; revert ONLY auto-written results.
         $this->q("UPDATE " . DB_PREFIX . "match SET voided = 0 WHERE bracket_id = $bracket_id");

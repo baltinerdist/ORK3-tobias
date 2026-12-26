@@ -81,16 +81,47 @@ trait TournamentRoster
         }
 
         if (valid_id($mid)) {
-            $this->Player->clear();
-            $this->Player->participant_id = $pid;
-            $this->Player->mundane_id     = $mid;
-            $this->Player->tournament_id  = $tournament_id;
-            $this->Player->bracket_id     = $bracket_id;
-            $this->txSave($this->Player);
+            $this->linkPlayer($tournament_id, $bracket_id, $pid, $mid);
             // Snapshot Order-of-the-Warrior level (0-12) at time of competition.
             $this->snapshotParticipantLevels($pid, [$mid], $this->fetchAwardsForMundanes([$mid]));
         }
         return ['ParticipantId' => $pid, 'ParticipantNumber' => $pnum];
+    }
+
+    /**
+     * Link a participant row to its ORK player. Yapo cannot save a NULL, so with a null
+     * $bracket_id (a registration row) the column is left out: the caller sets it to NULL.
+     */
+    private function linkPlayer(int $tournament_id, ?int $bracket_id, int $participant_id, int $mundane_id): void
+    {
+        $this->Player->clear();
+        $this->Player->participant_id = $participant_id;
+        $this->Player->mundane_id     = $mundane_id;
+        $this->Player->tournament_id  = $tournament_id;
+        if ($bracket_id !== null) {
+            $this->Player->bracket_id = $bracket_id;
+        }
+        $this->txSave($this->Player);
+    }
+
+    /**
+     * Put a player on a bracket team: the roster row (read by the team rosters) and the
+     * player link (read by the player reports).
+     */
+    private function addTeamMember(int $tournament_id, int $bracket_id, int $team_id, int $participant_id, int $mundane_id): void
+    {
+        $this->q(
+            "INSERT IGNORE INTO " . DB_PREFIX . "participant_team_members (team_id, mundane_id, tournament_id) VALUES (:t, :m, :tid)",
+            [':t' => $team_id, ':m' => $mundane_id, ':tid' => $tournament_id]
+        );
+        $this->linkPlayer($tournament_id, $bracket_id, $participant_id, $mundane_id);
+    }
+
+    /** The valid player ids in a request's Members[] ([['MundaneId' => int], ...]), in order, repeats kept. */
+    private static function memberIds(array $members): array
+    {
+        $ids = array_map(fn ($m) => (int)($m['MundaneId'] ?? 0), $members);
+        return array_values(array_filter($ids, 'valid_id'));
     }
 
     /**
@@ -129,9 +160,7 @@ trait TournamentRoster
             }
         }
         if (!$pnum) {
-            // Locking read: serialize concurrent registrations so two callers can't both
-            // grab the same MAX+1. Callers wrap this in a transaction, so FOR UPDATE holds
-            // the lock until commit; UNIQUE(tournament_id, participant_number) is the backstop.
+            // The caller's tnTransaction holds the tournament lock, so nobody else takes this number.
             $max = $this->q("SELECT MAX(participant_number) AS m FROM " . DB_PREFIX . "participant WHERE tournament_id = $tournament_id FOR UPDATE");
             $pnum = ($max && $max->next() && $max->m > 0) ? (int)$max->m + 1 : 1;
         }
@@ -160,29 +189,10 @@ trait TournamentRoster
         $this->Participant->participant_number = $pnum;
         $this->txSave($this->Participant);
         $reg_id = (int)$this->Participant->participant_id;
-        // GetLastInsertId (which yapo's save() trusts for participant_id) is unreliable after a
-        // dup-key no-op INSERT — it returns the stale prior id. Read the row back by its unique
-        // (tournament_id, participant_number, bracket_id IS NULL) identity instead. Under PDO
-        // WARNING mode a dup INSERT doesn't throw, so the read-back is the reliable signal.
-        $rb = $this->q(
-            "SELECT participant_id FROM " . DB_PREFIX . "participant
-			 WHERE tournament_id = $tournament_id AND participant_number = $pnum AND bracket_id IS NULL
-			 ORDER BY participant_id ASC LIMIT 1"
-        );
-        if ($rb && $rb->next() && valid_id($rb->participant_id)) {
-            $reg_id = (int)$rb->participant_id;
-        }
-        if (!valid_id($reg_id)) {
-            throw new \RuntimeException('Registration row save failed — check sql_mode/constraints');
-        }
         // yapo drops null fields; force bracket_id NULL explicitly.
         $this->q("UPDATE " . DB_PREFIX . "participant SET bracket_id = NULL WHERE participant_id = $reg_id");
         if (valid_id($mid)) {
-            $this->Player->clear();
-            $this->Player->participant_id = $reg_id;
-            $this->Player->mundane_id     = $mid;
-            $this->Player->tournament_id  = $tournament_id;
-            $this->txSave($this->Player);
+            $this->linkPlayer($tournament_id, null, $reg_id, $mid);
             $this->q("UPDATE " . DB_PREFIX . "participant_mundane SET bracket_id = NULL WHERE participant_id = $reg_id");
             // Reuse a caller-supplied awards map (e.g. ensureTeam prefetches once for the
             // whole roster) to avoid one single-mundane award query per member.
@@ -201,18 +211,18 @@ trait TournamentRoster
      * Keyed by the tournament-stable team_number. Reuses an existing registration team when
      * $team['TeamNumber'] is supplied (edit) or a registration row already exists.
      * $team: ['Name'=>string, 'Members'=>[['MundaneId'=>int],...], 'TeamNumber'=>int(optional)].
-     * Returns ['TeamNumber'=>int, 'TeamId'=>int, 'ParticipantId'=>int]. Caller wraps in a transaction.
+     * Returns Success(['TeamNumber'=>int, 'TeamId'=>int, 'ParticipantId'=>int]), or the refusal when
+     * a member is already on another team. Caller wraps in a transaction and returns a refusal
+     * from it, which rolls the team rows back.
      */
     private function ensureTeam(int $tournament_id, array $team): array
     {
         $name    = trim($team['Name'] ?? '');
-        $members = is_array($team['Members'] ?? null) ? $team['Members'] : [];
+        $mids    = self::memberIds(is_array($team['Members'] ?? null) ? $team['Members'] : []);
         $tnum    = (int)($team['TeamNumber'] ?? 0);
 
         // Resolve team_number: explicit (edit), else MAX+1.
         if ($tnum <= 0) {
-            // Locking read: serialize concurrent team registrations (see ensureRegistrant).
-            // UNIQUE(tournament_id, team_number) is the backstop for the race.
             $max = $this->q("SELECT MAX(team_number) AS m FROM " . DB_PREFIX . "participant_teams WHERE tournament_id = $tournament_id FOR UPDATE");
             $tnum = ($max && $max->next() && $max->m > 0) ? (int)$max->m + 1 : 1;
         }
@@ -235,9 +245,6 @@ trait TournamentRoster
             $this->Participant->participant_number = 0;
             $this->txSave($this->Participant);
             $pid = (int)$this->Participant->participant_id;
-            if (!valid_id($pid)) {
-                throw new \RuntimeException('Team identity row save failed');
-            }
             $this->q("UPDATE " . DB_PREFIX . "participant SET bracket_id = NULL WHERE participant_id = $pid");
             // Create the registration team row (bracket_id NULL).
             $this->q(
@@ -245,21 +252,7 @@ trait TournamentRoster
 				 VALUES (:tid, NULL, :pid, :name, :tnum)",
                 [':tid' => $tournament_id, ':pid' => $pid, ':name' => $name, ':tnum' => $tnum]
             );
-            // GetLastInsertId is unreliable after a dup-key no-op INSERT (returns the stale prior
-            // id), so read the team back by its unique (tournament_id, team_number, bracket_id IS
-            // NULL) identity before writing dependent rows against it.
             $team_id = (int)$this->db->GetLastInsertId();
-            $trb = $this->q(
-                "SELECT team_id FROM " . DB_PREFIX . "participant_teams
-				 WHERE tournament_id = $tournament_id AND team_number = $tnum AND bracket_id IS NULL
-				 ORDER BY team_id ASC LIMIT 1"
-            );
-            if ($trb && $trb->next() && valid_id($trb->team_id)) {
-                $team_id = (int)$trb->team_id;
-            }
-            if (!valid_id($team_id)) {
-                throw new \RuntimeException('Team registration row save failed');
-            }
         }
 
         // One player, one team: a mundane may not sit on two different registration
@@ -267,11 +260,7 @@ trait TournamentRoster
         // (pt.bracket_id IS NULL) — bracket-assigned rows legitimately clone the same
         // mundane across a team's multiple bracket assignments and must NOT count.
         // Exclude this team's own number so re-saving an existing roster is allowed.
-        foreach ($members as $m) {
-            $mid = (int)($m['MundaneId'] ?? 0);
-            if (!valid_id($mid)) {
-                continue;
-            }
+        foreach ($mids as $mid) {
             $dupe = $this->q(
                 "SELECT mn.persona FROM " . DB_PREFIX . "participant_team_members ptm
 				 JOIN " . DB_PREFIX . "participant_teams pt ON pt.team_id = ptm.team_id
@@ -282,8 +271,6 @@ trait TournamentRoster
             );
             if ($dupe && $dupe->next()) {
                 $who = trim((string)$dupe->persona);
-                // Abort the whole ensureTeam: the error, returned from the callers'
-                // tnTransaction, rolls the open transaction back (RegisterTeam, UpdateTeam, AddParticipant).
                 return InvalidParameter(($who !== '' ? $who : 'A player') . ' is already on another team');
             }
         }
@@ -292,19 +279,8 @@ trait TournamentRoster
         $this->q("DELETE FROM " . DB_PREFIX . "participant_team_members WHERE team_id = $team_id");
         // Pre-fetch awards once for the whole roster so ensureRegistrant (per member) and
         // the team-level snapshot below both reuse it instead of one query per member.
-        $memberMids = [];
-        foreach ($members as $m) {
-            $mid = (int)($m['MundaneId'] ?? 0);
-            if (valid_id($mid)) {
-                $memberMids[] = $mid;
-            }
-        }
-        $awards = !empty($memberMids) ? $this->fetchAwardsForMundanes($memberMids) : [];
-        foreach ($members as $m) {
-            $mid = (int)($m['MundaneId'] ?? 0);
-            if (!valid_id($mid)) {
-                continue;
-            }
+        $awards = $this->fetchAwardsForMundanes($mids);
+        foreach ($mids as $mid) {
             $this->q(
                 "INSERT IGNORE INTO " . DB_PREFIX . "participant_team_members (team_id, mundane_id, tournament_id) VALUES (:t, :m, :tid)",
                 [':t' => $team_id, ':m' => $mid, ':tid' => $tournament_id]
@@ -314,9 +290,9 @@ trait TournamentRoster
         }
 
         // Snapshot summed warrior/griffon level on the team identity row.
-        $this->snapshotParticipantLevels($pid, $memberMids, $awards);
+        $this->snapshotParticipantLevels($pid, $mids, $awards);
 
-        return ['TeamNumber' => $tnum, 'TeamId' => $team_id, 'ParticipantId' => $pid];
+        return Success(['TeamNumber' => $tnum, 'TeamId' => $team_id, 'ParticipantId' => $pid]);
     }
 
     /**
@@ -407,7 +383,7 @@ trait TournamentRoster
     private function bracketEntrantClash(int $tid, int $bid, int $mid, string $alias, array $members): string
     {
         if ($members) {
-            $mids = implode(',', array_filter(array_map(fn ($m) => (int)($m['MundaneId'] ?? 0), $members)));
+            $mids = implode(',', self::memberIds($members));
             if ($mids === '') {
                 return '';
             }
@@ -513,7 +489,7 @@ trait TournamentRoster
                 if (!in_array($hst, ['active', ''], true)) {
                     // The bye holder has left: the late entrant wins the walkover now, as any
                     // match against a withdrawn or disqualified fighter does.
-                    $wErr = $this->resolveEliminationWalkovers($bid, $tid);
+                    $wErr = $this->resolveWalkovers($bid, $tid);
                     if ($wErr !== null) {
                         return InvalidParameter($wErr);
                     }
@@ -543,7 +519,7 @@ trait TournamentRoster
 
     public function AddParticipant($request)
     {
-        // Legend status: refuse new participation by a Legend (upstream 2eaa0a702).
+        // Legend status: refuse new participation by a Legend.
         $legendRefusal = $this->refuseLegendEntrants($request);
         if ($legendRefusal !== null) {
             return $legendRefusal;
@@ -579,10 +555,6 @@ trait TournamentRoster
         if (!$hasAlias && !$hasMundane && !$hasMembers) {
             return InvalidParameter('Participant requires an Alias, MundaneId, or Members');
         }
-        // Compute participant_number BEFORE the insert and serialize the
-        // SELECT MAX + INSERT inside a transaction so two concurrent registrations
-        // can't both grab the same MAX+1 and a crash between save() and the number
-        // assignment can't leave a row stuck at 0.
         $_tid  = (int)$request['TournamentId'];
         $_mid  = (int)($request['MundaneId'] ?? 0);
         [$_park, $_kingdom] = $this->resolveHomeScope(
@@ -593,7 +565,7 @@ trait TournamentRoster
         // One checked transaction (tnTransaction): a statement that fails or a deadlock
         // rolls everything back and retries, so a rolled-back add is never reported as
         // saved and leaves no team or roster rows behind.
-        $out = $this->tnTransaction($_tid, function () use ($request, $_tid, $_mid, $_park, $_kingdom) {
+        return $this->tnTransaction($_tid, function () use ($request, $_tid, $_mid, $_park, $_kingdom) {
             $_bidNow = (int)$request['BracketId'];
             $_isTeam = !valid_id($_mid) && !empty($request['Members']);
             $_late   = '';
@@ -652,12 +624,10 @@ trait TournamentRoster
                 // registration team) and reuse its tournament-stable team_number so the
                 // per-bracket "Add Team" flow coexists with tournament-level team management.
                 $_treg = $this->ensureTeam($_tid2, ['Name' => $_tname, 'Members' => $request['Members']]);
-                // ensureTeam returns an error response on a one-player-one-team violation
-                // (a present non-zero Status): returned, it rolls the whole add back.
-                if (isset($_treg['Status']) && (int)$_treg['Status'] !== 0) {
+                if ((int)$_treg['Status'] !== 0) {
                     return $_treg;
                 }
-                $_tnum2 = (int)$_treg['TeamNumber'];
+                $_tnum2 = (int)$_treg['Detail']['TeamNumber'];
                 $this->q(
                     "INSERT INTO " . DB_PREFIX . "participant_teams (tournament_id, bracket_id, participant_id, name, team_number)"
                     . " VALUES (:tid2, :bid2, :pid2, :tname, :tnum2)",
@@ -667,28 +637,12 @@ trait TournamentRoster
                 if (!valid_id($_team_id)) {
                     return InvalidParameter(null, 'Team record could not be created.');
                 }
-                foreach ($request['Members'] as $member) {
-                    $_mid2 = (int)$member['MundaneId'];
-                    if (!valid_id($_mid2)) {
-                        continue;
-                    }
-                    // Roster row in new team tables
-                    $this->q(
-                        "INSERT IGNORE INTO " . DB_PREFIX . "participant_team_members (team_id, mundane_id, tournament_id)"
-                        . " VALUES (:team_id, :mid2, :tid2)",
-                        [":team_id" => $_team_id, ":mid2" => $_mid2, ":tid2" => $_tid2]
-                    );
-                    // Also keep ork_participant_mundane populated for backwards-compat queries
-                    $this->Player->clear();
-                    $this->Player->participant_id = $_pid2;
-                    $this->Player->mundane_id     = $_mid2;
-                    $this->Player->tournament_id  = $_tid2;
-                    $this->Player->bracket_id     = $_bid2;
-                    $this->txSave($this->Player);
+                $memberMids = self::memberIds($request['Members']);
+                foreach ($memberMids as $_mid2) {
+                    $this->addTeamMember($_tid2, $_bid2, $_team_id, $_pid2, $_mid2);
                 }
                 // Snapshot team warrior_level / griffon_level as the sum of member
                 // levels at time of registration.
-                $memberMids = array_map(fn ($m) => (int)$m['MundaneId'], $request['Members']);
                 $this->snapshotParticipantLevels($_pid2, $memberMids, $this->fetchAwardsForMundanes($memberMids));
             }
             // Late entry into a running Points or Swiss bracket: seeded last; Swiss pairs
@@ -708,10 +662,6 @@ trait TournamentRoster
             ], $request);
             return Success(['ParticipantId' => (int)$_pid, 'ParticipantNumber' => (int)$_pnum, 'Note' => $_note]);
         });
-        if ((int)($out['Status'] ?? 1) !== 0) {
-            return $out;
-        }
-        return $out;
     }
 
     public function GetParticipants($request)
@@ -752,13 +702,8 @@ trait TournamentRoster
 				ORDER BY (COALESCE(p.seed, 0) <= 0), p.seed, p.participant_id";
         $r = $this->q($sql);
         $participants = [];
-        $mids = [];
         if ($r !== false && $r->size() > 0) {
             while ($r->next()) {
-                $mid = (int)$r->mundane_id;
-                if ($mid > 0) {
-                    $mids[$mid] = true;
-                }
                 $participants[] = [
                     'ParticipantId' => (int)$r->participant_id,
                     'TournamentId'  => (int)$r->tournament_id,
@@ -768,7 +713,7 @@ trait TournamentRoster
                     'ParkId'        => (int)$r->park_id,
                     'KingdomId'     => (int)$r->kingdom_id,
                     'Persona'       => $r->persona,
-                    'MundaneId'     => $mid,
+                    'MundaneId'     => (int)$r->mundane_id,
                     'KingdomName'   => $r->kingdom_name,
                     'ParkName'      => $r->park_name,
                     'UnitName'      => $r->unit_name,
@@ -792,18 +737,8 @@ trait TournamentRoster
         // Skipped for team brackets: those rows are collapsed below and use the
         // team's warrior_level snapshot / per-member teamRoster levels, never these
         // individual award fields (all tnParticipantPills() reads are guarded by !IsTeam).
-        if ($bracketParticipants !== 'team' && !empty($mids)) {
-            $awards_map = $this->fetchAwardsForMundanes(array_keys($mids));
-            foreach ($participants as &$participant) {
-                $mid = (int)$participant['MundaneId'];
-                if ($mid > 0 && isset($awards_map[$mid])) {
-                    $participant['WarriorCount']  = $awards_map[$mid]['warrior_count'];
-                    $participant['WarriorRank']   = $awards_map[$mid]['warrior_rank'];
-                    $participant['IsWarlord']     = $awards_map[$mid]['is_warlord'];
-                    $participant['IsKnightSword'] = $awards_map[$mid]['is_knight_sword'];
-                }
-            }
-            unset($participant);
+        if ($bracketParticipants !== 'team') {
+            $participants = $this->addAwardPills($participants);
         }
 
         // Team brackets: collapse N duplicate rows (one per member from the LEFT JOIN
@@ -911,19 +846,7 @@ trait TournamentRoster
                 $byNum[(int)$r->participant_number] = count($regs) - 1;
             }
         }
-        if (!empty($mids)) {
-            $awards_map = $this->fetchAwardsForMundanes(array_keys($mids));
-            foreach ($regs as &$rg) {
-                $mid = (int)$rg['MundaneId'];
-                if ($mid > 0 && isset($awards_map[$mid])) {
-                    $rg['WarriorCount']  = $awards_map[$mid]['warrior_count'];
-                    $rg['WarriorRank']   = $awards_map[$mid]['warrior_rank'];
-                    $rg['IsWarlord']     = $awards_map[$mid]['is_warlord'];
-                    $rg['IsKnightSword'] = $awards_map[$mid]['is_knight_sword'];
-                }
-            }
-            unset($rg);
-        }
+        $regs = $this->addAwardPills($regs);
         if (!empty($byNum)) {
             $br = $this->q(
                 "SELECT p.participant_number AS num, b.bracket_id AS bid, b.style AS style
@@ -963,13 +886,17 @@ trait TournamentRoster
         return Success($regs);
     }
 
-    /**
-     * teamRoster($bracketId)
-     * Returns a map of participant_id => Members[] for all teams in a bracket.
-     * Members[] contains MundaneId, Persona, ParkName, WarriorLevel.
-     * Shared by GetParticipants and GetStandings to avoid duplicating the join.
-     */
+    /** The rosters (see teamRosters) of all teams in a bracket, by participant_id. */
     private function teamRoster(int $bracketId): array
+    {
+        return $this->teamRosters('pt.bracket_id = :bid', [':bid' => $bracketId]);
+    }
+
+    /**
+     * Map of participant_id => Members[] for the teams (participant_teams pt) selected by
+     * $where. Members[] contains MundaneId, Persona, ParkName, WarriorLevel.
+     */
+    private function teamRosters(string $where, array $params): array
     {
         $r = $this->q(
             "SELECT pt.participant_id AS participant_id, ptm.mundane_id AS mundane_id,
@@ -978,8 +905,8 @@ trait TournamentRoster
 			 JOIN " . DB_PREFIX . "participant_team_members ptm ON ptm.team_id = pt.team_id
 			 LEFT JOIN " . DB_PREFIX . "mundane mn ON mn.mundane_id = ptm.mundane_id
 			 LEFT JOIN " . DB_PREFIX . "park mpark ON mpark.park_id = mn.park_id
-			 WHERE pt.bracket_id = :bid",
-            [':bid' => $bracketId]
+			 WHERE $where",
+            $params
         );
         $byPid = [];
         if ($r && $r->size() > 0) {
@@ -1016,9 +943,7 @@ trait TournamentRoster
 
     /**
      * Maps a single award-row (from fetchAwardsForMundanes) to the 0–12
-     * warrior level used for seeding. Extracted to avoid repeating the
-     * mapping in AddParticipant (individual), AddParticipant (team), and
-     * teamRoster().
+     * warrior level used for seeding.
      */
     private function warriorLevelFromAwards(array $a): int
     {
@@ -1067,9 +992,8 @@ trait TournamentRoster
 
     /**
      * Batched award decoration: returns a map keyed by mundane_id with
-     * warrior_count, warrior_rank, is_warlord, is_knight_sword. Replaces
-     * the per-row correlated subqueries that GetParticipants/GetStandings
-     * used to fire (4 subqueries × N rows).
+     * warrior_count, warrior_rank, is_warlord, is_knight_sword, griffon_count,
+     * griffon_rank, is_master_griffin. Players with none of these awards are left out.
      */
     private function fetchAwardsForMundanes(array $mundane_ids): array
     {
@@ -1118,6 +1042,36 @@ trait TournamentRoster
             }
         }
         return $out;
+    }
+
+    /**
+     * Current ladder levels of these players, as used for seeding: 0-12 warrior, 0-11 griffon.
+     * Returns [mundane_id => ['warrior' => int, 'griffon' => int]]; a player with no ladder
+     * award is left out.
+     */
+    public function LadderLevels(array $mundane_ids): array
+    {
+        return array_map(fn ($a) => [
+            'warrior' => $this->warriorLevelFromAwards($a),
+            'griffon' => $this->griffonLevelFromAwards($a),
+        ], $this->fetchAwardsForMundanes($mundane_ids));
+    }
+
+    /** Fill WarriorCount, WarriorRank, IsWarlord and IsKnightSword on rows carrying a MundaneId. */
+    private function addAwardPills(array $rows): array
+    {
+        $awards = $this->fetchAwardsForMundanes(array_column($rows, 'MundaneId'));
+        foreach ($rows as &$row) {
+            $a = $awards[$row['MundaneId']] ?? null;
+            if ($a !== null) {
+                $row['WarriorCount']  = $a['warrior_count'];
+                $row['WarriorRank']   = $a['warrior_rank'];
+                $row['IsWarlord']     = $a['is_warlord'];
+                $row['IsKnightSword'] = $a['is_knight_sword'];
+            }
+        }
+        unset($row);
+        return $rows;
     }
 
     /**
@@ -1350,7 +1304,7 @@ trait TournamentRoster
 
     public function RegisterTeam($request)
     {
-        // Legend status: refuse new participation by a Legend (upstream 2eaa0a702).
+        // Legend status: refuse new participation by a Legend.
         $legendRefusal = $this->refuseLegendEntrants($request);
         if ($legendRefusal !== null) {
             return $legendRefusal;
@@ -1368,34 +1322,19 @@ trait TournamentRoster
         if ($name === '') {
             return InvalidParameter('Team name required');
         }
-        $hasMember = false;
-        foreach ($members as $m) {
-            if (valid_id($m['MundaneId'] ?? 0)) {
-                $hasMember = true;
-                break;
-            }
-        }
-        if (!$hasMember) {
+        if (!self::memberIds($members)) {
             return InvalidParameter('A team needs at least one member');
         }
         // One checked transaction: a failed statement or deadlock rolls the whole team back
         // (and retries), so a team is never reported registered without its rows.
-        $out = $this->tnTransaction($tid, function () use ($tid, $name, $members, $request) {
+        return $this->tnTransaction($tid, function () use ($tid, $name, $members, $request) {
             $res = $this->ensureTeam($tid, ['Name' => $name, 'Members' => $members]);
-            // ensureTeam returns an error response on a one-player-one-team violation —
-            // surface it unchanged (returned, it rolls the transaction back). Success returns a
-            // bare ['TeamNumber'=>..] array with no Status key; the error path is
-            // InvalidParameter() (Status=4), so a present, non-zero Status is the discriminator.
-            if (isset($res['Status']) && (int)$res['Status'] !== 0) {
+            if ((int)$res['Status'] !== 0) {
                 return $res;
             }
-            $this->tnSetupEvent($tid, 0, 'roster_changed', ['team_number' => (int)$res['TeamNumber']], $request);
-            return Success($res);
+            $this->tnSetupEvent($tid, 0, 'roster_changed', ['team_number' => (int)$res['Detail']['TeamNumber']], $request);
+            return $res;
         });
-        if ((int)($out['Status'] ?? 1) !== 0) {
-            return $out;
-        }
-        return $out;
     }
 
     public function GetRegisteredTeams($request)
@@ -1418,7 +1357,6 @@ trait TournamentRoster
         );
         $teams = [];
         $byNum = [];
-        $teamIdToIdx = [];
         if ($r !== false && $r->size() > 0) {
             while ($r->next()) {
                 $row = [
@@ -1433,47 +1371,17 @@ trait TournamentRoster
                 ];
                 $teams[] = $row;
                 $byNum[(int)$r->team_number] = count($teams) - 1;
-                $teamIdToIdx[(int)$r->team_id] = count($teams) - 1;
             }
         }
         if (empty($teams)) {
             return Success([]);
         }
 
-        // Members per registration team.
-        $teamIds = array_map(fn ($t) => $t['TeamId'], $teams);
-        $inIds   = implode(',', array_map('intval', $teamIds));
-        $mids = [];
-        $rosterByTeam = [];
-        $mr = $this->q(
-            "SELECT ptm.team_id, ptm.mundane_id, mn.persona, mpark.name AS park_name
-			 FROM " . DB_PREFIX . "participant_team_members ptm
-			 LEFT JOIN " . DB_PREFIX . "mundane mn ON mn.mundane_id = ptm.mundane_id
-			 LEFT JOIN " . DB_PREFIX . "park mpark ON mpark.park_id = mn.park_id
-			 WHERE ptm.team_id IN ($inIds)"
-        );
-        if ($mr && $mr->size() > 0) {
-            while ($mr->next()) {
-                $mid = (int)$mr->mundane_id;
-                if ($mid > 0) {
-                    $mids[$mid] = true;
-                }
-                $rosterByTeam[(int)$mr->team_id][] = [
-                    'MundaneId' => $mid, 'Persona' => $mr->persona ?? '',
-                    'ParkName' => $mr->park_name ?? '', 'WarriorLevel' => 0,
-                ];
-            }
+        $rosters = $this->teamRosters('pt.tournament_id = :tid AND pt.bracket_id IS NULL', [':tid' => $tid]);
+        foreach ($teams as &$team) {
+            $team['Members'] = $rosters[$team['ParticipantId']] ?? [];
         }
-        $awards = !empty($mids) ? $this->fetchAwardsForMundanes(array_keys($mids)) : [];
-        foreach ($rosterByTeam as $teamId => $mList) {
-            foreach ($mList as $idx => $m) {
-                $mid = $m['MundaneId'];
-                $mList[$idx]['WarriorLevel'] = isset($awards[$mid]) ? $this->warriorLevelFromAwards($awards[$mid]) : 0;
-            }
-            if (isset($teamIdToIdx[$teamId])) {
-                $teams[$teamIdToIdx[$teamId]]['Members'] = $mList;
-            }
-        }
+        unset($team);
 
         // Bracket assignments per team_number (non-null bracket team rows joined to bracket).
         $br = $this->q(
@@ -1536,19 +1444,11 @@ trait TournamentRoster
                 if (!valid_id($newPid)) {
                     return InvalidParameter('Team assignment failed.');
                 }
-                // INSERT IGNORE + UNIQUE(tournament_id, bracket_id, team_number) makes the
-                // check-then-insert atomic: if a concurrent request already assigned this
-                // team, the collision inserts 0 rows — drop the orphan participant clone
-                // created just above and skip cleanly.
-                $tins = $this->q(
-                    "INSERT IGNORE INTO " . DB_PREFIX . "participant_teams (tournament_id, bracket_id, participant_id, name, team_number)
+                $this->q(
+                    "INSERT INTO " . DB_PREFIX . "participant_teams (tournament_id, bracket_id, participant_id, name, team_number)
 					 VALUES (:tid, :bid, :pid, :name, :num)",
                     [':tid' => $tid, ':bid' => $bid, ':pid' => $newPid, ':name' => $teamName, ':num' => $num]
                 );
-                if (!$tins || (int)$tins->Size() < 1) {
-                    $this->q("DELETE FROM " . DB_PREFIX . "participant WHERE participant_id = $newPid");
-                    continue;
-                }
                 $newTeamId = (int)$this->db->GetLastInsertId();
                 if (!valid_id($newTeamId)) {
                     return InvalidParameter('Team assignment failed.');
@@ -1563,16 +1463,7 @@ trait TournamentRoster
                         if (!valid_id($mid)) {
                             continue;
                         }
-                        $this->q(
-                            "INSERT IGNORE INTO " . DB_PREFIX . "participant_team_members (team_id, mundane_id, tournament_id) VALUES (:t, :m, :tid)",
-                            [':t' => $newTeamId, ':m' => $mid, ':tid' => $tid]
-                        );
-                        $this->Player->clear();
-                        $this->Player->participant_id = $newPid;
-                        $this->Player->mundane_id     = $mid;
-                        $this->Player->tournament_id  = $tid;
-                        $this->Player->bracket_id     = $bid;
-                        $this->txSave($this->Player);
+                        $this->addTeamMember($tid, $bid, $newTeamId, $newPid, $mid);
                     }
                 }
                 $assigned[] = ['TeamNumber' => $num, 'TeamId' => $newTeamId, 'ParticipantId' => $newPid];
@@ -1674,10 +1565,7 @@ trait TournamentRoster
             }
             // Not locked: re-run ensureTeam (updates name + replaces registration roster).
             $res = $this->ensureTeam($tid, ['Name' => $name, 'Members' => $members, 'TeamNumber' => $num]);
-            // One-player-one-team violation: surface unchanged (returned, it rolls back).
-            // (Success is a bare array with no Status key; the error path is InvalidParameter()
-            // with Status=4, so a present, non-zero Status is the reliable error discriminator.)
-            if (isset($res['Status']) && (int)$res['Status'] !== 0) {
+            if ((int)$res['Status'] !== 0) {
                 return $res;
             }
             // Propagate name + roster to setup-bracket entrant team rows for this number.
@@ -1692,13 +1580,7 @@ trait TournamentRoster
                     $targets[] = [(int)$setupRows->team_id, (int)$setupRows->participant_id, (int)$setupRows->bracket_id];
                 }
             }
-            $srcMids = [];
-            foreach ($members as $m) {
-                $mid = (int)($m['MundaneId'] ?? 0);
-                if (valid_id($mid)) {
-                    $srcMids[] = $mid;
-                }
-            }
+            $srcMids = self::memberIds($members);
             foreach ($targets as $tg) {
                 list($teamId, $pid, $bid) = $tg;
                 $this->q("UPDATE " . DB_PREFIX . "participant SET alias = :n WHERE participant_id = :p", [':n' => $name, ':p' => $pid]);
@@ -1706,13 +1588,7 @@ trait TournamentRoster
                 $this->q("DELETE FROM " . DB_PREFIX . "participant_team_members WHERE team_id = $teamId");
                 $this->q("DELETE FROM " . DB_PREFIX . "participant_mundane WHERE participant_id = $pid");
                 foreach ($srcMids as $mid) {
-                    $this->q("INSERT IGNORE INTO " . DB_PREFIX . "participant_team_members (team_id, mundane_id, tournament_id) VALUES (:t,:m,:tid)", [':t' => $teamId, ':m' => $mid, ':tid' => $tid]);
-                    $this->Player->clear();
-                    $this->Player->participant_id = $pid;
-                    $this->Player->mundane_id = $mid;
-                    $this->Player->tournament_id = $tid;
-                    $this->Player->bracket_id = $bid;
-                    $this->txSave($this->Player);
+                    $this->addTeamMember($tid, $bid, $teamId, $pid, $mid);
                 }
             }
             return Success(['TeamNumber' => $num, 'RosterLocked' => false]);
@@ -1772,7 +1648,7 @@ trait TournamentRoster
      */
     public function RegisterParticipant($request)
     {
-        // Legend status: refuse new participation by a Legend (upstream 2eaa0a702).
+        // Legend status: refuse new participation by a Legend.
         $legendRefusal = $this->refuseLegendEntrants($request);
         if ($legendRefusal !== null) {
             return $legendRefusal;

@@ -7,9 +7,10 @@
  * tournament: a "Summary & Standings" tab followed by one tab per bracket,
  * formatted by the bracket's method.
  *
- * Reuses existing library methods (no new SQL):
- *   Ork3::$Lib->report->TournamentReport(['TournamentId'=>..])      -> tournament header
+ * Reuses existing library methods:
  *   Ork3::$Lib->tournament->GetBrackets(['TournamentId'=>..])       -> brackets
+ *   Ork3::$Lib->tournament->GetParticipants(['TournamentId'=>..])   -> fighters and teams of every bracket
+ *   Ork3::$Lib->tournament->GetRegistrants(['TournamentId'=>..])    -> registered roster
  *   Ork3::$Lib->tournament->GetStandings(['BracketId'=>..])         -> ranked standings (routes to points/ironman)
  *   Ork3::$Lib->tournament->GetMatches(['BracketId'=>..])           -> match records
  *   Ork3::$Lib->tournamentreport->GetBracketPlacements(['BracketId'=>..]) -> podium 1/2/3
@@ -160,7 +161,7 @@ class TournamentExport extends Ork3
         $rows[] = [['v' => (string)($t['Name'] ?? 'Tournament'), 's' => SimpleXlsx::S_TITLE]];
         $rows[] = [['v' => 'PLAYTEST RESULTS: the Tournament module is in open playtesting. Verify before relying on or sharing.', 's' => SimpleXlsx::S_LABEL]];
 
-        $date = $this->fmtDate($t['DateTime'] ?? ($t['Date'] ?? ''));
+        $date = $this->fmtDate($t['DateTime']);
         if ($date !== '') {
             $rows[] = [['v' => 'Date', 's' => SimpleXlsx::S_LABEL], $date];
         }
@@ -331,7 +332,7 @@ class TournamentExport extends Ork3
                 $mids[] = $row['MundaneId'];
             }
         }
-        $live = $this->liveLadderLevels($mids);
+        $live = Ork3::$Lib->tournament->LadderLevels($mids);
 
         // Sort: active(0) < withdrawn(1) < disqualified(2), then by name.
         $rank = ['active' => 0, '' => 0, 'withdrawn' => 1, 'disqualified' => 2];
@@ -433,61 +434,6 @@ class TournamentExport extends Ork3
     }
 
     /**
-     * Live ladder levels (0–12 warrior / 0–11 griffon) per mundane_id, computed
-     * from current ork_awards. Mirrors Tournament::fetchAwardsForMundanes mapping:
-     *   Warrior: 27=Order rank, 12=Warlord(→11), 20=Sword Knight(→12)
-     *   Griffin: 33=Order rank, 11=Master Griffin(→11)
-     * @return array [mundane_id => ['warrior'=>int, 'griffon'=>int]]
-     */
-    private function liveLadderLevels(array $mundaneIds)
-    {
-        $ids = array_values(array_unique(array_filter(array_map('intval', $mundaneIds), fn ($x) => $x > 0)));
-        $out = [];
-        if (empty($ids)) {
-            return $out;
-        }
-        $idList = implode(',', $ids);
-        $r = $this->db->query(
-            "SELECT mundane_id, award_id, IFNULL(MAX(`rank`), 0) AS rnk, COUNT(*) AS cnt
-             FROM " . DB_PREFIX . "awards
-             WHERE mundane_id IN ($idList)
-               AND award_id IN (11, 12, 20, 27, 33)
-               AND revoked = 0
-             GROUP BY mundane_id, award_id"
-        );
-        // Accumulate per mundane: warrior rank + warlord/knight flags, griffon rank + master flag.
-        $acc = [];
-        if ($r && $r->size() > 0) {
-            while ($r->next()) {
-                $mid = (int)$r->mundane_id;
-                $aid = (int)$r->award_id;
-                $rnk = (int)$r->rnk;
-                $cnt = (int)$r->cnt;
-                if (!isset($acc[$mid])) {
-                    $acc[$mid] = ['wr' => 0, 'warlord' => false, 'knight' => false, 'gr' => 0, 'master' => false];
-                }
-                if ($aid === 27) {
-                    $acc[$mid]['wr'] = $rnk;
-                } elseif ($aid === 12) {
-                    $acc[$mid]['warlord'] = $cnt > 0;
-                } elseif ($aid === 20) {
-                    $acc[$mid]['knight'] = $cnt > 0;
-                } elseif ($aid === 33) {
-                    $acc[$mid]['gr'] = $rnk;
-                } elseif ($aid === 11) {
-                    $acc[$mid]['master'] = $cnt > 0;
-                }
-            }
-        }
-        foreach ($acc as $mid => $a) {
-            $w = $a['knight'] ? 12 : ($a['warlord'] ? 11 : min(10, $a['wr']));
-            $g = $a['master'] ? 11 : min(10, $a['gr']);
-            $out[$mid] = ['warrior' => $w, 'griffon' => $g];
-        }
-        return $out;
-    }
-
-    /**
      * Render a 0–12 ladder level as a cell. 0–10 are emitted as real NUMBER cells
      * (so Excel doesn't flag "number stored as text"); 11 => "M" (Master/Warlord)
      * and 12 => "K" (Knight of the Sword, warrior ladder only) are text. Griffon
@@ -529,25 +475,22 @@ class TournamentExport extends Ork3
         }
 
         if ($method === 'points') {
-            $info = $this->buildPointsRows($rows, $bundle, $isTeam);
+            $info = $this->buildPointsRows($rows, $bundle);
         } elseif ($method === 'ironman') {
-            $info = $this->buildIronmanRows($rows, $bundle, $isTeam);
+            $info = $this->buildIronmanRows($rows, $bundle);
         } elseif ($method === 'single' || $method === 'double') {
-            $info = $this->buildEliminationRows($rows, $bundle, $isTeam);
+            $info = $this->buildEliminationRows($rows, $bundle);
         } else { // round-robin, swiss, and any unknown method
-            $info = $this->buildStandingsRows($rows, $bundle, $isTeam, $method);
+            $info = $this->buildStandingsRows($rows, $bundle);
             if ($method === 'round-robin' || $method === 'swiss') {
                 $this->buildResultGrids($rows, $bundle);
             }
         }
 
-        $opts = ['colWidths' => self::$WIDTHS];
-        if ($info && !empty($info['headerRow'])) {
-            $opts['freezeRow'] = $info['headerRow'];
-            if (!empty($info['autoFilter'])) {
-                $opts['autoFilterRef'] = 'A' . $info['headerRow'] . ':'
-                    . SimpleXlsx::colName($info['cols']) . $info['lastRow'];
-            }
+        $opts = ['colWidths' => self::$WIDTHS, 'freezeRow' => $info['headerRow']];
+        if ($info['autoFilter']) {
+            $opts['autoFilterRef'] = 'A' . $info['headerRow'] . ':'
+                . SimpleXlsx::colName($info['cols']) . $info['lastRow'];
         }
         $xlsx->addSheet($this->bracketLabel($bk), $rows, $opts);
     }
@@ -556,10 +499,8 @@ class TournamentExport extends Ork3
      * Generic ranked standings table. Appends to $rows by reference.
      * @return array ['headerRow'=>int, 'lastRow'=>int, 'cols'=>int, 'autoFilter'=>bool]
      */
-    private function buildStandingsRows(&$rows, $bundle, $isTeam, $method)
+    private function buildStandingsRows(&$rows, $bundle)
     {
-        $includeByes = ($method === 'round-robin' || $method === 'swiss' || $method === '');
-        $stats = $includeByes ? ['W', 'L', 'T', 'Byes', 'Points'] : ['W', 'L', 'T', 'Points'];
         // The values that order level fighters, in the order GetStandings applies them.
         // Head-to-head and tiebreaker fights show only when they came into play.
         $tiebreaks = [];
@@ -572,25 +513,23 @@ class TournamentExport extends Ork3
                 $tiebreaks[$key] = $label;
             }
         }
-        if ($method === 'swiss') {
+        if ($bundle['Method'] === 'swiss') {
             $rows[] = [['v' => 'Level points are split by Buchholz (opponents\' points), Sonneborn-Berger, head-to-head, then fought wins. A bye counts as a win and adds nothing to Buchholz or Sonneborn-Berger.', 's' => SimpleXlsx::S_DEFAULT]];
         }
         if (isset($tiebreaks['TiebreakPoints'])) {
             $rows[] = [['v' => 'Tiebreaker fights are not counted in W, L or Points; they only order fighters still level.', 's' => SimpleXlsx::S_DEFAULT]];
         }
         $statusColumn = $this->hasInactive($bundle);
-        $header = $this->competitorHeader($bundle, array_merge($stats, array_values($tiebreaks), $statusColumn ? ['Status'] : []));
+        $header = $this->competitorHeader($bundle, array_merge(['W', 'L', 'T', 'Byes', 'Points'], array_values($tiebreaks), $statusColumn ? ['Status'] : []));
 
         $headerRow = count($rows) + 1;
         $rows[] = $this->styleHeader($header);
         foreach ($bundle['Standings'] as $s) {
-            $row = $this->competitorCells($s, $isTeam);
+            $row = $this->competitorCells($bundle, $s);
             $row[] = (int)($s['Wins'] ?? 0);
             $row[] = (int)($s['Losses'] ?? 0);
             $row[] = (int)($s['Ties'] ?? 0);
-            if ($includeByes) {
-                $row[] = (int)($s['Byes'] ?? 0);
-            }
+            $row[] = (int)($s['Byes'] ?? 0);
             $row[] = (int)($s['Points'] ?? 0);
             foreach (array_keys($tiebreaks) as $key) {
                 $row[] = isset($s[$key]) ? ['v' => (float)$s[$key], 't' => 'n'] : '';
@@ -604,7 +543,7 @@ class TournamentExport extends Ork3
     }
 
     /** Points / Judge's Score: Place, Competitor, [Members], R1..Rn, Total. */
-    private function buildPointsRows(&$rows, $bundle, $isTeam)
+    private function buildPointsRows(&$rows, $bundle)
     {
         $st = $bundle['Standings'];
         $nr = 0;
@@ -613,7 +552,7 @@ class TournamentExport extends Ork3
         }
 
         $header = [$bundle['Final'] ? 'Place' : 'Current Place', 'Competitor'];
-        if ($isTeam) {
+        if ($bundle['IsTeam']) {
             $header[] = 'Members';
         }
         for ($i = 1; $i <= $nr; $i++) {
@@ -629,7 +568,7 @@ class TournamentExport extends Ork3
         $rows[] = $this->styleHeader($header);
         foreach ($st as $s) {
             $row = [$this->rankCell($s), (string)($s['Alias'] ?? '')];
-            if ($isTeam) {
+            if ($bundle['IsTeam']) {
                 $row[] = $this->teamMembers($s);
             }
             $scores = $s['RoundScores'] ?? [];
@@ -647,7 +586,7 @@ class TournamentExport extends Ork3
     }
 
     /** Ironman: Rank, Competitor, Park, [Members], Wins, Max Streak, Current Streak, Points. */
-    private function buildIronmanRows(&$rows, $bundle, $isTeam)
+    private function buildIronmanRows(&$rows, $bundle)
     {
         $statusColumn = $this->hasInactive($bundle);
         $header = $this->competitorHeader($bundle, array_merge(['Wins', 'Max Streak', 'Current Streak', 'Points'], $statusColumn ? ['Status'] : []));
@@ -655,10 +594,10 @@ class TournamentExport extends Ork3
         $headerRow = count($rows) + 1;
         $rows[] = $this->styleHeader($header);
         foreach ($bundle['Standings'] as $s) {
-            $row = $this->competitorCells($s, $isTeam);
+            $row = $this->competitorCells($bundle, $s);
             $row[] = (int)($s['Wins'] ?? 0);
-            $row[] = (int)($s['MaxStreak'] ?? ($s['ImMaxStreak'] ?? 0));
-            $row[] = (int)($s['CurrentStreak'] ?? ($s['ImCurStreak'] ?? 0));
+            $row[] = (int)$s['MaxStreak'];
+            $row[] = (int)$s['CurrentStreak'];
             $row[] = (int)($s['Points'] ?? 0);
             if ($statusColumn) {
                 $row[] = $this->statusLabel($s);
@@ -669,7 +608,7 @@ class TournamentExport extends Ork3
     }
 
     /** Single/Double elimination: podium block, final standings, then bracket results. */
-    private function buildEliminationRows(&$rows, $bundle, $isTeam)
+    private function buildEliminationRows(&$rows, $bundle)
     {
         $pods = $bundle['Final'] ? $this->podium($bundle['Placements']) : [];
         if ($pods) {
@@ -691,7 +630,7 @@ class TournamentExport extends Ork3
         $headerRow = count($rows) + 1;
         $rows[] = $this->styleHeader($header);
         foreach ($bundle['Standings'] as $s) {
-            $row = $this->competitorCells($s, $isTeam);
+            $row = $this->competitorCells($bundle, $s);
             $row[] = (int)($s['Wins'] ?? 0);
             $row[] = (int)($s['Losses'] ?? 0);
             $row[] = (int)($s['Byes'] ?? 0);
@@ -883,10 +822,10 @@ class TournamentExport extends Ork3
     }
 
     /** Leading cells of a ranked-table row, matching competitorHeader(): rank, alias, park, [members]. */
-    private function competitorCells($s, $isTeam)
+    private function competitorCells($bundle, $s)
     {
         $row = [$this->rankCell($s), (string)($s['Alias'] ?? ''), (string)($s['ParkName'] ?? '')];
-        if ($isTeam) {
+        if ($bundle['IsTeam']) {
             $row[] = $this->teamMembers($s);
         }
         return $row;
@@ -1013,22 +952,17 @@ class TournamentExport extends Ork3
      */
     private function teamMembers($s)
     {
-        $m = $s['Members'] ?? [];
-        if (!is_array($m) || !$m) {
+        if (empty($s['Members'])) {
             return '';
         }
         $names = [];
-        foreach ($m as $mem) {
-            if (is_array($mem)) {
-                $persona = trim((string)($mem['Persona'] ?? ''));
-                if ($persona === '') {
-                    continue;
-                }
-                $abbr = $this->abbrFor((int)($mem['MundaneId'] ?? 0));
-                $names[] = ($abbr !== '') ? ($persona . ' (' . $abbr . ')') : $persona;
-            } else {
-                $names[] = (string)$mem;
+        foreach ($s['Members'] as $mem) {
+            $persona = trim((string)($mem['Persona'] ?? ''));
+            if ($persona === '') {
+                continue;
             }
+            $abbr = $this->abbrFor((int)($mem['MundaneId'] ?? 0));
+            $names[] = ($abbr !== '') ? ($persona . ' (' . $abbr . ')') : $persona;
         }
         return implode(', ', array_filter($names));
     }

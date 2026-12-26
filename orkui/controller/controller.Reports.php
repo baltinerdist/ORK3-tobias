@@ -186,7 +186,7 @@ class Controller_Reports extends Controller
 
     // Resolve the Kingdom/Park scope + date window shared by the full report and its
     // lazy per-tab section loads. Enforces the same admin-only rule for an unscoped
-    // report and returns [type, id, scope-array, dateFrom, dateTo, isAllTime].
+    // report and returns [type, id, scope-array, isAllTime].
     private function _tournament_report_scope()
     {
         $type = '';
@@ -225,13 +225,13 @@ class Controller_Reports extends Controller
             'DateFrom'  => $dateFrom,
             'DateTo'    => $dateTo,
         ];
-        return [$type, $id, $scope, $dateFrom, $dateTo, $isAllTime];
+        return [$type, $id, $scope, $isAllTime];
     }
 
     public function tournaments($params = null)
     {
         $this->data['page_title'] = "Tournament Report";
-        [$type, $id, $scope, $dateFrom, $dateTo, $isAllTime] = $this->_tournament_report_scope();
+        [$type, $id, $scope, $isAllTime] = $this->_tournament_report_scope();
         if ($type === 'Kingdom') {
             $this->data['page_title'] = "Kingdom Tournament Report";
         } elseif ($type === 'Park') {
@@ -258,8 +258,8 @@ class Controller_Reports extends Controller
         $this->data['ScopeName'] = $scopeName;
         $this->data['ScopeIcon'] = $scopeIcon;
         $this->data['ScopeLink'] = $scopeLink;
-        $this->data['DateFrom']  = $dateFrom;
-        $this->data['DateTo']    = $dateTo;
+        $this->data['DateFrom']  = $scope['DateFrom'];
+        $this->data['DateTo']    = $scope['DateTo'];
         $this->data['IsAllTime'] = $isAllTime;
         // Only the Overview tab renders on first paint. The Tournaments / Fighters /
         // Awards / Parks / Team-Champions bodies load lazily via tournament_section()
@@ -275,13 +275,10 @@ class Controller_Reports extends Controller
     // the exact TournamentReport methods + partial as the full page so output is identical.
     public function tournament_section($params = null)
     {
-        [$type, $id, $scope, $dateFrom, $dateTo, $isAllTime] = $this->_tournament_report_scope();
+        [$type, , $scope] = $this->_tournament_report_scope();
         $section = isset($this->request->Section) ? preg_replace('/[^a-z]/', '', strtolower($this->request->Section)) : '';
 
         $this->data['ScopeType'] = strtolower($type);
-        $this->data['ScopeId']   = $id;
-        $this->data['DateFrom']  = $dateFrom;
-        $this->data['DateTo']    = $dateTo;
 
         switch ($section) {
             case 'overview':
@@ -294,14 +291,10 @@ class Controller_Reports extends Controller
                 $this->data['Leaderboard'] = $this->Reports->tournament_fighter_leaderboard($scope);
                 break;
             case 'awards':
-                // Reuse the leaderboard rather than letting the candidates method recompute it.
-                $board = $this->Reports->tournament_fighter_leaderboard($scope);
-                $this->data['AwardCandidates'] = $this->Reports->tournament_award_candidates($scope, $board);
+                $this->data['AwardCandidates'] = $this->Reports->tournament_award_candidates($scope);
                 break;
             case 'parks':
-                $this->data['ParkComparison'] = $type === 'Kingdom'
-                    ? $this->Reports->tournament_park_comparison(['KingdomId' => $id, 'DateFrom' => $dateFrom, 'DateTo' => $dateTo])
-                    : ['Parks' => []];
+                $this->data['ParkComparison'] = $this->Reports->tournament_park_comparison($scope);
                 break;
             case 'teams':
                 $this->data['TeamChampions'] = $this->Reports->team_champions($scope)['Detail'] ?? [];
@@ -313,10 +306,8 @@ class Controller_Reports extends Controller
 
         $this->data['Section'] = $section;
         $partial = DIR_TEMPLATE . $this->settings->theme . '/Reports_tournaments_section.tpl';
-        ob_start();
         extract($this->data);
         include $partial;
-        echo ob_get_clean();
         exit;
     }
 

@@ -24,12 +24,12 @@ trait TournamentIronman
         // The ring as the scorer saw it: the number of its latest fight (0 = no fight yet).
         // Optional for older clients. A different latest fight means another scorer recorded
         // this ring meanwhile, so this tap is refused as stale instead of saved twice.
-        $seenFight     = (isset($request['LastFightNum']) && $request['LastFightNum'] !== '' && $request['LastFightNum'] !== null)
-            ? max(0, (int)$request['LastFightNum']) : null;
+        $seenFight     = self::optionalInt($request, 'LastFightNum');
+        $seenFight     = $seenFight === null ? null : max(0, $seenFight);
         // The same, by the latest fight's match id (0 = none): unlike a fight number it never
         // repeats, so a tap from a screen that missed an undo + re-record is still caught.
-        $seenFightId   = (isset($request['LastFightId']) && $request['LastFightId'] !== '' && $request['LastFightId'] !== null)
-            ? max(0, (int)$request['LastFightId']) : null;
+        $seenFightId   = self::optionalInt($request, 'LastFightId');
+        $seenFightId   = $seenFightId === null ? null : max(0, $seenFightId);
 
         if (!valid_id($winner_id)) {
             return InvalidParameter('WinnerId required');
@@ -40,39 +40,26 @@ trait TournamentIronman
         // on other rings queue on the tournament lock for a few milliseconds, so fight numbers
         // and the denormalized wins/streaks stay consistent and a lost save is reported (and
         // retried) instead of vanishing. Participant rows are updated in ascending id order.
-        $seq = 0;
-        $fight_num = 0;
-        $win_total = 0;
-        $win_streak = 0;
-        $dethroned = 0;
-        $prev_king = 0;
-        $fight_id = 0;
-        $out = $this->tnTransaction($tournament_id, function () use ($request, $bracket_id, $tournament_id, $winner_id, $ring_number, $seenFight, $seenFightId, $action_id, &$seq, &$fight_num, &$fight_id, &$win_total, &$win_streak, &$dethroned, &$prev_king) {
-            // Recording is only open while the bracket runs: never on a finished bracket (the
-            // organizer reopens it first), and setup needs two fighters to fight.
+        return $this->tnTransaction($tournament_id, function () use ($request, $bracket_id, $tournament_id, $winner_id, $ring_number, $seenFight, $seenFightId, $action_id) {
             // A retried request (same ActionId, e.g. after a client timeout when the server had
             // in fact saved) returns the fight already recorded instead of a second win.
-            if ($action_id !== null) {
-                $dup = $this->q("SELECT payload FROM " . DB_PREFIX . "tournament_event WHERE tournament_id = $tournament_id AND action_id = :aid AND type = 'ironman_win'", [':aid' => $action_id]);
-                if ($dup && $dup->next()) {
-                    $pl = json_decode((string)$dup->payload, true) ?: [];
-                    $fight_num = (int)($pl['fight_num'] ?? 0);
-                    $fight_id  = (int)($pl['match_id'] ?? 0);
-                    // Saved, but since taken back with Undo last fight (on any device)?
-                    $ex = $fight_id > 0
-                        ? $this->q("SELECT match_id FROM " . DB_PREFIX . "match WHERE match_id = $fight_id AND bracket_id = $bracket_id")
-                        : $this->q("SELECT match_id FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND `order` = $fight_num
-								AND ring_number = " . (int)($pl['ring'] ?? $ring_number) . " AND participant_1_id = " . (int)($pl['winner_id'] ?? $winner_id));
-                    if (!($ex && $ex->next())) {
-                        $st = $this->staleMatch('Fight #' . $fight_num . ' was saved, then undone (Undo last fight, perhaps on another device). Nothing was recorded again: check ring '
-                            . (int)($pl['ring'] ?? $ring_number) . ', and record the fight again if it stands.');
-                        $st['RingFightNum'] = $fight_num;
-                        $st['Undone'] = true;
-                        return $st;
-                    }
-                    $seq = -1;
-                    return Success(true);
+            $pl = $this->loggedAction($tournament_id, $action_id, 'ironman_win');
+            if ($pl !== null) {
+                $fight_num = (int)($pl['fight_num'] ?? 0);
+                $fight_id  = (int)($pl['match_id'] ?? 0);
+                // Saved, but since taken back with Undo last fight (on any device)?
+                $ex = $fight_id > 0
+                    ? $this->q("SELECT match_id FROM " . DB_PREFIX . "match WHERE match_id = $fight_id AND bracket_id = $bracket_id")
+                    : $this->q("SELECT match_id FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND `order` = $fight_num
+							AND ring_number = " . (int)($pl['ring'] ?? $ring_number) . " AND participant_1_id = " . (int)($pl['winner_id'] ?? $winner_id));
+                if (!($ex && $ex->next())) {
+                    $st = $this->staleMatch('Fight #' . $fight_num . ' was saved, then undone (Undo last fight, perhaps on another device). Nothing was recorded again: check ring '
+                        . (int)($pl['ring'] ?? $ring_number) . ', and record the fight again if it stands.');
+                    $st['RingFightNum'] = $fight_num;
+                    $st['Undone'] = true;
+                    return $st;
                 }
+                return Success(['FightNum' => $fight_num, 'FightId' => $fight_id, 'WinnerId' => $winner_id, 'RingNumber' => $ring_number, 'Duplicate' => 1, 'Seq' => 0]);
             }
             // Everything below is read under the tournament lock: a finalize, a withdrawal or a
             // clock change may have landed since the scorer tapped.
@@ -95,6 +82,8 @@ trait TournamentIronman
             if (!in_array((string)$vp->status, ['active', ''], true)) {
                 return InvalidParameter('This fighter is ' . (string)$vp->status . ' and cannot record wins. Set them back to Active first.');
             }
+            // Recording is only open while the bracket runs: never on a finished bracket (the
+            // organizer reopens it first), and setup needs two fighters to fight.
             if (in_array($bstatus, ['complete', 'finalized'], true)) {
                 return InvalidParameter('This bracket is finalized. Reopen it to record more fights.');
             }
@@ -102,11 +91,9 @@ trait TournamentIronman
             if (($clock['state'] ?? '') === 'paused') {
                 return InvalidParameter('The timer is paused. Resume it to record fights.');
             }
-            if (($clock['state'] ?? '') === 'running' && !empty($clock['since'])) {
-                $ran = (int)($clock['elapsed'] ?? 0) + time() - (int)$clock['since'];
-                if ($ran > (int)($clock['duration'] ?? 0) + self::IRONMAN_TIME_UP_GRACE) {
-                    return InvalidParameter('Time is up, so this fight was not recorded. An organizer can add time to keep fighting.');
-                }
+            if (($clock['state'] ?? '') === 'running' && !empty($clock['since'])
+                && self::ironmanElapsed($clock, time()) > (int)($clock['duration'] ?? 0) + self::IRONMAN_TIME_UP_GRACE) {
+                return InvalidParameter('Time is up, so this fight was not recorded. An organizer can add time to keep fighting.');
             }
             $pc = $this->q("SELECT COUNT(*) AS n FROM " . DB_PREFIX . "participant WHERE bracket_id = $bracket_id AND status IN ('active','')");
             if (!($pc && $pc->next() && (int)$pc->n >= 2)) {
@@ -138,8 +125,7 @@ trait TournamentIronman
                     return InvalidParameter('This fighter is holding ring ' . $kRing . '. Record their fights there.');
                 }
             }
-            $cnt_r     = $this->q("SELECT COALESCE(MAX(`order`),0)+1 AS next_ord FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id");
-            $fight_num = ($cnt_r && $cnt_r->next()) ? (int)$cnt_r->next_ord : 1;
+            $fight_num = $this->nextMatchOrder($bracket_id);
 
             // Previous king of this ring = its holder (ironmanReplay: the last winner there,
             // unless they left it). A different winner now dethrones them, ending that
@@ -192,27 +178,37 @@ trait TournamentIronman
                 'match_id'  => $fight_id,
             ], $request);
 
-            return Success(true);
+            return Success([
+                'FightNum'     => $fight_num,
+                'FightId'      => $fight_id,
+                'WinnerId'     => $winner_id,
+                'WinnerWins'   => $win_total,
+                'WinnerStreak' => $win_streak,
+                'DethronedId'  => $dethroned,
+                'KingChanged'  => ($prev_king !== $winner_id) ? 1 : 0,
+                'RingNumber'   => $ring_number,
+                'Seq'          => $seq,
+            ]);
         });
-        if ((int)($out['Status'] ?? 1) !== 0) {
-            return $out;
-        }
-        if ($seq === -1) {
-            // Same ActionId seen before: that fight is already saved; nothing new was written.
-            return Success(['FightNum' => $fight_num, 'FightId' => $fight_id, 'WinnerId' => $winner_id, 'RingNumber' => $ring_number, 'Duplicate' => 1, 'Seq' => 0]);
-        }
+    }
 
-        return Success([
-            'FightNum'     => $fight_num,
-            'FightId'      => $fight_id,
-            'WinnerId'     => $winner_id,
-            'WinnerWins'   => $win_total,
-            'WinnerStreak' => $win_streak,
-            'DethronedId'  => $dethroned,
-            'KingChanged'  => ($prev_king !== $winner_id) ? 1 : 0,
-            'RingNumber'   => $ring_number,
-            'Seq'          => $seq,
-        ]);
+    /** An optional whole number from a request: null when absent or empty. */
+    private static function optionalInt(array $request, string $key): ?int
+    {
+        return isset($request[$key]) && $request[$key] !== '' ? (int)$request[$key] : null;
+    }
+
+    /**
+     * The logged event payload of a request already carried out (same ActionId and event type),
+     * or null when there is none. An unreadable payload gives [], which still means "done".
+     */
+    private function loggedAction(int $tournament_id, ?string $action_id, string $type): ?array
+    {
+        if ($action_id === null) {
+            return null;
+        }
+        $r = $this->q("SELECT payload FROM " . DB_PREFIX . "tournament_event WHERE tournament_id = $tournament_id AND action_id = :aid AND type = :type", [':aid' => $action_id, ':type' => $type]);
+        return ($r && $r->next()) ? (json_decode((string)$r->payload, true) ?: []) : null;
     }
 
     /**
@@ -434,6 +430,19 @@ trait TournamentIronman
         return $out;
     }
 
+    /** Seconds an ironman clock has run by $now (not capped at its duration). */
+    private static function ironmanElapsed(array $st, int $now): int
+    {
+        $running = ($st['state'] ?? '') === 'running' && !empty($st['since']);
+        return (int)($st['elapsed'] ?? 0) + ($running ? max(0, $now - (int)$st['since']) : 0);
+    }
+
+    /** The clock of an ironman that was not started: its whole time limit is left. */
+    private static function ironmanIdleClock(int $minutes): array
+    {
+        return ['state' => 'idle', 'duration' => $minutes * 60, 'elapsed' => 0, 'since' => null];
+    }
+
     /**
      * An ironman's time limit was edited (inside UpdateBracket's transaction). An idle clock
      * simply shows the new limit. Otherwise: no limit before or after = the clock goes back
@@ -449,12 +458,9 @@ trait TournamentIronman
             return null;
         }
         if ($oldMin <= 0 || $newMin <= 0) {
-            $new = ['state' => 'idle', 'duration' => $newMin * 60, 'elapsed' => 0, 'since' => null];
+            $new = self::ironmanIdleClock($newMin);
         } else {
-            $el = (int)($st['elapsed'] ?? 0);
-            if ($st['state'] === 'running' && !empty($st['since'])) {
-                $el += max(0, time() - (int)$st['since']);
-            }
+            $el = self::ironmanElapsed($st, time());
             $added = max(0, (int)($st['duration'] ?? 0) - $oldMin * 60);
             $dur = $newMin * 60 + $added;
             if ($dur <= $el) {
@@ -484,14 +490,10 @@ trait TournamentIronman
     private function ironmanTimerView(?array $st, int $durationMinutes): array
     {
         $now = time();
-        $st = $st ?? ['state' => 'idle', 'duration' => $durationMinutes * 60, 'elapsed' => 0, 'since' => null];
+        $st = $st ?? self::ironmanIdleClock($durationMinutes);
         // An idle clock always shows the bracket's current time limit (it may have been edited).
         $dur = ($st['state'] === 'idle') ? $durationMinutes * 60 : (int)($st['duration'] ?? $durationMinutes * 60);
-        $el  = (int)($st['elapsed'] ?? 0);
-        if (($st['state'] ?? '') === 'running' && !empty($st['since'])) {
-            $el += max(0, $now - (int)$st['since']);
-        }
-        $el = min($el, $dur);
+        $el  = min(self::ironmanElapsed($st, $now), $dur);
         return [
             'State'            => (string)$st['state'],
             'DurationSeconds'  => $dur,
@@ -532,11 +534,8 @@ trait TournamentIronman
             return $refusal;
         }
         $seconds   = (int)($request['Seconds'] ?? 60);
-        $seq = 0;
-        $view = null;
-        $finalized = false;
 
-        $out = $this->tnTransaction($tournament_id, function () use ($request, $op, $bracket_id, $tournament_id, $seconds, &$seq, &$view, &$finalized) {
+        return $this->tnTransaction($tournament_id, function () use ($request, $op, $bracket_id, $tournament_id, $seconds) {
             $b = $this->q("SELECT method, status, duration_minutes FROM " . DB_PREFIX . "bracket WHERE bracket_id = $bracket_id");
             if (!$b || !$b->next()) {
                 return InvalidParameter('Bracket not found');
@@ -546,22 +545,17 @@ trait TournamentIronman
             }
             $bstatus = (string)$b->status;
             $durMin  = (int)$b->duration_minutes;
-            $st = $this->ironmanTimerStates($tournament_id, [$bracket_id])[$bracket_id]
-                ?? ['state' => 'idle', 'duration' => $durMin * 60, 'elapsed' => 0, 'since' => null];
+            $st = $this->ironmanTimerStates($tournament_id, [$bracket_id])[$bracket_id] ?? self::ironmanIdleClock($durMin);
             if ($st['state'] === 'idle') {
                 $st['duration'] = $durMin * 60;
             }
             $now = time();
-            $runNow = function (array $s) use ($now): int {
-                $e = (int)$s['elapsed'] + (($s['state'] === 'running' && !empty($s['since'])) ? max(0, $now - (int)$s['since']) : 0);
-                return min($e, (int)$s['duration']);
-            };
+            $ranFor = min(self::ironmanElapsed($st, $now), (int)$st['duration']);
             $finished = in_array($bstatus, ['complete', 'finalized'], true);
             if ($finished) {
                 if ($op === 'expire' || $op === 'end') {
-                    $view = $this->ironmanTimerView($st, $durMin);
-                    $finalized = true;
-                    return Success(true); // already over (another device got there first)
+                    // Already over (another device got there first).
+                    return Success(['Timer' => $this->ironmanTimerView($st, $durMin), 'Finalized' => true, 'Seq' => 0]);
                 }
                 return InvalidParameter('This bracket is finalized. Reopen it to run the clock again.');
             }
@@ -590,7 +584,7 @@ trait TournamentIronman
                     } elseif ($st['state'] !== 'running') {
                         return InvalidParameter('The clock is not running.');
                     } else {
-                        $new = ['state' => 'paused', 'duration' => (int)$st['duration'], 'elapsed' => $runNow($st), 'since' => null];
+                        $new = ['state' => 'paused', 'duration' => (int)$st['duration'], 'elapsed' => $ranFor, 'since' => null];
                     }
                     break;
                 case 'resume':
@@ -616,41 +610,37 @@ trait TournamentIronman
                     }
                     break;
                 case 'reset':
-                    $new = ['state' => 'idle', 'duration' => $durMin * 60, 'elapsed' => 0, 'since' => null];
+                    $new = self::ironmanIdleClock($durMin);
                     break;
                 case 'expire':
                     if ($st['state'] === 'paused') {
                         return InvalidParameter('The clock is paused, so time has not run out.');
                     }
-                    if ($st['state'] !== 'running' || $runNow($st) < (int)$st['duration'] - 2) {
+                    if ($st['state'] !== 'running' || $ranFor < (int)$st['duration'] - 2) {
                         return InvalidParameter('Time is not up yet.');
                     }
                     $new = ['state' => 'ended', 'duration' => (int)$st['duration'], 'elapsed' => (int)$st['duration'], 'since' => null];
                     break;
                 case 'end':
-                    $new = ['state' => 'ended', 'duration' => (int)$st['duration'], 'elapsed' => $runNow($st), 'since' => null];
+                    $new = ['state' => 'ended', 'duration' => (int)$st['duration'], 'elapsed' => $ranFor, 'since' => null];
                     break;
             }
             $view = $this->ironmanTimerView($new, $durMin);
             if (!$changed) {
-                return Success(true);
+                return Success(['Timer' => $view, 'Finalized' => false, 'Seq' => 0]);
             }
             $seq = $this->tnEmitEvent($tournament_id, $bracket_id, 'ironman_timer', $new + ['op' => $op], $request);
-            if ($op === 'expire' || $op === 'end') {
+            $finalized = $op === 'expire' || $op === 'end';
+            if ($finalized) {
                 $this->q("UPDATE " . DB_PREFIX . "bracket SET status = 'finalized' WHERE bracket_id = $bracket_id");
                 $seq = $this->tnEmitEvent($tournament_id, $bracket_id, 'bracket_finalized', [
                     'bracket_id' => $bracket_id,
                     'waived'     => false,
                     'timer'      => $op,
                 ], $request, 'final');
-                $finalized = true;
             }
-            return Success(true);
+            return Success(['Timer' => $view, 'Finalized' => $finalized, 'Seq' => $seq]);
         });
-        if ((int)($out['Status'] ?? 1) !== 0) {
-            return $out;
-        }
-        return Success(['Timer' => $view, 'Finalized' => $finalized, 'Seq' => $seq]);
     }
 
     /**
@@ -669,18 +659,12 @@ trait TournamentIronman
             return $refusal;
         }
         $ring          = max(1, (int)($request['RingNumber'] ?? 1));
-        $seen          = (isset($request['FightNum']) && $request['FightNum'] !== '') ? (int)$request['FightNum'] : null;
+        $seen          = self::optionalInt($request, 'FightNum');
         $action_id = $this->requestActionId($request);
-        $seq = 0;
-        $res = [];
-        $out = $this->tnTransaction($tournament_id, function () use ($request, $bracket_id, $tournament_id, $ring, $seen, $action_id, &$seq, &$res) {
-            if ($action_id !== null) {
-                $dup = $this->q("SELECT payload FROM " . DB_PREFIX . "tournament_event WHERE tournament_id = $tournament_id AND action_id = :aid AND type = 'ironman_undo'", [':aid' => $action_id]);
-                if ($dup && $dup->next()) {
-                    $pl = json_decode((string)$dup->payload, true) ?: [];
-                    $res = ['FightNum' => (int)($pl['fight_num'] ?? 0), 'RingNumber' => $ring, 'WinnerId' => (int)($pl['winner_id'] ?? 0), 'KingId' => (int)($pl['king_id'] ?? 0), 'Duplicate' => 1];
-                    return Success(true);
-                }
+        return $this->tnTransaction($tournament_id, function () use ($request, $bracket_id, $tournament_id, $ring, $seen, $action_id) {
+            $pl = $this->loggedAction($tournament_id, $action_id, 'ironman_undo');
+            if ($pl !== null) {
+                return Success(['FightNum' => (int)($pl['fight_num'] ?? 0), 'RingNumber' => $ring, 'WinnerId' => (int)($pl['winner_id'] ?? 0), 'KingId' => (int)($pl['king_id'] ?? 0), 'Duplicate' => 1, 'Seq' => 0]);
             }
             $b = $this->q("SELECT method, status FROM " . DB_PREFIX . "bracket WHERE bracket_id = $bracket_id");
             if (!$b || !$b->next() || (string)$b->method !== 'ironman') {
@@ -716,13 +700,8 @@ trait TournamentIronman
                 'winner_id' => $winner,
                 'king_id'   => $king,
             ], $request);
-            $res = ['FightNum' => $fightNum, 'RingNumber' => $ring, 'WinnerId' => $winner, 'KingId' => $king];
-            return Success(true);
+            return Success(['FightNum' => $fightNum, 'RingNumber' => $ring, 'WinnerId' => $winner, 'KingId' => $king, 'Seq' => $seq]);
         });
-        if ((int)($out['Status'] ?? 1) !== 0) {
-            return $out;
-        }
-        return Success($res + ['Seq' => $seq]);
     }
 
     /** True when the change log holds an undo of this fight number on this ring. */
@@ -758,8 +737,7 @@ trait TournamentIronman
         }
         $match_id      = (int)($request['MatchId'] ?? 0);
         $new_winner    = (int)($request['WinnerId'] ?? 0);
-        $seen          = (isset($request['SeenWinnerId']) && $request['SeenWinnerId'] !== '' && $request['SeenWinnerId'] !== null)
-            ? (int)$request['SeenWinnerId'] : null;
+        $seen          = self::optionalInt($request, 'SeenWinnerId');
         if (!valid_id($match_id)) {
             return InvalidParameter('MatchId required');
         }
@@ -767,23 +745,16 @@ trait TournamentIronman
             return InvalidParameter('Pick the fighter who won.');
         }
         $action_id = $this->requestActionId($request);
-        $seq = 0;
-        $res = [];
-        $out = $this->tnTransaction($tournament_id, function () use ($request, $bracket_id, $tournament_id, $match_id, $new_winner, $seen, $action_id, &$seq, &$res) {
-            if ($action_id !== null) {
-                $dup = $this->q("SELECT payload FROM " . DB_PREFIX . "tournament_event WHERE tournament_id = $tournament_id AND action_id = :aid AND type = 'ironman_correct'", [':aid' => $action_id]);
-                if ($dup && $dup->next()) {
-                    $pl = json_decode((string)$dup->payload, true) ?: [];
-                    // A retry only while the change it made still stands: if the fight was
-                    // changed again since, this is a new change (the id was reused).
-                    $cw = $this->q("SELECT participant_1_id FROM " . DB_PREFIX . "match WHERE match_id = " . (int)($pl['match_id'] ?? 0) . " AND bracket_id = $bracket_id");
-                    $stillStands = ($cw && $cw->next() && (int)$cw->participant_1_id === (int)($pl['winner_id'] ?? -1));
-                    if ($stillStands && (int)($pl['match_id'] ?? 0) === $match_id && (int)($pl['winner_id'] ?? 0) === $new_winner) {
-                        $res = ['MatchId' => (int)($pl['match_id'] ?? 0), 'FightNum' => (int)($pl['fight_num'] ?? 0), 'RingNumber' => (int)($pl['ring'] ?? 0),
-                            'WinnerId' => (int)($pl['winner_id'] ?? 0), 'OldWinnerId' => (int)($pl['old_winner_id'] ?? 0), 'Duplicate' => 1];
-                        return Success(true);
-                    }
-                    $action_id = null; // the event log keeps one row per id
+        return $this->tnTransaction($tournament_id, function () use ($request, $bracket_id, $tournament_id, $match_id, $new_winner, $seen, $action_id) {
+            $pl = $this->loggedAction($tournament_id, $action_id, 'ironman_correct');
+            if ($pl !== null) {
+                // A retry only while the change it made still stands: if the fight was
+                // changed again since, this is a new change (the id was reused).
+                $cw = $this->q("SELECT participant_1_id FROM " . DB_PREFIX . "match WHERE match_id = " . (int)($pl['match_id'] ?? 0) . " AND bracket_id = $bracket_id");
+                $stillStands = ($cw && $cw->next() && (int)$cw->participant_1_id === (int)($pl['winner_id'] ?? -1));
+                if ($stillStands && (int)($pl['match_id'] ?? 0) === $match_id && (int)($pl['winner_id'] ?? 0) === $new_winner) {
+                    return Success(['MatchId' => (int)($pl['match_id'] ?? 0), 'FightNum' => (int)($pl['fight_num'] ?? 0), 'RingNumber' => (int)($pl['ring'] ?? 0),
+                        'WinnerId' => (int)($pl['winner_id'] ?? 0), 'OldWinnerId' => (int)($pl['old_winner_id'] ?? 0), 'Duplicate' => 1, 'Seq' => 0]);
                 }
             }
             $b = $this->q("SELECT method, status FROM " . DB_PREFIX . "bracket WHERE bracket_id = $bracket_id");
@@ -834,12 +805,7 @@ trait TournamentIronman
                 'winner_id'     => $new_winner,
                 'old_winner_id' => $old,
             ], $request);
-            $res = ['MatchId' => $match_id, 'FightNum' => $order, 'RingNumber' => $ring, 'WinnerId' => $new_winner, 'OldWinnerId' => $old];
-            return Success(true);
+            return Success(['MatchId' => $match_id, 'FightNum' => $order, 'RingNumber' => $ring, 'WinnerId' => $new_winner, 'OldWinnerId' => $old, 'Seq' => $seq]);
         });
-        if ((int)($out['Status'] ?? 1) !== 0) {
-            return $out;
-        }
-        return Success($res + ['Seq' => $seq]);
     }
 }

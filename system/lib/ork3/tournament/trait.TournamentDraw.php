@@ -161,20 +161,7 @@ trait TournamentDraw
             if ($taken && $taken->next()) {
                 return InvalidParameter(null, 'Seed ' . $seed . ' was just filled.');
             }
-            if (valid_id($mid)) {
-                $dup = $this->q(
-                    "SELECT participant_id FROM " . DB_PREFIX . "participant_mundane WHERE bracket_id = :bid AND mundane_id = :m LIMIT 1",
-                    [':bid' => $bid, ':m' => $mid]
-                );
-            } else {
-                $dup = $this->q(
-                    "SELECT p.participant_id FROM " . DB_PREFIX . "participant p
-					 LEFT JOIN " . DB_PREFIX . "participant_mundane pm ON pm.participant_id = p.participant_id
-					 WHERE p.bracket_id = :bid AND pm.mundane_id IS NULL AND p.alias = :a LIMIT 1",
-                    [':bid' => $bid, ':a' => $alias]
-                );
-            }
-            if ($dup && $dup->next()) {
+            if ($this->bracketEntrantClash($tid, $bid, $mid, $alias, []) !== '') {
                 return InvalidParameter(null, $alias . ' is already in this bracket.');
             }
 
@@ -211,13 +198,8 @@ trait TournamentDraw
      */
     public function StartQuickBracket($request)
     {
-        if (!$this->check_auth($request)) {
-            return NoAuthorization();
-        }
-        $tid = (int)($request['TournamentId'] ?? 0);
-        $bid = (int)($request['BracketId'] ?? 0);
-        if (!$this->bracketBelongsTo($bid, $tid)) {
-            return InvalidParameter(null, 'Bracket does not belong to this tournament.');
+        if ($refusal = $this->refuseBracket($request, $tid, $bid)) {
+            return $refusal;
         }
         $rows = [];
         $r = $this->q(
@@ -246,17 +228,14 @@ trait TournamentDraw
         if ((string)$br->method === 'double' && count($rows) < 3) {
             return InvalidParameter('Double elimination requires at least 3 participants');
         }
-        $order = self::quick_seed_order($rows);
-        if (count($order) > 0) {
-            $ro = $this->ReorderSeeds([
-                'Token'        => $request['Token'] ?? '',
-                'TournamentId' => $tid,
-                'BracketId'    => $bid,
-                'Order'        => $order,
-            ]);
-            if ($ro['Status'] != 0) {
-                return $ro;
-            }
+        $ro = $this->ReorderSeeds([
+            'Token'        => $request['Token'] ?? '',
+            'TournamentId' => $tid,
+            'BracketId'    => $bid,
+            'Order'        => self::quick_seed_order($rows),
+        ]);
+        if ($ro['Status'] != 0) {
+            return $ro;
         }
         return $this->GenerateMatches([
             'Token'        => $request['Token'] ?? '',
@@ -455,9 +434,9 @@ trait TournamentDraw
         if (!in_array($this->Bracket->status, ['setup', '', null])) {
             return InvalidParameter('Cannot regenerate matches for an active bracket');
         }
-        $genMethod = (string)$this->Bracket->method;
-        $genRings  = max(1, (int)$this->Bracket->rings);
-        $genTeam   = ($this->Bracket->participants === 'team');
+        $method = (string)$this->Bracket->method;
+        $rings  = max(1, (int)$this->Bracket->rings);
+        $isTeam = ($this->Bracket->participants === 'team');
 
         $pr = $this->GetParticipants(['BracketId' => $bracket_id, 'TournamentId' => $tournament_id]);
         if ($pr['Status'] != 0) {
@@ -466,9 +445,9 @@ trait TournamentDraw
         // A fighter withdrawn or disqualified before the draw (a no-show) is left out of a
         // drawn format, so nobody is paired against an empty seat that can never be recorded.
         // They stay on the roster: set them Active and Clear + Generate to draw them in.
-        [$participants, $notDrawn] = self::split_draw_field($genMethod, $pr['Detail']);
+        [$participants, $notDrawn] = self::split_draw_field($method, $pr['Detail']);
         $leftOut = count($notDrawn);
-        $refusal = self::drawRefusal($genMethod, $genTeam, $participants, $notDrawn);
+        $refusal = self::drawRefusal($method, $isTeam, $participants, $notDrawn);
         if ($refusal !== '') {
             return InvalidParameter($refusal);
         }
@@ -477,9 +456,11 @@ trait TournamentDraw
         $seeding = $this->Bracket->seeding;
         $randomDraw = false; // Swiss round 1: seeded draws pair top half v bottom half
         $seedLate = false;   // hand-ordered draw: late entrants get the next seed numbers
-        if ($seeding === 'manual' || $seeding === 'glicko2-manual') {
+        if (in_array($seeding, ['manual', 'glicko2-manual'], true)
+            || ($seeding === 'random-manual' && $this->seedsWereReordered($bracket_id))) {
             // Seeded entrants in seed order; a late entrant (seed 0) is drawn after them,
-            // in the order they were added.
+            // in the order they were added. Random + Manual Adjust does the same once a
+            // reeve has dragged the roster into an order; until then it is shuffled below.
             $seedLate = true;
             usort($participants, function ($a, $b) {
                 $sa = (int)$a['Seed'];
@@ -502,19 +483,8 @@ trait TournamentDraw
             // rating = top seed. Glicko-2 ratings are stored per org unit (ork_glicko2 is
             // keyed by park/kingdom/unit/team, NOT per player), so individuals are seeded by
             // their park's Performance Score as the best available proxy. Any participant
-            // without a rating falls back to a DETERMINISTIC seed order — never a shuffle —
-            // so this mode can no longer silently randomize.
+            // without a rating falls back to a deterministic seed order, never a shuffle.
             $this->seedByPerformanceScore($participants);
-        } elseif ($seeding === 'random-manual' && $this->seedsWereReordered($bracket_id)) {
-            // Random + Manual Adjust: once a reeve has dragged the roster into an order
-            // (ReorderSeeds saves it to participant.seed and logs 'seeds_reordered'),
-            // that order is the draw. Never adjusted: shuffle, as plain random does.
-            $seedLate = true;
-            usort($participants, function ($a, $b) {
-                $sa = (int)$a['Seed'];
-                $sb = (int)$b['Seed'];
-                return (($sa <= 0) <=> ($sb <= 0)) ?: ($sa <=> $sb) ?: ((int)$a['ParticipantId'] <=> (int)$b['ParticipantId']);
-            });
         } else {
             // random, random-manual with no saved order, and any unknown mode: randomize
             shuffle($participants);
@@ -530,57 +500,9 @@ trait TournamentDraw
         $this->q("UPDATE " . DB_PREFIX . "participant SET eliminated = 0 WHERE bracket_id = $bracket_id");
         $this->q("UPDATE " . DB_PREFIX . "bracket SET tiebreaker_declined = 0 WHERE bracket_id = $bracket_id");
 
-        // #96: Re-freeze each individual entrant's warrior/griffon snapshot from current
-        // awards at the moment seeding locks, using the same source as the rest of the
-        // module (fetchAwardsForMundanes + warriorLevelFromAwards/griffonLevelFromAwards),
-        // so standings/reports read an authoritative lock-time value rather than a stale
-        // registration-time one. Teams keep their assign-time summed snapshot. This runs
-        // after the in-memory seeding sort above, so it never alters seed order.
-        if (!$genTeam) {
-            $genMids = [];
-            foreach ($participants as $gp) {
-                $gmid = (int)($gp['MundaneId'] ?? 0);
-                if ($gmid > 0) {
-                    $genMids[$gmid] = true;
-                }
-            }
-            if (!empty($genMids)) {
-                $genAwards = $this->fetchAwardsForMundanes(array_keys($genMids));
-                // Collect the frozen snapshot per participant, then flush it as a single
-                // CASE-based bulk UPDATE (chunked) rather than one round trip per entrant —
-                // a large field otherwise costs 128-256 sequential UPDATEs inside this tx.
-                $snap = [];
-                foreach ($participants as $gp) {
-                    $gmid = (int)($gp['MundaneId'] ?? 0);
-                    $gpid = (int)($gp['ParticipantId'] ?? 0);
-                    if ($gmid <= 0 || $gpid <= 0) {
-                        continue;
-                    }
-                    $snap[$gpid] = [
-                        'wl' => isset($genAwards[$gmid]) ? (int)$this->warriorLevelFromAwards($genAwards[$gmid]) : 0,
-                        'gl' => isset($genAwards[$gmid]) ? (int)$this->griffonLevelFromAwards($genAwards[$gmid]) : 0,
-                    ];
-                }
-                // participant_id keys and level values are all (int)-cast above, so inlining
-                // them here is injection-safe (mysql_real_escape_string is a no-op shim).
-                foreach (array_chunk($snap, 200, true) as $chunk) {
-                    $wlCase = '';
-                    $glCase = '';
-                    $ids    = [];
-                    foreach ($chunk as $pid => $lv) {
-                        $pid     = (int)$pid;
-                        $wlCase .= " WHEN $pid THEN " . (int)$lv['wl'];
-                        $glCase .= " WHEN $pid THEN " . (int)$lv['gl'];
-                        $ids[]   = $pid;
-                    }
-                    $this->q(
-                        "UPDATE " . DB_PREFIX . "participant
-							 SET warrior_level = CASE participant_id$wlCase ELSE warrior_level END,
-							     griffon_level = CASE participant_id$glCase ELSE griffon_level END
-							 WHERE participant_id IN (" . implode(',', $ids) . ")"
-                    );
-                }
-            }
+        // Teams keep the summed snapshot taken when they were assigned.
+        if (!$isTeam) {
+            $this->refreezeLevels($participants);
         }
 
         // A late entrant in a hand-ordered draw (seed 0) is drawn after the seeded
@@ -597,10 +519,7 @@ trait TournamentDraw
             }
         }
 
-        // Dispatch on method (bracket format: single, double, swiss, round-robin, ironman)
-        $method = $genMethod;
-        $rings  = $genRings;
-
+        // Ironman and points write no matches up front: their fights and scores are recorded live.
         if ($method === 'single') {
             $this->generate_single_elim($bracket_id, $tournament_id, $participants);
         } elseif ($method === 'double') {
@@ -609,11 +528,7 @@ trait TournamentDraw
             $this->generate_swiss($bracket_id, $tournament_id, $participants, $rings, $randomDraw);
         } elseif ($method === 'round-robin') {
             $this->generate_round_robin($bracket_id, $tournament_id, $participants);
-        } elseif ($method === 'ironman') {
-            $this->generate_ironman($bracket_id, $tournament_id, $participants, $rings);
-        } elseif ($method === 'points') {
-            $this->generate_points($bracket_id, $tournament_id, $participants);
-        } else {
+        } elseif (!in_array($method, ['ironman', 'points'], true)) {
             // unknown: single elim as fallback
             $this->generate_single_elim($bracket_id, $tournament_id, $participants);
         }
@@ -640,6 +555,33 @@ trait TournamentDraw
             'left_out'   => $leftOut,
         ], $request);
         return Success($bracket_id);
+    }
+
+    /**
+     * Set each individual entrant's warrior/griffon snapshot from their current awards, so
+     * standings and reports read the levels held when the draw was made.
+     */
+    private function refreezeLevels(array $participants): void
+    {
+        $midByPid = array_filter(array_column($participants, 'MundaneId', 'ParticipantId'));
+        $awards   = $this->fetchAwardsForMundanes($midByPid);
+        // One UPDATE per 200 entrants instead of one each: a large field would otherwise cost
+        // hundreds of round trips inside the transaction. Every inlined value is an int.
+        foreach (array_chunk($midByPid, 200, true) as $chunk) {
+            $wlCase = '';
+            $glCase = '';
+            foreach ($chunk as $pid => $mid) {
+                $levels  = $awards[$mid] ?? [];
+                $wlCase .= " WHEN $pid THEN " . $this->warriorLevelFromAwards($levels);
+                $glCase .= " WHEN $pid THEN " . $this->griffonLevelFromAwards($levels);
+            }
+            $this->q(
+                "UPDATE " . DB_PREFIX . "participant
+					 SET warrior_level = CASE participant_id$wlCase ELSE warrior_level END,
+					     griffon_level = CASE participant_id$glCase ELSE griffon_level END
+					 WHERE participant_id IN (" . implode(',', array_keys($chunk)) . ")"
+            );
+        }
     }
 
     public function ClearBracketMatches($request)
@@ -1056,46 +998,38 @@ trait TournamentDraw
         });
     }
 
-    /**
-     * Single-elimination bracket generator.
-     * Pads participant list to next power-of-2 with byes (0).
-     * Seeds 1 vs N, 2 vs N-1, ... pairing style.
-     */
+    /** Single-elimination bracket generator: the winners bracket is the whole draw. */
     private function generate_single_elim($bracket_id, $tournament_id, $participants)
     {
-        $n     = count($participants);
-        $slots = $this->next_power_of_two($n);
+        $this->insert_matches_batch($this->winnersBracketRows($bracket_id, $tournament_id, $participants));
+    }
 
-        // Pad with byes (byes land on the lowest seeds, opposite the top seeds).
-        $pids = array_map(fn ($p) => (int)$p['ParticipantId'], $participants);
-        while (count($pids) < $slots) {
-            $pids[] = 0;
-        }
+    /**
+     * The winners bracket of an elimination draw, as rows for insert_matches_batch with match
+     * order from 1. The field is padded to the next power of 2 with byes (0), and seeds are
+     * paired so that the top two cannot meet before the final (see bracket_seed_order).
+     */
+    private function winnersBracketRows(int $bracket_id, int $tournament_id, array $participants): array
+    {
+        $slots = $this->next_power_of_two(count($participants));
 
-        // Round 1 via the standard recursive bracket-seed ordering so that adjacent
-        // match-pairs converge correctly (seeds 1 and 2 cannot meet before the final).
-        $round1_pairs = $this->build_round1_pairs($pids, $slots);
-
-        $total_rounds = (int)round(log($slots, 2));
+        // Byes land on the lowest seeds, opposite the top seeds.
+        $pids  = array_pad(array_map(fn ($p) => (int)$p['ParticipantId'], $participants), $slots, 0);
         $order = 1;
-        $rows = [];
-        for ($m = 0; $m < count($round1_pairs); $m++) {
-            $rows[] = [$bracket_id, $tournament_id, 1, $m + 1, $order++,
-                $round1_pairs[$m][0], $round1_pairs[$m][1], 'winners'];
+        $rows  = [];
+        foreach ($this->build_round1_pairs($pids, $slots) as $i => [$p1, $p2]) {
+            $rows[] = [$bracket_id, $tournament_id, 1, $i + 1, $order++, $p1, $p2, 'winners'];
         }
 
         // Placeholder matches for rounds 2+
-        $matches_in_round = $slots / 2;
-        for ($round = 2; $round <= $total_rounds; $round++) {
-            $matches_in_round = $matches_in_round / 2;
-            for ($m = 1; $m <= $matches_in_round; $m++) {
+        $round = 2;
+        for ($matches = intdiv($slots, 4); $matches >= 1; $matches = intdiv($matches, 2)) {
+            for ($m = 1; $m <= $matches; $m++) {
                 $rows[] = [$bracket_id, $tournament_id, $round, $m, $order++, 0, 0, 'winners'];
             }
+            $round++;
         }
-        $this->insert_matches_batch($rows);
-
-        // Auto-resolve first-round byes so a non-power-of-two field advances and completes.
-        $this->autoResolveElimByes($bracket_id, $tournament_id);
+        return $rows;
     }
 
     /**
@@ -1106,35 +1040,11 @@ trait TournamentDraw
      */
     private function generate_double_elim($bracket_id, $tournament_id, $participants)
     {
-        $n     = count($participants);
-        $slots = $this->next_power_of_two($n);
-        $pids  = array_map(fn ($p) => (int)$p['ParticipantId'], $participants);
-        while (count($pids) < $slots) {
-            $pids[] = 0;
-        }
-
-        // Winners bracket round 1 via the standard recursive bracket-seed ordering so
-        // adjacent match-pairs converge correctly (seeds 1 and 2 cannot meet early).
-        $round1_pairs = $this->build_round1_pairs($pids, $slots);
-
-        $wr_rounds  = (int)round(log($slots, 2));
-        $order = 1;
-        $wr1_count = count($round1_pairs);
-        $rows = [];
-
-        for ($m = 0; $m < $wr1_count; $m++) {
-            $rows[] = [$bracket_id, $tournament_id, 1, $m + 1, $order++,
-                $round1_pairs[$m][0], $round1_pairs[$m][1], 'winners'];
-        }
-
-        // Winners bracket rounds 2+
-        $mpr = $wr1_count;
-        for ($round = 2; $round <= $wr_rounds; $round++) {
-            $mpr = $mpr / 2;
-            for ($m = 1; $m <= $mpr; $m++) {
-                $rows[] = [$bracket_id, $tournament_id, $round, $m, $order++, 0, 0, 'winners'];
-            }
-        }
+        $rows      = $this->winnersBracketRows($bracket_id, $tournament_id, $participants);
+        $order     = count($rows) + 1;
+        $slots     = $this->next_power_of_two(count($participants));
+        $wr_rounds = (int)round(log($slots, 2));
+        $wr1_count = intdiv($slots, 2);
 
         // Losers bracket:
         // LBR1:  wr1_count/2 matches  — WR1 losers play each other (cross-seeded)
@@ -1153,15 +1063,12 @@ trait TournamentDraw
         // Grand final
         $rows[] = [$bracket_id, $tournament_id, 1, 1, $order, 0, 0, 'grand-final'];
         $this->insert_matches_batch($rows);
-
-        // Auto-resolve first-round byes so a non-power-of-two field advances and completes.
-        // (Byes route no loser into the losers bracket, so this only advances the present seed.)
-        $this->autoResolveElimByes($bracket_id, $tournament_id);
     }
 
     /**
      * Swiss-system bracket generator.
-     * Round 1: random pairings. Subsequent rounds: pair by score proximity.
+     * Round 1: random pairings, or top half against bottom half for a seeded draw.
+     * Subsequent rounds: pair by score proximity.
      * Number of rounds = $rings (or ceil(log2(N)) if rings = 1).
      */
     private function generate_swiss($bracket_id, $tournament_id, $participants, $rounds, bool $randomDraw = true)
@@ -1174,7 +1081,6 @@ trait TournamentDraw
 
         $order = 1;
         $rows = [];
-        $has_bye_match = false;
         if ($randomDraw) {
             // Round 1, random seeding: the caller shuffled the field; pair it in that order.
             if ($bye) {
@@ -1192,24 +1098,17 @@ trait TournamentDraw
             }
             if ($bye) {
                 $pairs[] = [$byePid, 0];
-                $pids[] = $byePid;
-                $pids[] = 0;
             }
         }
         $match_num = 1;
-        foreach ($pairs as $pair) {
-            $p1 = $pair[0] ?? 0;
-            $p2 = $pair[1] ?? 0;
+        foreach ($pairs as [$p1, $p2]) {
             $rows[] = [$bracket_id, $tournament_id, 1, $match_num++, $order++, $p1, $p2, 'winners'];
-            if ($p1 > 0 && $p2 === 0) {
-                $has_bye_match = true;
-            }
         }
 
         // Rounds 2+ are placeholder matches (pairings computed dynamically on result entry)
+        $per_round = count($pairs);
         for ($round = 2; $round <= $rounds; $round++) {
             $match_num = 1;
-            $per_round = (int)floor(($bye ? count($pids) : $n) / 2);
             for ($m = 0; $m < $per_round; $m++) {
                 $rows[] = [$bracket_id, $tournament_id, $round, $match_num++, $order++, 0, 0, 'winners'];
             }
@@ -1218,9 +1117,8 @@ trait TournamentDraw
 
         // Auto-complete round-1 bye matches so they count in standings from round 1.
         // Round-1 byes are the only matches with participant_1_id > 0 AND participant_2_id = 0
-        // (rounds 2+ are all 0-vs-0 placeholders), so this set-based update targets exactly
-        // the rows the former per-row GetLastInsertId UPDATE did.
-        if ($has_bye_match) {
+        // (rounds 2+ are all 0-vs-0 placeholders).
+        if ($bye) {
             $bid = (int)$bracket_id;
             $this->q(
                 "UPDATE " . DB_PREFIX . "match SET result = '1-wins'
@@ -1270,29 +1168,6 @@ trait TournamentDraw
         $this->insert_matches_batch($rows);
     }
 
-    /**
-     * Ironman / King of the Hill generator.
-     * No pre-generated matches — the bracket activates immediately and fights are
-     * recorded live one by one via RecordIronmanWin().
-     */
-    private function generate_ironman($bracket_id, $tournament_id, $participants, $rings)
-    {
-        // Ironman fights are recorded live via RecordIronmanWin — no pre-generated matches.
-    }
-
-    /**
-     * Points bracket: no matches are written. The scoring grid is built from
-     * ork_point_score rows keyed (bracket_id, participant_id, round). The bracket
-     * just needs to exist with status=active so the grid renders. The caller
-     * (GenerateMatches) flips status to 'active' after this returns.
-     */
-    private function generate_points($bracket_id, $tournament_id, $participants)
-    {
-        // Intentionally empty. ork_match stays empty for Points brackets.
-    }
-
-    // Ironman bracket advancement is driven by the front-end (per-fight POST via RecordIronmanWin).
-
     private function next_power_of_two($n)
     {
         $p = 1;
@@ -1307,7 +1182,7 @@ trait TournamentDraw
      * Returns the 1-indexed seed positions laid out so that adjacent match-pairs
      * converge correctly — i.e. the top two seeds cannot meet before the final and
      * byes (padded onto the lowest seeds) fall opposite the highest seeds. For 8
-     * slots this yields [1,8,5,4,3,6,7,2] ... (seedOrder), consumed two-at-a-time as
+     * slots this yields [1,8,4,5,2,7,3,6], consumed two-at-a-time as
      * round-1 match pairings.
      */
     private function bracket_seed_order($slots)
@@ -1341,41 +1216,6 @@ trait TournamentDraw
             $pairs[] = [$pids[$a] ?? 0, $pids[$b] ?? 0];
         }
         return $pairs;
-    }
-
-    /**
-     * autoResolveElimByes($bracket_id, $tournament_id)
-     * Auto-resolves every first-round elimination bye (a winners-round-1 match with
-     * exactly one real participant and a 0/bye on the other side): records the win for
-     * the present participant and runs the shared advancement engine so the byed seed
-     * moves into round 2. Mirrors the Swiss bye auto-win so non-power-of-two single/
-     * double-elim fields can complete. Standard bracket seeding guarantees byes never
-     * meet each other in round 1, so a single round-1 pass is sufficient (every later
-     * slot is fed by a match that produces a real winner). Runs inside the generation
-     * transaction managed by GenerateMatches.
-     */
-    private function autoResolveElimByes($bracket_id, $tournament_id)
-    {
-        $r = $this->q("SELECT match_id, participant_1_id, participant_2_id
-			FROM " . DB_PREFIX . "match
-			WHERE bracket_id = $bracket_id AND bracket_side = 'winners' AND round = 1
-			  AND (result IS NULL OR result = '')
-			  AND ((participant_1_id > 0 AND participant_2_id = 0)
-			    OR (participant_1_id = 0 AND participant_2_id > 0))");
-        $byes = [];
-        if ($r && $r->size() > 0) {
-            while ($r->next()) {
-                $byes[] = [(int)$r->match_id, (int)$r->participant_1_id, (int)$r->participant_2_id];
-            }
-        }
-        foreach ($byes as [$mid, $p1]) {
-            $res = ($p1 > 0) ? '1-wins' : '2-wins';
-            $this->q("UPDATE " . DB_PREFIX . "match SET result = '$res', auto_resolved = 1
-				WHERE match_id = $mid AND (result IS NULL OR result = '')");
-            // loser_id is 0 for a bye, so applyAdvancement only advances the present seed
-            // (no losers-bracket routing, no elimination).
-            $this->applyAdvancement($bracket_id, $tournament_id, $mid);
-        }
     }
 
     /**
@@ -1502,8 +1342,7 @@ trait TournamentDraw
             $above = array_values(array_filter($fits, fn ($x) => $x > $topX));
             $alt = array_merge($below ? [end($below)] : [], $above ? [$above[0]] : []);
             $canBreak = in_array($srcMethod, ['round-robin', 'swiss'], true);
-            $who = count($names) > 1 ? implode(', ', array_slice($names, 0, -1)) . ' and ' . end($names) : implode('', $names);
-            $res = InvalidParameter($who . ' are tied for place ' . $cutRank . ', so Top ' . $topX . ' would cut through the tie. '
+            $res = InvalidParameter(self::joinWords($names) . ' are tied for place ' . $cutRank . ', so Top ' . $topX . ' would cut through the tie. '
                 . ($canBreak ? 'Run a tiebreaker for place ' . $cutRank . ($alt ? ', or take Top ' . implode(' or Top ', $alt) . ' instead.' : '.')
                     : ($alt ? 'Take Top ' . implode(' or Top ', $alt) . ' instead.' : 'Choose a different Top X.')));
             $res['CutTie'] = ['Rank' => $cutRank, 'Names' => $names, 'CanBreak' => $canBreak, 'TopX' => $alt];
@@ -1514,13 +1353,8 @@ trait TournamentDraw
             return InvalidParameter('Double elimination needs at least 3 players');
         }
         $leftNames = [];
-        if ($leftOut) {
-            $nr = $this->q("SELECT p.participant_id, COALESCE(NULLIF(p.alias,''), (SELECT mn.persona FROM " . DB_PREFIX . "participant_mundane pm
-					JOIN " . DB_PREFIX . "mundane mn ON mn.mundane_id = pm.mundane_id WHERE pm.participant_id = p.participant_id ORDER BY pm.mundane_id LIMIT 1)) AS nm
-				FROM " . DB_PREFIX . "participant p WHERE p.participant_id IN (" . implode(',', array_map('intval', array_keys($leftOut))) . ")");
-            while ($nr && $nr->next()) {
-                $leftNames[] = ['ParticipantId' => (int)$nr->participant_id, 'Name' => (string)$nr->nm, 'Reason' => $leftOut[(int)$nr->participant_id] ?? ''];
-            }
+        foreach ($leftOut as $pid => $reason) {
+            $leftNames[] = ['ParticipantId' => $pid, 'Name' => $this->participantName($pid), 'Reason' => $reason];
         }
 
         $seedingMap = ['standing' => 'manual', 'warrior' => 'warrior', 'glicko2' => 'glicko2', 'random' => 'random'];
@@ -1557,26 +1391,8 @@ trait TournamentDraw
                 if ($new_pid <= 0) {
                     return ProcessingError(null, self::TN_NOT_SAVED);
                 }
-                $this->q("INSERT INTO " . DB_PREFIX . "participant_mundane (participant_id, mundane_id, tournament_id, bracket_id)
-					SELECT $new_pid, mundane_id, tournament_id, $new_bid
-					FROM " . DB_PREFIX . "participant_mundane WHERE participant_id = $pid");
-                if ($srcTeam) {
-                    // The team and its roster come along, keeping its tournament team number
-                    // (unique per bracket: without it every team after the first collided).
-                    $tr = $this->q("SELECT team_id, name, team_number FROM " . DB_PREFIX . "participant_teams WHERE participant_id = $pid AND bracket_id = $src");
-                    $teams = [];
-                    while ($tr && $tr->next()) {
-                        $teams[] = [(int)$tr->team_id, (string)$tr->name, (int)$tr->team_number];
-                    }
-                    foreach ($teams as [$oldTeam, $tname, $tnum]) {
-                        $this->q("INSERT INTO " . DB_PREFIX . "participant_teams (tournament_id, bracket_id, participant_id, name, team_number) VALUES ($tid, $new_bid, $new_pid, :nm, $tnum)", [':nm' => $tname]);
-                        $newTeam = (int)$this->db->GetLastInsertId();
-                        if ($newTeam <= 0) {
-                            return ProcessingError(null, self::TN_NOT_SAVED);
-                        }
-                        $this->q("INSERT INTO " . DB_PREFIX . "participant_team_members (team_id, mundane_id, tournament_id)
-							SELECT $newTeam, mundane_id, tournament_id FROM " . DB_PREFIX . "participant_team_members WHERE team_id = $oldTeam");
-                    }
+                if (!$this->copyEntrantLinks($tid, $pid, $new_pid, $src, $new_bid)) {
+                    return ProcessingError(null, self::TN_NOT_SAVED);
                 }
             }
             // Generate the elimination matches (applies the seeding sort); joins this transaction.

@@ -181,13 +181,7 @@ trait TournamentResults
                     }
                 }
             }
-            $wr1 = max(1, $wr1);
-            $wrRounds = max(1, (int)round(log($wr1 * 2, 2)));
-            $L = [
-                'method' => $method, 'wr1' => $wr1, 'wr_rounds' => $wrRounds,
-                'lb_total' => ($method === 'double') ? ($wrRounds - 1) * 2 : 0,
-                'drop' => ($method === 'double') ? $this->bracketDropMap($bracket_id) : 1,
-            ];
+            $L = $this->elimLayoutFor($bracket_id, $method, $wr1);
         }
         $deps = function (int $id) use (&$rows, $L, $byKey): array {
             $m = $rows[$id];
@@ -240,7 +234,7 @@ trait TournamentResults
                     // An automatic Grand Final (a finalist withdrew) was never fought: it is undone
                     // with this reset, like any automatic result further on.
                     if ($g['BracketSide'] === 'grand-final' && (string)$g['Result'] !== '' && (int)$g['AutoResolved'] !== 1 && $involves($g, $ids)) {
-                        $gfName = (int)$g['Round'] > 1 ? 'Grand Final rematch' : 'Grand Final';
+                        $gfName = self::matchPlaceLabel('grand-final', (int)$g['Round']);
                         return ["The $gfName (" . $pairLabel($g) . ") with this fighter has a result. Reset the $gfName first.", []];
                     }
                 }
@@ -282,8 +276,7 @@ trait TournamentResults
                     $also['auto'] = 'undoes the automatic result after it';
                     continue;
                 }
-                $dWhere = $dm['BracketSide'] === 'losers' ? 'Second Chance round ' . (int)$dm['Round']
-                    : ($dm['BracketSide'] === 'grand-final' ? ((int)$dm['Round'] > 1 ? 'Grand Final rematch' : 'Grand Final') : 'round ' . (int)$dm['Round']);
+                $dWhere = self::matchPlaceLabel((string)$dm['BracketSide'], (int)$dm['Round']);
                 return ['A later match (' . $pairLabel($dm) . ', ' . $dWhere . ') already has a result. Reset that match first (latest first).', []];
             }
             return ['', $also];
@@ -380,9 +373,7 @@ trait TournamentResults
                                 $block = "Round $fought already has results. Reset the later rounds first (latest round first), then this match.";
                             } elseif ($later) {
                                 ksort($later);
-                                $lr = array_values($later);
-                                $last = array_pop($lr);
-                                $also['redraw'] = 'redraws the round ' . ($lr ? implode(', ', $lr) . ' and ' : '') . $last . ' pairings';
+                                $also['redraw'] = 'redraws the round ' . self::joinWords($later) . ' pairings';
                             }
                         }
                         if ($block === '' && $tbPending) {
@@ -397,6 +388,18 @@ trait TournamentResults
             ];
         }
         return $out;
+    }
+
+    /** Where a match sits, for messages: "Second Chance round 2", "Grand Final", "round 3". */
+    private static function matchPlaceLabel(string $side, int $round): string
+    {
+        if ($side === 'losers') {
+            return 'Second Chance round ' . $round;
+        }
+        if ($side === 'grand-final') {
+            return $round > 1 ? 'Grand Final rematch' : 'Grand Final';
+        }
+        return 'round ' . $round;
     }
 
     /**
@@ -486,8 +489,8 @@ trait TournamentResults
         $score         = substr(trim($request['Score']  ?? ''), 0, 64);
         // The two fighters the reeve was looking at (optional for older clients). A mismatch
         // means another device changed the match since this screen was drawn.
-        $seen1 = isset($request['Participant1Id']) && $request['Participant1Id'] !== '' ? (int)$request['Participant1Id'] : null;
-        $seen2 = isset($request['Participant2Id']) && $request['Participant2Id'] !== '' ? (int)$request['Participant2Id'] : null;
+        $seen1 = self::optionalInt($request, 'Participant1Id');
+        $seen2 = self::optionalInt($request, 'Participant2Id');
 
         if (!in_array($result, ['1-wins', '2-wins', 'tie', 'forfeit', 'disqualified', '1-forfeits', '2-forfeits', '1-is-disqualified', '2-is-disqualified'], true)) {
             return InvalidParameter('Invalid result value');
@@ -568,13 +571,13 @@ trait TournamentResults
                 // tiebreaker drawn with them in it, or any match the automatic pass missed):
                 // settle it now, as the status change would have, instead of a dead end.
                 if ($bracket_method === 'round-robin') {
-                    $this->resolveRoundRobinWithdrawals($bracket_id, $tournament_id);
+                    $this->resolveRoundRobinWithdrawals($bracket_id);
                 } elseif (in_array($bracket_method, ['single', 'double', 'swiss'], true)) {
                     if ($bracket_method === 'swiss' && count($outIds) === 2) {
                         $this->q("UPDATE " . DB_PREFIX . "match SET voided = 1 WHERE match_id = $match_id AND (result IS NULL OR result = '')");
                         $this->swissAdvance($bracket_id, $tournament_id, (int)$r->round);
                     }
-                    $wErr = $this->resolveEliminationWalkovers($bracket_id, $tournament_id);
+                    $wErr = $this->resolveWalkovers($bracket_id, $tournament_id);
                     if ($wErr !== null) {
                         return InvalidParameter($wErr);
                     }
@@ -612,7 +615,7 @@ trait TournamentResults
 
             // Elimination/Swiss: walkovers, byes and completion after the advancement.
             if (in_array($bracket_method, ['single', 'double', 'swiss'], true)) {
-                $wErr = $this->resolveEliminationWalkovers($bracket_id, $tournament_id);
+                $wErr = $this->resolveWalkovers($bracket_id, $tournament_id);
                 if ($wErr !== null) {
                     return InvalidParameter($wErr);
                 }
@@ -700,7 +703,13 @@ trait TournamentResults
     private function elimLayout(int $bracket_id, string $method): array
     {
         $r   = $this->q("SELECT COUNT(*) AS cnt FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND bracket_side = 'winners' AND round = 1");
-        $wr1 = max(1, ($r && $r->next()) ? (int)$r->cnt : 1);
+        return $this->elimLayoutFor($bracket_id, $method, ($r && $r->next()) ? (int)$r->cnt : 1);
+    }
+
+    /** elimLayout for a bracket whose winners round-1 matches ($wr1) are already counted. */
+    private function elimLayoutFor(int $bracket_id, string $method, int $wr1): array
+    {
+        $wr1 = max(1, $wr1);
         $wrRounds = max(1, (int)round(log($wr1 * 2, 2)));
         return [
             'method'    => $method,
@@ -767,8 +776,6 @@ trait TournamentResults
      */
     private function elimSlotStates(array $rows, array $L): array
     {
-        foreach ($rows as $row) {
-        }
         $feed = []; // "side|round|match" => [slot => feeder match id]
         foreach ($rows as $row) {
             if (!in_array($row['side'], ['winners', 'losers'], true)) {
@@ -872,8 +879,7 @@ trait TournamentResults
      */
     private function settleElimination(int $bracket_id, int $tournament_id): ?string
     {
-        $bm     = $this->q("SELECT method FROM " . DB_PREFIX . "bracket WHERE bracket_id = $bracket_id");
-        $method = ($bm && $bm->next()) ? (string)$bm->method : '';
+        $method = $this->bracketMethodOf($bracket_id);
         if ($method !== 'single' && $method !== 'double') {
             return null;
         }
@@ -976,7 +982,7 @@ trait TournamentResults
      * left alone: resetMatchInternal's downstream guard then refuses with its usual message.
      * settleElimination afterwards re-applies whatever still holds. Returns null or an error.
      */
-    private function undoAutoDependents(int $bracket_id, int $tournament_id, array $L, int $match_id, array $request = [], int $depth = 0): ?string
+    private function undoAutoDependents(int $bracket_id, int $tournament_id, array $L, int $match_id, array $request, int $depth = 0): ?string
     {
         if ($depth > 64) {
             return 'Cannot reset: the bracket is too deeply linked.';
@@ -1010,7 +1016,7 @@ trait TournamentResults
      * applyAdvancement($bracket_id, $tournament_id, $match_id)
      * Runs winner advancement, loser routing/elimination, bracket completion, and
      * Swiss next-round population for a match that ALREADY has a result recorded.
-     * Shared by PostMatchResult and resolveEliminationWalkovers so the bracket engine
+     * Shared by PostMatchResult and resolveWalkovers so the bracket engine
      * lives in one place. Returns null on success, or an error-message string on a
      * double-elimination routing failure (caller should ROLLBACK and surface it).
      * Assumes it runs inside a transaction managed by the caller.
@@ -1031,8 +1037,7 @@ trait TournamentResults
 
         [$winner_id, $loser_id] = $this->resolveWinnerLoser($result, $p1_id, $p2_id);
 
-        $bm     = $this->q("SELECT method FROM " . DB_PREFIX . "bracket WHERE bracket_id = $bracket_id");
-        $method = ($bm && $bm->next()) ? (string)$bm->method : '';
+        $method = $this->bracketMethodOf((int)$bracket_id);
         $isElim = ($method === 'single' || $method === 'double');
         $layout = $isElim ? $this->elimLayout((int)$bracket_id, $method) : null;
 
@@ -1079,9 +1084,7 @@ trait TournamentResults
             $exists = $this->q("SELECT match_id FROM " . DB_PREFIX . "match
 				WHERE bracket_id = $bracket_id AND bracket_side = 'grand-final' AND round = 2 LIMIT 1");
             if (!$exists || !$exists->next()) {
-                $maxOrd = $this->q("SELECT MAX(`order`) AS m FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id");
-                $next_order = ($maxOrd && $maxOrd->next() && $maxOrd->m !== null) ? (int)$maxOrd->m + 1 : 1;
-                $this->insert_match($bracket_id, $tournament_id, 2, 1, $next_order, $p1_id, $p2_id, 'grand-final');
+                $this->insert_match($bracket_id, $tournament_id, 2, 1, $this->nextMatchOrder((int)$bracket_id), $p1_id, $p2_id, 'grand-final');
             }
             // WB champ is still alive for GF2 — undo any prior/premature elimination.
             $this->q("UPDATE " . DB_PREFIX . "participant SET eliminated = 0 WHERE participant_id = $p1_id");
@@ -1102,9 +1105,7 @@ trait TournamentResults
         if ($isElim) {
             $this->syncElimCompletion((int)$bracket_id);
         } else {
-            $unresolved = $this->q("SELECT COUNT(*) AS cnt FROM " . DB_PREFIX . "match
-				WHERE bracket_id = $bracket_id AND (result IS NULL OR result = '') AND participant_1_id > 0 AND participant_2_id > 0 AND voided = 0");
-            if ($unresolved && $unresolved->next() && (int)$unresolved->cnt === 0) {
+            if ($this->openPairCount((int)$bracket_id) === 0) {
                 $this->q("UPDATE " . DB_PREFIX . "bracket SET status = 'complete' WHERE bracket_id = $bracket_id AND status != 'finalized' AND method != 'swiss'");
             }
         }
@@ -1129,10 +1130,7 @@ trait TournamentResults
         // Repair a bye whose win was cleared by an older reset (byes can no longer be reset).
         $this->q("UPDATE " . DB_PREFIX . "match SET result = '1-wins' WHERE bracket_id = $bracket_id AND bracket_side = 'winners'
 				AND participant_1_id > 0 AND participant_2_id = 0 AND (result IS NULL OR result = '') AND voided = 0");
-        $unresolved_cur = $this->q("SELECT COUNT(*) AS cnt FROM " . DB_PREFIX . "match
-				WHERE bracket_id = $bracket_id AND round = $round AND voided = 0
-				  AND (result IS NULL OR result = '') AND participant_1_id > 0 AND participant_2_id > 0");
-        if ($unresolved_cur && $unresolved_cur->next() && (int)$unresolved_cur->cnt === 0) {
+        if ($this->openPairCount($bracket_id, "AND round = $round") === 0) {
             // The last configured round is the highest generated round (generate_swiss
             // creates every round up front: rings, or ceil(log2 N) when rings <= 1).
             // Once it is fully resolved the swiss bracket is complete. Tiebreaker rows sit
@@ -1147,19 +1145,13 @@ trait TournamentResults
                 if ($cur >= $lastRound) {
                     // Complete only when no two-sided match is open in ANY round (an earlier
                     // match reset and not yet re-recorded keeps the bracket live).
-                    $open = $this->q("SELECT COUNT(*) AS cnt FROM " . DB_PREFIX . "match
-							WHERE bracket_id = $bracket_id AND voided = 0 AND (result IS NULL OR result = '')
-							  AND participant_1_id > 0 AND participant_2_id > 0");
-                    if ($open && $open->next() && (int)$open->cnt === 0) {
+                    if ($this->openPairCount($bracket_id) === 0) {
                         $this->q("UPDATE " . DB_PREFIX . "bracket SET status = 'complete' WHERE bracket_id = $bracket_id AND status != 'finalized'");
                     }
                     break;
                 }
                 // Pair the next round only once every earlier round is fully resolved.
-                $openAny = $this->q("SELECT COUNT(*) AS cnt FROM " . DB_PREFIX . "match
-						WHERE bracket_id = $bracket_id AND voided = 0 AND (result IS NULL OR result = '')
-						  AND participant_1_id > 0 AND participant_2_id > 0 AND round + 0 <= $cur");
-                if (!$openAny || !$openAny->next() || (int)$openAny->cnt > 0) {
+                if ($this->openPairCount($bracket_id, "AND round + 0 <= $cur") > 0) {
                     break;
                 }
                 $cur++;
@@ -1174,10 +1166,7 @@ trait TournamentResults
                 if ((int)$nr->filled === 0) {
                     // Nobody could be paired (fewer than two fighters left): the rounds left
                     // were voided, so the bracket is over once nothing else is open.
-                    $open = $this->q("SELECT COUNT(*) AS cnt FROM " . DB_PREFIX . "match
-							WHERE bracket_id = $bracket_id AND voided = 0 AND (result IS NULL OR result = '')
-							  AND participant_1_id > 0 AND participant_2_id > 0");
-                    if ($open && $open->next() && (int)$open->cnt === 0) {
+                    if ($this->openPairCount($bracket_id) === 0) {
                         $this->q("UPDATE " . DB_PREFIX . "bracket SET status = 'complete' WHERE bracket_id = $bracket_id AND status = 'active'");
                     }
                     break;
@@ -1190,6 +1179,28 @@ trait TournamentResults
     {
         $r = $this->q("SELECT method FROM " . DB_PREFIX . "bracket WHERE bracket_id = $bracket_id");
         return ($r && $r->next()) ? (string)$r->method : '';
+    }
+
+    /** Matches still to be fought: no result, a fighter on both sides, not void. $and narrows it, e.g. "AND round = 2". */
+    private function openPairCount(int $bracket_id, string $and = ''): int
+    {
+        $r = $this->q("SELECT COUNT(*) AS cnt FROM " . DB_PREFIX . "match
+				WHERE bracket_id = $bracket_id AND (result IS NULL OR result = '') AND participant_1_id > 0 AND participant_2_id > 0 AND voided = 0 $and");
+        return ($r && $r->next()) ? (int)$r->cnt : 0;
+    }
+
+    /** The `order` value of the next match added to a bracket. */
+    private function nextMatchOrder(int $bracket_id): int
+    {
+        $r = $this->q("SELECT COALESCE(MAX(`order`), 0) + 1 AS next_ord FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id");
+        return ($r && $r->next()) ? (int)$r->next_ord : 1;
+    }
+
+    /** Removes the tiebreaker matches nobody fought: open, automatic or void. */
+    private function dropUnfoughtTiebreakers(int $bracket_id): void
+    {
+        $this->q("DELETE FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND bracket_side = 'tiebreaker'
+				AND (result IS NULL OR result = '' OR auto_resolved = 1 OR voided = 1)");
     }
 
     /**
@@ -1221,7 +1232,7 @@ trait TournamentResults
         $this->q("UPDATE " . DB_PREFIX . "match SET participant_1_id = 0, participant_2_id = 0, result = NULL, score = NULL,
 				bouts = '', auto_resolved = 0, voided = 0
 			WHERE bracket_id = $bracket_id AND bracket_side = 'winners' AND round + 0 > $round");
-        $this->q("DELETE FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND bracket_side = 'tiebreaker' AND (result IS NULL OR result = '' OR auto_resolved = 1 OR voided = 1)");
+        $this->dropUnfoughtTiebreakers($bracket_id);
         return $cleared;
     }
 
@@ -1251,7 +1262,7 @@ trait TournamentResults
         }
 
         return $this->tnTransaction($tournament_id, function () use ($match_id, $tournament_id, $request) {
-            $mr = $this->q("SELECT m.bracket_id, m.participant_1_id, m.participant_2_id, m.result, m.auto_resolved, m.voided, m.round, m.bracket_side, b.method
+            $mr = $this->q("SELECT m.bracket_id, m.result, m.round, m.bracket_side, b.method
 				FROM " . DB_PREFIX . "match m JOIN " . DB_PREFIX . "bracket b ON b.bracket_id = m.bracket_id
 				WHERE m.match_id = $match_id AND m.tournament_id = $tournament_id");
             if (!$mr || !$mr->next()) {
@@ -1269,15 +1280,6 @@ trait TournamentResults
                 if ((int)$gm['MatchId'] === $match_id && (string)($gm['ResetBlock'] ?? '') !== '') {
                     return InvalidParameter((string)$gm['ResetBlock']);
                 }
-            }
-            if ($method === 'ironman') {
-                return InvalidParameter('An ironman fight is taken back with Undo last fight on its ring.');
-            }
-            if ((int)$mr->participant_1_id <= 0 || (int)$mr->participant_2_id <= 0) {
-                return InvalidParameter('A bye has nothing to reset.');
-            }
-            if ((int)$mr->auto_resolved === 1) {
-                return InvalidParameter('This result was automatic (a fighter withdrew or was disqualified). To undo it, set that fighter back to Active.');
             }
 
             if ($method === 'single' || $method === 'double') {
@@ -1298,8 +1300,8 @@ trait TournamentResults
             }
 
             $resp = $this->resetMatchInternal($match_id, $tournament_id, $request);
-            if (!is_array($resp) || (int)($resp['Status'] ?? 1) !== 0) {
-                return is_array($resp) ? $resp : InvalidParameter('Cannot reset this match');
+            if ((int)($resp['Status'] ?? 1) !== 0) {
+                return $resp;
             }
 
             if ($method === 'single' || $method === 'double') {
@@ -1331,10 +1333,10 @@ trait TournamentResults
     /**
      * Core match-reset logic WITHOUT the can_run_brackets auth gate, run inside the caller's
      * transaction. Callable from ResetMatch (after auth) and from already-authorized internal
-     * flows (reactivation, undoing automatic results downstream). The optional $request only
-     * carries the Token used by the privileged finalized-bracket re-open path.
+     * flows (reactivation, undoing automatic results downstream). $request only carries the
+     * Token used by the privileged finalized-bracket re-open path.
      */
-    private function resetMatchInternal(int $match_id, int $tournament_id, array $request = [])
+    private function resetMatchInternal(int $match_id, int $tournament_id, array $request): array
     {
         // Load match
         $sql = "SELECT * FROM " . DB_PREFIX . "match WHERE match_id = $match_id AND tournament_id = $tournament_id";
@@ -1346,11 +1348,7 @@ trait TournamentResults
         $bracket_id   = (int)$r->bracket_id;
         $round        = (int)$r->round;
         $match_num    = (int)$r->match;
-        $bracket_side = $r->bracket_side;
-        $_allowed_sides = ['winners','losers','grand-final','tiebreaker','tiebreaker-3rd',''];
-        if (!in_array($bracket_side, $_allowed_sides, true)) {
-            $bracket_side = 'winners';
-        }
+        $bracket_side = (string)$r->bracket_side;
         $result       = $r->result;
         $p1_id        = (int)$r->participant_1_id;
         $p2_id        = (int)$r->participant_2_id;
@@ -1449,7 +1447,7 @@ trait TournamentResults
             // A pending (unfought) tiebreaker was built on the old result: remove it. The tie
             // is evaluated again once the corrected result is in.
             if ($method === 'round-robin' || $method === 'swiss') {
-                $this->q("DELETE FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND bracket_side = 'tiebreaker' AND (result IS NULL OR result = '' OR auto_resolved = 1 OR voided = 1)");
+                $this->dropUnfoughtTiebreakers($bracket_id);
             }
         }
         // Any correction re-opens the question of joint winners: offer the tiebreaker again.

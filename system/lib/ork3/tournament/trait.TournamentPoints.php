@@ -13,8 +13,8 @@ trait TournamentPoints
     private function validate_points_config($r, $allowScaleAndMode = true)
     {
         $rounds = (int)($r['PointRounds'] ?? 0);
-        if ($rounds < 1 || $rounds > 32) {
-            return 'PointRounds must be 1-32.';
+        if ($rounds < 1 || $rounds > self::POINTS_MAX_ROUNDS) {
+            return 'PointRounds must be 1-' . self::POINTS_MAX_ROUNDS . '.';
         }
         if ($allowScaleAndMode) {
             $mode = $r['PointMode'] ?? '';
@@ -27,7 +27,7 @@ trait TournamentPoints
                     return 'PointScale CSV required for fixed mode.';
                 }
                 $parts = array_map('trim', explode(',', $raw));
-                if (count($parts) < 1 || count($parts) > 16) {
+                if (count($parts) > 16) {
                     return 'PointScale must have 1-16 values.';
                 }
                 $seen = [];
@@ -36,7 +36,7 @@ trait TournamentPoints
                         return "PointScale value \"$p\" invalid (non-neg decimal, <=2 dp).";
                     }
                     $f = (float)$p;
-                    if ($f < 0 || $f > 999.99) {
+                    if ($f > 999.99) {
                         return "PointScale value \"$p\" out of range (0-999.99).";
                     }
                     $key = number_format($f, 2, '.', '');
@@ -59,6 +59,46 @@ trait TournamentPoints
         return implode(',', $parts);
     }
 
+    /** A typed score as PHP reads it: decimal comma as a point, no spaces. */
+    private static function cleanDecimal(string $typed): string
+    {
+        return str_replace([',', ' '], ['.', ''], trim($typed));
+    }
+
+    /**
+     * Why a score cannot be saved now, or null. $roundRefusal is the caller's own message for
+     * a round past the last one ('' = the round exists).
+     */
+    private function pointScoreRefusal(string $status, string $roundRefusal, int $bracket_id, int $participant_id): ?array
+    {
+        if ($status === 'finalized') {
+            return InvalidParameter('Bracket is finalized.');
+        }
+        if (in_array($status, ['setup', ''], true)) {
+            return InvalidParameter('Generate the bracket before scoring.');
+        }
+        if ($roundRefusal !== '') {
+            return InvalidParameter($roundRefusal);
+        }
+        $r = $this->q("SELECT status FROM " . DB_PREFIX . "participant WHERE participant_id = $participant_id AND bracket_id = $bracket_id");
+        if (!$r || !$r->next()) {
+            return InvalidParameter('Participant not in this bracket.');
+        }
+        if ((string)$r->status === 'disqualified') {
+            return InvalidParameter('This fighter is disqualified, so their scores are locked. Set them back to Active to score them.');
+        }
+        if ((string)$r->status === 'withdrawn') {
+            return InvalidParameter(self::WITHDRAWN_SCORES_LOCKED);
+        }
+        return null;
+    }
+
+    /**
+     * Upsert a single grid cell for a Points bracket. $request['Points'] may be null to
+     * clear. Returns Success({ Cell, Standings, Seq }) so the client can update Total +
+     * standings ribbon in a single round trip. With 'Previous' (the value the screen showed)
+     * a cell changed on another device since is refused, with both values in 'Conflict'.
+     */
     public function SavePointScore($request)
     {
         if ($refusal = $this->refuseBracket($request, $tournament_id, $bracket_id, true)) {
@@ -68,7 +108,7 @@ trait TournamentPoints
         $round          = (int)($request['Round'] ?? 0);
         $rawPoints      = $request['Points'] ?? null;
 
-        if (!valid_id($bracket_id) || !valid_id($participant_id) || $round < 1) {
+        if (!valid_id($participant_id) || $round < 1) {
             return InvalidParameter('BracketId, ParticipantId, Round required.');
         }
         $this->Bracket->clear();
@@ -79,42 +119,25 @@ trait TournamentPoints
         if ($this->Bracket->method !== 'points') {
             return InvalidParameter('Bracket is not a Points bracket.');
         }
-        if ($this->Bracket->status === 'finalized') {
-            return InvalidParameter('Bracket is finalized.');
-        }
-        if (in_array((string)$this->Bracket->status, ['setup', ''], true)) {
-            return InvalidParameter('Generate the bracket before scoring.');
-        }
         $maxRound = (int)$this->Bracket->point_rounds;
-        if ($round > $maxRound) {
-            return InvalidParameter("Round $round exceeds configured $maxRound.");
-        }
-
-        $r = $this->q("SELECT status FROM " . DB_PREFIX . "participant WHERE participant_id = $participant_id AND bracket_id = $bracket_id LIMIT 1");
-        if (!$r || !$r->next()) {
-            return InvalidParameter('Participant not in this bracket.');
-        }
-        if ((string)$r->status === 'disqualified') {
-            return InvalidParameter('This fighter is disqualified, so their scores are locked. Set them back to Active to score them.');
-        }
-        if ((string)$r->status === 'withdrawn') {
-            return InvalidParameter(self::WITHDRAWN_SCORES_LOCKED);
+        $roundRefusal = $round > $maxRound ? "Round $round exceeds configured $maxRound." : '';
+        if ($refusal = $this->pointScoreRefusal((string)$this->Bracket->status, $roundRefusal, $bracket_id, $participant_id)) {
+            return $refusal;
         }
 
         // Typed by hand: allow a decimal comma ("8,5"), spaces, ".5" and "5.".
         if ($rawPoints !== null && !is_array($rawPoints)) {
-            $typed = str_replace(' ', '', trim((string)$rawPoints));
-            if (str_starts_with($typed, '-') || str_starts_with($typed, "\u{2212}")) {
+            $rawPoints = self::cleanDecimal((string)$rawPoints);
+            if (str_starts_with($rawPoints, '-') || str_starts_with($rawPoints, "\u{2212}")) {
                 return InvalidParameter('Scores cannot be negative. Enter 0 or more.');
             }
-            if (preg_match('/^[0-9.,]+$/', $typed) && substr_count($typed, ',') + substr_count($typed, '.') > 1) {
+            if (preg_match('/^[0-9.]+$/', $rawPoints) && substr_count($rawPoints, '.') > 1) {
                 return InvalidParameter('Use one decimal point and no thousands separators, like 12.5.');
             }
-            // A separator alone ("." or ",") is not a score (it used to save as 0).
-            if ($typed !== '' && !preg_match('/\d/', $typed)) {
+            // A separator alone ("." or ",") is not a score.
+            if ($rawPoints !== '' && !preg_match('/\d/', $rawPoints)) {
                 return InvalidParameter('Enter a number of 0 or more, like 12.5.');
             }
-            $rawPoints = str_replace([',', ' '], ['.', ''], trim((string)$rawPoints));
             if ($rawPoints !== '' && $rawPoints[0] === '.') {
                 $rawPoints = '0' . $rawPoints;
             }
@@ -131,7 +154,7 @@ trait TournamentPoints
                 return InvalidParameter('Enter a number of 0 or more, like 12.5.');
             }
             $f = (float)$rawPoints;
-            if ($f < 0 || $f > 999.99) {
+            if ($f > 999.99) {
                 return InvalidParameter('Scores go up to 999.99. Enter a smaller number.');
             }
 
@@ -157,13 +180,13 @@ trait TournamentPoints
         // values so the scorer can choose; saving the value already stored is never refused.
         $previous = null;
         if (array_key_exists('Previous', $request) && $request['Previous'] !== null && !is_array($request['Previous'])) {
-            $pv = str_replace([',', ' '], ['.', ''], trim((string)$request['Previous']));
+            $pv = self::cleanDecimal((string)$request['Previous']);
             $previous = ($pv === '' || !is_numeric($pv)) ? '' : number_format((float)$pv, 2, '.', '');
         }
 
         // Wrap the score write + its change-log emit in one transaction: tnEmitEvent's
         // increment-then-read of the seq cursor must be atomic with the mutation, or two
-        // concurrent scorers can read the same seq (see SaveMatchResult/RecordIronmanWin).
+        // concurrent scorers can read the same seq (see PostMatchResult/RecordIronmanWin).
         $seq = 0;
         $txOut = $this->tnTransaction((int)$tournament_id, function () use ($tournament_id, $bracket_id, $participant_id, $round, $pointsClause, $pointsValue, $scoredByClause, $previous, $request, &$seq) {
             // Re-checked under the tournament lock: a finalize, a removed round or a
@@ -173,24 +196,10 @@ trait TournamentPoints
             if (!$now || !$now->next()) {
                 return InvalidParameter('Bracket not found.');
             }
-            if ((string)$now->status === 'finalized') {
-                return InvalidParameter('Bracket is finalized.');
-            }
-            if (in_array((string)$now->status, ['setup', ''], true)) {
-                return InvalidParameter('Generate the bracket before scoring.');
-            }
-            if ($round > (int)$now->point_rounds) {
-                return InvalidParameter('Round ' . $round . ' was just removed on another device, so this score was not saved.');
-            }
-            $ps = $this->q("SELECT status FROM " . DB_PREFIX . "participant WHERE participant_id = $participant_id AND bracket_id = $bracket_id");
-            if (!$ps || !$ps->next()) {
-                return InvalidParameter('Participant not in this bracket.');
-            }
-            if ((string)$ps->status === 'disqualified') {
-                return InvalidParameter('This fighter is disqualified, so their scores are locked. Set them back to Active to score them.');
-            }
-            if ((string)$ps->status === 'withdrawn') {
-                return InvalidParameter(self::WITHDRAWN_SCORES_LOCKED);
+            $roundRefusal = $round > (int)$now->point_rounds
+                ? 'Round ' . $round . ' was just removed on another device, so this score was not saved.' : '';
+            if ($refusal = $this->pointScoreRefusal((string)$now->status, $roundRefusal, $bracket_id, $participant_id)) {
+                return $refusal;
             }
             if ($previous !== null) {
                 $cur = $this->q("SELECT ps.points, ps.scored_by FROM " . DB_PREFIX . "point_score ps
@@ -211,7 +220,6 @@ trait TournamentPoints
                     return $r;
                 }
             }
-            $this->db->Clear();
             $sql = "INSERT INTO " . DB_PREFIX . "point_score
 					(bracket_id, participant_id, round, points, scored_at, scored_by)
 					VALUES ($bracket_id, $participant_id, $round, $pointsClause, NOW(), $scoredByClause)
@@ -246,7 +254,7 @@ trait TournamentPoints
     }
 
     /**
-     * Append a new round (increments point_rounds by 1). Capped at 32.
+     * Append a new round (increments point_rounds by 1). Capped at POINTS_MAX_ROUNDS.
      */
     public function AddPointsRound($request)
     {
@@ -265,20 +273,19 @@ trait TournamentPoints
             return InvalidParameter('Bracket is finalized.');
         }
 
-        if ((int)$this->Bracket->point_rounds >= 32) {
-            return InvalidParameter('Max 32 rounds.');
+        if ((int)$this->Bracket->point_rounds >= self::POINTS_MAX_ROUNDS) {
+            return InvalidParameter('Max ' . self::POINTS_MAX_ROUNDS . ' rounds.');
         }
 
         // Wrap the increment + emit in one transaction (tnEmitEvent needs the caller to
         // hold a tx). Increment atomically in SQL with the cap in the WHERE so concurrent
         // callers can't both read the same value, lose an increment, or blow past the cap.
-        return $this->tnTransaction((int)$tournament_id, function () use ($request, $tournament_id, $bracket_id, &$new) {
+        return $this->tnTransaction((int)$tournament_id, function () use ($request, $tournament_id, $bracket_id) {
             // Re-checked under the tournament lock: a finalize may have landed meanwhile.
             if ($this->bracketStatusNow($bracket_id) === 'finalized') {
                 return InvalidParameter('Bracket is finalized.');
             }
-            $this->db->Clear();
-            $this->q("UPDATE " . DB_PREFIX . "bracket SET point_rounds = point_rounds + 1 WHERE bracket_id = $bracket_id AND point_rounds < 32");
+            $this->q("UPDATE " . DB_PREFIX . "bracket SET point_rounds = point_rounds + 1 WHERE bracket_id = $bracket_id AND point_rounds < " . self::POINTS_MAX_ROUNDS);
             $rr = $this->q("SELECT point_rounds FROM " . DB_PREFIX . "bracket WHERE bracket_id = $bracket_id");
             $new = ($rr && $rr->next()) ? (int)$rr->point_rounds : 0;
 
