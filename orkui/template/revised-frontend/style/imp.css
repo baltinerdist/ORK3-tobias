@@ -3768,3 +3768,6 @@ html[data-theme="dark"] .imp-badge-lead { color: #10203a; }
 @media (max-width: 640px) { .imp-add-role { width: 100%; } }
 .imp-lead-hint { max-width: 90ch; margin: 0 0 14px; }
 #imp-members .imp-badge-lead { justify-self: start; }
+/* The site's muted grey is under 4.5:1 on white; Marketing's small print uses a darker one. */
+html:not([data-theme="dark"]) .imp-root { --ork-text-muted: #5a6679; }
+html:not([data-theme="dark"]) .imp-root .rp-filter-card-header { color: var(--ork-text-muted); }

@@ -169,6 +169,12 @@ class Model_Imp extends Model
         return $this->photos()->create($k, $p, $in, $tmpPath, $mime);
     }
 
+    /** Does [k,p] own any photo that hasn't been removed? */
+    public function photo_kept_at(int $k, int $p): bool
+    {
+        return $this->photos()->keptAt($k, $p);
+    }
+
     public function photo_get(int $photoId, int $viewerK, int $viewerP): ?array
     {
         return $this->photos()->get($photoId, $viewerK, $viewerP);
@@ -587,6 +593,7 @@ class Model_Imp extends Model
         $out = [
             'ImpEnabled' => false, 'ImpRole' => null, 'ImpPending' => null,
             'ImpCanToggle' => false, 'ImpRecruitUrl' => '', 'ImpDonateUrl' => '', 'ImpProfileLinks' => [],
+            'ImpOversightUrl' => '',
         ];
         $scope = $this->guarded(fn () => $this->access()->resolveScope($token), null);
         if ($scope === null) {
@@ -603,6 +610,10 @@ class Model_Imp extends Model
             $found['ImpEnabled'] = $this->access_is_enabled($k, $p);
             if (!$found['ImpEnabled']) {
                 $found['ImpCanToggle'] = $this->access_can_toggle($uid, $k, $p);
+                // Marketing is off, but its photos are still kept: an ORK admin can look after them.
+                if ($this->access_is_admin($uid) && $this->photo_kept_at($k, $p)) {
+                    $found['ImpOversightUrl'] = UIR . 'Imp/index/' . $token;
+                }
                 return $found;
             }
             $found['ImpRole'] = $this->access_role_for($uid, $k, $p);

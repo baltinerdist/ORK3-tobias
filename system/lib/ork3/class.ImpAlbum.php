@@ -50,7 +50,7 @@ class ImpAlbum
      */
     public function visible(int $k, int $p, int $eventId = 0): array
     {
-        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, $k, $p, ImpAccess::NEED_VIEW);
+        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, $k, $p, ImpAccess::NEED_LIBRARY);
         if ((int) $gate['Status'] !== 0) {
             return ['Status' => (int) $gate['Status'], 'Error' => (string) $gate['Error'], 'Albums' => []];
         }
@@ -101,7 +101,7 @@ class ImpAlbum
      */
     public function choices(int $k, int $p): array
     {
-        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, $k, $p, ImpAccess::NEED_VIEW);
+        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, $k, $p, ImpAccess::NEED_LIBRARY);
         if ((int) $gate['Status'] !== 0) {
             return ['Status' => (int) $gate['Status'], 'Error' => (string) $gate['Error']];
         }
@@ -225,7 +225,7 @@ class ImpAlbum
      */
     public function ensure(int $k, int $p, array $in): array
     {
-        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, $k, $p, ImpAccess::NEED_VIEW);
+        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, $k, $p, ImpAccess::NEED_LIBRARY);
         if ((int) $gate['Status'] !== 0) {
             return ['Status' => (int) $gate['Status'], 'Error' => (string) $gate['Error']];
         }
@@ -307,7 +307,7 @@ class ImpAlbum
         if ($a === null) {
             return $this->fail(self::E_UNKNOWN);
         }
-        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, (int) $a['kingdom_id'], (int) $a['park_id'], ImpAccess::NEED_VIEW);
+        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, (int) $a['kingdom_id'], (int) $a['park_id'], ImpAccess::NEED_LIBRARY);
         if ((int) $gate['Status'] !== 0 || ((string) ($gate['Role'] ?? '') !== 'manager' && (int) $a['created_by'] !== $this->actor)) {
             return $this->denied('Only the person who started this album or an officer can rename it.');
         }

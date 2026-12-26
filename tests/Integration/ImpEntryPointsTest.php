@@ -101,7 +101,9 @@ final class ImpEntryPointsTest extends TestCase
             $src = $this->tpl($tpl);
             $this->assertStringContainsString($href, $src, $tpl);
             $this->assertStringContainsString('waiting for you in Marketing', $src, $tpl);
-            $this->assertSame(1, substr_count($src, 'imp-mkt-btn"'), $tpl . ': exactly one Marketing button');
+            // Two spots, never both: the Marketing button, or (while it is off) an ORK admin's way to its photos.
+            $this->assertSame(2, substr_count($src, 'imp-mkt-btn"'), $tpl);
+            $this->assertStringContainsString('<?php elseif (($ImpOversightUrl ?? \'\') !== \'\')', $src, $tpl);
             $this->assertStringNotContainsString("'Imp/index/'", $src, $tpl);
             $this->assertStringNotContainsString("'queues' : 'index'", $src, $tpl);
             $this->assertStringNotContainsString('photo library queues', $src, $tpl);
@@ -233,7 +235,7 @@ final class ImpEntryPointsTest extends TestCase
         $this->officer($officer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $park = fn (int $uid): array => $this->modelAs($uid)->profile_page('p' . $this->Y, $uid);
 
-        $nothing = ['ImpEnabled' => false, 'ImpRole' => null, 'ImpPending' => null, 'ImpCanToggle' => false, 'ImpRecruitUrl' => '', 'ImpDonateUrl' => '', 'ImpProfileLinks' => []];
+        $nothing = ['ImpEnabled' => false, 'ImpRole' => null, 'ImpPending' => null, 'ImpCanToggle' => false, 'ImpRecruitUrl' => '', 'ImpDonateUrl' => '', 'ImpProfileLinks' => [], 'ImpOversightUrl' => ''];
         $this->assertSame($nothing, $park(0), 'signed out');
         $this->assertEquals(['ImpEnabled' => true, 'ImpDonateUrl' => UIR . 'Imp/donate/p' . $this->Y] + $nothing, $park($this->stranger), 'on, but no role: they can give photos');
         $m = $park($this->memberY);
@@ -250,6 +252,16 @@ final class ImpEntryPointsTest extends TestCase
         $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'imp_enabled WHERE kingdom_id = ' . $this->K);
         $this->assertTrue($kingdom($officer)['ImpCanToggle']);
         $this->assertFalse($kingdom($this->memberY)['ImpCanToggle']);
+
+        // Off, with photos kept: only an ORK admin gets a way to them, and only where there are any.
+        $admin = $this->player('impEpA', $this->Y, $this->K);
+        $this->officer($admin, AUTH_ADMIN, 0, AUTH_ADMIN);
+        $this->assertSame('', $kingdom($admin)['ImpOversightUrl'], 'no photos');
+        $this->pdo->exec('INSERT INTO ' . DB_PREFIX . "imp_photo (owner_kingdom_id, owner_park_id, uploader_id, title, description, release_version,
+            credit_required, photographer_is_uploader, photographer_credit, attested_at, width, height, file_key, status, created_at, updated_at)
+            VALUES ({$this->K}, 0, {$admin}, 'Kept', '', 'amr-1.0', 0, 1, '', NOW(), 10, 10, '" . bin2hex(random_bytes(16)) . "', 'active', NOW(), NOW())");
+        $this->assertSame(UIR . 'Imp/index/k' . $this->K, $kingdom($admin)['ImpOversightUrl']);
+        $this->assertSame('', $kingdom($officer)['ImpOversightUrl']);
     }
 
     /** A fault in Marketing leaves its links out; the Park, Kingdom, Event and Admin pages still render. */

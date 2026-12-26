@@ -122,7 +122,7 @@ to update the flyer.
 
 ## What officers can do that members cannot
 
-**Marketing leads** count as officers here. They can do all of this except fill a flyer from an unpublished event.
+**Marketing leads** count as officers here. They can do all of this.
 
 Every member of the team can make, save and download designs, and save changes to the group's
 designs. Officers (and ORK admins) also can:

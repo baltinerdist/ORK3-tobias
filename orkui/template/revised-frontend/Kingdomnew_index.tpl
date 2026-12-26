@@ -209,6 +209,8 @@
 					<i class="fas fa-bullhorn"></i> Marketing
 					<?php if ($_impWaiting > 0): ?><span class="imp-mkt-count" aria-hidden="true"><?= $_impWaiting ?></span><?php endif; ?>
 				</a>
+			<?php elseif (($ImpOversightUrl ?? '') !== ''): // Marketing is off here; ORK admins still look after its photos ?>
+				<a class="kn-btn kn-btn-outline imp-mkt-btn" href="<?= htmlspecialchars($ImpOversightUrl) ?>"><i class="fas fa-images"></i> Marketing photos</a>
 			<?php endif; ?>
 			<?php /* imp-entry:end */ ?>
 			<a class="kn-btn kn-btn-outline" href="#" onclick="knActivateTab('map');return false;">

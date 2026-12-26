@@ -10,7 +10,7 @@
  */
 // The header's one action is Upload; My reports is the small link under the filters
 // (imp-library.js opens #imp-myreports in place; &reports=1 opens it on load).
-$impHeaderActions = '<a class="imp-btn imp-btn-primary imp-header-btn" href="'
+$impHeaderActions = empty($ImpScope['enabled']) ? '' : '<a class="imp-btn imp-btn-primary imp-header-btn" href="'
     . htmlspecialchars(UIR . 'Imp/upload/' . $ImpScope['token'], ENT_QUOTES, 'UTF-8')
     . '"><i class="fas fa-upload" aria-hidden="true"></i><span class="imp-header-btn-label">Upload</span></a>';
 include __DIR__ . '/Imp_header.tpl';
@@ -25,7 +25,8 @@ $impConfig = [
     'role'       => (string) $ImpRole,
     'isAdmin'    => !empty($ImpIsAdmin),
     'releaseUrl' => UIR . 'Imp/release',
-    'uploadUrl'  => UIR . 'Imp/upload/' . $ImpScope['token'],
+    // '' while Marketing is off (an ORK admin looking after the photos): nothing new goes in.
+    'uploadUrl'  => empty($ImpScope['enabled']) ? '' : UIR . 'Imp/upload/' . $ImpScope['token'],
     'studioUrl'  => UIR . 'Imp/studio/' . $ImpScope['token'],
     'libraryUrl' => UIR . 'Imp/index/' . $ImpScope['token'],
     'downloadUrl' => UIR . 'Imp/download/',

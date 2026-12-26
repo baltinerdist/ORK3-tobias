@@ -904,7 +904,8 @@ class ImpSuite
     /** The module's pages this viewer may see in the nav, in order (normalized rows). */
     private static function openPages(string $key, string $role, bool $isAdmin, bool $enabled): array
     {
-        if (!$enabled && $key !== 'team') {
+        // While Marketing is off, ORK admins keep the photos and the approvals (ImpAccess::NEED_LIBRARY).
+        if (!$enabled && $key !== 'team' && !($isAdmin && $key === 'library')) {
             return [];
         }
         $m = self::module($key);
@@ -920,7 +921,7 @@ class ImpSuite
             if (!$page['nav'] || ($page['manager'] && !$isManager) || ($page['admin'] && !$isAdmin)) {
                 continue;
             }
-            if (!$enabled && $pk !== 'team' && $pk !== 'tags') {
+            if (!$enabled && $pk !== 'team' && $pk !== 'tags' && !($isAdmin && ($pk === 'browse' || $pk === 'approvals'))) {
                 continue;
             }
             $out[$pk] = $page;

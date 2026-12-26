@@ -212,7 +212,7 @@
                 show(els.empty, '<i class="fas fa-images" aria-hidden="true"></i><p>There are no photos here that ' + esc(C.scopeName) + ' can see.</p>');
             } else {
                 show(els.empty, '<i class="fas fa-images" aria-hidden="true"></i><p>' + esc(EMPTY) + '</p>'
-                    + '<a class="imp-btn imp-btn-primary" href="' + esc(C.uploadUrl) + '"><i class="fas fa-upload" aria-hidden="true"></i>Upload a photo</a>');
+                    + (C.uploadUrl ? '<a class="imp-btn imp-btn-primary" href="' + esc(C.uploadUrl) + '"><i class="fas fa-upload" aria-hidden="true"></i>Upload a photo</a>' : ''));
             }
         } else {
             show(els.empty, '');
@@ -388,7 +388,7 @@
         els.albumHead.innerHTML = '<button type="button" class="imp-btn imp-btn-secondary" data-act="all"><i class="fas fa-arrow-left" aria-hidden="true"></i>All photos</button>'
             + '<h2 tabindex="-1">' + esc(set.name) + (set.date ? ' <span>' + esc(niceDate(set.date)) + '</span>' : '') + '</h2>'
             + (set.one && set.one.CanRename ? '<button type="button" class="imp-btn imp-btn-quiet" data-act="rename"><i class="fas fa-pen" aria-hidden="true"></i>Rename</button>' : '')
-            + (set.one && set.one.OwnerToken === C.scope
+            + (C.uploadUrl && set.one && set.one.OwnerToken === C.scope
                 ? '<a class="imp-btn imp-btn-secondary" href="' + esc(C.uploadUrl + '&album=' + set.one.AlbumId) + '"><i class="fas fa-upload" aria-hidden="true"></i>Add photos</a>' : '');
     }
 
@@ -803,7 +803,7 @@
         // Two tiers: what you make with the photo, then what you manage on it.
         var make = '';
         var manage = '';
-        if (!hidden) {
+        if (!hidden && p.CanPost !== false) {
             make += '<a class="imp-btn imp-btn-primary" href="' + esc(C.studioUrl + '&photo=' + p.PhotoId) + '">'
                 + '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Make a post</a>';
         }

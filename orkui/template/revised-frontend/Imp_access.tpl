@@ -131,6 +131,10 @@ $impConfig = [
             </section>
         <?php endif; ?>
 
+        <?php if (!$aEnabled && !empty($ImpIsAdmin)): ?>
+            <p class="imp-note"><i class="fas fa-circle-info" aria-hidden="true"></i><span>As an ORK administrator you can still look after the photos here. <a class="imp-link" href="<?= $impH(UIR . 'Imp/index/' . $ImpScope['token']) ?>">Open the photo library</a></span></p>
+        <?php endif; ?>
+
         <?php if (is_array($ParkMove ?? null)): ?>
             <div class="imp-msg imp-msg-error" id="imp-park-move" role="status">
                 <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>

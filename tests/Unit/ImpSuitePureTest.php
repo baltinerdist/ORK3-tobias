@@ -177,7 +177,7 @@ final class ImpSuitePureTest extends TestCase
         $this->assertTrue($admin['Subnav'][2]['current']);
     }
 
-    public function testDisabledScopeYieldsOnlyTeam(): void
+    public function testDisabledScopeYieldsOnlyTeamAndForOrkAdminsThePhotosAndApprovals(): void
     {
         $nav = ImpSuite::buildNav(['token' => 'k3', 'enabled' => false], 'manager', false, ImpSuite::shippedKeys(), ['team' => 4], 'team', 'team');
         $this->assertSame(['team'], array_column($nav['Nav'], 'key'));
@@ -185,8 +185,8 @@ final class ImpSuitePureTest extends TestCase
         $this->assertSame(['team'], array_column($nav['Subnav'], 'key'));
 
         $admin = ImpSuite::buildNav(['token' => 'k3', 'enabled' => false], 'manager', true, ImpSuite::shippedKeys(), [], 'team', 'team');
-        $this->assertSame(['team'], array_column($admin['Nav'], 'key'));
-        $this->assertSame(['team', 'tags'], array_column($admin['Subnav'], 'key'));
+        $this->assertSame(['library', 'team'], array_column($admin['Nav'], 'key'));
+        $this->assertSame(['approvals', 'team', 'tags'], array_column($admin['Subnav'], 'key'));
 
         $member = ImpSuite::buildNav(['token' => 'k3', 'enabled' => false], 'member', false, ImpSuite::shippedKeys(), [], 'library', 'browse');
         $this->assertSame([], $member['Nav']);

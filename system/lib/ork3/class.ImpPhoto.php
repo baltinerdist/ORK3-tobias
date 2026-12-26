@@ -290,7 +290,8 @@ class ImpPhoto
             return null;
         }
         // The viewer must be able to use the scope they look from (role there, IMP on).
-        if ((int) Ork3::$Lib->impaccess->checkScopeAt($this->actor, $viewerK, $viewerP, ImpAccess::NEED_VIEW)['Status'] !== 0) {
+        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, $viewerK, $viewerP, ImpAccess::NEED_LIBRARY);
+        if ((int) $gate['Status'] !== 0) {
             return null;
         }
         $placements = $this->placementsOf($r);
@@ -341,9 +342,9 @@ class ImpPhoto
             'CanEdit' => $canEdit,
             'CanManage' => $canManage,
             // The same rule ImpShare::request() enforces (uploader, or a manager of the highest placement).
-            'CanRequestShare' => $r['status'] === 'active' && Ork3::$Lib->impshare->canRequest($this->actor, $photoId),
-            // Only an active photo goes into a post.
-            'CanPost' => $r['status'] === 'active',
+            'CanRequestShare' => $gate['Enabled'] && $r['status'] === 'active' && Ork3::$Lib->impshare->canRequest($this->actor, $photoId),
+            // Only an active photo goes into a post, and only where the tools are on.
+            'CanPost' => $gate['Enabled'] && $r['status'] === 'active',
             // Direct removal and credit correction: managers of a placement (where IMP is on) and ORK admins.
             // Officers who only see the photo from below get "Report" instead.
             'CanTakeDown' => $canTakeDown,
@@ -410,6 +411,16 @@ class ImpPhoto
             'Credit' => (string) $r['photographer_credit'],
             'CreditRequired' => (int) $r['credit_required'] === 1,
         ];
+    }
+
+    /** Does [k,p] own any photo that hasn't been removed (whether or not Marketing is on there)? */
+    public function keptAt(int $k, int $p): bool
+    {
+        return $this->row(
+            'SELECT 1 AS hit FROM ' . DB_PREFIX . "imp_photo
+              WHERE owner_kingdom_id = :k AND owner_park_id = :p AND status <> 'removed' LIMIT 1",
+            ['k' => $k, 'p' => $p]
+        ) !== null;
     }
 
     /** @return list<array{0:int, 1:int}> the owner scope first, then each approved share as [target_kingdom_id, 0] */
@@ -647,7 +658,7 @@ class ImpPhoto
      */
     public function search(int $k, int $p, array $f, int $page = 1, int $per = 48): array
     {
-        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, $k, $p, ImpAccess::NEED_VIEW);
+        $gate = Ork3::$Lib->impaccess->checkScopeAt($this->actor, $k, $p, ImpAccess::NEED_LIBRARY);
         if ((int) $gate['Status'] !== 0) {
             return ['Status' => (int) $gate['Status'], 'Error' => (string) $gate['Error'], 'Photos' => [], 'Total' => 0];
         }

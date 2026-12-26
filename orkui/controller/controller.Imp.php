@@ -77,7 +77,11 @@ class Controller_Imp extends Controller
         if ($action === 'index' && !empty($_GET['reports'])) {
             $page = 'reports';
         }
-        $need = $isAccessPage ? 'access-page' : ($managerOnly ? 'manage' : 'view');
+        $need = match ($action) {
+            'index' => 'library',
+            'queues' => 'review',
+            default => $isAccessPage ? 'access-page' : ($managerOnly ? 'manage' : 'view'),
+        };
         $scope = $this->impGate('Imp/' . $action, $token, $module, $page, $need);
         if ($scope === null) {
             return null;
@@ -398,7 +402,7 @@ class Controller_Imp extends Controller
         $k = (int) $scope['kingdom_id'];
         $p = (int) $scope['park_id'];
         $this->data['Shares'] = null;
-        if ($p === 0) {
+        if ($p === 0 && !empty($scope['enabled'])) {
             $r = $this->Imp->share_queue($k);
             $this->data['Shares'] = (int) $r['Status'] === 0 ? $r['Shares'] : [];
         }
@@ -410,7 +414,8 @@ class Controller_Imp extends Controller
         // What other modules (Planner sign-off, Press Kit publish) wait on. No
         // 20-item cut: the page's own three kinds are dropped after the merge, so a
         // capped list could lose every module item behind a long queue.
-        $r = $this->Imp->suite_needs_you($k, $p, self::OTHER_APPROVALS_LIMIT);
+        // While Marketing is off (an ORK admin's visit) those tools are shut.
+        $r = empty($scope['enabled']) ? ['Status' => 1] : $this->Imp->suite_needs_you($k, $p, self::OTHER_APPROVALS_LIMIT);
         $this->data['OtherApprovals'] = (int) $r['Status'] === 0
             ? array_values(array_filter($r['Items'], static fn (array $i): bool => !in_array($i['Kind'], ['share', 'takedown', 'donation'], true)))
             : [];

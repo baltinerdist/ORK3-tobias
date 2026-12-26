@@ -253,7 +253,7 @@ class Controller_ImpAjax extends Controller
     public function search($p = null)
     {
         $uid = $this->requireLogin();
-        $scope = $this->requireScope($uid);
+        $scope = $this->requireScope($uid, 'library');
         $page = max(1, $this->intPost('page'));
         $per = $this->intPost('per');
         $per = $per > 0 ? min(100, $per) : 48;
@@ -306,7 +306,7 @@ class Controller_ImpAjax extends Controller
     public function photo($p = null)
     {
         $uid = $this->requireLogin();
-        $scope = $this->requireScope($uid);
+        $scope = $this->requireScope($uid, 'library');
         $photoId = $this->intPost('photo_id');
         $photo = $this->Imp->photo_get($photoId, (int) $scope['kingdom_id'], (int) $scope['park_id']);
         if ($photo === null) {
@@ -423,7 +423,7 @@ class Controller_ImpAjax extends Controller
     // -----------------------------------------------------------------------
     public function albums($p = null)
     {
-        $scope = $this->requireScope($this->requireLogin());
+        $scope = $this->requireScope($this->requireLogin(), 'library');
         $r = $this->ok($this->Imp->album_visible((int) $scope['kingdom_id'], (int) $scope['park_id'], $this->intPost('event')));
         $this->jsonOut(['status' => 0, 'albums' => array_map(fn (array $a): array => $a
             + ['Cover' => $this->fileUrl((int) $a['CoverId'], 'thumb')], $r['Albums'])]);
@@ -431,14 +431,14 @@ class Controller_ImpAjax extends Controller
 
     public function albumchoices($p = null)
     {
-        $scope = $this->requireScope($this->requireLogin());
+        $scope = $this->requireScope($this->requireLogin(), 'library');
         $r = $this->ok($this->Imp->album_choices((int) $scope['kingdom_id'], (int) $scope['park_id']));
         $this->jsonOut(['status' => 0, 'events' => $r['Events'], 'albums' => $r['Albums']]);
     }
 
     public function albumensure($p = null)
     {
-        $scope = $this->requireScope($this->requireLogin());
+        $scope = $this->requireScope($this->requireLogin(), 'library');
         $r = $this->ok($this->Imp->album_ensure((int) $scope['kingdom_id'], (int) $scope['park_id'], [
             'EventId'  => $this->intPost('event_id'),
             'DetailId' => $this->intPost('detail_id'),
@@ -535,11 +535,11 @@ class Controller_ImpAjax extends Controller
     public function queue($p = null)
     {
         $uid = $this->requireLogin();
-        $scope = $this->requireScope($uid, 'manage');
+        $scope = $this->requireScope($uid, 'review');
         $k = (int) $scope['kingdom_id'];
         $pk = (int) $scope['park_id'];
         $shares = null;
-        if ($pk === 0) {
+        if ($pk === 0 && !empty($scope['enabled'])) {
             $shares = $this->ok($this->Imp->share_queue($k))['Shares'];
         }
         $takedowns = $this->ok($this->Imp->takedown_queue($k, $pk))['Takedowns'];

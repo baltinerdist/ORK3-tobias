@@ -226,6 +226,10 @@ $impHdJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UN
         </div>
     <?php endif; ?>
 
+    <?php if (empty($impHdScope['enabled']) && in_array($impHdPage, ['browse', 'approvals'], true)): // only ORK admins get here ?>
+        <div class="imp-msg imp-msg-warning" id="imp-off-note" role="note"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>Marketing is off for <?= $impHdH($impHdName) ?>, so only ORK administrators can open this page. You can still edit photos, take them down and decide reports.</span></div>
+    <?php endif; ?>
+
     <script type="application/json" id="imp-shell-data"><?= json_encode($impHdShellData, $impHdJsonFlags) ?></script>
     <script src="<?= $impHdJs('imp/imp-shell-core.js') ?>"></script>
     <script src="<?= $impHdJs('imp/imp-shell.js') ?>"></script>

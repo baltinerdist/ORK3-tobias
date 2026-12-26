@@ -281,6 +281,64 @@ final class ImpLeadTest extends TestCase
         $this->assertContains($this->member, array_column($suite->teamReview($this->k, 0)['Stale'], 'mundane_id'));
     }
 
+    public function testALeadMaySeeAnUnpublishedEventAndAMemberMayNot(): void
+    {
+        $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "event (kingdom_id, park_id, mundane_id, unit_id, name, status) VALUES (?, 0, 0, 0, ?, 'draft')")
+            ->execute([$this->k, 'Lead test ' . $this->marker]);
+        $id = (int) $this->pdo->lastInsertId();
+        try {
+            $print = new ImpPrint();
+            foreach ([[$this->lead, 0], [$this->officer, 0], [$this->member, 3]] as [$uid, $status]) {
+                $print->setActor($uid);
+                $this->assertSame($status, $print->event($this->k, 0, $id)['Status']);
+            }
+        } finally {
+            $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'event WHERE event_id = ' . $id);
+        }
+    }
+
+    /** ORK admins look after any group's photos, on or off; nobody else gets in while it is off. */
+    public function testAnOrkAdminReachesEveryLibraryWhateverTheSwitchSays(): void
+    {
+        $this->assertOk($this->as($this->officer)->grant($this->k, $this->y, $this->member));
+        foreach ([true, false] as $on) {
+            $park = $this->photoAt($this->k, $this->y, $this->member);
+            $kingdom = $this->photoAt($this->k, 0, $this->member);
+            $td = new ImpTakedown();
+            $td->setActor($this->officer);
+            $report = (int) $td->request($kingdom, 'no_consent', 'x')['TakedownId'];
+            if (!$on) {
+                $this->assertOk($this->as($this->officer)->setEnabled($this->k, false));
+            }
+            $a = $this->as($this->admin);
+            $this->assertOk($a->checkScope($this->admin, 'p' . $this->y, ImpAccess::NEED_LIBRARY));
+            $this->assertOk($a->checkScope($this->admin, 'k' . $this->k, ImpAccess::NEED_REVIEW));
+            $this->assertSame($on ? 0 : 3, $a->checkScope($this->admin, 'k' . $this->k, ImpAccess::NEED_VIEW)['Status'], 'the other tools stay shut');
+
+            $ph = $this->photos;
+            $ph->setActor($this->admin);
+            $this->assertContains($park, array_column($ph->search($this->k, $this->y, [])['Photos'], 'PhotoId'));
+            $got = $ph->get($park, $this->k, $this->y);
+            $this->assertSame([true, true, $on], [$got['CanEdit'], $got['CanTakeDown'], $got['CanPost']]);
+            $this->assertOk($ph->update($park, ['Title' => 'Renamed', 'Description' => '', 'Tags' => ['battle']]));
+            $this->assertOk($ph->correctCredit($park, 'Someone Else', 'They wrote to us.'));
+            $td->setActor($this->admin);
+            $this->assertContains($report, array_column($td->queue($this->k, 0)['Takedowns'], 'TakedownId'));
+            $this->assertOk($td->decide($report, 'remove', ''));
+            $this->assertOk($td->direct($park, 'no_consent', 'Asked twice.', ['RequesterName' => 'A parent']));
+            $this->assertFalse($ph->isVisible($park, $this->k, $this->y));
+        }
+        $this->assertNotSame(0, $this->photos->create($this->k, 0, ['Title' => 'New'], $this->jpeg(), 'image/jpeg')['Status'], 'nothing new goes in while it is off');
+        foreach ([$this->officer, $this->lead, $this->member] as $uid) {
+            foreach ([ImpAccess::NEED_LIBRARY, ImpAccess::NEED_REVIEW] as $need) {
+                $this->assertSame(3, (new ImpAccess())->checkScope($uid, 'k' . $this->k, $need)['Status'], $need);
+            }
+        }
+        $keys = static fn (bool $admin): array => array_column(ImpSuite::buildNav(['token' => 'k1', 'enabled' => false], 'manager', $admin, ImpSuite::shippedKeys(), [], 'library', 'browse')['Nav'], 'key');
+        $this->assertSame(['library', 'team'], $keys(true));
+        $this->assertSame(['team'], $keys(false));
+    }
+
     public function testAMergeKeepsTheLeadRole(): void
     {
         $this->assertTrue((new ImpAccess())->mergePlayer($this->lead, $this->member));

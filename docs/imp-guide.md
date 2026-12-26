@@ -47,8 +47,7 @@ admins) can:
 - choose or remove Marketing leads, and review the team list;
 - set or confirm the press contact, which the public press page needs before it can open;
 - turn the public brand page on or off;
-- put back a photo that was reported for a minor, consent or the photographer's permission (a lead can remove it);
-- use an ORK event that isn't published yet.
+- put back a photo that was reported for a minor, consent or the photographer's permission (a lead can remove it).
 
 To choose a lead, open **Team**, find the player and pick **Marketing lead**, or tap **Make lead**
 beside someone already on the team. Leads stay when officers change, and the new officers are asked
@@ -404,6 +403,17 @@ Some extra care applies to the three reasons that hide a photo (consent, photogr
 - **The uploader doesn't see who reported their photo.** If you uploaded it, the page shows
   "Reporter hidden" instead of a name.
 
+### When a group doesn't act on a request
+
+ORK admins can look after the photos of every kingdom and park, whatever its own officers do. They
+can edit a photo, fix its credit, take it down (recording who asked) and decide any report. Every
+open report, from every group, is on Amtgard's **Approvals** page.
+
+This still works where Marketing is turned **off**: turning it off keeps the photos. An ORK admin
+then sees a **Marketing photos** button on the page of a kingdom or park that still has photos,
+which opens its library. Nothing new can be uploaded or made there until Marketing is on again. Marketing leads for
+Amtgard don't have this reach; they look after Amtgard's own photos.
+
 ### Fixing a credit
 
 If the photographer's name on a photo is wrong, a manager who could take the photo down can
@@ -421,7 +431,7 @@ or not) can't be changed this way or any other way.
 | I don't see the Marketing button. | The Marketing tools aren't turned on for your kingdom, or you don't have a role there. Ask an officer of your park or kingdom to add you on the Team page. |
 | My upload says "Photos must be 5 MB or smaller." | The ORK couldn't shrink it enough in your browser. Export a smaller copy and try again. |
 | Can I change the credit on a photo? | A manager can fix the photographer's name with **Fix the photographer’s name**. Whether credit is required is locked at upload; to change that, have it taken down and upload it again. |
-| Someone outside the ORK wants their photo removed. | A manager of a group the photo belongs to can take it down directly and record who asked. Anyone else can report it and choose the reason that fits; the photo is hidden at once for consent, photographer and minor reports. |
+| Someone outside the ORK wants their photo removed. | A manager of a group the photo belongs to can take it down directly and record who asked. Anyone else can report it and choose the reason that fits; the photo is hidden at once for consent, photographer and minor reports. If the group doesn't act, any ORK admin can take the photo down. |
 | Why can't I reinstate a photo I uploaded? | For consent, photographer and minor reports, someone other than the uploader or the reporter has to decide. If you're a park officer and uploaded it to your park, the report also goes to your kingdom's queue for a kingdom officer; otherwise another officer of the group that owns the photo (or an ORK admin) decides. |
 | Why can't I add more tags? | A photo can have up to 20 tags. Remove one to add another. |
 | Can a park in another kingdom use our photo? | Only once it has been shared up to Amtgard-wide. Until then it stays with your kingdom and the places below it. |

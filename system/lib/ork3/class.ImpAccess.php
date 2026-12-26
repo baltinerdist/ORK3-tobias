@@ -18,8 +18,7 @@ require_once __DIR__ . '/imp_db.php';
  *
  * Ask isManager() (or role 'manager') for day-to-day Marketing decisions,
  * isOfficer() for what only an officer may do (the switch, appointing leads,
- * opening public pages, bringing back a photo reported for a hide reason,
- * unpublished ORK events) and isOrkAdmin() for ORK admins. Never use
+ * opening public pages, bringing back a photo reported for a hide reason) and isOrkAdmin() for ORK admins. Never use
  * isManager($uid, 0, 0) to mean an ORK admin: an Amtgard lead passes it.
  */
 class ImpAccess
@@ -299,10 +298,10 @@ class ImpAccess
     // The scope gate: the one place that decides who may use a scope
     // -----------------------------------------------------------------------
 
-    /** Any role; the scope must be on. Library, upload, studio, search, photo. */
+    /** Any role; the scope must be on. Home, upload, studio. */
     public const NEED_VIEW = 'view';
 
-    /** Managers; the scope must be on. Queues. */
+    /** Managers; the scope must be on. */
     public const NEED_MANAGE = 'manage';
 
     /**
@@ -317,6 +316,16 @@ class ImpAccess
 
     /** Managers; a disabled scope opens to ORK admins and managers who may switch it on. The enable switch. */
     public const NEED_TOGGLE = 'toggle';
+
+    /**
+     * Look at and look after a group's photos: 'view', and for ORK admins also
+     * while Marketing is off there. They must always be able to honor a
+     * takedown request, whatever the group's own officers do.
+     */
+    public const NEED_LIBRARY = 'library';
+
+    /** The reports and approvals of a group: 'manage', with the same exception. */
+    public const NEED_REVIEW = 'review';
 
     /**
      * May $uid use the scope named by route token $token for $need (a NEED_*
@@ -356,7 +365,8 @@ class ImpAccess
 
     private function checkResolved(int $uid, array $scope, string $need): array
     {
-        $needs = [self::NEED_VIEW, self::NEED_MANAGE, self::NEED_ACCESS_PAGE, self::NEED_MEMBERSHIP, self::NEED_TOGGLE];
+        $needs = [self::NEED_VIEW, self::NEED_MANAGE, self::NEED_ACCESS_PAGE, self::NEED_MEMBERSHIP, self::NEED_TOGGLE,
+            self::NEED_LIBRARY, self::NEED_REVIEW];
         if (!in_array($need, $needs, true)) {
             return $this->fail('Unknown access check.');
         }
@@ -372,7 +382,7 @@ class ImpAccess
         if (!$enabled) {
             $opens = match ($need) {
                 self::NEED_ACCESS_PAGE, self::NEED_TOGGLE => $isAdmin || $this->canToggle($uid, $k, $p),
-                self::NEED_MEMBERSHIP => $isAdmin,
+                self::NEED_MEMBERSHIP, self::NEED_LIBRARY, self::NEED_REVIEW => $isAdmin,
                 default => false,
             };
             if (!$opens) {
@@ -383,7 +393,7 @@ class ImpAccess
         if ($need === self::NEED_TOGGLE && !$isOfficer) {
             return $this->denied('Only officers of ' . $name . ' can do that.');
         }
-        if ($need !== self::NEED_VIEW && $role !== 'manager') {
+        if ($need !== self::NEED_VIEW && $need !== self::NEED_LIBRARY && $role !== 'manager') {
             return $this->denied('Only officers and Marketing leads of ' . $name . ' can do that.');
         }
         return $this->ok([
