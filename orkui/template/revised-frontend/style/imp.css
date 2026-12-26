@@ -3759,4 +3759,4 @@ html[data-theme="dark"] .imp-help-head h2 {
 .imp-saved-pic .imp-img-missing { display: none; }   /* the words behind it show */
 
 /* Header buttons keep white words in dark; the site link blue is too faint on them. */
-html[data-theme="dark"] .imp-root .rp-header a.rp-btn-ghost { color: #fff; }
+html[data-theme="dark"] .imp-root .rp-header a.rp-btn-ghost { color: #fff !important; }
