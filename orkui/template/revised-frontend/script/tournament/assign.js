@@ -1,13 +1,48 @@
 // Tournament page: Adding many entrants or teams to a bracket at once.
 // Loaded by Tournametnew_index.tpl, in the order listed there. TnConfig is set by that page.
 
-// ============================================================
-// Team roster actions: assign-to-brackets modal + remove team.
-// Mirrors the individual per-registrant assign IIFE above, but
-// filters to TEAM brackets and uses the team assign/unassign and
-// removeteam endpoints. Manager-only.
-// ============================================================
-// ---- shared by both assign dialogs ----
+// ---- shared by the assign dialogs (one entrant in roster.js, one team and the bulk ones here) ----
+// One bracket in the "Assign to brackets" list. meta is HTML.
+function tnAssignRowHtml(o) {
+	return '<div class="tn-assign-row' + (o.locked ? ' tn-assign-disabled' : '') + '"'
+		+ (o.tip ? ' data-tip="' + tnEsc(o.tip) + '"' : '') + '>'
+		+ '<input type="checkbox" id="' + o.cbId + '" data-bid="' + o.bid + '" '
+		+ 'data-was="' + (o.checked ? '1' : '0') + '"'
+		+ (o.checked ? ' checked' : '') + (o.locked ? ' disabled' : '') + '>'
+		+ '<label for="' + o.cbId + '">' + tnEsc(o.label) + '</label>'
+		+ o.meta
+		+ '</div>';
+}
+// What was ticked or unticked since the list was drawn: { add, remove }, the ids held in attr.
+function tnTickedChanges(list, attr) {
+	var changes = { add: [], remove: [] };
+	list.querySelectorAll('input[type=checkbox]').forEach(function(cb) {
+		var id = parseInt(cb.getAttribute(attr), 10) || 0;
+		if (cb.disabled || !id) return;
+		var was = cb.getAttribute('data-was') === '1';
+		if (cb.checked && !was) changes.add.push(id);
+		else if (!cb.checked && was) changes.remove.push(id);
+	});
+	return changes;
+}
+// Put one entrant in, or take them out of, each bracket in changes, one request after the
+// other. key: ParticipantNumbers | TeamNumbers; suffix: '' | 'teams'. Resolves to the refusals;
+// rejects, with the rest unsent, when a request gets no reply.
+function tnAssignToBrackets(key, number, suffix, changes) {
+	var errors = [], chain = Promise.resolve();
+	function queue(action, bid) {
+		chain = chain.then(function() {
+			var fd = { TournamentId: TnConfig.tournamentId };
+			fd[key] = JSON.stringify([number]);
+			return tnPost('bracket/' + bid + '/' + action, fd);
+		}).then(function(d) {
+			if (!d || d.status !== 0) errors.push((d && d.error) ? d.error : ('Failed to ' + action + ' bracket #' + bid));
+		});
+	}
+	changes.add.forEach(function(bid) { queue('assign' + suffix, bid); });
+	changes.remove.forEach(function(bid) { queue('unassign' + suffix, bid); });
+	return chain.then(function() { return errors; });
+}
 // Save the ticked and unticked rows of one bracket. Adding and removing are independent: run
 // both and report each failure, so one does not hide the other. key: ParticipantNumbers | TeamNumbers.
 function tnSaveAssignment(o) {
@@ -37,6 +72,46 @@ function tnSaveAssignment(o) {
 	});
 }
 
+// Wire a bulk picker's filter, Select all, Clear and submit; ids are o.prefix + '-filter' etc.
+// o.attr: where a row keeps its number. o.bid(): the bracket. o.key, o.suffix, o.what: as for
+// tnSaveAssignment. Returns { applyFilter }.
+function tnWireAssignPicker(o) {
+	var overlay = o.prefix + '-overlay', feedback = o.prefix + '-feedback';
+	function el(name) { return document.getElementById(o.prefix + '-' + name); }
+
+	function applyFilter() {
+		var term = ((el('filter') || {}).value || '').trim().toLowerCase();
+		var list = el('list');
+		if (!list) return;
+		list.querySelectorAll('.tn-assignparts-row').forEach(function(row) {
+			row.classList.toggle('tn-assignparts-hidden', (row.getAttribute('data-search') || '').indexOf(term) === -1);
+		});
+	}
+	function tickShown(checked) {
+		var list = el('list');
+		if (!list) return;
+		list.querySelectorAll('.tn-assignparts-row:not(.tn-assignparts-hidden) input[type=checkbox]').forEach(function(cb) { cb.checked = checked; });
+	}
+	function submit() {
+		var list = el('list');
+		if (!list) return;
+		var changes = tnTickedChanges(list, o.attr);
+		if (!changes.add.length && !changes.remove.length) {
+			tnCloseModal(overlay);
+			return;
+		}
+		tnSaveAssignment({ btn: el('submit'), bid: o.bid(), key: o.key, suffix: o.suffix, what: o.what, add: changes.add, remove: changes.remove, feedback: feedback });
+	}
+
+	if (el('filter'))    el('filter').addEventListener('input', applyFilter);
+	if (el('selectall')) el('selectall').addEventListener('click', function() { tickShown(true); });
+	if (el('clear'))     el('clear').addEventListener('click', function() { tickShown(false); });
+	if (el('submit'))    el('submit').addEventListener('click', submit);
+	tnWireDialog(overlay, o.prefix);
+	return { applyFilter: applyFilter };
+}
+
+// ---- One team: assign to brackets, remove ----
 (function() {
 	if (!TnConfig.canManage) return;
 	var TEAMASSIGN_OVERLAY = 'tn-teamassign-overlay';
@@ -75,7 +150,6 @@ function tnSaveAssignment(o) {
 			var bid    = parseInt(br.BracketId, 10) || 0;
 			var status = br.Status || 'setup';
 			var label  = tnBracketLabel(br) || ('Bracket #' + bid);
-			var checked = !!current[bid];
 
 			// Only SETUP team brackets are toggleable; others shown DISABLED.
 			var disabled = (status !== 'setup');
@@ -88,14 +162,7 @@ function tnSaveAssignment(o) {
 				meta = '<span class="tn-assign-meta">Setup</span>';
 			}
 
-			rows += '<div class="tn-assign-row' + (disabled ? ' tn-assign-disabled' : '') + '"'
-				+ (tip ? ' data-tip="' + tnEsc(tip) + '"' : '') + '>'
-				+ '<input type="checkbox" id="tn-teamassign-cb-' + bid + '" data-bid="' + bid + '" '
-				+ 'data-was="' + (checked ? '1' : '0') + '"'
-				+ (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '>'
-				+ '<label for="tn-teamassign-cb-' + bid + '">' + tnEsc(label) + '</label>'
-				+ meta
-				+ '</div>';
+			rows += tnAssignRowHtml({ cbId: 'tn-teamassign-cb-' + bid, bid: bid, label: label, checked: !!current[bid], tip: tip, meta: meta, locked: disabled });
 		});
 
 		var list = document.getElementById('tn-teamassign-list');
@@ -104,72 +171,38 @@ function tnSaveAssignment(o) {
 		tnOpenAsSheet(TEAMASSIGN_OVERLAY, {});
 	};
 
-	window.tnSubmitTeamAssign = function(tnum) {
+	function submitTeamAssign() {
 		var btn = document.getElementById('tn-teamassign-submit');
-		var tn = parseInt(tnum, 10) || _teamAssignTnum;
 		var list = document.getElementById('tn-teamassign-list');
 		if (!list) return;
 
-		// Diff checked-vs-was over enabled (setup team) checkboxes only.
-		var toAssign = [], toUnassign = [];
-		list.querySelectorAll('input[type=checkbox]').forEach(function(cb) {
-			if (cb.disabled) return;
-			var bid = parseInt(cb.getAttribute('data-bid'), 10) || 0;
-			var was = cb.getAttribute('data-was') === '1';
-			if (cb.checked && !was) toAssign.push(bid);
-			else if (!cb.checked && was) toUnassign.push(bid);
-		});
-
-		if (!toAssign.length && !toUnassign.length) {
+		var changes = tnTickedChanges(list, 'data-bid');
+		if (!changes.add.length && !changes.remove.length) {
 			tnCloseModal(TEAMASSIGN_OVERLAY);
 			return;
 		}
 
 		btn.disabled = true;
-
-		// assign/unassign are PER-BRACKET endpoints (bid in URL), so loop brackets.
-		function callBracket(action, bid) {
-			return tnPost('bracket/' + bid + '/' + action, { TournamentId: TnConfig.tournamentId, TeamNumbers: JSON.stringify([tn]) })
-				.then(function(d) { return { bid: bid, action: action, d: d }; });
-		}
-
-		var ops = [];
-		toAssign.forEach(function(bid)   { ops.push(['assignteams', bid]); });
-		toUnassign.forEach(function(bid) { ops.push(['unassignteams', bid]); });
-
-		// Run sequentially so one failure doesn't race the others.
-		var errors = [];
-		var chain = Promise.resolve();
-		ops.forEach(function(op) {
-			chain = chain.then(function() {
-				return callBracket(op[0], op[1]).then(function(r) {
-					if (!r.d || r.d.status !== 0) {
-						errors.push((r.d && r.d.error) ? r.d.error : ('Failed to ' + r.action + ' bracket #' + r.bid));
-					}
-				});
-			});
-		});
-
-		chain.then(function() {
+		tnAssignToBrackets('TeamNumbers', _teamAssignTnum, 'teams', changes).then(function(errors) {
 			if (errors.length) {
 				btn.disabled = false;
 				tnShowFeedback('tn-teamassign-feedback', errors.join(' '), false);
 				return;
 			}
-			// All succeeded. A full reload rebuilds roster + bracket cards, so skip the
-			// interim registered-teams refetch the reload would immediately discard (#58).
+			// A full reload rebuilds the roster and the bracket cards.
 			tnShowFeedback('tn-teamassign-feedback', 'Saved.', true);
 			setTimeout(function() { window.location.reload(); }, 600);
 		}).catch(function(err) {
 			console.error('[TeamAssign] failed:', err);
 			btn.disabled = false;
-			tnShowFeedback('tn-teamassign-feedback', window.tnLostText('the bracket changes may or may not have saved', { reload: true }), false); window.tnResync({ reload: true });
+			tnShowFeedback('tn-teamassign-feedback', window.tnLostText('the bracket changes may or may not have saved', { reload: true }), false);
+			window.tnResync({ reload: true });
 		});
-	};
+	}
 
 	tnWireDialog(TEAMASSIGN_OVERLAY, 'tn-teamassign');
 	var taSubmit = document.getElementById('tn-teamassign-submit');
-	if (taSubmit) taSubmit.addEventListener('click', function() { tnSubmitTeamAssign(_teamAssignTnum); });
+	if (taSubmit) taSubmit.addEventListener('click', submitTeamAssign);
 
 	// ---- Remove team ----
 	window.tnRemoveTeam = function(tnum) {
@@ -190,7 +223,6 @@ function tnSaveAssignment(o) {
 								return (parseInt(x.TeamNumber, 10) || 0) !== (parseInt(tnum, 10) || 0);
 							});
 							tnRenderTeamsRoster();
-							tnRenderTeamActions();
 						} else {
 							// Surface server error (e.g. in a started bracket) without removing.
 							tnConfirm({
@@ -219,33 +251,7 @@ function tnSaveAssignment(o) {
 
 	function el(id) { return document.getElementById(id); }
 
-	// Build warrior/award pills for a registrant (mirrors tnRenderRoster / tnParticipantPills).
-	function regPills(r) {
-		var pills = '';
-		var wc = parseInt(r.WarriorCount, 10) || 0;
-		if (wc > 0) {
-			pills += '<span class="tn-pill tn-pill-warrior" data-tip="Order of the Warrior x' + wc + '">' + Math.min(wc, 10) + '</span>';
-		}
-		if (r.IsWarlord) pills += '<span class="tn-pill tn-pill-warlord" data-tip="Warlord">W</span>';
-		if (r.IsKnightSword) pills += '<span class="tn-pill tn-pill-knight" data-tip="Knight of the Sword">K</span>';
-		return pills ? '<span style="display:inline-flex;gap:3px;vertical-align:middle">' + pills + '</span>' : '';
-	}
-
-	function rowMatches(row, term) {
-		if (!term) return true;
-		var hay = (row.getAttribute('data-search') || '');
-		return hay.indexOf(term) !== -1;
-	}
-
-	function applyFilter() {
-		var term = ((el('tn-assignparts-filter') || {}).value || '').trim().toLowerCase();
-		var list = el('tn-assignparts-list');
-		if (!list) return;
-		list.querySelectorAll('.tn-assignparts-row').forEach(function(row) {
-			if (rowMatches(row, term)) row.classList.remove('tn-assignparts-hidden');
-			else row.classList.add('tn-assignparts-hidden');
-		});
-	}
+	var picker = tnWireAssignPicker({ prefix: 'tn-assignparts', attr: 'data-pnum', bid: function() { return _bid; }, key: 'ParticipantNumbers', suffix: '', what: 'participants' });
 
 	window.tnOpenAssignParticipantsModal = function(bid) {
 		_bid = parseInt(bid, 10) || 0;
@@ -295,57 +301,15 @@ function tnSaveAssignment(o) {
 				+ '<span class="tn-assignparts-main">'
 				+ '<span class="tn-assignparts-alias">' + tnEsc(alias)
 				+ (withdrawn ? ' <span class="tn-reg-wd-badge">Withdrawn</span>' : '')
-				+ regPills(r) + '</span>'
+				+ tnAwardPills(r) + '</span>'
 				+ (subLine ? '<span class="tn-assignparts-sub">' + subLine + '</span>' : '')
 				+ '</span>'
 				+ '</label>';
 		});
 		list.innerHTML = rows || '<div class="tn-assignparts-empty">No participants registered yet.</div>';
-		applyFilter();
+		picker.applyFilter();
 		tnOpenAsSheet(OVERLAY, {});
 	};
-
-	window.tnSubmitAssignParticipants = function() {
-		var btn = el('tn-assignparts-submit');
-		var list = el('tn-assignparts-list');
-		if (!list) return;
-
-		var addArr = [], removeArr = [];
-		list.querySelectorAll('input[type=checkbox]').forEach(function(cb) {
-			var pnum = parseInt(cb.getAttribute('data-pnum'), 10) || 0;
-			if (!pnum) return;
-			var was = cb.getAttribute('data-was') === '1';
-			if (cb.checked && !was) addArr.push(pnum);
-			else if (!cb.checked && was) removeArr.push(pnum);
-		});
-
-		if (!addArr.length && !removeArr.length) {
-			tnCloseModal(OVERLAY);
-			return;
-		}
-
-		tnSaveAssignment({ btn: btn, bid: _bid, key: 'ParticipantNumbers', suffix: '', what: 'participants', add: addArr, remove: removeArr, feedback: 'tn-assignparts-feedback' });
-	};
-
-	var filterEl = el('tn-assignparts-filter');
-	if (filterEl) filterEl.addEventListener('input', applyFilter);
-
-	var selectAll = el('tn-assignparts-selectall');
-	if (selectAll) selectAll.addEventListener('click', function() {
-		var list = el('tn-assignparts-list');
-		if (!list) return;
-		list.querySelectorAll('.tn-assignparts-row:not(.tn-assignparts-hidden) input[type=checkbox]').forEach(function(cb) { cb.checked = true; });
-	});
-	var clearBtn = el('tn-assignparts-clear');
-	if (clearBtn) clearBtn.addEventListener('click', function() {
-		var list = el('tn-assignparts-list');
-		if (!list) return;
-		list.querySelectorAll('.tn-assignparts-row:not(.tn-assignparts-hidden) input[type=checkbox]').forEach(function(cb) { cb.checked = false; });
-	});
-
-	tnWireDialog(OVERLAY, 'tn-assignparts');
-	var submit = el('tn-assignparts-submit');
-	if (submit) submit.addEventListener('click', tnSubmitAssignParticipants);
 })();
 
 // ---- Assign Teams (bulk) Modal — bracket-level (team brackets) ----
@@ -356,27 +320,7 @@ function tnSaveAssignment(o) {
 
 	function el(id) { return document.getElementById(id); }
 
-	// Team warrior-level pill (mirrors tnRenderTeamsRoster name-cell pill).
-	function teamPill(t) {
-		var wl = parseInt(t.WarriorLevel, 10) || 0;
-		return '<span class="tn-pill tn-pill-team-wl" data-tip="Team warrior level: members’ Warrior levels added up">Lv ' + wl + '</span>';
-	}
-
-	function rowMatches(row, term) {
-		if (!term) return true;
-		var hay = (row.getAttribute('data-search') || '');
-		return hay.indexOf(term) !== -1;
-	}
-
-	function applyFilter() {
-		var term = ((el('tn-assignteams-filter') || {}).value || '').trim().toLowerCase();
-		var list = el('tn-assignteams-list');
-		if (!list) return;
-		list.querySelectorAll('.tn-assignparts-row').forEach(function(row) {
-			if (rowMatches(row, term)) row.classList.remove('tn-assignparts-hidden');
-			else row.classList.add('tn-assignparts-hidden');
-		});
-	}
+	var picker = tnWireAssignPicker({ prefix: 'tn-assignteams', attr: 'data-tnum', bid: function() { return _bid; }, key: 'TeamNumbers', suffix: 'teams', what: 'teams' });
 
 	window.tnOpenAssignTeamsModal = function(bid) {
 		_bid = parseInt(bid, 10) || 0;
@@ -419,57 +363,15 @@ function tnSaveAssignment(o) {
 			rows += '<label class="tn-assignparts-row" data-search="' + tnEsc(search) + '">'
 				+ '<input type="checkbox" data-tnum="' + tnum + '" data-was="' + (checked ? '1' : '0') + '"' + (checked ? ' checked' : '') + '>'
 				+ '<span class="tn-assignparts-main">'
-				+ '<span class="tn-assignparts-alias">' + tnEsc(name) + ' ' + teamPill(t) + '</span>'
+				+ '<span class="tn-assignparts-alias">' + tnEsc(name) + ' ' + tnTeamLevelPill(t.WarriorLevel) + '</span>'
 				+ '<span class="tn-assignparts-sub">' + subLine + '</span>'
 				+ '</span>'
 				+ '</label>';
 		});
 		list.innerHTML = rows || '<div class="tn-assignparts-empty">No teams registered yet.</div>';
-		applyFilter();
+		picker.applyFilter();
 		tnOpenAsSheet(OVERLAY, {});
 	};
-
-	window.tnSubmitAssignTeams = function() {
-		var btn = el('tn-assignteams-submit');
-		var list = el('tn-assignteams-list');
-		if (!list) return;
-
-		var addArr = [], removeArr = [];
-		list.querySelectorAll('input[type=checkbox]').forEach(function(cb) {
-			var tnum = parseInt(cb.getAttribute('data-tnum'), 10) || 0;
-			if (!tnum) return;
-			var was = cb.getAttribute('data-was') === '1';
-			if (cb.checked && !was) addArr.push(tnum);
-			else if (!cb.checked && was) removeArr.push(tnum);
-		});
-
-		if (!addArr.length && !removeArr.length) {
-			tnCloseModal(OVERLAY);
-			return;
-		}
-
-		tnSaveAssignment({ btn: btn, bid: _bid, key: 'TeamNumbers', suffix: 'teams', what: 'teams', add: addArr, remove: removeArr, feedback: 'tn-assignteams-feedback' });
-	};
-
-	var filterEl = el('tn-assignteams-filter');
-	if (filterEl) filterEl.addEventListener('input', applyFilter);
-
-	var selectAll = el('tn-assignteams-selectall');
-	if (selectAll) selectAll.addEventListener('click', function() {
-		var list = el('tn-assignteams-list');
-		if (!list) return;
-		list.querySelectorAll('.tn-assignparts-row:not(.tn-assignparts-hidden) input[type=checkbox]').forEach(function(cb) { cb.checked = true; });
-	});
-	var clearBtn = el('tn-assignteams-clear');
-	if (clearBtn) clearBtn.addEventListener('click', function() {
-		var list = el('tn-assignteams-list');
-		if (!list) return;
-		list.querySelectorAll('.tn-assignparts-row:not(.tn-assignparts-hidden) input[type=checkbox]').forEach(function(cb) { cb.checked = false; });
-	});
-
-	tnWireDialog(OVERLAY, 'tn-assignteams');
-	var submit = el('tn-assignteams-submit');
-	if (submit) submit.addEventListener('click', tnSubmitAssignTeams);
 })();
 
 // ---- Add Team Modal (team brackets) ----
@@ -480,24 +382,27 @@ function tnSaveAssignment(o) {
 	var _addedTeams  = 0;
 
 	window.tnOpenAddTeamModal = function(bracketId, tournamentId) {
-		_teamMembers = [];
 		_addedTeams  = 0;
 		document.getElementById('tn-addteam-bracket-id').value    = bracketId;
 		document.getElementById('tn-addteam-tournament-id').value = tournamentId;
-		document.getElementById('tn-addteam-name').value          = '';
-		document.getElementById('tn-addteam-members').innerHTML   = '';
 		tnHideFeedback('tn-addteam-feedback');
-		// Show step 1, hide step 2
+		playerSearch.close();
+		tnOpenAsSheet(OVERLAY, {});
+		showNameStep();
+	};
+
+	// Step 1 for a new team: no members, and the name to type.
+	function showNameStep() {
+		_teamMembers = [];
+		document.getElementById('tn-addteam-name').value = '';
+		document.getElementById('tn-addteam-members').innerHTML = '';
 		document.getElementById('tn-addteam-step1').style.display  = '';
 		document.getElementById('tn-addteam-step2').style.display  = 'none';
 		document.getElementById('tn-addteam-next').style.display   = '';
 		document.getElementById('tn-addteam-submit').style.display = 'none';
 		document.getElementById('tn-teamquickadd-section').style.display = 'none';
-		playerSearch.close();
-		// Mobile: bottom sheet; desktop: legacy centered overlay (unchanged).
-		tnOpenAsSheet(OVERLAY, {});
 		setTimeout(function(){ document.getElementById('tn-addteam-name').focus(); }, 50);
-	};
+	}
 
 	// Collect mundane IDs already on teams in this bracket
 	function tnGetAssignedMundaneIds(bracketId) {
@@ -540,24 +445,9 @@ function tnSaveAssignment(o) {
 		section.style.display = '';
 
 		candidates.forEach(function(p) {
-			var row = document.createElement('div');
-			row.className = 'tn-quickadd-row';
+			var name = p.Persona || p.Alias || '';
+			var row = tnQuickAddRow(name, function() { tnAddTeamMember(p.MundaneId, name); });
 			row.dataset.mid = p.MundaneId;
-			var nameEl = document.createElement('span');
-			nameEl.className = 'tn-quickadd-name';
-			nameEl.textContent = p.Persona || p.Alias || '—';
-			var btn = document.createElement('button');
-			btn.className = 'tn-btn tn-btn-outline tn-btn-sm';
-			btn.style.cssText = 'padding:2px 10px;flex-shrink:0';
-			btn.innerHTML = '<i class="fas fa-plus"></i> Add';
-			btn.addEventListener('click', function() {
-				tnAddTeamMember(p.MundaneId, p.Persona || p.Alias || '');
-				row.classList.add('tn-quickadd-done');
-				btn.innerHTML = '<i class="fas fa-check"></i>';
-				btn.disabled = true;
-			});
-			row.appendChild(nameEl);
-			row.appendChild(btn);
 			panel.appendChild(row);
 		});
 	}
@@ -569,7 +459,7 @@ function tnSaveAssignment(o) {
 			if (_teamMembers[i].MundaneId == mundaneId) return;
 		}
 		_teamMembers.push({MundaneId: parseInt(mundaneId), Persona: persona});
-		tnRenderTeamMembers();
+		renderMembers();
 		tnShowFeedback('tn-addteam-feedback', _teamMembers.length + ' member' + (_teamMembers.length !== 1 ? 's' : '') + ' added', true);
 		// Disable matching quick-add row
 		var qaRows = document.querySelectorAll('#tn-teamquickadd-list .tn-quickadd-row');
@@ -584,7 +474,7 @@ function tnSaveAssignment(o) {
 
 	function tnRemoveTeamMember(mundaneId) {
 		_teamMembers = _teamMembers.filter(function(m) { return m.MundaneId != mundaneId; });
-		tnRenderTeamMembers();
+		renderMembers();
 		// Re-enable matching quick-add row
 		var qaRows = document.querySelectorAll('#tn-teamquickadd-list .tn-quickadd-row');
 		qaRows.forEach(function(r) {
@@ -596,25 +486,8 @@ function tnSaveAssignment(o) {
 		});
 	}
 
-	function tnRenderTeamMembers() {
-		var container = document.getElementById('tn-addteam-members');
-		container.innerHTML = '';
-		if (_teamMembers.length === 0) {
-			container.innerHTML = '<div class="tn-muted" style="font-size:12px;padding:4px 0">No members added yet</div>';
-			return;
-		}
-		_teamMembers.forEach(function(m) {
-			var tag = document.createElement('span');
-			tag.className = 'tn-team-member-tag';
-			tag.innerHTML = '<i class="fas fa-user" style="font-size:12px"></i> ' + tnEsc(m.Persona);
-			var x = document.createElement('button');
-			x.className = 'tn-team-member-remove';
-			x.innerHTML = '&times;';
-			x.setAttribute('data-tip', 'Remove');
-			x.addEventListener('click', function() { tnRemoveTeamMember(m.MundaneId); });
-			tag.appendChild(x);
-			container.appendChild(tag);
-		});
+	function renderMembers() {
+		tnRenderTeamMembers(document.getElementById('tn-addteam-members'), _teamMembers, tnRemoveTeamMember);
 	}
 
 	// Autocomplete for team member search
@@ -644,7 +517,7 @@ function tnSaveAssignment(o) {
 		document.getElementById('tn-addteam-submit').style.display = '';
 		document.getElementById('tn-addteam-label').textContent = name;
 		tnHideFeedback('tn-addteam-feedback');
-		tnRenderTeamMembers();
+		renderMembers();
 		var bracketId = document.getElementById('tn-addteam-bracket-id').value;
 		tnBuildTeamQuickAdd(bracketId);
 		setTimeout(function(){ if (teamPlayerInput) teamPlayerInput.focus(); }, 50);
@@ -665,9 +538,6 @@ function tnSaveAssignment(o) {
 			.then(function(d){
 				btn.disabled = false;
 				if (d && d.status === 0) {
-					// Hide submit immediately so a fast double-click can't resubmit the
-					// (now-cleared) roster during the step-1 reset + refocus window.
-					document.getElementById('tn-addteam-submit').style.display = 'none';
 					_addedTeams++;
 					window.tnRefreshRoster();
 					tnShowFeedback('tn-addteam-feedback', 'Team "' + tnEsc(teamName) + '" saved! (' + _addedTeams + ' team' + (_addedTeams !== 1 ? 's' : '') + ' added) — add another or close when done.', true);
@@ -684,16 +554,7 @@ function tnSaveAssignment(o) {
 							Members: _teamMembers.map(function(m) { return {MundaneId: m.MundaneId, Persona: m.Persona}; })
 						});
 					}
-					// Reset for next team
-					_teamMembers = [];
-					document.getElementById('tn-addteam-name').value = '';
-					document.getElementById('tn-addteam-members').innerHTML = '';
-					document.getElementById('tn-addteam-step1').style.display  = '';
-					document.getElementById('tn-addteam-step2').style.display  = 'none';
-					document.getElementById('tn-addteam-next').style.display   = '';
-					document.getElementById('tn-addteam-submit').style.display = 'none';
-					document.getElementById('tn-teamquickadd-section').style.display = 'none';
-					setTimeout(function(){ document.getElementById('tn-addteam-name').focus(); }, 50);
+					showNameStep();
 				} else {
 					tnShowFeedback('tn-addteam-feedback', (d && d.error) ? d.error : 'Failed to save team.', false);
 				}

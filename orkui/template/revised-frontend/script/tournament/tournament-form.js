@@ -9,7 +9,8 @@
 	// The details as this dialog loaded them: sent back on save, so the server can refuse to
 	// undo a change someone else made meanwhile.
 	var _seen = null;
-	var submitLbl = document.getElementById('tn-edittournament-submit');
+	var submitBtn = document.getElementById('tn-edittournament-submit');
+	var kDispEl   = document.getElementById('tn-et-kingdom-display');
 	function put(id, v) { var el = document.getElementById(id); if (el) el.value = v; }
 	function fill(d) {
 		_seen = { Name: d.Name, Description: d.Description, Url: d.Url, When: d.When, ParkId: d.ParkId, KingdomId: d.KingdomId, EventCalendarDetailId: d.EventCalendarDetailId };
@@ -22,8 +23,7 @@
 		put('tn-et-kingdom-id', d.KingdomId || 0);
 		put('tn-et-event-text', d.EventLabel || '');
 		put('tn-et-ecd-id', d.EventCalendarDetailId || 0);
-		var kDisp = document.getElementById('tn-et-kingdom-display');
-		if (kDisp) kDisp.textContent = TnConfig.kingdomName ? 'Kingdom: ' + TnConfig.kingdomName : '';
+		if (kDispEl) kDispEl.textContent = TnConfig.kingdomName ? 'Kingdom: ' + TnConfig.kingdomName : '';
 		// Human-readable date via Flatpickr (lazy-loaded on first open); the ISO value stays
 		// on #tn-et-date.
 		var dateEl = document.getElementById('tn-et-date');
@@ -45,6 +45,7 @@
 		});
 	}
 	window.tnOpenEditTournamentModal = function() {
+		delReset();
 		tnHideFeedback('tn-edittournament-feedback');
 		fill({ Name: TnConfig.tournamentName, Description: TnConfig.tournamentDescription, Url: TnConfig.tournamentUrl, When: TnConfig.tournamentDate,
 			ParkId: TnConfig.parkId, ParkName: TnConfig.parkName, KingdomId: TnConfig.kingdomId, EventCalendarDetailId: TnConfig.ecdId, EventLabel: TnConfig.eventLabel });
@@ -52,18 +53,17 @@
 		eventSearch.close();
 		tnOpenAsSheet(OVERLAY, {});
 		// The page may be hours old: put the current details in before anything can be saved.
-		if (submitLbl) submitLbl.disabled = true;
+		if (submitBtn) submitBtn.disabled = true;
 		tnGet('tournament/details')
 			.then(function(d) { if (d && d.status === 0 && d.details) fill(d.details); })
 			.catch(function() { /* offline: keep the page's values; Seen still protects the save */ })
-			.then(function() { if (submitLbl) submitLbl.disabled = false; });
+			.then(function() { if (submitBtn) submitBtn.disabled = false; });
 	};
 
 	// ---- Park autocomplete ----
 	var parkInput  = document.getElementById('tn-et-park-text');
 	var parkIdEl   = document.getElementById('tn-et-park-id');
 	var kIdEl      = document.getElementById('tn-et-kingdom-id');
-	var kDispEl    = document.getElementById('tn-et-kingdom-display');
 	var parkAcEl   = document.getElementById('tn-et-park-results');
 
 	var parkSearch = tnSearchBox({
@@ -103,7 +103,6 @@
 
 	tnWireDialog(OVERLAY, 'tn-edittournament');
 
-	var submitBtn = document.getElementById('tn-edittournament-submit');
 	if (submitBtn) {
 		submitBtn.addEventListener('click', function() {
 			var btn  = this;
@@ -150,8 +149,6 @@
 	}
 	if (delOpen && delPanel && delName && delGo) {
 		delReset();
-		var _origOpenEt = window.tnOpenEditTournamentModal;
-		window.tnOpenEditTournamentModal = function() { delReset(); return _origOpenEt.apply(this, arguments); };
 		delOpen.addEventListener('click', function() {
 			delPanel.hidden = false;
 			delOpen.hidden = true;

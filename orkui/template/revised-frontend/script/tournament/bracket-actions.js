@@ -1,11 +1,6 @@
 // Tournament page: Actions on a running bracket: finish, reopen, end a Swiss early, the ironman clock and fights.
 // Loaded by Tournametnew_index.tpl, in the order listed there. TnConfig is set by that page.
 
-// ── Shared bracket actions (ironman clock, finish, reopen, undo) ──
-// One refresh after any of these: the Run view, the Brackets-tab card and standings.
-window.tnBracketChanged = function(bid) {
-	window.tnRefreshAndRender(bid);
-};
 // Seconds left on a shared ironman clock, on the server's clock. The skew between this
 // device and the server is measured once (a brackets fetch timed on arrival).
 window.tnIronmanRemaining = function(t) {
@@ -47,12 +42,12 @@ window.tnIronmanTimerOp = function(bid, op, btn, extra, quiet) {
 				var bd = TnConfig.bracketData[bid];
 				if (bd && bd.Bracket && d.timer !== undefined) bd.Bracket.Timer = d.timer;
 				if (d.finalized) { window.tnToast(op === 'expire' ? 'Time is up. The ironman is finished.' : 'Ironman finished.'); }
-				window.tnBracketChanged(bid);
+				window.tnRefreshAndRender(bid);
 				return true;
 			}
 			// Another device may already have moved the clock: show the current state.
 			if (!quiet) window.tnToast((d && d.error) || 'Could not change the clock.');
-			window.tnBracketChanged(bid);
+			window.tnRefreshAndRender(bid);
 			return false;
 		})
 		.catch(function() { if (btn) btn.disabled = false; if (quiet) window.tnResync({ bids: bid }); else window.tnLost(op === 'end' ? 'the ironman may or may not have been finished' : 'the clock may or may not have changed', { bids: bid }); });
@@ -87,9 +82,9 @@ window.tnReopenBracket = function(bid) {
 		onConfirm: function() {
 			tnPost('tournament/reopenbracket', { BracketId: bid }, { tag: true })
 				.then(function(d) {
-					if (!d || d.status !== 0) { window.tnToast((d && d.error) || 'Could not reopen the bracket.'); window.tnBracketChanged(bid); return; }
+					if (!d || d.status !== 0) { window.tnToast((d && d.error) || 'Could not reopen the bracket.'); window.tnRefreshAndRender(bid); return; }
 					window.tnToast('Bracket reopened.');
-					window.tnBracketChanged(bid);
+					window.tnRefreshAndRender(bid);
 				})
 				.catch(function() { window.tnLost('the bracket may or may not have been reopened', { bids: bid }); });
 		}
@@ -104,7 +99,7 @@ window.tnSwissEndPlan = function(bd) {
 		if ((m.BracketSide || 'winners') !== 'winners') return;
 		var r = parseInt(m.Round, 10) || 0;
 		total = Math.max(total, r);
-		if (m.Voided && m.Voided !== '0' && parseInt(m.Voided, 10) !== 0) return;
+		if (tnIsVoid(m)) return;
 		var a = parseInt(m.Participant1Id, 10) > 0, b = parseInt(m.Participant2Id, 10) > 0;
 		if (a || b) paired = Math.max(paired, r);
 		if (m.Result && a && b && parseInt(m.AutoResolved, 10) !== 1) fought[r] = true;
@@ -132,10 +127,10 @@ window.tnEndSwissEarly = function(bid) {
 		onConfirm: function() {
 			tnPost('tournament/endswiss', { BracketId: bid }, { tag: true })
 				.then(function(d) {
-					if (!d || d.status !== 0) { window.tnToast((d && d.error) || 'Could not end the Swiss.', 6000); window.tnBracketChanged(bid); return; }
+					if (!d || d.status !== 0) { window.tnToast((d && d.error) || 'Could not end the Swiss.', 6000); window.tnRefreshAndRender(bid); return; }
 					window.tnCollabBumpSeq(d.seq);
 					window.tnToast(d.note || ('This Swiss ends after round ' + plan.last + '.'), 7000);
-					window.tnBracketChanged(bid);
+					window.tnRefreshAndRender(bid);
 				})
 				.catch(function() { window.tnLost('the Swiss may or may not have been ended', { bids: bid }); });
 		}
@@ -156,12 +151,12 @@ window.tnFinishBracket = function(bid) {
 		onConfirm: function() {
 			tnPost('tournament/completebracket', { BracketId: bid }, { tag: true })
 				.then(function(d) {
-					if (!d || d.status !== 0) { window.tnToast((d && d.error) || 'Could not finish the bracket.', 5000); window.tnBracketChanged(bid); return; }
+					if (!d || d.status !== 0) { window.tnToast((d && d.error) || 'Could not finish the bracket.', 5000); window.tnRefreshAndRender(bid); return; }
 					window.tnCollabBumpSeq(d.seq);
 					// Tied for first: the bracket is complete, not finalized; the banner asks.
-					if (d.tied && d.tied.length) { window.tnToast(d.note || 'Tied for first: choose a tiebreaker or joint winners.', 7000); window.tnBracketChanged(bid); return; }
+					if (d.tied && d.tied.length) { window.tnToast(d.note || 'Tied for first: choose a tiebreaker or joint winners.', 7000); window.tnRefreshAndRender(bid); return; }
 					window.tnToast('Bracket finished.');
-					window.tnBracketChanged(bid);
+					window.tnRefreshAndRender(bid);
 				})
 				.catch(function() { window.tnLost('the bracket may or may not have been finished', { bids: bid }); });
 		}
@@ -245,11 +240,19 @@ window.tnIronmanPending = function(bid, ring, winnerId, tapSeen) {
 // ironman_win ActionIds the change feed has shown (id => time seen): such a save landed, so a
 // reply lost later for it never leaves a retry behind.
 window._tnImSeenWins = window._tnImSeenWins || {};
-window.tnIronmanSettledText = function(bid, ring, winnerId) {
+// Who a win went to, for a message: { name, multi }. multi: the bracket has more than one
+// ring, so the message says which.
+function tnIronmanWinner(bid, winnerId, fallback) {
 	var bd = TnConfig.bracketData[parseInt(bid, 10)] || {};
-	var who = ((bd.Participants || []).filter(function(x) { return (parseInt(x.ParticipantId, 10) || 0) === winnerId; })[0]) || {};
-	var multi = !!(bd.Bracket && (parseInt(bd.Bracket.Rings, 10) || 1) > 1);
-	return 'The fight that had no reply was saved: ' + (who.Alias || who.Persona || 'the winner') + ' won' + (multi ? ' on ring ' + ring : '') + '.';
+	var who = (bd.Participants || []).filter(function(x) { return (parseInt(x.ParticipantId, 10) || 0) === winnerId; })[0] || {};
+	return {
+		name: who.Alias || who.Persona || fallback,
+		multi: (parseInt(bd.Bracket && bd.Bracket.Rings, 10) || 1) > 1
+	};
+}
+window.tnIronmanSettledText = function(bid, ring, winnerId) {
+	var won = tnIronmanWinner(bid, winnerId, 'the winner');
+	return 'The fight that had no reply was saved: ' + won.name + ' won' + (won.multi ? ' on ring ' + ring : '') + '.';
 };
 // The change feed shows a fight whose reply was lost: it was saved. Say so, so the scorer
 // doesn't record it again, and forget the retry.
@@ -274,10 +277,8 @@ window.tnIronmanRefusedNote = function(bid, ring, winnerId, d) {
 	var msg = (d && d.error) || (d && d.stale ? 'Another scorer just recorded this ring. Check who holds it, then record again.' : 'The fight was not saved.');
 	if (n.msgs.indexOf(msg) < 0) n.msgs.push(msg);
 	n.undone = n.undone || !!(d && d.undone);
-	var bd = TnConfig.bracketData[bid] || {};
-	var who = ((bd.Participants || []).filter(function(x) { return (parseInt(x.ParticipantId, 10) || 0) === winnerId; })[0]) || {};
-	var multi = (parseInt((bd.Bracket && bd.Bracket.Rings) || 1, 10) || 1) > 1;
-	n.taps.push((who.Alias || who.Persona || 'a fighter') + ' won' + (multi ? ' (ring ' + ring + ')' : ''));
+	var won = tnIronmanWinner(bid, winnerId, 'a fighter');
+	n.taps.push(won.name + ' won' + (won.multi ? ' (ring ' + ring + ')' : ''));
 	clearTimeout(n.timer);
 	n.timer = setTimeout(function() {
 		delete window._tnImStale[bid];
@@ -297,7 +298,7 @@ window.tnIronmanSend = function(bid, ring, winnerId, tapSeen) {
 		// server answers "already saved" (or "since undone") instead of saving it twice.
 		actionId = pend.actionId; last = pend.last; lastId = pend.lastId;
 	} else {
-		actionId = window.tnNewActionId ? window.tnNewActionId() : '';
+		actionId = window.tnNewActionId();
 	}
 	window.tnRegisterAction(actionId);
 	window.tnCollabNudge();
@@ -377,7 +378,7 @@ window.tnIronmanUndo = function(bid, ring, fightNum, btn) {
 			} else {
 				window.tnToast((d && d.error) || 'Could not undo the fight.', 5000);
 			}
-			window.tnBracketChanged(bid);
+			window.tnRefreshAndRender(bid);
 		})
 		.catch(function() {
 			if (btn) btn.disabled = false;
@@ -412,7 +413,7 @@ window.tnIronmanChangeWinner = function(bid, m, ringFightNum, ringLabel, btn) {
 		if (!pid || pid === cur) return;
 		var num = parseInt(p.ParticipantNumber, 10) || parseInt(p.Seed, 10) || 0;
 		var st = String(p.Status || 'active').toLowerCase();
-		opts += '<option value="' + pid + '"' + (pid === picked ? ' selected' : '') + '>' + (num ? '#' + num + ' ' : '') + tnEsc(nm(p))
+		opts += '<option value="' + pid + '">' + (num ? '#' + num + ' ' : '') + tnEsc(nm(p))
 			+ ((st === 'withdrawn' || st === 'disqualified') ? ' (' + st + ')' : '') + '</option>';
 	});
 	tnConfirm({
@@ -437,11 +438,11 @@ window.tnIronmanCorrect = function(bid, matchId, winnerId, seenWinnerId, btn) {
 	if (!matchId || !winnerId) return;
 	if (btn) btn.disabled = true;
 	var key = bid + '_' + matchId + '_' + winnerId + '_' + seenWinnerId;
-	// Reuse a lost-reply id only for the same change, within 10 minutes, while nothing else
+	// Reuse a lost-reply id only for the same change, within RETRY_MS, while nothing else
 	// changed that fight since (any later change of it, here or seen from another device,
 	// drops the old id): otherwise the server would answer "already saved" for a new change.
 	var pend = window._tnImFixPending[key];
-	var actionId = (pend && Date.now() - pend.t < 600000) ? pend.id : window.tnNewActionId();
+	var actionId = (pend && Date.now() - pend.t < window.TnIronman.RETRY_MS) ? pend.id : window.tnNewActionId();
 	if (pend && pend.id !== actionId) delete window._tnImFixPending[key];
 	window.tnRegisterAction(actionId);
 	var fd = {
@@ -467,7 +468,7 @@ window.tnIronmanCorrect = function(bid, matchId, winnerId, seenWinnerId, btn) {
 				window.tnToast((d && d.error) || 'Could not change the winner.', 7000, { assertive: true });
 			}
 			window.tnMarkStandingsDirty();
-			window.tnBracketChanged(bid);
+			window.tnRefreshAndRender(bid);
 		})
 		.catch(function() {
 			if (btn) btn.disabled = false;

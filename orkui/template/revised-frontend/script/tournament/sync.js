@@ -182,9 +182,7 @@ window.tnCollabNudge = window.tnCollabBumpSeq = function() {};
 
 		if (any(['participant_placed', 'participant_removed', 'registration_status', 'roster_changed'])) tnRefreshRoster();
 		if (any(['roster_changed']) && TnConfig.canManage) {
-			tnGet('tournament/registeredteams')
-				.then(function(r) { if (r && r.status === 0 && r.teams) { TnConfig.registeredTeams = r.teams; tnRenderTeamsRoster(); } })
-				.catch(function() {});
+			tnLoadTeams().catch(function(err) { console.warn('[tn] teams refresh failed', err); });
 		}
 		if (any(['standings_points'])) {
 			events.forEach(function(ev) {
@@ -231,7 +229,7 @@ window.tnCollabNudge = window.tnCollabBumpSeq = function() {};
 			if (cursor === null) { cursor = d.seq; return; }
 			var work;
 			// The server lost its count (cache flush, restart): start over from what it holds.
-			if (d.resync || d.reset || d.seq < cursor) {
+			if (d.resync || d.seq < cursor) {
 				status.busy();
 				work = reloadAll().then(function() { cursor = d.seq; });
 			} else if (d.seq > cursor) {
@@ -271,7 +269,7 @@ window.tnCollabNudge = window.tnCollabBumpSeq = function() {};
 
 
 // ============================================================
-// #36 — Reeve presence ("others here" badges)
+// Reeve presence ("others here" badges)
 // Reeve-only. On an ~8s heartbeat AND on bracket switch, POST the current selected
 // bracket to /presence and render a subtle FA5 eye-icon "+N" badge of the OTHER
 // reeves on each bracket switcher pill and the mobile deck header. Self is excluded
@@ -330,7 +328,7 @@ window.tnCollabNudge = window.tnCollabBumpSeq = function() {};
 			renderBadge(pill, byBid[bid]);
 		});
 		// Mobile deck header for the active bracket (the deck is mobile-only).
-		if (window.TnMobile && TnMobile.isMobile()) {
+		if (TnMobile.isMobile()) {
 			var deckHeader = document.querySelector('#tn-nextup .tn-nu-header');
 			renderBadge(deckHeader, byBid[tnRunBid()]);
 		}

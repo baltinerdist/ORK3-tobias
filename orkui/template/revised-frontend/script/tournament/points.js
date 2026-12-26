@@ -1,14 +1,8 @@
 // Tournament page: Points brackets: scoring and rounds.
 // Loaded by Tournametnew_index.tpl, in the order listed there. TnConfig is set by that page.
 
-// =============================================
-// Task 10 — Points-bracket Fixed-mode pip click + auto-save
-// Delegated click handler for .tn-pip elements. POSTs to
-// TournamentAjax/tournament/{tid}/savepointscore, then updates
-// the Total column and standings ribbon live from the response.
-// Exposes window.tnPointsPostSave
-// for reuse by Task 11 (Open-mode) and Task 12 (Add Round).
-// =============================================
+// ---- Scoring: a tapped pip (fixed scores) or a typed value (open scores) saves by itself ----
+// The reply updates the Total column and the leader ribbon in place.
 (function(){
 	function setCellStatus(cell, cls) {
 		var s = cell.querySelector('.tn-points-status');
@@ -174,15 +168,12 @@
 		// The value this screen showed before the scorer changed it: a different stored
 		// value means another device changed the cell meanwhile (conflict, status 4).
 		if (previous === undefined) previous = cellEl.dataset.value || '';
-		var actionId = tnOwnAction();
-		var fd = { BracketId: bid, ParticipantId: pid, Round: round };
+		var fd = { BracketId: bid, ParticipantId: pid, Round: round, Previous: previous };
 		if (value !== null && value !== undefined) fd.Points = value;
-		fd.ActionId = actionId;
-		fd.Previous = previous;
 
-		tnPost('tournament/savepointscore', fd)
+		tnPost('tournament/savepointscore', fd, { tag: true })
 			.then(function(j){
-				// #31: release the in-flight guard now that the request resolved.
+				// Release the in-flight guard now that the request resolved.
 				cellEl.dataset.tnSaving = ''; cellEl.style.pointerEvents = '';
 				if (j.status !== 0 && j.conflict) { showConflict(bid, pid, round, cellEl, j); return; }
 				if (j.status !== 0) { var _se = new Error(j.error || 'Save failed'); _se.tnServer = true; throw _se; }
@@ -211,7 +202,7 @@
 				window.tnAfterResultRecorded(bid);
 			})
 			.catch(function(e){
-				// #31: release the in-flight guard on failure too, so the cell stays usable.
+				// Release the in-flight guard on failure too, so the cell stays usable.
 				cellEl.dataset.tnSaving = ''; cellEl.style.pointerEvents = '';
 				var offline = !(e && e.tnServer);
 				if (!offline) {
@@ -246,7 +237,7 @@
 		// A finalized or setup (not yet generated) points bracket is read-only.
 		var _pbd = TnConfig.bracketData && TnConfig.bracketData[wrap.dataset.bid];
 		if (_pbd && _pbd.Bracket && (_pbd.Bracket.Status === 'finalized' || (_pbd.Bracket.Status || 'setup') === 'setup')) return;
-		// #31: in-flight guard — ignore rapid re-clicks on a cell whose save is still
+		// In-flight guard — ignore rapid re-clicks on a cell whose save is still
 		// pending so responses can't resolve out of order and clobber a newer value.
 		if (cell.dataset.tnSaving === '1') return;
 
@@ -260,7 +251,7 @@
 		// Optimistic UI: update selection immediately
 		showPips(cell, willClear ? '' : clickedVal);
 
-		// #31: mark the cell in-flight (cleared by postSave on resolve) and freeze
+		// Mark the cell in-flight (cleared by postSave on resolve) and freeze
 		// further pip clicks on it until the save completes.
 		cell.dataset.tnSaving = '1';
 		cell.style.pointerEvents = 'none';
@@ -306,17 +297,9 @@
 		}
 		tnRenderBracketViz(bid);
 	};
-	// Expose helpers for Task 11 (open-mode input) and Task 12 (Add Round)
-	window.tnPointsPostSave = postSave;
-})();
 
-// =============================================
-// Task 11 -- Points-bracket Open-mode input + auto-save
-// Commits the cell value on blur/Enter; validates non-negative decimal
-// (<= 2 dp, <= 999.99); flashes red border + reverts on invalid input.
-// Reuses window.tnPointsPostSave from Task 10.
-// =============================================
-(function(){
+	// Open scores: a typed value is checked (a number from 0 to 999.99, at most 2 decimals)
+	// and saved on blur or Enter; an invalid one is put back with the reason.
 	function validateOpen(v) {
 		if (v === '' || v === null) return { ok:true, value:null };
 		// A minus sign or more than one separator ("-5", "1,234.5") goes to the server as
@@ -356,7 +339,7 @@
 		if (!v.ok) {
 			input.classList.add('tn-points-err');
 			input.value = prev;
-			// #55: surface WHY it was rejected via the cell's status tooltip (the same
+			// Surface WHY it was rejected via the cell's status tooltip (the same
 			// affordance postSave uses for save errors), not just a silent red flash.
 			var st = cell.querySelector('.tn-points-status');
 			if (st) {
@@ -366,18 +349,14 @@
 			}
 			setTimeout(function(){ input.classList.remove('tn-points-err'); }, 800);
 			// Say it under the cell and in a toast: "1.234" or "1000" is never silently undone.
-			var m = cell.querySelector('.tn-points-msg');
-			if (!m) { m = document.createElement('div'); m.className = 'tn-points-msg'; m.setAttribute('role', 'alert'); cell.appendChild(m); }
-			m.textContent = (v.error || 'Invalid value') + ' "' + raw + '" was not saved.';
-			clearTimeout(m._tnT);
-			m._tnT = setTimeout(function() { if (m.parentNode) m.parentNode.removeChild(m); }, 8000);
+			cellMsg(cell, (v.error || 'Invalid value') + ' "' + raw + '" was not saved.');
 			window.tnToast('Score not saved: ' + (v.error || 'invalid value'), 5000);
 			return;
 		}
 		input.classList.remove('tn-points-err');
 
 		cell.dataset.tnSaving = '1';
-		window.tnPointsPostSave(bid, pid, round, v.value, cell);
+		postSave(bid, pid, round, v.value, cell);
 	}
 
 	document.addEventListener('blur', function(ev){
@@ -406,13 +385,8 @@
 	});
 })();
 
-// =============================================
-// Task 12 — Points-bracket Add Round button
-// POSTs addpointsround, then repaints the grid with the new round.
-// =============================================
+// Add a round to a Points bracket, then repaint the grid with it.
 window.tnPointsAddRound = function(bid, srcBtn) {
-	// On a phone, move to the round just added.
-	var _wantRound = function(b, n) { window.tnPointsPickRound(b, n); };
 	// Resolve the grid the '+' was clicked in (Run view or Brackets-tab card).
 	var wrap = (srcBtn && srcBtn.closest && srcBtn.closest('.tn-points-wrap'))
 	        || document.querySelector('#tn-bv-container .tn-points-wrap[data-bid="' + bid + '"]')
@@ -421,9 +395,7 @@ window.tnPointsAddRound = function(bid, srcBtn) {
 	var btn = srcBtn;
 	if (btn) btn.disabled = true;
 
-	var actionId = tnOwnAction();
-	var fd = { BracketId: bid, ActionId: actionId };
-	tnPost('tournament/addpointsround', fd)
+	tnPost('tournament/addpointsround', { BracketId: bid }, { tag: true })
 		.then(function(j){
 			if (j.status !== 0) { var _re = new Error(j.error || 'Add round failed'); _re.tnServer = true; throw _re; }
 			window.tnCollabBumpSeq(j.seq);
@@ -432,7 +404,8 @@ window.tnPointsAddRound = function(bid, srcBtn) {
 
 			var _abd = TnConfig.bracketData[bid];
 			if (_abd && _abd.Bracket) _abd.Bracket.PointRounds = newRound;
-			_wantRound(bid, newRound);
+			// On a phone, move to the round just added.
+			window.tnPointsPickRound(bid, newRound);
 			// Brackets-tab card grid gets the new round column too.
 			window.tnAfterResultRecorded(bid);
 			// Run view: repaint so the new round also offers "Remove" while it is empty.
@@ -450,21 +423,50 @@ window.tnPointsAddRound = function(bid, srcBtn) {
 
 
 
+// Scores still missing: { empty, rounds, unscored }. unscored names the fighters with no score
+// at all, who are unplaced when the bracket is finalized.
+window.tnPointsGaps = function(bd) {
+	var out = { empty: 0, rounds: '' };
+	if (!bd || !bd.Bracket) return out;
+	var rounds = parseInt(bd.Bracket.PointRounds, 10) || 0, which = {};
+	(bd.PointStandings || []).forEach(function(row) {
+		if (row.Status && row.Status !== 'active') return;
+		for (var r = 0; r < rounds; r++) {
+			var v = row.RoundScores ? row.RoundScores[r] : null;
+			if (v == null || v === '') { out.empty++; which[r + 1] = true; }
+		}
+	});
+	out.rounds = Object.keys(which).join(', ');
+	out.unscored = (bd.PointStandings || []).filter(function(row) {
+		if (row.Status === 'disqualified') return false;
+		if (row.Scored === false) return true;
+		return !(row.RoundScores || []).some(function(v) { return v != null && v !== ''; });
+	}).map(function(row) { return row.Alias || ('#' + (row.ParticipantNumber || '')); });
+	return out;
+};
+// After a save: update the "N scores still empty" note and the Finalize button.
+window.tnPointsRefreshGap = function(bid, standings, cellEl) {
+	var bd = TnConfig.bracketData[bid];
+	if (!bd) return;
+	if (standings) bd.PointStandings = standings;
+	var wrap = (cellEl && cellEl.closest('.tn-points-wrap')) || document.querySelector('#tn-bv-container .tn-points-wrap[data-bid="' + bid + '"]');
+	var bar = wrap && wrap.querySelector('.tn-points-finbar');
+	if (!bar || !bar.querySelector('button[onclick^="tnFinalizePointsBracket"]')) return;
+	bar.innerHTML = window.tnPointsFinbarHtml(bd, bid);
+};
+
 // Take an empty last round off a Points bracket (server refuses if it has scores).
 window.tnPointsRemoveRound = function(bid, srcBtn) {
 	bid = parseInt(bid, 10) || 0;
 	if (srcBtn) srcBtn.disabled = true;
-	var fd = { BracketId: bid };
-	fd.ActionId = tnOwnAction();
-	window.tnCollabNudge();
-	tnPost('tournament/removepointsround', fd)
+	tnPost('tournament/removepointsround', { BracketId: bid }, { tag: true })
 		.then(function(j) {
 			if (srcBtn) srcBtn.disabled = false;
 			if (!j || j.status !== 0) { window.tnToast((j && j.error) || 'Could not remove the round.'); return; }
 			window.tnCollabBumpSeq(j.seq);
 			var bd = TnConfig.bracketData[bid];
 			if (bd && bd.Bracket && j.detail && j.detail.PointRounds) bd.Bracket.PointRounds = j.detail.PointRounds;
-			window.tnBracketChanged(bid);
+			window.tnRefreshAndRender(bid);
 		})
 		.catch(function() { if (srcBtn) srcBtn.disabled = false; window.tnLost('the round may or may not have been removed', { bids: bid }); });
 };
@@ -475,7 +477,7 @@ window.tnFinalizePointsBracket = function(bid) {
 	bid = parseInt(bid, 10) || 0;
 	if (!bid || !(TnConfig.canManage || TnConfig.isOrganizerReeve)) return;
 	// Name the empty scores before locking the grid.
-	var _gap = window.tnPointsGaps ? window.tnPointsGaps(TnConfig.bracketData[bid]) : { empty: 0 };
+	var _gap = window.tnPointsGaps(TnConfig.bracketData[bid]);
 	var _uns = _gap.unscored || [];
 	tnConfirm({
 		title: _gap.empty > 0 ? 'Finalize with empty scores?' : 'Finalize bracket?',

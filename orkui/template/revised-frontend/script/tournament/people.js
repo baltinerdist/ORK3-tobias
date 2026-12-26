@@ -1,9 +1,7 @@
 // Tournament page: Reeves, and award recommendations.
 // Loaded by Tournametnew_index.tpl, in the order listed there. TnConfig is set by that page.
 
-// ============================================================
-// Feature 2 — Reeves Panel (Add / Remove)
-// ============================================================
+// ---- Reeves panel: add and remove ----
 (function() {
 	if (!TnConfig.canManageReeves) return;
 
@@ -82,7 +80,11 @@
 			.catch(function() { submitBtn.disabled = false; tnShowFeedback('tn-addreeve-feedback', window.tnLostText('the reeve may or may not have been added', { reload: true }), false); window.tnResync({ reload: true }); });
 	});
 
-	// Inline-confirm remove via event delegation on the list.
+	function unconfirm(btn) {
+		btn.classList.remove('tn-reeve-confirm');
+		btn.innerHTML = '<i class="fas fa-times"></i>';
+	}
+	// Remove asks on the button itself: the first click turns it into "Remove?".
 	if (listEl) listEl.addEventListener('click', function(e) {
 		var btn = e.target.closest ? e.target.closest('.tn-reeve-remove') : null;
 		if (!btn) return;
@@ -90,11 +92,7 @@
 		if (!btn.classList.contains('tn-reeve-confirm')) {
 			btn.classList.add('tn-reeve-confirm');
 			btn.innerHTML = 'Remove?';
-			var revert = setTimeout(function() {
-				btn.classList.remove('tn-reeve-confirm');
-				btn.innerHTML = '<i class="fas fa-times"></i>';
-			}, 3000);
-			btn._tnRevert = revert;
+			btn._tnRevert = setTimeout(function() { unconfirm(btn); }, 3000);
 			return;
 		}
 		if (btn._tnRevert) clearTimeout(btn._tnRevert);
@@ -117,24 +115,20 @@
 					}
 				} else {
 					btn.disabled = false;
-					btn.classList.remove('tn-reeve-confirm');
-					btn.innerHTML = '<i class="fas fa-times"></i>';
+					unconfirm(btn);
 					window.tnToast((d && d.error) ? d.error : 'Could not remove reeve.');
 				}
 			})
 			.catch(function() {
 				btn.disabled = false;
-				btn.classList.remove('tn-reeve-confirm');
-				btn.innerHTML = '<i class="fas fa-times"></i>';
+				unconfirm(btn);
 				window.tnLost('the reeve may or may not have been removed', { reload: true });
 			});
 	});
 })();
 
 
-// ============================================================
-// Feature 3 — Standings "Recommend for…" modal
-// ============================================================
+// ---- Standings: the "Recommend for…" dialog ----
 (function() {
 	if (!TnConfig.canRecommend) return;
 
@@ -196,11 +190,13 @@
 		if (standingEl && recStanding) standingEl.textContent = standingText(p.dataset.rank);
 	});
 
-	if (reasonEl && charCount) reasonEl.addEventListener('input', function() {
-		var remaining = 400 - this.value.length;
+	function showRemaining() {
+		if (!reasonEl || !charCount) return;
+		var remaining = reasonEl.maxLength - reasonEl.value.length;
 		charCount.textContent = remaining + ' character' + (remaining !== 1 ? 's' : '') + ' remaining';
 		charCount.classList.toggle('tn-char-warn', remaining < 50);
-	});
+	}
+	if (reasonEl) reasonEl.addEventListener('input', showRemaining);
 
 	// Global entry point used by server-rendered standings rows + delegated triggers.
 	window.tnOpenRecModal = function(mundaneId, persona, awardId) {
@@ -215,8 +211,8 @@
 		if (personaEl)   personaEl.textContent = persona || ('Player #' + mundaneId);
 		if (awardNameEl) awardNameEl.textContent = AWARD_NAMES[awardId] || ('Award #' + awardId);
 		if (reasonEl)  reasonEl.value = '';
-		if (charCount) { charCount.textContent = '400 characters remaining'; charCount.classList.remove('tn-char-warn'); }
-		if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit Recommendation'; }
+		showRemaining();
+		resetSubmitBtn();
 		// Default pills until the standing lookup returns; none preselected yet.
 		buildRankPills(MAX_RANK, 0);
 		if (standingEl) { standingEl.textContent = 'Checking current standing\u2026'; standingEl.className = 'tn-rec-standing'; }

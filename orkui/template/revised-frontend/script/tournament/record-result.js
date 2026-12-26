@@ -68,26 +68,24 @@
 
 	// ---- Score display ----
 	function updateScoreDisplay() {
-		var p1 = bouts.filter(function(b) { return b === '1'; }).length;
-		var p2 = bouts.filter(function(b) { return b === '2'; }).length;
+		var won = tnBoutTally(bouts), p1 = won.p1, p2 = won.p2;
 		var el = document.getElementById('tn-rr-bout-score');
 		if (el) el.textContent = (p1 + p2 > 0) ? (p1 + ' – ' + p2) : '';
 	}
 
 	// ---- Auto-populate result dropdown from pip state ----
 	function updateResultFromBouts() {
-		var p1 = bouts.filter(function(b) { return b === '1'; }).length;
-		var p2 = bouts.filter(function(b) { return b === '2'; }).length;
+		var won = tnBoutTally(bouts), p1 = won.p1, p2 = won.p2;
 		var sel = document.getElementById('tn-rr-result');
 		if (!sel || p1 + p2 === 0) return;
 		if (p1 > p2)      sel.value = '1-wins';
 		else if (p2 > p1) sel.value = '2-wins';
 		else {
 			// Even pips: only offer a tie in formats that can carry one. In an
-			// elimination bracket a tie strands the match, so force a decider (#13).
+			// elimination bracket a tie strands the match, so force a decider.
 			var _ov = document.getElementById(OVERLAY);
 			var _m  = _ov ? _ov.getAttribute('data-method') : '';
-			var _allowTie = window.tnMethodAllowsTie ? window.tnMethodAllowsTie(_m) : (_m === 'round-robin' || _m === 'swiss' || _m === 'points');
+			var _allowTie = window.tnMethodAllowsTie(_m);
 			sel.value = _allowTie ? 'tie' : '';
 		}
 	}
@@ -110,24 +108,17 @@
 	window.tnOpenRecordResult = function(match, p1, p2) {
 		if (!TnConfig.canRecordResult) return;
 		// A void match is never fought: no winner buttons for it, from any surface.
-		if (match && match.Voided && match.Voided !== '0' && parseInt(match.Voided, 10) !== 0) {
+		if (tnIsVoid(match)) {
 			window.tnToast('This match does not count (it was voided), so there is no result to record.', 5000);
 			return;
 		}
 		window.tnHideTooltip();   // the mobile sheet path bypasses tnOpenModal
 		bouts = [null, null, null, null, null, null, null, null, null];
-		// #53: editing an already-recorded match — preload the stored bouts and the
+		// Editing an already-recorded match — preload the stored bouts and the
 		// recorded result instead of opening a blank form that invites an overwrite.
 		var _isEdit = !!(match && match.Result && match.Result !== '');
-		if (_isEdit && match.Bouts) {
-			try {
-				var _stored = JSON.parse(match.Bouts);
-				if (Array.isArray(_stored)) {
-					for (var _si = 0; _si < _stored.length && _si < 9; _si++) {
-						bouts[_si] = (_stored[_si] === '1' || _stored[_si] === '2') ? _stored[_si] : null;
-					}
-				}
-			} catch (e) {}
+		if (_isEdit) {
+			tnMatchBouts(match).slice(0, 9).forEach(function(b, i) { if (b === '1' || b === '2') bouts[i] = b; });
 		}
 		p1Name = p1 ? (p1.Alias || p1.Persona || '—') : '—';
 		p2Name = p2 ? (p2.Alias || p2.Persona || '—') : '—';
@@ -148,8 +139,7 @@
 		_setOpt('tn-rr-opt-p1dq', p1Name + ' disqualified (' + p2Name + ' wins)');
 		_setOpt('tn-rr-opt-p2dq', p2Name + ' disqualified (' + p1Name + ' wins)');
 		var _bid = match.BracketId, _bdata = TnConfig.bracketData[_bid], _method = _bdata && _bdata.Bracket ? _bdata.Bracket.Method : '';
-		var _bestOf = parseInt((_bdata && _bdata.Bracket && _bdata.Bracket.BestOf) || 1, 10);
-		if ([1,3,5,7,9].indexOf(_bestOf) === -1) _bestOf = 1;
+		var _bestOf = tnBestOf(_bdata);
 		// Show only the first _bestOf pip buttons on each side; the rest are hidden.
 		['1','2'].forEach(function(side){
 			for (var i = 0; i < 9; i++){
@@ -160,14 +150,14 @@
 			var _pipRow = document.getElementById('tn-rr-pips-' + side);
 			if (_pipRow) _pipRow.style.display = _bestOf > 1 ? '' : 'none';
 		});
-		// Stash the effective best-of on the overlay so the auto-commit
-		// layer (task 13) can read it for its remaining-pips math.
+		// Stash the effective best-of on the overlay so the auto-save
+		// countdown (below) can read it for its remaining-pips math.
 		var _ov = document.getElementById(OVERLAY);
 		if (_ov) _ov.setAttribute('data-best-of', String(_bestOf));
-		// #13: stash the bracket method so the pip/result logic can suppress ties in
+		// Stash the bracket method so the pip/result logic can suppress ties in
 		// elimination formats, and hide the Tie option unless the format allows one.
 		if (_ov) _ov.setAttribute('data-method', _method || '');
-		var _allowTie = window.tnMethodAllowsTie ? window.tnMethodAllowsTie(_method) : (_method === 'round-robin' || _method === 'swiss' || _method === 'points');
+		var _allowTie = window.tnMethodAllowsTie(_method);
 		var _tieOpt = document.getElementById('tn-rr-opt-tie');
 		// display:none alone is ignored by iOS Safari's native picker and by keyboard
 		// type-ahead, so also disable the option where ties aren't allowed.
@@ -184,7 +174,7 @@
 			: tnRoundName(_bid, match.BracketSide || 'winners', match.Round) + ', Match ' + (match.Match || ''))
 			+ (_bestOf > 1 ? ' · Best of ' + _bestOf + ': tap a pip for each bout' : '')
 			+ (_isEdit ? ' · Editing recorded result' : '');
-		// #53: preload the recorded result for an edit (renderPips re-derives it from
+		// Preload the recorded result for an edit (renderPips re-derives it from
 		// the loaded pips for pip-based results; forfeit/DQ results have no pips so the
 		// preset value survives).
 		document.getElementById('tn-rr-result').value = _isEdit ? (match.Result || '') : '';
@@ -224,8 +214,8 @@
 		renderPips();
 		tnHideFeedback('tn-recordresult-feedback');
 		// Present as a true bottom sheet on mobile (swipe-down dismiss, focus trap,
-		// keyboard-safe footer via visualViewport). On desktop fall through to the
-		// legacy centered-overlay open so behavior is byte-identical to before.
+		// keyboard-safe footer via visualViewport). On desktop it opens as a
+		// centered overlay.
 		// tnCloseModal already routes _tnSheet overlays through TnMobile.sheet.close,
 		// so the submit-success + cancel/close paths tear down cleanly either way.
 		tnOpenAsSheet(OVERLAY, {});
@@ -240,8 +230,7 @@
 			var matchId = document.getElementById('tn-recordresult-match-id').value;
 			var tid     = document.getElementById('tn-recordresult-tournament-id').value;
 			var result  = document.getElementById('tn-rr-result').value;
-			var p1w     = bouts.filter(function(b) { return b === '1'; }).length;
-			var p2w     = bouts.filter(function(b) { return b === '2'; }).length;
+			var won     = tnBoutTally(bouts), p1w = won.p1, p2w = won.p2;
 			var winnerW = (tnWinnerSide(result) === 2) ? p2w : p1w;
 			var loserW  = (tnWinnerSide(result) === 2) ? p1w : p2w;
 			var score   = (p1w + p2w > 0) ? (winnerW + '-' + loserW) : '';
@@ -251,7 +240,7 @@
 			// a win needs the winner ahead, within the best-of; a tie needs level bouts.
 			var _bwMsg = '';
 			var _isWin = (result === '1-wins' || result === '2-wins');
-			var _ovBo = parseInt((document.getElementById(OVERLAY) || { getAttribute: function() { return '1'; } }).getAttribute('data-best-of') || '1', 10) || 1;
+			var _ovBo = parseInt(document.getElementById(OVERLAY).getAttribute('data-best-of'), 10) || 1;
 			if ((result === '1-wins' && p2w > p1w) || (result === '2-wins' && p1w > p2w)) {
 				var _bw = p2w > p1w ? p2Name : p1Name;
 				_bwMsg = 'The bouts entered show ' + _bw + ' winning ' + Math.max(p1w, p2w) + '-' + Math.min(p1w, p2w) + '. Clear the bouts or pick ' + _bw + '.';
@@ -285,10 +274,9 @@
 						tnShowFeedback('tn-recordresult-feedback', d.settled ? 'Settled automatically (see the message).' : 'Result saved!', true);
 						setTimeout(function() {
 							tnCloseModal(OVERLAY);
-							var sel = document.getElementById('tn-bv-bracket-select');
-							var bid = sel ? parseInt(sel.value) : 0;
+							var bid = tnRunBid();
 							if (bid && TnConfig.bracketData[bid]) {
-								// #35: offer a tap-to-undo now that downstream state is fresh.
+								// Offer a tap-to-undo now that downstream state is fresh.
 								tnRepullAndPaint(bid, function() { window.tnResultRecordedToast(matchId, bid); });
 							}
 						}, 400);
@@ -300,7 +288,7 @@
 				})
 				.catch(function() {
 					btn.disabled = false;
-					// #28: the write may have committed server-side before we timed out/failed.
+					// The write may have committed server-side before we timed out/failed.
 					// Drop our own-action registration so the echo is treated as new and the
 					// collab loop refetches, keeping the initiator's screen in sync.
 					window.tnUnregisterAction(actionId);
@@ -309,347 +297,6 @@
 				});
 		});
 	}
-
-
-window.tnToggleParticipantMenu = function(btn) {
-	var menu = btn.parentNode.querySelector('.tn-status-menu');
-	if (!menu) return;
-	// G2: on mobile, replace the absolute dropdown with a bottom action sheet.
-	// Reuse the SAME per-row menu items + remove button so the existing
-	// tnSetParticipantStatus / tnRemoveParticipant logic (and its DOM updates)
-	// run unchanged.
-	if (window.TnMobile && TnMobile.sheet && TnMobile.viewMode
-		&& TnMobile.viewMode.isMobile && TnMobile.viewMode.isMobile()) {
-		var li = btn.closest('li');
-		if (!li) return;
-		var statusOf = function(s) { return menu.querySelector('.tn-status-menu-item .tn-sm-dot-' + s); };
-		var itemFor = function(s) { var d = statusOf(s); return d ? d.parentNode : null; };
-		var removeBtn = li.querySelector('.tn-remove-participant');
-		var items = [];
-		[['active','Active'], ['withdrawn','Withdrawn'], ['disqualified','Disqualified']].forEach(function(pair) {
-			var menuItem = itemFor(pair[0]);
-			if (!menuItem) return;
-			var onclick = menuItem.getAttribute('onclick') || '';
-			// Pull pid + bid out of the existing inline handler so we reuse the
-			// exact same arguments the desktop dropdown uses; pass the real menu
-			// item element as the 4th arg (menuItemEl) — tnSetParticipantStatus
-			// needs it for .closest('li') / menu-state updates.
-			var m = onclick.match(/(tnSetParticipantStatus|tnWithdrawIntent)\(\s*(\d+)\s*,\s*'([a-z]+)'\s*,\s*(\d+)/);
-			items.push({
-				label: pair[1] + (menuItem.classList.contains('tn-sm-active') ? '  \u2713' : ''),
-				onTap: function() {
-					if (m) {
-						window[m[1]](parseInt(m[2], 10), m[3], parseInt(m[4], 10), menuItem);
-					}
-				}
-			});
-		});
-		if (removeBtn && !removeBtn.disabled) {
-			items.push({ label: 'Remove from bracket', danger: true, onTap: function() { tnRemoveParticipant(removeBtn); } });
-		}
-		TnMobile.sheet.actionSheet(items);
-		return;
-	}
-	// Desktop: absolute dropdown (ARIA menu button). Close all other open menus first.
-	document.querySelectorAll('.tn-status-menu.tn-status-open').forEach(function(m) {
-		if (m !== menu) window.tnCloseStatusMenu(m, false);
-	});
-	if (menu.classList.contains('tn-status-open')) { window.tnCloseStatusMenu(menu, true); return; }
-	menu.classList.add('tn-status-open');
-	btn.setAttribute('aria-expanded', 'true');
-	var first = menu.querySelector('[role="menuitem"].tn-sm-active') || menu.querySelector('[role="menuitem"]');
-	if (first) first.focus();
-};
-
-// Closes a participant status menu, syncs aria-expanded, and optionally returns focus to its trigger.
-window.tnCloseStatusMenu = function(menu, returnFocus) {
-	if (!menu) return;
-	var wasOpen = menu.classList.contains('tn-status-open');
-	menu.classList.remove('tn-status-open');
-	var trig = menu.parentNode ? menu.parentNode.querySelector('.tn-status-btn') : null;
-	if (trig) {
-		trig.setAttribute('aria-expanded', 'false');
-		// Only reclaim focus if it is still inside the menu (don't steal it from a modal or another control).
-		if (returnFocus && wasOpen && menu.contains(document.activeElement)) trig.focus();
-	}
-};
-
-// Keyboard handling for participant status menus: arrows/Home/End move, Esc/Tab close.
-document.addEventListener('keydown', function(e) {
-	var menu = e.target && e.target.closest ? e.target.closest('.tn-status-menu.tn-status-open') : null;
-	if (!menu) return;
-	var items = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'));
-	var i = items.indexOf(e.target);
-	var next = null;
-	if (e.key === 'ArrowDown') next = items[(i + 1) % items.length];
-	else if (e.key === 'ArrowUp') next = items[(i - 1 + items.length) % items.length];
-	else if (e.key === 'Home') next = items[0];
-	else if (e.key === 'End') next = items[items.length - 1];
-	else if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); e.stopPropagation(); window.tnCloseStatusMenu(menu, true); return; }
-	else if (e.key === 'Tab') { window.tnCloseStatusMenu(menu, false); return; }
-	else return;
-	e.preventDefault();
-	if (next) next.focus();
-});
-
-window.tnEditAlias = function(btn){
-			var host = btn.closest('li, tr'); if (!host) return;
-			var span = host.querySelector('.tn-alias-text'); if (!span || span.dataset.editing === '1') return;
-			var pid = btn.getAttribute('data-pid'), bid = btn.getAttribute('data-bid');
-			var current = span.getAttribute('data-alias') || span.textContent.trim();
-			var originalHTML = span.innerHTML;
-			span.dataset.editing = '1';
-			var input = document.createElement('input');
-			input.type = 'text'; input.className = 'tn-alias-input'; input.maxLength = 100; input.value = current;
-			span.innerHTML = ''; span.appendChild(input);
-			input.focus(); input.select();
-			var done = false;
-			function finish(save){
-				if (done) return; done = true;
-				var val = input.value.trim();
-				if (!save || !val || val === current){ span.innerHTML = originalHTML; delete span.dataset.editing; return; }
-				var fd = { ParticipantId: pid, TournamentId: TnConfig.tournamentId, Alias: val };
-				// #30: tag the rename so its echo is recognized as this tab's own change.
-				var actionId = tnOwnAction();
-				fd.ActionId = actionId;
-				tnPost('bracket/' + bid + '/updatealias', fd)
-					.then(function(d){
-						span.innerHTML = originalHTML; delete span.dataset.editing;
-						if (d && d.status === 0){
-							var nm = d.alias || val; var link = span.querySelector('a');
-							if (link) link.textContent = nm; else span.textContent = nm;
-							span.setAttribute('data-alias', nm);
-							// Patch the cached bracket data so the Run view / Match Results
-							// don't keep showing the old name, then refetch + re-render.
-							var bd = TnConfig.bracketData && TnConfig.bracketData[bid];
-							if (bd) {
-								(bd.Participants || []).forEach(function(p){ if (String(p.ParticipantId) === String(pid)) p.Alias = nm; });
-								(bd.Matches || []).forEach(function(m){
-									if (String(m.Participant1Id) === String(pid)) m.Participant1Alias = nm;
-									if (String(m.Participant2Id) === String(pid)) m.Participant2Alias = nm;
-								});
-							}
-							// Re-render the Run view only when it is showing this bracket;
-							// otherwise it would swap in bid's content under another bracket's pill.
-							var runSel = document.getElementById('tn-bv-bracket-select');
-							if (runSel && String(runSel.value) === String(bid)) {
-								window.tnRefreshAndRender(bid);
-							} else {
-								window.tnRefreshBracketCard(bid);
-								window.tnMarkStandingsDirty();
-							}
-						} else { window.tnToast((d && d.error) ? d.error : 'Failed to update name.'); }
-					})
-					.catch(function(){ span.innerHTML = originalHTML; delete span.dataset.editing; window.tnLost('the new name may or may not have saved', { bids: bid }); });
-			}
-			input.addEventListener('keydown', function(e){
-				if (e.key === 'Enter'){ e.preventDefault(); finish(true); }
-				else if (e.key === 'Escape'){ e.preventDefault(); finish(false); }
-			});
-			input.addEventListener('blur', function(){ finish(true); });
-		};
-
-	// Issue 3: for round-robin brackets, let the organizer choose how to resolve a
-	// withdrawal/DQ (forfeit vs annul). Default per FIDE: <50% of this participant's
-	// matches played -> annul; else forfeit. Other formats apply status directly.
-	window.tnWithdrawIntent = function(pid, status, bid, menuItemEl) {
-		var li = menuItemEl && menuItemEl.closest ? menuItemEl.closest('li') : null;
-		var card = li && li.closest ? li.closest('.tn-bracket-card') : null;
-		var method = card ? card.getAttribute('data-method') : '';
-		var _bdW = (TnConfig.bracketData || {})[bid];
-		var bst = (_bdW && _bdW.Bracket && _bdW.Bracket.Status) || (card && card.getAttribute('data-status')) || 'setup';
-		var openMenuW = menuItemEl && menuItemEl.closest ? menuItemEl.closest('.tn-status-menu') : null;
-		// Already in that status: nothing to do.
-		if (menuItemEl && menuItemEl.classList && menuItemEl.classList.contains('tn-sm-active')) { if (openMenuW) window.tnCloseStatusMenu(openMenuW, true); return; }
-		var _pW = (_bdW && _bdW.Participants || []).find(function(p) { return parseInt(p.ParticipantId, 10) === parseInt(pid, 10); });
-		var pName = _pW ? (_pW.Alias || _pW.Persona || 'This fighter') : ((li && li.querySelector('.tn-alias-text')) ? li.querySelector('.tn-alias-text').textContent.trim() : 'This fighter');
-		// Before the draw nothing is played: the fighter is just left out of it.
-		if (bst === 'setup' || !bst) { window.tnSetParticipantStatus(pid, status, bid, menuItemEl, ''); return; }
-		// How to undo it, naming only controls that will exist afterwards: a withdrawal that
-		// ends the bracket (no other fighter left, or every open match is theirs) locks the
-		// status menu until the bracket is reopened.
-		var _wdMatches = (_bdW && _bdW.Matches) || [];
-		var _wdOpen = _wdMatches.filter(function(m) { return parseInt(m.Counts, 10) > 0 && !m.Result; });
-		var _wdInv = function(m) { return parseInt(m.Participant1Id, 10) === parseInt(pid, 10) || parseInt(m.Participant2Id, 10) === parseInt(pid, 10); };
-		var _wdActive = (_bdW && _bdW.Participants || []).filter(function(p) { var s2 = String(p.Status || 'active').toLowerCase(); return s2 !== 'withdrawn' && s2 !== 'disqualified'; }).length;
-		var _wdEnds = (method !== 'ironman' && method !== 'points') && (_wdActive <= 2 || (_wdOpen.length > 0 && _wdOpen.every(_wdInv)));
-		if (method === 'swiss') {
-			// Swiss finishes only through a walkover in its last round (or when fewer than two
-			// fighters are left to pair). With nothing open the bracket stays live (Finish).
-			var _wdLast = 0;
-			_wdMatches.forEach(function(m) { if ((m.BracketSide || 'winners') === 'winners') _wdLast = Math.max(_wdLast, parseInt(m.Round, 10) || 0); });
-			_wdEnds = _wdOpen.length > 0 && (_wdActive <= 2
-				|| (_wdOpen.every(_wdInv) && _wdOpen.every(function(m) { return (parseInt(m.Round, 10) || 0) >= _wdLast; })));
-		} else if (_wdOpen.length === 0 && method !== 'ironman' && method !== 'points') {
-			// Nothing open (a reopened bracket): round robin and elimination finish at once.
-			_wdEnds = true;
-		}
-		var _wdUndo = _wdEnds
-			? 'This finishes the bracket. To undo it, reopen the bracket (Reopen bracket in its More menu), then set them back to Active.'
-			: 'To undo it, set them back to Active in this menu.';
-		// Round robin asks Forfeit or Annul (below); every other running format says what happens.
-		if (method !== 'round-robin') {
-			if (openMenuW) window.tnCloseStatusMenu(openMenuW, true);
-			var dq = status === 'disqualified';
-			var what;
-			if (method === 'single' || method === 'double') what = dq
-				? 'Their open match goes to the opponent, and they lose their place: a disqualified fighter is not placed.'
-				: 'Their open match goes to the opponent. They keep the place they reached (for example, a finalist who withdraws is 2nd).';
-			else if (method === 'swiss') what = 'Their match in the current round goes to the opponent; if nobody in that round has fought yet, the round is paired again without them. They are not paired in later rounds' + (dq ? ' and are not placed.' : ', and keep their record and place.');
-			else if (method === 'ironman') {
-				// Who holds a ring now (the same replay the Run view draws).
-				var _imHeld = 0;
-				try {
-					var _imOutW = ((_bdW && _bdW.Participants) || []).filter(function(x) { var s3 = String(x.Status || 'active').toLowerCase(); return s3 === 'withdrawn' || s3 === 'disqualified'; }).map(function(x) { return parseInt(x.ParticipantId, 10) || 0; });
-					var _imK = window.TnIronman.replay(_wdMatches, (_bdW && _bdW.Bracket && _bdW.Bracket.IronmanStatusLog) || [], _imOutW).kings;
-					Object.keys(_imK).forEach(function(r) { if (_imK[r] === parseInt(pid, 10)) _imHeld = parseInt(r, 10); });
-				} catch (e) {}
-				var _imMulti = (parseInt((_bdW && _bdW.Bracket && _bdW.Bracket.Rings) || 1, 10) || 1) > 1;
-				what = (dq ? 'They stop fighting and are not placed.' : 'They stop fighting and keep their wins and best streak.')
-					+ (_imHeld ? ' They leave ' + (_imMulti ? 'ring ' + _imHeld : 'the ring') + ', which stays open for the next winner.' : '')
-					+ (dq ? '' : ' Their current streak ends.');
-				_wdUndo = 'Set back to Active (in this menu), they join the line again; ' + (_imHeld ? 'they do not get the ring back.' : 'their streak starts again from their next win.');
-			}
-			else if (method === 'points') what = dq ? 'Their scores are locked and they are not placed.' : 'Scoring stops for them; they keep their score.';
-			else what = '';
-			tnConfirm({
-				title: (dq ? 'Disqualify ' : 'Withdraw ') + pName + '?',
-				body: '<p style="margin:0">' + tnEsc(what) + ' ' + tnEsc(_wdUndo) + '</p>',
-				confirmLabel: dq ? 'Disqualify' : 'Withdraw',
-				danger: true,
-				onConfirm: function() { window.tnSetParticipantStatus(pid, status, bid, menuItemEl, ''); }
-			});
-			return;
-		}
-
-		var verb = (status === 'disqualified') ? 'Disqualify' : 'Withdraw';
-		// The last fighter still active: nothing would be left to rank.
-		var _actLeft = (_bdW && _bdW.Participants || []).filter(function(p) { var s2 = String(p.Status || 'active').toLowerCase(); return s2 !== 'withdrawn' && s2 !== 'disqualified'; }).length;
-		var _lastWarn = _actLeft <= 2 ? '<p class="tn-confirm-warn"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> After this, fewer than two fighters are still active, so the bracket ends. With Annul, ' + (_actLeft <= 1 ? 'no results will remain (No contest).' : 'only the remaining fighter keeps a place.') + '</p>' : '';
-		function openModal(defMode) {
-			// Close the ⋮ status menu so it doesn't linger behind the confirm.
-			var openMenu = menuItemEl && menuItemEl.closest ? menuItemEl.closest('.tn-status-menu') : null;
-			if (openMenu) window.tnCloseStatusMenu(openMenu, true);
-			tnConfirm({
-				title: verb + ' participant',
-				body: _lastWarn +
-					'<p style="margin:0 0 10px">How should this round-robin participant\u2019s matches be resolved?</p>' +
-					'<label style="display:block;margin-bottom:8px;cursor:pointer"><input type="radio" name="tn-wd-mode" value="forfeit"' + (defMode === 'forfeit' ? ' checked' : '') + '> <strong>Forfeit</strong> \u2014 already-fought matches stand; remaining matches become wins for their opponents.</label>' +
-					'<label style="display:block;cursor:pointer"><input type="radio" name="tn-wd-mode" value="annul"' + (defMode === 'annul' ? ' checked' : '') + '> <strong>Annul</strong> \u2014 all of their matches stop counting toward everyone\u2019s standings.</label>' +
-					'<p style="margin:10px 0 0">' + tnEsc(_wdUndo) + '</p>',
-				confirmLabel: verb,
-				danger: true,
-				onConfirm: function() {
-					var sel = document.querySelector('input[name="tn-wd-mode"]:checked');
-					window.tnSetParticipantStatus(pid, status, bid, menuItemEl, sel ? sel.value : defMode);
-				}
-			});
-		}
-
-		// FIDE default from this participant's played fraction.
-		function defaultFrom(matches) {
-			var total = 0, played = 0;
-			(matches || []).forEach(function(m) {
-				var p1 = parseInt(m.Participant1Id, 10), p2 = parseInt(m.Participant2Id, 10);
-				if (p1 === pid || p2 === pid) {
-					if (p1 > 0 && p2 > 0) { // ignore bye/placeholder slots
-						total++;
-						if ((m.Result || '').toString().trim() !== '') played++;
-					}
-				}
-			});
-			if (total === 0) return 'forfeit';
-			return (played / total < 0.5) ? 'annul' : 'forfeit';
-		}
-
-		// Prefer cached matches; otherwise fetch; on any failure default to forfeit.
-		var cached = (window.TnConfig && TnConfig.bracketData && TnConfig.bracketData[bid]) ? TnConfig.bracketData[bid].Matches : null;
-		if (cached && cached.length) {
-			openModal(defaultFrom(cached));
-		} else {
-			tnGet('bracket/' + bid + '/matches')
-				.then(function(d) { openModal(defaultFrom(d && d.status === 0 ? d.matches : [])); })
-				.catch(function() { openModal('forfeit'); });
-		}
-	};
-		window.tnSetParticipantStatus = function(pid, status, bid, menuItemEl, mode) {
-			// Picking the status the fighter already has changes nothing.
-			if (status === 'active' && menuItemEl && menuItemEl.classList && menuItemEl.classList.contains('tn-sm-active')) {
-				var _om = menuItemEl.closest ? menuItemEl.closest('.tn-status-menu') : null;
-				if (_om) window.tnCloseStatusMenu(_om, true);
-				return;
-			}
-			var fd = { ParticipantId: pid, Status: status, TournamentId: TnConfig.tournamentId };
-	if (mode) fd.Mode = mode;
-	var actionId = tnOwnAction();
-	fd.ActionId = actionId;
-	tnPost('bracket/' + bid + '/updateparticipantstatus', fd)
-		.then(function(d) {
-			if (d && d.status === 0) {
-				window.tnCollabBumpSeq(d.seq);
-				var li = menuItemEl.closest('li');
-				if (li) {
-					// Clear all status classes
-					['active','withdrawn','disqualified'].forEach(function(s) {
-						li.classList.remove('tn-pstatus-' + s);
-					});
-					li.classList.remove('tn-checked');
-					if (status !== 'active') li.classList.add('tn-pstatus-' + status);
-					if (status === 'present') li.classList.add('tn-checked');
-					li.dataset.status = status;
-
-
-					// Update active indicator in menu
-					var menu = menuItemEl.closest('.tn-status-menu');
-					if (menu) {
-						menu.querySelectorAll('.tn-status-menu-item').forEach(function(item) {
-							item.classList.remove('tn-sm-active');
-						});
-						menuItemEl.classList.add('tn-sm-active');
-					}
-
-					// Update status pills
-					li.querySelectorAll('.tn-pstatus-pill').forEach(function(pill) { pill.remove(); });
-					var nameSpan = li.querySelector('span[style*="flex:1"]');
-					if (nameSpan && status === 'withdrawn') {
-						var pill = document.createElement('span');
-						pill.className = 'tn-pstatus-pill tn-pstatus-pill-withdrawn';
-						pill.textContent = 'WD';
-						nameSpan.appendChild(pill);
-					} else if (nameSpan && status === 'disqualified') {
-						var pill = document.createElement('span');
-						pill.className = 'tn-pstatus-pill tn-pstatus-pill-disqualified';
-						pill.textContent = 'DQ';
-						nameSpan.appendChild(pill);
-					}
-				}
-				// Close the menu
-				var menuWrap = menuItemEl.closest('.tn-status-menu');
-				if (menuWrap) window.tnCloseStatusMenu(menuWrap, true);
-
-				// What the change did beyond the status (Swiss/RR returners rejoining, a fighter
-				// left out of an elimination draw): the server says it in d.note.
-				if (d.note) window.tnToast(String(d.note), 7000);
-				// Reflect bracket changes (walkover advancement / completion) immediately.
-				window.tnRefreshAndRender(bid);
-			} else {
-				window.tnToast((d && d.error) ? d.error : 'Failed to update status.', 6000);
-				// The card may be stale (another device finished the bracket): show the current one.
-				window.tnRefreshBracketCard(bid);
-				window.tnRefreshAndRender(bid);
-			}
-			})
-			.catch(function() { window.tnLost('the status may or may not have changed', { bids: bid }); });
-			};
-
-// Close status menus when clicking elsewhere
-document.addEventListener('click', function(e) {
-	if (!e.target.closest('.tn-status-wrap')) {
-		document.querySelectorAll('.tn-status-menu.tn-status-open').forEach(function(m) {
-			window.tnCloseStatusMenu(m, false);
-		});
-	}
-});
 
 // Shows a small non-blocking stale-data warning at the top of the bracket viz.
 window.tnShowStaleWarning = function() {
@@ -669,8 +316,7 @@ window.tnHandleStaleResult = function(d, bid) {
 	var ov = document.getElementById('tn-recordresult-overlay');
 	if (ov && ov.classList.contains('tn-open')) tnCloseModal('tn-recordresult-overlay');
 	window.tnToast(d.error || 'This match changed. Check the fighters and record again.', 5000, { assertive: true });
-	var b = parseInt(bid, 10) || 0;
-	if (!b) { var _s = document.getElementById('tn-bv-bracket-select'); b = _s ? (parseInt(_s.value, 10) || 0) : 0; }
+	var b = parseInt(bid, 10) || tnRunBid();
 	if (b) window.tnRefreshAndRender(b);
 	return true;
 };
@@ -683,8 +329,7 @@ window.tnSubmitQuickResult = function(matchId, result, event, p1Id, p2Id) {
 	var actionId = tnOwnAction();
 
 	// Optimistic: mark the match result locally + show a pending state immediately.
-	var sel = document.getElementById('tn-bv-bracket-select');
-	var bid = sel ? parseInt(sel.value) : 0;
+	var bid = tnRunBid();
 	var prevResult = null, matchObj = null;
 	if (bid && TnConfig.bracketData[bid]) {
 		(TnConfig.bracketData[bid].Matches || []).forEach(function(m) {
@@ -697,7 +342,6 @@ window.tnSubmitQuickResult = function(matchId, result, event, p1Id, p2Id) {
 			tnRenderBracketViz(bid);
 		}
 	}
-	window.tnCollabNudge();
 
 	var fd = { Result: result, Score: '', Bouts: '[]', ActionId: actionId };
 	// The two fighters the reeve was looking at: the server refuses the result if the
@@ -712,7 +356,7 @@ window.tnSubmitQuickResult = function(matchId, result, event, p1Id, p2Id) {
 				// settled: a fighter here had withdrawn; the server settled the match itself.
 				if (d.settled) window.tnToast(d.settled, 8000);
 				if (bid && TnConfig.bracketData[bid]) {
-					// #35: offer a tap-to-undo now that downstream state is fresh.
+					// Offer a tap-to-undo now that downstream state is fresh.
 					tnRepullAndPaint(bid, function() { if (!d.settled) window.tnResultRecordedToast(matchId, bid); });
 				}
 			} else {
@@ -731,4 +375,130 @@ window.tnSubmitQuickResult = function(matchId, result, event, p1Id, p2Id) {
 		});
 };
 
+})();
+
+// ================================================================
+// Pip majority → soft auto-commit
+// The dialog mirrors pip state to the result dropdown but does not save
+// without a button click. When one fighter reaches mathematical majority
+// (the other side can no longer catch up), we start a 2s visible countdown
+// and auto-click the submit button. Any pip click or a modal close cancels.
+// ================================================================
+(function(){
+	'use strict';
+	function $(id){ return document.getElementById(id); }
+
+	var rrOverlay  = $('tn-recordresult-overlay');
+	var scoreEl    = $('tn-rr-bout-score');
+	if (!rrOverlay || !scoreEl) return;
+
+	var commitTimer = null;
+	var countdownTimer = null;
+
+	function countWins(side){
+		return document.querySelectorAll('#tn-rr-pips-' + side + ' .tn-pip-win').length;
+	}
+
+	function cancelCommit(){
+		if (commitTimer){ clearTimeout(commitTimer); commitTimer = null; }
+		if (countdownTimer){ clearInterval(countdownTimer); countdownTimer = null; }
+		if (scoreEl.dataset.tnAutocommit === '1'){
+			scoreEl.dataset.tnAutocommit = '';
+			scoreEl.style.color = '';
+			// let renderPips / updateScoreDisplay repaint naturally on the next click
+		}
+	}
+
+	var commitSide = 0;
+	function startCommit(winnerLabel, side){
+		cancelCommit();
+		commitSide = side || 0;
+		scoreEl.dataset.tnAutocommit = '1';
+		scoreEl.style.color = '#276749';
+		var remaining = 2;
+		// Build stable DOM ONCE so the cancel link doesn't race user clicks.
+		scoreEl.innerHTML = '';
+		var winStrong = document.createElement('strong');
+		winStrong.textContent = winnerLabel;
+		scoreEl.appendChild(winStrong);
+		scoreEl.appendChild(document.createTextNode(' · saving in '));
+		var numSpan = document.createElement('span');
+		numSpan.className = 'tn-rr-countdown-num';
+		numSpan.textContent = String(remaining);
+		scoreEl.appendChild(numSpan);
+		scoreEl.appendChild(document.createTextNode('s · '));
+		var cancelLink = document.createElement('a');
+		cancelLink.href = '#';
+		cancelLink.id = 'tn-rr-cancel-commit';
+		cancelLink.style.color = '#e53e3e';
+		cancelLink.style.textDecoration = 'underline';
+		cancelLink.textContent = 'cancel';
+		cancelLink.addEventListener('click', function(e){ e.preventDefault(); cancelCommit(); });
+		scoreEl.appendChild(cancelLink);
+		countdownTimer = setInterval(function(){
+			remaining--;
+			if (remaining <= 0){ clearInterval(countdownTimer); countdownTimer = null; return; }
+			numSpan.textContent = String(remaining);
+		}, 1000);
+		commitTimer = setTimeout(function(){
+			commitTimer = null;
+			scoreEl.dataset.tnAutocommit = '';
+			scoreEl.style.color = '';
+			// Abort if modal was closed mid-countdown.
+			if (!rrOverlay.classList.contains('tn-open')) return;
+			var sb = $('tn-recordresult-submit');
+			if (sb && !sb.disabled) sb.click();
+		}, 2000);
+	}
+
+	function evaluate(){
+		var p1 = countWins(1);
+		var p2 = countWins(2);
+		var total = p1 + p2;
+		if (total === 0){ cancelCommit(); return; }
+		// Effective best-of is stashed on the overlay by tnOpenRecordResult.
+		var bestOf = parseInt(rrOverlay.getAttribute('data-best-of'), 10);
+		var remaining = bestOf - total;
+		if (p1 > p2 && (p1 - p2) > remaining){
+			var n1 = $('tn-rr-p1-name') ? $('tn-rr-p1-name').textContent : 'Player 1';
+			startCommit(n1 + ' wins', 1);
+		} else if (p2 > p1 && (p2 - p1) > remaining){
+			var n2 = $('tn-rr-p2-name') ? $('tn-rr-p2-name').textContent : 'Player 2';
+			startCommit(n2 + ' wins', 2);
+		} else {
+			cancelCommit();
+		}
+	}
+
+	// Piggyback on pip clicks: the existing click handler fires first
+	// (it was attached with addEventListener during IIFE init), then
+	// our bubble-phase listener reads the freshly-painted pip classes.
+	['tn-rr-pips-1','tn-rr-pips-2'].forEach(function(id){
+		var el = $(id);
+		if (!el) return;
+		el.addEventListener('click', function(){
+			setTimeout(evaluate, 0); // after existing handler completes
+		});
+	});
+
+	// The reeve picks a different result by hand (winner button or the Other result
+	// select) while the countdown runs: stop it and show the bout score again, so the
+	// line never says "F4 wins, saving" beside a different selection.
+	function onManualPick(){
+		if (scoreEl.dataset.tnAutocommit !== '1') return;
+		var sel = $('tn-rr-result');
+		if (sel && sel.value === commitSide + '-wins') return;
+		cancelCommit();
+		var a = countWins(1), b = countWins(2);
+		scoreEl.textContent = (a + b > 0) ? (a + ' \u2013 ' + b) : '';
+	}
+	rrOverlay.querySelectorAll('.tn-win').forEach(function(b){ b.addEventListener('click', function(){ setTimeout(onManualPick, 0); }); });
+	var _rrSel = $('tn-rr-result');
+	if (_rrSel) _rrSel.addEventListener('change', function(){ setTimeout(onManualPick, 0); });
+
+	// Closing the modal cancels any pending commit
+	var mo = new MutationObserver(function(){
+		if (!rrOverlay.classList.contains('tn-open')) cancelCommit();
+	});
+	mo.observe(rrOverlay, { attributes: true, attributeFilter: ['class'] });
 })();

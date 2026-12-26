@@ -1,13 +1,11 @@
 // Tournament page: Add and Edit Bracket, on the desktop form and as phone steps.
 // Loaded by Tournametnew_index.tpl, in the order listed there. TnConfig is set by that page.
 
-// Shared opener (de-duped): on mobile present the overlay as a bottom sheet
-// via the foundation; otherwise fall through to the legacy centered modal.
-// Used by every modal opener.
+// Open a dialog: a bottom sheet on a phone, a centered modal otherwise.
 window.tnOpenAsSheet = function(overlayId, opts) {
 	var el = document.getElementById(overlayId);
-	if (window.TnMobile && TnMobile.sheet && TnMobile.viewMode && TnMobile.viewMode.isMobile && TnMobile.viewMode.isMobile()) {
-		if (el) { _tnApplyDialogA11y(el); el._tnPrevFocus = document.activeElement; }   // sheet path bypasses tnOpenModal (#104)
+	if (TnMobile.isMobile()) {
+		if (el) { _tnApplyDialogA11y(el); el._tnPrevFocus = document.activeElement; }   // sheet path bypasses tnOpenModal
 		TnMobile.sheet.open(el, opts || {});
 	} else {
 		tnOpenModal(overlayId);
@@ -15,6 +13,24 @@ window.tnOpenAsSheet = function(overlayId, opts) {
 };
 
 // ---- Add and Edit Bracket ----
+// The hints describe what Tournament::GenerateMatches and generate_swiss do.
+var TN_FORMAT_HINT = {
+	'single': 'Lose once and you are out. When the field is not a power of two, the top seeds get first-round byes.',
+	'double': 'Lose twice and you are out. A first loss drops you to the Second Chance bracket; its winner meets the winners’ champion in the Grand Final.',
+	'swiss': 'Nobody is knocked out. Round 1 is drawn from the seeding; each later round pairs fighters with similar records.',
+	'round-robin': 'Everyone fights everyone once. Standings rank by match points (3 per win, 1 per tie).',
+	'ironman': 'King of the hill: whoever holds the ring stays on until beaten. Most wins takes it; set a time limit below if you want one.',
+	'points': 'No head-to-head draw. Each fighter gets a score every round and the highest total wins.'
+};
+var TN_SEED_HINT = {
+	'random': 'Shuffled when you generate the draw.',
+	'manual': 'Generated in the order you drag fighters into on the bracket card.',
+	'warrior': 'Most Orders of the Warrior first; Warlord and Knight of the Sword rank above 10. Teams: highest combined level first.',
+	'glicko2': 'This bracket was set to Performance Score seeding, which the ORK no longer offers: there are no performance ratings, so fighters are seeded in the order they were added.',
+	'random-manual': 'Shuffled when you generate the draw, unless you drag fighters into an order on the bracket card first. Once you have dragged them, that order is the draw.',
+	'glicko2-manual': 'Generated in the order on the bracket card (the order fighters were added); drag fighters to adjust it before generating.'
+};
+
 // One form (tournament/bracket_form.tpl) on the page twice, with ids tn-addbracket-* and
 // tn-editbracket-*. tnBracketForm drives either one:
 //   o.path, o.saved, o.failed, o.lost: where it is sent and what is said afterwards.
@@ -30,6 +46,7 @@ function tnBracketForm(prefix, o) {
 		var r = document.querySelector('input[name="' + prefix + '-point-mode"]:checked');
 		return r ? r.value : 'fixed';
 	}
+	var ringsTyped = false;   // a number typed in Rings since the dialog opened is left alone
 	function drawLocked() { return el('overlay').getAttribute('data-draw-locked') === '1'; }
 
 	// Show the fields the chosen format uses.
@@ -44,7 +61,55 @@ function tnBracketForm(prefix, o) {
 		team.style.opacity = ironman ? '0.4' : '';
 		team.style.cursor = ironman ? 'not-allowed' : '';
 		if (ironman && tnSegGet(prefix + '-participants') === 'team') tnSegSet(prefix + '-participants', 'individual');
-		if (window.tnSyncBracketForm) window.tnSyncBracketForm(prefix);   // enhance.js (loads later): hints, Rings, Best of
+		el('method-hint').textContent = TN_FORMAT_HINT[method] || '';
+		syncSeedingHint();
+		syncRings(method);
+		el('bestof-field').style.display = (points || ironman) ? 'none' : '';
+	}
+	function syncSeedingHint() { el('seeding-hint').textContent = TN_SEED_HINT[el('seeding').value] || ''; }
+
+	// The Rings number means rounds in a Swiss and rings in an ironman. The other formats have
+	// no use for it: the field is hidden, but still sent.
+	function syncRings(method) {
+		var swiss = method === 'swiss', ironman = method === 'ironman';
+		var input = el('rings'), hint = el('rings-hint');
+		var bd = el('bid') ? TnConfig.bracketData[parseInt(el('bid').value, 10) || 0] : null;   // Edit only
+		el('rings-field').style.display = (swiss || ironman) ? '' : 'none';
+		input.disabled = false;
+		if (swiss) {
+			var n = (bd && bd.Participants || []).length, rec = n >= 2 ? Math.ceil(Math.log(n) / Math.LN2) : 0;
+			el('rings-label').textContent = 'Swiss rounds';
+			// 1 (or empty) means "work it out from the field size": show that as an
+			// empty box reading "Auto", so the recommendation is visible, not a bare 1.
+			if (!ringsTyped && (parseInt(input.value, 10) || 0) <= 1) input.value = '';
+			input.min = '0';
+			input.placeholder = rec ? 'Auto (' + rec + ')' : 'Auto';
+			hint.innerHTML = (rec
+				? 'Leave empty for the recommended <strong>' + rec + ' rounds</strong> for ' + n + ' fighters.'
+				: 'Leave empty to use the recommended number:')
+				+ ' 3 rounds for 5–8 fighters, 4 for 9–16, 5 for 17–32. Type a number to set it yourself.';
+			return;
+		}
+		if (input.value === '') input.value = '1';
+		input.min = '1';
+		input.max = ironman ? '8' : '20';
+		input.placeholder = '';
+		if (!ironman) return;
+		if ((parseInt(input.value, 10) || 0) > 8) input.value = '8';
+		el('rings-label').textContent = 'Rings fighting at once';
+		hint.textContent = 'Each ring has its own king of the hill (up to 8 rings).';
+		// A running ironman can open or close rings, but never close one that has fights;
+		// a finished one keeps its rings until it is reopened.
+		var status = (bd && bd.Bracket && bd.Bracket.Status) || 'setup', used = 0;
+		(bd && bd.Matches || []).forEach(function(m) { if (m.Result && !tnIsVoid(m)) used = Math.max(used, parseInt(m.RingNumber, 10) || 1); });
+		if (status === 'complete' || status === 'finalized') {
+			input.disabled = true;
+			hint.textContent = 'This ironman is finished, so its rings are locked. Reopen it to change its rings.';
+		} else if (used > 1) {
+			input.min = String(used);
+			if ((parseInt(input.value, 10) || 0) < used) input.value = String(used);
+			hint.textContent = 'Each ring has its own king of the hill (up to 8 rings). Ring ' + used + ' already has fights, so at least ' + used + ' rings stay open.';
+		}
 	}
 
 	// Draw the point scale as pips. Returns '' when it is valid, else what is wrong with it.
@@ -91,6 +156,9 @@ function tnBracketForm(prefix, o) {
 
 	tnWireDialog(OVERLAY, prefix);
 	el('method').addEventListener('change', sync);
+	// Only the hint: a full sync would unlock what the draw has locked.
+	el('seeding').addEventListener('change', syncSeedingHint);
+	el('rings').addEventListener('input', function() { ringsTyped = true; });
 	modes().forEach(function(r) { r.addEventListener('change', sync); });
 	// A now-valid scale also clears the stale error of the last attempt to save.
 	el('point-scale').addEventListener('input', function() { if (!previewScale()) tnHideFeedback(FEEDBACK); });
@@ -127,12 +195,14 @@ function tnBracketForm(prefix, o) {
 	return {
 		el: el, modes: modes, sync: sync, previewScale: previewScale, drawLocked: drawLocked,
 		open: function() {
-			el('rings')._tnTouched = false;
+			ringsTyped = false;
 			sync();
 			previewScale();
 		},
-		// The phone's step view builds on this sheet once it is open (see the wizard below).
-		show: function() { tnOpenAsSheet(OVERLAY, {}); }
+		show: function() {
+			tnOpenAsSheet(OVERLAY, {});
+			window.tnBracketSteps(prefix);
+		}
 	};
 }
 
@@ -263,36 +333,20 @@ function tnBracketForm(prefix, o) {
 })();
 
 // =============================================================
-// B1 — Bracket generation step-wizard (mobile only).
-// A presentation layer over the EXISTING Add/Edit Bracket overlays.
-// It does NOT introduce a new submit path or endpoint: every wizard
-// control reads/writes the SAME hidden inputs the desktop modal uses
-// (#tn-{add,edit}bracket-style / -method / -participants / -rings /
-// -seeding / -bestof / -duration / -stylenote), and the final
-// "Generate" button clicks the EXISTING submit button
-// (#tn-addbracket-submit / #tn-editbracket-submit), so the existing
-// click handlers (addbracket / updatebracket fetch) run UNCHANGED.
-//
-// On desktop, and whenever .tn-mobile is not active, the wizard never
-// engages — tnOpenAddBracketModal / tnOpenEditBracketModal fall through
-// to their original behavior (all fields shown at once). Guarded on
-// TnConfig.canManage + the runtime mobile check, never on element
-// presence (the overlays are server-rendered, so this file's load
-// order is irrelevant).
+// The phone's step view of the Add and Edit Bracket dialogs. Its controls read and write the
+// desktop form's own fields (hidden by CSS while the steps show), and its last button clicks
+// the form's submit, so checks, locks and saving are the form's.
 // =============================================================
 (function() {
-	if (!window.TnConfig || !TnConfig.canManage) return;
+	if (!TnConfig.canManage) return;
 
-	function isMobileNow() { return !!(window.TnMobile && TnMobile.isMobile()); }
-
-	// Disable/re-enable the Team wizard button and hidden input when ironman is active.
+	// Ironman has no teams: disable the Team choice, and move off it.
 	function tnWizGateParticipants(ctrl, prefix, isIronman) {
 		var panel = ctrl.stepEls.participants;
 		if (!panel) return;
 		var teamBtn = panel.querySelector('.tn-wiz-opt[data-val="team"]');
 		if (teamBtn) {
 			teamBtn.disabled = isIronman;
-			teamBtn.classList.toggle('tn-wiz-opt--disabled', isIronman);
 			if (isIronman && teamBtn.classList.contains('tn-wiz-opt--sel')) {
 				teamBtn.classList.remove('tn-wiz-opt--sel');
 				var indiBtn = panel.querySelector('.tn-wiz-opt[data-val="individual"]');
@@ -341,12 +395,10 @@ function tnBracketForm(prefix, o) {
 	function durationLabel(min) { min = parseInt(min,10)||0; return min <= 0 ? 'Unlimited' : (min + ' min'); }
 	function bestOfLabel(v) { v = parseInt(v,10)||1; return v <= 1 ? 'Single bout' : ('Best of ' + v); }
 
-	// Build the wizard DOM for one overlay (lazily, once). Stores controllers
-	// on the overlay element so re-opens reuse the same nodes (and the same
-	// hidden-input writes).
-	function buildWizard(prefix, overlayId, submitBtnId) {
-		var overlay = document.getElementById(overlayId);
-		if (!overlay || overlay._tnWiz) return overlay && overlay._tnWiz;
+	// Build the steps for one dialog the first time it opens; kept on its overlay for the next.
+	function buildWizard(prefix) {
+		var overlay = fld(prefix, 'overlay');
+		if (overlay._tnWiz) return overlay._tnWiz;
 		var body = overlay.querySelector('.tn-modal-body');
 		if (!body) return null;
 
@@ -365,8 +417,7 @@ function tnBracketForm(prefix, o) {
 		root.appendChild(stepsWrap);
 		body.appendChild(root);
 
-		// Footer (injected once, sibling of the legacy .tn-modal-footer which is
-		// CSS-hidden while the wizard is active).
+		// Its own footer: CSS hides the form's .tn-modal-footer while the steps show.
 		var footer = document.createElement('div');
 		footer.className = 'tn-wiz-footer';
 		var backBtn = document.createElement('button');
@@ -378,14 +429,13 @@ function tnBracketForm(prefix, o) {
 		modalBox.appendChild(footer);
 
 		var ctrl = {
-			overlay: overlay, prefix: prefix, submitBtnId: submitBtnId,
+			overlay: overlay, prefix: prefix,
 			root: root, count: count, dots: dots, stepsWrap: stepsWrap,
 			footer: footer, backBtn: backBtn, nextBtn: nextBtn,
 			steps: [], stepEls: {}, idx: 0
 		};
 
-		// ---- Step builders. Each returns a panel element and wires its
-		//      controls to write the EXISTING hidden inputs. ----
+		// ---- Step builders: each returns a panel whose controls write the form's fields. ----
 		function radioStep(key, title, hint, opts, inputName, withSub) {
 			var panel = document.createElement('div');
 			panel.className = 'tn-wiz-step';
@@ -422,15 +472,13 @@ function tnBracketForm(prefix, o) {
 					if (x.hasAttribute('data-tn-legacy')) x.hidden = x.getAttribute('data-val') !== v;
 				});
 			};
-			panel._extra = function() {};
 			return panel;
 		}
 
 		// Style.
 		ctrl.stepEls.style = radioStep('style','Weapon Style','Choose the weapon form for this bracket.', STYLE_OPTS, 'style', false);
 
-		// Format/Method (drives the conditional Duration step). Includes an info
-		// box (data-tip pattern, NOT title=) that appears for ironman.
+		// Format: decides which steps follow. A note explains the extra ironman step.
 		ctrl.stepEls.method = (function() {
 			var panel = radioStep('method','Format','Pick the tournament format.', METHOD_OPTS, 'method', true);
 			var info = document.createElement('div');
@@ -468,7 +516,7 @@ function tnBracketForm(prefix, o) {
 		// Seeding.
 		ctrl.stepEls.seeding = radioStep('seeding','Seeding','How are fighters placed in the bracket?', SEEDING_OPTS, 'seeding', true);
 
-		// Rings (± stepper writing the existing number input).
+		// Rings (± stepper).
 		ctrl.stepEls.rings = (function() {
 			var input = fld(prefix,'rings');
 			var panel = document.createElement('div'); panel.className = 'tn-wiz-step';
@@ -483,13 +531,12 @@ function tnBracketForm(prefix, o) {
 			var MIN = 1, MAX = 20;
 			function render() {
 				// An ironman runs at most 8 rings at once (the server refuses more).
-				var _mEl = fld(prefix, 'method');
-				MAX = (_mEl && _mEl.value === 'ironman') ? 8 : 20;
+				var method = fld(prefix, 'method').value, swiss = method === 'swiss';
+				MAX = method === 'ironman' ? 8 : 20;
 				if (input) input.max = MAX;
 				var v = parseInt(input && input.value, 10); if (isNaN(v) || v < MIN) v = MIN; if (v > MAX) v = MAX;
 				if (input) input.value = v;
 				// Swiss: this is the round count, and 1 means "pick it from the field size".
-				var mEl2 = fld(prefix, 'method'), swiss = !!(mEl2 && mEl2.value === 'swiss');
 				val.textContent = (swiss && v <= 1) ? 'Auto' : v;
 				var tEl = panel.querySelector('.tn-wiz-step-title'), hEl = panel.querySelector('.tn-wiz-step-hint');
 				if (tEl) tEl.textContent = swiss ? 'Swiss rounds' : 'Concurrent Rings';
@@ -499,7 +546,6 @@ function tnBracketForm(prefix, o) {
 			minus.addEventListener('click', function() { var v = parseInt(input.value,10)||1; input.value = Math.max(MIN, v-1); render(); });
 			plus.addEventListener('click', function() { var v = parseInt(input.value,10)||1; input.value = Math.min(MAX, v+1); render(); });
 			panel._sync = render;
-			panel._extra = function() {};
 			return panel;
 		})();
 
@@ -558,17 +604,15 @@ function tnBracketForm(prefix, o) {
 				err.textContent = msg;
 				return msg;
 			};
-			panel._summary = function() { var n = parseInt(rounds && rounds.value, 10) || 1; return n + (n === 1 ? ' round' : ' rounds') + ' \u00b7 ' + (mode() === 'fixed' ? 'Scores ' + String(scale ? scale.value : '').replace(/</g, '&lt;') : 'Open points'); };
+			panel._summary = function() { var n = parseInt(rounds && rounds.value, 10) || 1; return n + (n === 1 ? ' round' : ' rounds') + ' \u00b7 ' + (mode() === 'fixed' ? 'Scores ' + tnEsc(scale ? scale.value : '') : 'Open points'); };
 			panel._sync = render;
-			panel._extra = function() {};
 			return panel;
 		})();
 
-		// Best-of (radio rows over the existing select).
+		// Best-of.
 		ctrl.stepEls.bestof = radioStep('bestof','Bouts per Match','Number of bouts to decide each match.', BESTOF_OPTS, 'bestof', false);
 
-		// Duration (IRONMAN ONLY): chip presets + custom stepper, writing the
-		// existing minutes input. 0 = Unlimited (human-readable label).
+		// Duration (ironman only): chip presets + custom stepper, in minutes. 0 = Unlimited.
 		ctrl.stepEls.duration = (function() {
 			var input = fld(prefix,'duration');
 			var panel = document.createElement('div'); panel.className = 'tn-wiz-step';
@@ -616,7 +660,6 @@ function tnBracketForm(prefix, o) {
 			plus.addEventListener('click', function() { setVal((parseInt(input.value,10)||0) + 5); });
 			panel.appendChild(chips); panel.appendChild(stepperWrap); panel.appendChild(readout);
 			panel._sync = render;
-			panel._extra = function() {};
 			return panel;
 		})();
 
@@ -639,8 +682,8 @@ function tnBracketForm(prefix, o) {
 				var dur = fld(prefix,'duration').value;
 				var snEl = fld(prefix,'stylenote'); var sn = snEl ? snEl.value.trim() : '';
 				var lines = [];
-				lines.push('<div class="tn-wiz-review-line"><strong>' + styleLabel(style) + '</strong> \u00b7 ' + methodLabel(method) + '</div>');
-				lines.push('<div class="tn-wiz-review-line">' + (parts === 'team' ? 'Team' : 'Individual') + (method === 'points' ? '' : ' \u00b7 ' + seedingLabel(seeding) + ' seeding') + '</div>');
+				lines.push('<div class="tn-wiz-review-line"><strong>' + tnEsc(styleLabel(style)) + '</strong> \u00b7 ' + tnEsc(methodLabel(method)) + '</div>');
+				lines.push('<div class="tn-wiz-review-line">' + (parts === 'team' ? 'Team' : 'Individual') + (method === 'points' ? '' : ' \u00b7 ' + tnEsc(seedingLabel(seeding)) + ' seeding') + '</div>');
 				var _rv = parseInt(rings, 10) || 1;
 				var ringTxt = method === 'swiss' ? (_rv <= 1 ? 'Auto rounds' : _rv + ' Swiss rounds')
 					: (method === 'ironman' ? _rv + (_rv === 1 ? ' ring' : ' rings') : '');
@@ -648,12 +691,11 @@ function tnBracketForm(prefix, o) {
 					: method === 'ironman' ? ringTxt + ' \u00b7 ' + durationLabel(dur)
 					: (ringTxt ? ringTxt + ' \u00b7 ' : '') + bestOfLabel(bestof);
 				lines.push('<div class="tn-wiz-review-line">' + how + '</div>');
-				if (sn) lines.push('<div class="tn-wiz-review-line">Style note: \u201c' + sn.replace(/</g,'&lt;') + '\u201d</div>');
+				if (sn) lines.push('<div class="tn-wiz-review-line">Style note: \u201c' + tnEsc(sn) + '\u201d</div>');
 				card.innerHTML = lines.join('');
 				var isManual = method !== 'points' && (seeding === 'manual' || seeding === 'random-manual' || seeding === 'glicko2-manual');
 				note.style.display = isManual ? '' : 'none';
 			};
-			panel._extra = function() {};
 			return panel;
 		})();
 
@@ -669,15 +711,12 @@ function tnBracketForm(prefix, o) {
 			return ['style', 'method', 'participants'].concat(own, ['review']);
 		}
 
-		// (Re)build the step sequence WITHOUT losing entered values (values live
-		// in the persistent hidden inputs; we only re-attach the panels and
-		// re-clamp idx). Called on Method change.
+		// Attach the steps this format uses, staying on the current step if it is still one of
+		// them. What was entered is kept: it lives in the form's fields.
 		function rebuildSteps() {
 			var keys = activeStepKeys();
-			// Preserve the key the user is currently on if it still exists.
 			var curKey = ctrl.steps[ctrl.idx];
 			ctrl.steps = keys;
-			// Re-attach panels in order.
 			ctrl.stepsWrap.innerHTML = '';
 			keys.forEach(function(k) { ctrl.stepsWrap.appendChild(ctrl.stepEls[k]); });
 			var newIdx = keys.indexOf(curKey);
@@ -725,9 +764,7 @@ function tnBracketForm(prefix, o) {
 
 		ctrl.nextBtn.addEventListener('click', function() {
 			if (ctrl.idx === ctrl.steps.length - 1) {
-				// Final step → invoke the EXISTING submit handler/button.
-				var sb = document.getElementById(submitBtnId);
-				if (sb) sb.click();
+				fld(prefix, 'submit').click();
 				return;
 			}
 			if (!validateCurrent()) return;
@@ -738,68 +775,37 @@ function tnBracketForm(prefix, o) {
 			if (ctrl.idx > 0) { ctrl.idx--; renderStep(); }
 		});
 
-		// Swipe accelerators (foundation): left = Next (if valid), right = Back.
-		if (window.TnMobile && TnMobile.swipe) {
-			TnMobile.swipe(root, {
-				onLeft: function() { if (ctrl.idx < ctrl.steps.length - 1 && validateCurrent()) { ctrl.idx++; renderStep(); } },
-				onRight: function() { if (ctrl.idx > 0) { ctrl.idx--; renderStep(); } },
-				threshold: 50
-			});
-		}
+		// Swipe left = Next (if valid), right = Back.
+		TnMobile.swipe(root, {
+			onLeft: function() { if (ctrl.idx < ctrl.steps.length - 1 && validateCurrent()) { ctrl.idx++; renderStep(); } },
+			onRight: function() { if (ctrl.idx > 0) { ctrl.idx--; renderStep(); } },
+			threshold: 50
+		});
 
+		// From the first step, whichever step the dialog was closed on.
 		ctrl.start = function() {
+			ctrl.steps = [];
 			ctrl.idx = 0;
-			ctrl.steps = activeStepKeys();
-			ctrl.stepsWrap.innerHTML = '';
-			ctrl.steps.forEach(function(k) { ctrl.stepsWrap.appendChild(ctrl.stepEls[k]); });
-			renderStep();
+			rebuildSteps();
 		};
-		ctrl._rebuild = rebuildSteps;
 
 		overlay._tnWiz = ctrl;
 		return ctrl;
 	}
 
-	// Engage the wizard on an already-open overlay (called from the wrapped
-	// open functions, AFTER they have populated the hidden inputs).
-	function engage(prefix, overlayId, submitBtnId) {
-		var overlay = document.getElementById(overlayId);
-		if (!overlay) return;
-		var ctrl = buildWizard(prefix, overlayId, submitBtnId);
+	// Called once a dialog is open and filled: steps on a phone, the plain form otherwise.
+	window.tnBracketSteps = function(prefix) {
+		var overlay = fld(prefix, 'overlay');
+		if (!TnMobile.isMobile()) { overlay.classList.remove('tn-wiz-active'); return; }
+		var ctrl = buildWizard(prefix);
 		if (!ctrl) return;
 		overlay.classList.add('tn-wiz-active');
 		ctrl.start();
-	}
+	};
 
-	// Tear the wizard chrome down so the desktop modal renders normally if the
-	// same overlay is later opened on desktop / after a view-mode flip.
-	function disengage(overlayId) {
-		var overlay = document.getElementById(overlayId);
-		if (overlay) overlay.classList.remove('tn-wiz-active');
-	}
-
-	// ---- Wrap the existing open functions. The originals populate the hidden
-	//      inputs and open the modal/sheet; we then layer the wizard on top
-	//      (mobile only). Desktop falls through untouched. ----
-	function wrap(fnName, prefix, overlayId, submitBtnId) {
-		var orig = window[fnName];
-		if (typeof orig !== 'function') return;
-		window[fnName] = function() {
-			var r = orig.apply(this, arguments);
-			if (isMobileNow()) engage(prefix, overlayId, submitBtnId);
-			else disengage(overlayId);
-			return r;
-		};
-	}
-	wrap('tnOpenAddBracketModal',  'tn-addbracket',  'tn-addbracket-overlay',  'tn-addbracket-submit');
-	wrap('tnOpenEditBracketModal', 'tn-editbracket', 'tn-editbracket-overlay', 'tn-editbracket-submit');
-
-	// On view-mode flip, drop the wizard chrome from any open bracket overlay so
-	// it does not linger as a half-state when switching to desktop. The sheet
-	// foundation handles the overlay's own sheet/centered reversion.
+	// Switched to desktop view with a dialog open: show the plain form.
 	document.addEventListener('tn:viewmodechange', function(e) {
 		if (e.detail && e.detail.isMobile) return;
-		disengage('tn-addbracket-overlay');
-		disengage('tn-editbracket-overlay');
+		['tn-addbracket', 'tn-editbracket'].forEach(function(prefix) { fld(prefix, 'overlay').classList.remove('tn-wiz-active'); });
 	});
 })();

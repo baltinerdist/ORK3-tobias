@@ -1,10 +1,6 @@
 // Tournament page: Shared page helpers: match results, tabs, modals, confirm dialog, tables, labels.
 // Loaded by Tournametnew_index.tpl, in the order listed there. TnConfig is set by that page.
 
-// ---- Match result → winning side (1 | 2 | 0 for tie/score/unknown) ----
-// Mirrors the server's TournamentReport::ResolveWinnerId / resolveWinnerLoser:
-// "N-forfeits"/"N-is-disqualified"/"N-is-bye" name the DISADVANTAGED side, and the
-// legacy side-less 'forfeit'/'disqualified' mean participant 1 lost (P2 wins).
 // Twin of PHP tnRoundName(): one round vocabulary on every surface.
 function tnRoundName(bid, side, round, short) {
 	var bd = (TnConfig.bracketData || {})[bid] || {};
@@ -21,15 +17,41 @@ function tnRoundName(bid, side, round, short) {
 	var n = round === max ? 'Final' : round === max - 1 ? 'Semifinal' : round === max - 2 ? 'Quarterfinal' : 'Round ' + round;
 	return (method === 'double' && !short) ? 'Winners ' + n : n;
 }
-// Twin of PHP tnMatchCounts(): the one match-count definition on the page.
-// Uses the server's per-row Counts flag (1 = a real match, incl. elimination
-// matches waiting for a fighter and every ironman fight; 0 = byes, voids, RR bye
-// rows, the bye seat of a Swiss round). done = Counts and decided.
+// A void match (annulled, or both fighters withdrew) is listed but never fought.
+function tnIsVoid(m) { return parseInt(m && m.Voided, 10) > 0; }
+// status: a participant's Status.
+function tnIsOut(status) { return /^(withdrawn|disqualified)$/i.test(status || ''); }
+// The WD / DQ pill, '' for anyone still in. tip: its tooltip, '' for none (default: the full word).
+function tnStatusPill(status, tip) {
+	if (!tnIsOut(status)) return '';
+	var st = status.toLowerCase(), wd = st === 'withdrawn';
+	if (tip === undefined) tip = wd ? 'Withdrawn' : 'Disqualified';
+	return '<span class="tn-pstatus-pill tn-pstatus-pill-' + st + '"' + (tip ? ' data-tip="' + tnEsc(tip) + '"' : '') + '>' + (wd ? 'WD' : 'DQ') + '</span>';
+}
+// The best-of of a bracket (a TnConfig.bracketData entry): 1, 3, 5, 7 or 9.
+function tnBestOf(bd) {
+	var n = parseInt((bd && bd.Bracket && bd.Bracket.BestOf) || 1, 10);
+	return [1, 3, 5, 7, 9].indexOf(n) !== -1 ? n : 1;
+}
+// The bouts stored with a match, as an array ([] when there are none or they are unreadable).
+function tnMatchBouts(m) {
+	try {
+		var b = JSON.parse((m && m.Bouts) || '[]');
+		return Array.isArray(b) ? b : [];
+	} catch (e) { return []; }
+}
+// Bouts won by each side: { p1, p2 }.
+function tnBoutTally(bouts) {
+	return {
+		p1: bouts.filter(function(b) { return b === '1'; }).length,
+		p2: bouts.filter(function(b) { return b === '2'; }).length
+	};
+}
 // A match someone can record now: no result, not void, a fighter on both sides. The one
 // test for every "next" / "NOW" / "ready" picker, so a void row is never offered.
 window.tnMatchRecordable = function(m) {
 	if (!m || m.Result) return false;
-	if (m.Voided && m.Voided !== '0' && parseInt(m.Voided, 10) !== 0) return false;
+	if (tnIsVoid(m)) return false;
 	return parseInt(m.Participant1Id, 10) > 0 && parseInt(m.Participant2Id, 10) > 0;
 };
 // Nothing left to fight in a drawn bracket: no counted match without a result and no
@@ -39,6 +61,10 @@ window.tnNothingToFight = function(matches) {
 		return window.tnMatchRecordable(m) || (parseInt(m.Counts, 10) > 0 && !m.Result);
 	});
 };
+// Twin of PHP tnMatchCounts(): the one match-count definition on the page.
+// Uses the server's per-row Counts flag (1 = a real match, incl. elimination
+// matches waiting for a fighter and every ironman fight; 0 = byes, voids, RR bye
+// rows, the bye seat of a Swiss round). done = Counts and decided.
 function tnMatchCounts(matches) {
 	var total = 0, done = 0, ready = 0;
 	(matches || []).forEach(function(m) {
@@ -50,6 +76,10 @@ function tnMatchCounts(matches) {
 	});
 	return { total: total, done: done, ready: ready };
 }
+// ---- Match result → winning side (1 | 2 | 0 for tie/score/unknown) ----
+// Mirrors the server's TournamentReport::ResolveWinnerId / resolveWinnerLoser:
+// "N-forfeits"/"N-is-disqualified"/"N-is-bye" name the DISADVANTAGED side, and the
+// legacy side-less 'forfeit'/'disqualified' mean participant 1 lost (P2 wins).
 function tnWinnerSide(result) {
 	switch (String(result || '')) {
 		case '1-wins': case '2-forfeits': case '2-is-disqualified': case '2-is-bye':
@@ -68,7 +98,7 @@ function tnWinnerSide(result) {
 var _tnFpState = 'idle'; // idle | loading | ready | failed
 var _tnFpQueue = [];
 // CDN miss fallback: promote the (text) date field to a native date control so
-// it stays a localized picker instead of exposing a bare ISO string (#109). The
+// it stays a localized picker instead of exposing a bare ISO string. The
 // field's value is already Y-m-d, which is exactly what type=date expects and
 // what the submit handler reads back, so the swap is transparent.
 function tnDateNativeFallback() {
@@ -109,7 +139,7 @@ function tnActivateTab(name) {
 	_tnTabNav.forEach(function(li) {
 		var on = li.dataset.tntab === name;
 		li.classList.toggle('tn-tab-active', on);
-		// role=tab items carry aria-selected + roving tabindex (#103).
+		// role=tab items carry aria-selected + roving tabindex.
 		if (li.getAttribute('role') === 'tab') {
 			li.setAttribute('aria-selected', on ? 'true' : 'false');
 			li.tabIndex = on ? 0 : -1;
@@ -124,7 +154,7 @@ function tnActivateTab(name) {
 	}
 }
 
-// Keyboard operability for the primary tab bar + generic clickable cards/rows (#103).
+// Keyboard operability for the primary tab bar + generic clickable cards/rows.
 (function() {
 	var nav = document.getElementById('tn-tab-nav');
 	if (nav) {
@@ -200,6 +230,18 @@ function tnDestroyDataTable(table) {
 		});
 	}
 }
+// Award pills after a fighter's name, '' when there are none. Twin of PHP tnParticipantPills().
+function tnAwardPills(p) {
+	function has(v) { return !!v && v !== '0'; }
+	var pills = '', orders = parseInt(p.WarriorCount, 10) || 0;
+	if (orders > 0) pills += '<span class="tn-pill tn-pill-warrior" data-tip="Order of the Warrior x' + orders + '">' + Math.min(orders, 10) + '</span>';
+	if (has(p.IsWarlord)) pills += '<span class="tn-pill tn-pill-warlord" data-tip="Warlord">W</span>';
+	if (has(p.IsKnightSword)) pills += '<span class="tn-pill tn-pill-knight" data-tip="Knight of the Sword">K</span>';
+	return pills ? '<span style="display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle">' + pills + '</span>' : '';
+}
+function tnTeamLevelPill(level) {
+	return '<span class="tn-pill tn-pill-team-wl" data-tip="Team warrior level: members’ Warrior levels added up">Lv ' + (parseInt(level, 10) || 0) + '</span>';
+}
 // Team member list for a DataTables child row (tnToggleRoster). A <template>
 // keeps it out of the cell's visible text and CSV export.
 function tnTeamRosterSrc(members) {
@@ -218,12 +260,12 @@ function tnToggleSeq(id) {
 	if (icon) icon.style.transform = open ? '' : 'rotate(-90deg)';
 }
 
-// Toggle roster sub-row for a team participant. Works in ul-li lists and table rows.
 // Button HTML: tnRosterBtnHtml() — chevron + people icon + "N members".
 function tnRosterBtnHtml(n, open) {
 	n = parseInt(n, 10) || 0;
 	return '<i class="fas fa-chevron-' + (open ? 'down' : 'right') + '" aria-hidden="true"></i> <i class="fas fa-users" aria-hidden="true"></i> ' + n + ' member' + (n === 1 ? '' : 's');
 }
+// Toggle roster sub-row for a team participant. Works in ul-li lists and table rows.
 function tnToggleRoster(btn) {
 	var parent = btn.closest('li') || btn.closest('tr');
 	if (!parent) return;
@@ -296,17 +338,14 @@ function tnToggleFocus() {
 	tnSetFocus(!(root && root.classList.contains('tn-focus')));
 }
 
-function tnDeleteBracket(bid, tid) {
+function tnDeleteBracket(bid) {
 	tnConfirm({
 		title: 'Delete bracket?',
 		body: 'If the bracket has match data associated to it, including a completed bracket, it will be completely wiped. <strong>This cannot be undone.</strong>',
 		confirmLabel: 'Delete',
 		danger: true,
 		onConfirm: function() {
-			var fd = { BracketId: bid };
-			var actionId = tnOwnAction();
-			fd.ActionId = actionId;
-			tnPost('tournament/deletebracket', fd)
+			tnPost('tournament/deletebracket', { BracketId: bid }, { tag: true })
 				.then(function(d) {
 					if (d && d.status === 0) {
 						sessionStorage.setItem('tnOpenTab', 'brackets');
@@ -321,17 +360,14 @@ function tnDeleteBracket(bid, tid) {
 }
 
 // ---- Copy Bracket ----
-function tnCopyBracket(bid, tid) {
+function tnCopyBracket(bid) {
 	tnConfirm({
 		title: 'Copy bracket?',
 		body: 'This will duplicate the bracket settings and all participants into a new bracket.',
 		confirmLabel: 'Copy',
 		danger: false,
 		onConfirm: function() {
-			var fd = { BracketId: bid };
-			var actionId = tnOwnAction();
-			fd.ActionId = actionId;
-			tnPost('tournament/copybracket', fd)
+			tnPost('tournament/copybracket', { BracketId: bid }, { tag: true })
 				.then(function(d) {
 					if (d && d.status === 0) {
 						sessionStorage.setItem('tnOpenTab', 'brackets');
@@ -365,19 +401,7 @@ function tnToggleAllBrackets() {
 		}
 	});
 	sessionStorage.setItem(key, JSON.stringify(state));
-	// Update button label
-	var btn = document.getElementById('tn-toggle-all-btn');
-	if (btn) {
-		var span = btn.querySelector('span');
-		var icon = btn.querySelector('i');
-		if (anyExpanded) {
-			if (span) span.textContent = 'Expand All';
-			if (icon) { icon.className = 'fas fa-expand-arrows-alt'; }
-		} else {
-			if (span) span.textContent = 'Collapse All';
-			if (icon) { icon.className = 'fas fa-compress-arrows-alt'; }
-		}
-	}
+	tnSyncToggleAllLabel();
 }
 
 function tnSyncToggleAllLabel() {
@@ -428,7 +452,7 @@ function _tnRemoveParticipantConfirmed(btn) {
 // Apply dialog semantics + control labelling to a server-rendered overlay's
 // modal box (idempotent — safe to call on every open). Centralised here so all
 // ~15 static modals get role=dialog / aria-modal / aria-labelledby and a
-// labelled, typed close button without touching each markup block. (#104)
+// labelled, typed close button without touching each markup block.
 function _tnApplyDialogA11y(ov) {
 	if (!ov) return;
 	var box = ov.querySelector('.tn-modal-box');
@@ -452,7 +476,7 @@ function tnOpenModal(id) {
 	var ov = document.getElementById(id);
 	if (!ov) return;
 	_tnApplyDialogA11y(ov);
-	ov._tnPrevFocus = document.activeElement;   // restore on close (#104)
+	ov._tnPrevFocus = document.activeElement;   // restore on close
 	window.tnHideTooltip();   // don't leave a bracket hover card beside the modal
 	ov.classList.add('tn-open');
 	var box = ov.querySelector('.tn-modal-box');
@@ -467,8 +491,8 @@ function tnCloseModal(id) {
 	// Sheet-managed overlays (opened via TnMobile.sheet.open) must close through
 	// TnMobile.sheet.close so its teardown runs — otherwise the backdrop/keydown/
 	// swipe listeners and visualViewport refcount leak. sheet.close handles the
-	// desktop-opened case (_tnSheet.mobile === false) identically to the legacy
-	// path below, plus fires onDismiss, so desktop behavior is preserved.
+	// desktop-opened case (_tnSheet.mobile === false) like the path below, and also
+	// fires onDismiss.
 	if (ov._tnSheet && window.TnMobile && TnMobile.sheet) { TnMobile.sheet.close(ov); _restore(); return; }
 	ov.classList.remove('tn-open');
 	if (ov._tnOnClose) setTimeout(ov._tnOnClose, 0);

@@ -5,15 +5,24 @@
 // Standings: leaderboard computation + configure points modal
 // ============================================================
 function tnGetPlacePts(rank) {
-	var sp = TnConfig.standingsPoints || [5,4,3,2,1,0,0,0];
+	var sp = TnConfig.standingsPoints;
 	var idx = parseInt(rank) - 1;
 	return (idx >= 0 && idx < sp.length) ? (sp[idx] || 0) : 0;
 }
 
-function tnBracketCountsForPoints(bid) {
+function tnBracketFinished(bid) {
 	var bd = (TnConfig.bracketData || {})[bid];
 	var st = (bd && bd.Bracket && bd.Bracket.Status) || '';
 	return st === 'complete' || st === 'finalized';
+}
+
+// The two Recommend buttons of a person in a standings table.
+var TN_AWARD_WARRIOR = 27, TN_AWARD_GRIFFIN = 33;
+function tnRecButtonsHtml(mundaneId, name) {
+	function button(awardId, label) {
+		return '<button type="button" class="tn-rec-btn tn-rec-trigger" data-mundane-id="' + mundaneId + '" data-persona="' + tnEsc(name || '') + '" data-award="' + awardId + '"><i class="fas fa-star"></i> ' + label + '</button>';
+	}
+	return '<span class="tn-rec-actions">' + button(TN_AWARD_WARRIOR, 'Warrior') + button(TN_AWARD_GRIFFIN, 'Griffin') + '</span>';
 }
 
 function tnIsElimMethod(method) { return method === 'single' || method === 'double'; }
@@ -58,10 +67,9 @@ function tnReloadLeaderboard() {
 
 function tnRenderLeaderboard() {
 	var summary = document.getElementById('tn-ldb-pts-summary');
-	var sp = TnConfig.standingsPoints || [5,4,3,2,1,0,0,0];
+	var sp = TnConfig.standingsPoints;
 	if (summary) {
-		var labels = ['1st','2nd','3rd','4th','5th','6th','7th','8th'];
-		summary.textContent = labels.map(function(l,i){ return l+'='+sp[i]; }).filter(function(s,i){ return sp[i] > 0; }).join(', ');
+		summary.textContent = sp.map(function(pts, i) { return tnOrdinal(i + 1) + '=' + pts; }).filter(function(s, i) { return sp[i] > 0; }).join(', ');
 	}
 	tnRenderLeaderboardTable(false);
 	tnRenderLeaderboardTable(true);
@@ -102,11 +110,7 @@ function tnRenderLeaderboardTable(teams) {
 		var recCell = '';
 		if (recOn) {
 			if (e.MundaneId > 0) {
-				var pa = tnEsc(e.Alias || '');
-				recCell = '<td style="text-align:center"><span class="tn-rec-actions">'
-					+ '<button type="button" class="tn-rec-btn tn-rec-trigger" data-mundane-id="' + e.MundaneId + '" data-persona="' + pa + '" data-award="27"><i class="fas fa-star"></i> Warrior</button>'
-					+ '<button type="button" class="tn-rec-btn tn-rec-trigger" data-mundane-id="' + e.MundaneId + '" data-persona="' + pa + '" data-award="33"><i class="fas fa-star"></i> Griffin</button>'
-					+ '</span></td>';
+				recCell = '<td style="text-align:center">' + tnRecButtonsHtml(e.MundaneId, e.Alias) + '</td>';
 			} else {
 				recCell = '<td class="tn-muted" style="text-align:center;font-size:12px">—</td>';
 			}
@@ -128,8 +132,8 @@ function tnRenderLeaderboardTable(teams) {
 }
 
 // Per-bracket standings pills + tables, rendered from TnConfig.standingsData so a
-// refresh (tnRefreshStandings) can rebuild them without a page reload. Mirrors the
-// former PHP-rendered markup (pid shield, warrior pills, team rosters, tie spacers).
+// refresh (tnRefreshStandings) can rebuild them without a page reload. Mirrors
+// the server's markup (pid shield, warrior pills, team rosters, tie spacers).
 function tnRenderStandingsTables() {
 	var pillsWrap    = document.getElementById('tn-standings-pills');
 	var sectionsWrap = document.getElementById('tn-standings-sections');
@@ -187,7 +191,7 @@ function tnRenderStandingsTables() {
 		var isPointsB = !!(br && br.Method === 'points');
 		var isSwissB = !!(br && br.Method === 'swiss');
 		var anyTbp = rows.some(function(r) { return (parseInt(r.TiebreakPoints, 10) || 0) > 0; });
-		var settled = tnBracketCountsForPoints(bid);
+		var settled = tnBracketFinished(bid);
 		// Elimination places exist only once the final is decided; until then the
 		// fighters still in are listed as such (two "1st"s before the final misled).
 		var elimLive = isElim && !settled;
@@ -208,7 +212,7 @@ function tnRenderStandingsTables() {
 			html += '<p class="tn-std-key">Ranked by <strong>Wins</strong>, then <strong>Max Streak</strong> (most wins in a row holding a ring). Fighters level on both share the place. <strong>Cur Streak</strong> is the run they are on now: it ends when someone beats them in their ring, or when they withdraw.</p>';
 		} else if (br && br.Method === 'round-robin') {
 			html += '<p class="tn-std-key"><strong>Pts</strong> rank fighters inside this bracket (3 per win, 1 per tie). Fighters level on points are split by fewest losses, then by tiebreaker match points; head-to-head results are not used. Fighters still level share the place. <strong>Place Pts</strong> are what the finishing place adds to the tournament leaderboard once the bracket is complete.</p>';
-		} else if (!isIronman) {
+		} else {
 			html += '<p class="tn-std-key"><strong>Pts</strong> rank fighters inside this bracket (3 per win, 1 per tie). <strong>Place Pts</strong> are what the finishing place adds to the tournament leaderboard once the bracket is complete.</p>';
 		}
 		html += '<table class="tn-table tn-standings-table" id="' + tid + '"><thead><tr>'
@@ -251,23 +255,16 @@ function tnRenderStandingsTables() {
 			if (pnum > 0 && !isTeam) partCell += '<span class="tn-pid" data-tip="Player #' + pnum + ' — same number across every bracket">' + pnum + '</span>';
 			partCell += tnEsc(r.Alias || '—');
 			if (isTeam) {
-				partCell += '<span style="display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle"><span class="tn-pill tn-pill-team-wl" data-tip="Team warrior level: members’ Warrior levels added up">Lv ' + (parseInt(r.TeamWarriorLevel, 10) || 0) + '</span></span>';
+				partCell += '<span style="display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle">' + tnTeamLevelPill(r.TeamWarriorLevel) + '</span>';
 				if (members.length) partCell += '<button type="button" class="tn-team-roster-btn" onclick="tnToggleRoster(this)" data-roster-count="' + members.length + '" aria-expanded="false" data-tip="Show or hide who is on this team">' + tnRosterBtnHtml(members.length, false) + '</button>'
 					+ tnTeamRosterSrc(members);
 			} else {
-				// Warrior/award pills (mirror PHP tnParticipantPills)
-				var pills = '';
-				var wc = parseInt(r.WarriorCount, 10) || 0;
-				if (wc > 0) pills += '<span class="tn-pill tn-pill-warrior" data-tip="Order of the Warrior x' + wc + '">' + Math.min(wc, 10) + '</span>';
-				if (flag(r.IsWarlord))     pills += '<span class="tn-pill tn-pill-warlord" data-tip="Warlord">W</span>';
-				if (flag(r.IsKnightSword)) pills += '<span class="tn-pill tn-pill-knight" data-tip="Knight of the Sword">K</span>';
-				if (pills) partCell += '<span style="display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle">' + pills + '</span>';
+				partCell += tnAwardPills(r);
 			}
 
 			var _alive = elimLive && rank === (parseInt(rows[0].Rank, 10) || 0);
 			var _placed = r.Placed !== false && rank > 0;
-			var _rst = String(r.Status || 'active').toLowerCase();
-			if (_rst === 'withdrawn' || _rst === 'disqualified') partCell += '<span class="tn-pstatus-pill tn-pstatus-pill-' + _rst + '" data-tip="' + (_rst === 'withdrawn' ? 'Withdrawn' : 'Disqualified') + '">' + (_rst === 'withdrawn' ? 'WD' : 'DQ') + '</span>';
+			partCell += tnStatusPill(r.Status);
 			var rankCell = elimLive
 				? (_alive ? '<span class="tn-std-alive">' + (aliveCount === 2 ? 'Finalist' : 'Still in') + '</span>' : '<span class="tn-muted">Out</span>')
 				: (_placed ? String(rank) : '<span class="tn-muted" data-tip="Not placed">&ndash;</span>');
@@ -298,11 +295,7 @@ function tnRenderStandingsTables() {
 			if (canRecommend) {
 				var mid = parseInt(r.MundaneId, 10) || 0;
 				if (mid > 0) {
-					var pa = tnEsc(r.Alias || '');
-					html += '<td style="text-align:center"><span class="tn-rec-actions">'
-						+ '<button type="button" class="tn-rec-btn tn-rec-trigger" data-mundane-id="' + mid + '" data-persona="' + pa + '" data-award="27"><i class="fas fa-star"></i> Warrior</button>'
-						+ '<button type="button" class="tn-rec-btn tn-rec-trigger" data-mundane-id="' + mid + '" data-persona="' + pa + '" data-award="33"><i class="fas fa-star"></i> Griffin</button>'
-						+ '</span></td>';
+					html += '<td style="text-align:center">' + tnRecButtonsHtml(mid, r.Alias) + '</td>';
 				} else {
 					html += '<td style="text-align:center"><span class="tn-muted" style="font-size:12px">&mdash;</span></td>';
 				}
@@ -423,8 +416,9 @@ document.addEventListener('DOMContentLoaded', function() {
 					if (d && d.status === 0) {
 						TnConfig.standingsPoints = d.points || pts;
 						tnRefreshStandings(null, true);
-						// Re-render Place Pts columns on visible bracket standings
-						tnUpdatePlacePtsCols();
+						// Rebuild the bracket tables for their Place Pts: they are DataTables, so off-page
+						// rows aren't in the DOM and cached sort data would go stale if patched in place.
+						tnRenderStandingsTables();
 						tnShowFeedback('tn-cs-feedback','Saved!',true);
 						setTimeout(function() { tnCloseModal(OVERLAY); }, 600);
 					} else {
@@ -464,7 +458,7 @@ document.addEventListener('DOMContentLoaded', function() {
 						window.tnCollabBumpSeq(d.seq);
 						tnCloseModal(OVERLAY);
 						window.tnToast((d.note ? d.note + ' ' : '') + 'Tiebreaker for place ' + rank + ' drawn: fight it in Run Tournament, then use Pools to Brackets again.', 8000);
-						window.tnBracketChanged(srcBid);
+						window.tnRefreshAndRender(srcBid);
 					})
 					.catch(function() { tb.disabled = false; tnShowFeedback('tn-p2b-feedback', window.tnLostText('the tiebreaker may or may not have been drawn', { bids: srcBid }), false); window.tnResync({ bids: srcBid }); });
 			};
@@ -472,7 +466,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			// tiebreaker is fought, and accepted joint winners can stop being joint.
 			tb.onclick = function() {
 				var sb = ((TnConfig.bracketData || {})[srcBid] || {}).Bracket || {};
-				var fin = sb.Status === 'finalized' || sb.Status === 'complete';
+				var fin = tnBracketFinished(srcBid);
 				var joint = rank === 1 && parseInt(sb.TiebreakerDeclined || 0, 10) === 1;
 				var names = (ct.names || []).map(function(n) { return tnEsc(n); }).join(', ');
 				tnConfirm({
@@ -514,8 +508,8 @@ document.addEventListener('DOMContentLoaded', function() {
 		rows.forEach(function(r) {
 			var st = String(r.Status || 'active').toLowerCase();
 			var rs = rosterSt[parseInt(r.ParticipantNumber, 10) || 0] || '';
-			if ((st === 'active' || st === '') && (rs === 'withdrawn' || rs === 'disqualified')) st = rs;
-			if (st === 'disqualified' || st === 'withdrawn') excluded.push((r.Alias || '?') + ' (' + st + ')');
+			if ((st === 'active' || st === '') && tnIsOut(rs)) st = rs;
+			if (tnIsOut(st)) excluded.push((r.Alias || '?') + ' (' + st + ')');
 			else if (r.Placed === false) excluded.push((r.Alias || '?') + ' (not placed)');
 			else eligible++;
 		});
@@ -530,10 +524,8 @@ document.addEventListener('DOMContentLoaded', function() {
 		if (!exNote && topx.parentNode) { exNote = document.createElement('p'); exNote.id = 'tn-p2b-excluded'; exNote.className = 'tn-muted tn-p2b-excluded'; topx.parentNode.appendChild(exNote); }
 		if (exNote) { exNote.textContent = excluded.length ? 'Left out: ' + excluded.join(', ') + '.' : ''; exNote.hidden = !excluded.length; }
 		// The pool's places are final only once it is finished.
-		var _sbd = (TnConfig.bracketData || {})[srcBid];
-		var _sst = _sbd && _sbd.Bracket ? _sbd.Bracket.Status : '';
 		var _sub = document.getElementById('tn-p2b-submit');
-		var _done = (_sst === 'complete' || _sst === 'finalized');
+		var _done = tnBracketFinished(srcBid);
 		if (_sub) _sub.disabled = !_done || eligible < 2;
 		if (!_done) tnShowFeedback('tn-p2b-feedback', 'Finish the pool first: its places are not final while it is still running (Run Tournament > Finish).', false);
 		else if (eligible < 2) tnShowFeedback('tn-p2b-feedback', 'Fewer than 2 eligible fighters in this pool.', false);
@@ -575,9 +567,3 @@ document.addEventListener('DOMContentLoaded', function() {
 		});
 	}
 })();
-
-function tnUpdatePlacePtsCols() {
-	// Rebuild the bracket standings tables: they are DataTables, so off-page rows
-	// aren't in the DOM and cached sort data would go stale if patched in place.
-	tnRenderStandingsTables();
-}

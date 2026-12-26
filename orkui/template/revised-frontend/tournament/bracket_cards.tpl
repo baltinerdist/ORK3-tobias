@@ -7,7 +7,7 @@
 							<button class="tn-bracket-toggle" onclick="tnToggleBracket(<?= $bid ?>)" data-tip="Collapse/expand"><i class="fas fa-chevron-down"></i></button>
 							<div style="flex:1">
 								<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-							<h3 style="margin:0"><?= tnBracketNumHtml($bracketNum[$bid] ?? 0) ?><?= htmlspecialchars($styleLabelMap[$b['Style']] ?? $b['Style']) ?><?= trim($b['StyleNote'] ?? '') !== '' ? ' (' . htmlspecialchars(trim($b['StyleNote'])) . ')' : '' ?></h3><?= tnBracketMarkersHtml($b) ?>
+							<h3 style="margin:0"><?= tnBracketNumHtml($bracketNum[$bid] ?? 0) ?><?= htmlspecialchars(tnBracketLabel($b, $styleLabelMap)) ?></h3><?= tnBracketMarkersHtml($b) ?>
 							<?php
 							$_bStatus = $b['Status'] ?? 'setup';
 							if ($_bStatus === '' || $_bStatus === 'setup'):
@@ -92,7 +92,7 @@
 									<details class="tn-menu">
 										<summary class="tn-btn tn-btn-outline tn-btn-sm" aria-label="More bracket actions"><i class="fas fa-ellipsis-h" aria-hidden="true"></i> More</summary>
 										<div class="tn-menu-pop" role="menu">
-											<button type="button" class="tn-menu-item" role="menuitem" onclick="this.closest('details').open=false;tnCopyBracket(<?= $bid ?>, <?= $tid ?>)"><i class="fas fa-copy"></i><span><strong>Copy bracket</strong><small>New bracket in setup with the same fighters.</small></span></button>
+											<button type="button" class="tn-menu-item" role="menuitem" onclick="this.closest('details').open=false;tnCopyBracket(<?= $bid ?>)"><i class="fas fa-copy"></i><span><strong>Copy bracket</strong><small>New bracket in setup with the same fighters.</small></span></button>
 											<?php if ($_isPoints && $b['Status'] === 'active'): ?>
 											<button type="button" class="tn-menu-item" role="menuitem" onclick="this.closest('details').open=false;tnFinalizePointsBracket(<?= $bid ?>)"><i class="fas fa-flag-checkered"></i><span><strong>Finalize bracket</strong><small>Locks scoring and records the final standings.</small></span></button>
 											<?php endif; ?>
@@ -112,21 +112,16 @@
 											<?php endif; ?>
 											<?php if ($_isRegen && count($pList) >= $_genMin): ?>
 											<div class="tn-menu-sep" role="separator"></div>
-											<button type="button" class="tn-btn tn-btn-primary tn-btn-sm tn-regen-btn tn-menu-item tn-menu-danger" role="menuitem" data-bid="<?= $bid ?>" data-tid="<?= $tid ?>" <?php $_mc = tnMatchCounts($mList); $_mcIm = (($b['Method'] ?? '') === 'ironman'); ?>data-match-count="<?= $_mc['total'] ?>" data-match-unit="<?= $_mcIm ? 'fight' : 'match' ?>" onclick="tnRegenArm(this, event)"><i class="fas fa-redo"></i><span><strong>Re-generate draw</strong><small><?php if ($_mcIm): ?>Throws away all <?= $_mc['total'] ?> recorded fight<?= $_mc['total'] === 1 ? '' : 's' ?> and starts the ironman again.<?php else: ?>Throws away all <?= $_mc['total'] ?> match<?= $_mc['total'] === 1 ? '' : 'es' ?><?= $_mc['done'] ? ', including ' . $_mc['done'] . ' recorded result' . ($_mc['done'] === 1 ? '' : 's') : '' ?>, and draws a new bracket.<?php endif; ?> Asks you to click twice.</small></span></button>
+											<button type="button" class="tn-btn tn-btn-primary tn-btn-sm tn-regen-btn tn-menu-item tn-menu-danger" role="menuitem" data-bid="<?= $bid ?>" <?php $_mc = tnMatchCounts($mList); $_mcIm = (($b['Method'] ?? '') === 'ironman'); ?>data-match-count="<?= $_mc['total'] ?>" data-match-unit="<?= $_mcIm ? 'fight' : 'match' ?>" onclick="tnRegenArm(this, event)"><i class="fas fa-redo"></i><span><strong>Re-generate draw</strong><small><?php if ($_mcIm): ?>Throws away all <?= $_mc['total'] ?> recorded fight<?= $_mc['total'] === 1 ? '' : 's' ?> and starts the ironman again.<?php else: ?>Throws away all <?= $_mc['total'] ?> match<?= $_mc['total'] === 1 ? '' : 'es' ?><?= $_mc['done'] ? ', including ' . $_mc['done'] . ' recorded result' . ($_mc['done'] === 1 ? '' : 's') : '' ?>, and draws a new bracket.<?php endif; ?> Asks you to click twice.</small></span></button>
 											<?php endif; ?>
 											<div class="tn-menu-sep" role="separator"></div>
-											<button type="button" class="tn-menu-item tn-menu-danger" role="menuitem" onclick="this.closest('details').open=false;tnDeleteBracket(<?= $bid ?>, <?= $tid ?>)"><i class="fas fa-trash"></i><span><strong>Delete bracket</strong><small>Removes the bracket, its draw and every result. Cannot be undone.</small></span></button>
+											<button type="button" class="tn-menu-item tn-menu-danger" role="menuitem" onclick="this.closest('details').open=false;tnDeleteBracket(<?= $bid ?>)"><i class="fas fa-trash"></i><span><strong>Delete bracket</strong><small>Removes the bracket, its draw and every result. Cannot be undone.</small></span></button>
 										</div>
 									</details>
 								</div>
-								<?php
-									$_mIsTeam = $_isTeamB;
-									$_mIsRegen = $_isRegen;
-									$_mCanGen = !$_canRun && count($pList) >= $_genMin && $_isSetup;
-								?>
 								<div class="tn-bracket-actions-mobile">
 									<button type="button" class="tn-btn tn-btn-outline tn-bracket-more-mobile"
-										onclick="tnMobileBracketMore(<?= $bid ?>, <?= $tid ?>, <?= $_mIsTeam ? 'true' : 'false' ?>, <?= $_editJson ?>)" aria-label="More bracket actions">
+										onclick="tnMobileBracketMore(<?= $bid ?>, <?= $tid ?>, <?= $_isTeamB ? 'true' : 'false' ?>, <?= $_editJson ?>)" aria-label="More bracket actions">
 										<i class="fas fa-ellipsis-h"></i> More
 									</button>
 								</div>
@@ -168,26 +163,24 @@
 	foreach ($_standings as $_srow) {
 		$_rk = (int)($_srow['Rank'] ?? 0);
 		$_placed = ($_srow['Placed'] ?? true) !== false && $_rk > 0;
-		$_plRows[] = ['type' => 'entry', 'pl' => $_placed ? $_rk : 0, 'tied' => $_placed && ($_rankCount[$_rk] ?? 0) > 1, 'data' => $_srow];
+		$_plRows[] = ['pl' => $_placed ? $_rk : 0, 'tied' => $_placed && ($_rankCount[$_rk] ?? 0) > 1, 'data' => $_srow];
 	}
 ?>
 							<ul class="tn-placement-list">
 								<?php foreach ($_plRows as $_row): ?>
-								<?php if ($_row['type'] === 'spacer'): ?>
-								<li class="tn-placement-spacer" aria-hidden="true"></li>
-								<?php else: $_pd = $_row['data']; $_pp = $_pLookup[(int)$_pd['ParticipantId']] ?? []; $_plStatus = $_pd['Status'] ?? ($_pp['Status'] ?? 'active'); ?>
+								<?php $_pd = $_row['data']; $_pp = $_pLookup[(int)$_pd['ParticipantId']] ?? []; $_plStatus = $_pd['Status'] ?? ($_pp['Status'] ?? 'active'); ?>
 								<li>
 									<span class="tn-placement-num"<?= !empty($_row['tied']) ? ' data-tip="Tied"' : '' ?>><?= $_row['pl'] ? (!empty($_row['tied']) ? 'T-' : '') . tnOrdinal($_row['pl']) : '<span class="tn-muted" data-tip="Not placed">&ndash;</span>' ?></span>
 									<?php if ($_pd['IsTeam'] ?? false): ?>
 									<span style="flex:1"><?= htmlspecialchars($_pd['Alias'] ?? '—') ?>
 										<span style="display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle"><span class="tn-pill tn-pill-team-wl" data-tip="Team warrior level: members’ Warrior levels added up">Lv <?= (int)($_pd['TeamWarriorLevel'] ?? 0) ?></span></span>
-										<?php if ($_plStatus === 'withdrawn'): ?><span class="tn-pstatus-pill tn-pstatus-pill-withdrawn">WD</span><?php elseif ($_plStatus === 'disqualified'): ?><span class="tn-pstatus-pill tn-pstatus-pill-disqualified">DQ</span><?php endif; ?>
+										<?= tnStatusPillHtml($_plStatus) ?>
 									</span>
 									<?php if (!empty($_pd['Members'])): ?>
 									<button type="button" class="tn-team-roster-btn" onclick="tnToggleRoster(this)" data-roster-count="<?= (int)(count($_pd['Members'])) ?>" aria-expanded="false" data-tip="Show or hide who is on this team"><?= tnRosterBtnHtml((int)(count($_pd['Members'])), false) ?></button>
 									<?php endif; ?>
 									<?php else: ?>
-									<span style="flex:1"><?= htmlspecialchars($_pd['Alias'] ?? '—') ?><?= !empty($_pp) ? tnParticipantPills($_pp) : '' ?><?php if ($_plStatus === 'withdrawn'): ?><span class="tn-pstatus-pill tn-pstatus-pill-withdrawn">WD</span><?php elseif ($_plStatus === 'disqualified'): ?><span class="tn-pstatus-pill tn-pstatus-pill-disqualified">DQ</span><?php endif; ?></span>
+									<span style="flex:1"><?= htmlspecialchars($_pd['Alias'] ?? '—') ?><?= !empty($_pp) ? tnParticipantPills($_pp) : '' ?><?= tnStatusPillHtml($_plStatus) ?></span>
 									<?php $_parkDisp = $_pp['ParkName'] ?? $_pd['ParkName'] ?? ''; ?>
 									<?php if (!empty($_parkDisp)): ?>
 									<span class="tn-muted tn-plist-sub" style="font-size:12px"><?= htmlspecialchars($_parkDisp) ?></span>
@@ -200,7 +193,6 @@
 									<span class="tn-roster-member"><?= htmlspecialchars($_tm['Persona'] ?? '') ?><span class="tn-pill tn-pill-team-wl" data-tip="Warrior level" style="margin-left:3px">Lv <?= (int)$_tm['WarriorLevel'] ?></span></span>
 									<?php endforeach; ?>
 								</li>
-								<?php endif; ?>
 								<?php endif; ?>
 								<?php endforeach; ?>
 							</ul>
@@ -219,10 +211,6 @@
 									<?php if (!empty($p['Members'])): ?>
 									<button type="button" class="tn-team-roster-btn" onclick="tnToggleRoster(this)" data-roster-count="<?= (int)(count($p['Members'])) ?>" aria-expanded="false" data-tip="Show or hide who is on this team"><?= tnRosterBtnHtml((int)(count($p['Members'])), false) ?></button>
 									<?php endif; ?>
-									<?php if ($canManage): ?>
-									<span class="tn-status-wrap"><button type="button" class="tn-status-btn" onclick="tnToggleParticipantMenu(this)" data-tip="Set status" aria-label="Set status" aria-haspopup="menu" aria-expanded="false"><i class="fas fa-ellipsis-v" aria-hidden="true"></i></button><div class="tn-status-menu" role="menu" aria-label="Participant status"><button type="button" role="menuitem" tabindex="-1" class="tn-status-menu-item<?= $_pStatus==='active'?' tn-sm-active':'' ?>" onclick="tnSetParticipantStatus(<?= (int)$p['ParticipantId'] ?>, 'active', <?= $bid ?>, this)"><span class="tn-sm-dot tn-sm-dot-active"></span>Active</button><button type="button" role="menuitem" tabindex="-1" class="tn-status-menu-item<?= $_pStatus==='withdrawn'?' tn-sm-active':'' ?>" onclick="tnWithdrawIntent(<?= (int)$p['ParticipantId'] ?>, 'withdrawn', <?= $bid ?>, this)"><span class="tn-sm-dot tn-sm-dot-withdrawn"></span>Withdrawn</button><button type="button" role="menuitem" tabindex="-1" class="tn-status-menu-item<?= $_pStatus==='disqualified'?' tn-sm-active':'' ?>" onclick="tnWithdrawIntent(<?= (int)$p['ParticipantId'] ?>, 'disqualified', <?= $bid ?>, this)"><span class="tn-sm-dot tn-sm-dot-disqualified"></span>Disqualified</button></div></span>
-									<?php if (in_array($b['Status'] ?? '', ['setup', ''], true)): ?><button class="tn-remove-participant" data-pid="<?= (int)$p['ParticipantId'] ?>" data-bid="<?= $bid ?>" data-tid="<?= $tid ?>" data-tip="Remove participant" onclick="tnRemoveParticipant(this)">&times;</button><?php else: ?><button class="tn-remove-participant" disabled data-tip="Participants are locked once the bracket starts." aria-label="Remove participant (locked)">&times;</button><?php endif; ?>
-									<?php endif; ?>
 								<?php else: ?>
 									<span style="flex:1">
 										<?php if (!empty($p['Persona'])): ?>
@@ -234,16 +222,15 @@
 										<?php else: ?>
 											<span class="tn-alias-text" data-alias="<?= htmlspecialchars($p['Alias'] ?? '', ENT_QUOTES) ?>"><?= htmlspecialchars($p['Alias'] ?: '—') ?></span><?php if ($canManage): ?><button class="tn-alias-edit" data-pid="<?= (int)$p['ParticipantId'] ?>" data-bid="<?= $bid ?>" data-tip="Edit name" aria-label="Edit name" onclick="tnEditAlias(this)"><i class="fas fa-pen"></i></button><?php endif; ?><?= tnParticipantPills($p) ?>
 										<?php endif; ?>
-										<?php if ($_pStatus === 'withdrawn'): ?><span class="tn-pstatus-pill tn-pstatus-pill-withdrawn">WD</span><?php endif; ?>
-										<?php if ($_pStatus === 'disqualified'): ?><span class="tn-pstatus-pill tn-pstatus-pill-disqualified">DQ</span><?php endif; ?>
+										<?= tnStatusPillHtml($_pStatus) ?>
 									</span>
 									<?php if (!empty($p['ParkName'])): ?>
 									<span class="tn-muted tn-plist-sub" style="font-size:12px"><?= htmlspecialchars($p['ParkName']) ?></span>
 									<?php endif; ?>
-									<?php if ($canManage): ?>
-									<span class="tn-status-wrap"><button type="button" class="tn-status-btn" onclick="tnToggleParticipantMenu(this)" data-tip="Set status" aria-label="Set status" aria-haspopup="menu" aria-expanded="false"><i class="fas fa-ellipsis-v" aria-hidden="true"></i></button><div class="tn-status-menu" role="menu" aria-label="Participant status"><button type="button" role="menuitem" tabindex="-1" class="tn-status-menu-item<?= $_pStatus==='active'?' tn-sm-active':'' ?>" onclick="tnSetParticipantStatus(<?= (int)$p['ParticipantId'] ?>, 'active', <?= $bid ?>, this)"><span class="tn-sm-dot tn-sm-dot-active"></span>Active</button><button type="button" role="menuitem" tabindex="-1" class="tn-status-menu-item<?= $_pStatus==='withdrawn'?' tn-sm-active':'' ?>" onclick="tnWithdrawIntent(<?= (int)$p['ParticipantId'] ?>, 'withdrawn', <?= $bid ?>, this)"><span class="tn-sm-dot tn-sm-dot-withdrawn"></span>Withdrawn</button><button type="button" role="menuitem" tabindex="-1" class="tn-status-menu-item<?= $_pStatus==='disqualified'?' tn-sm-active':'' ?>" onclick="tnWithdrawIntent(<?= (int)$p['ParticipantId'] ?>, 'disqualified', <?= $bid ?>, this)"><span class="tn-sm-dot tn-sm-dot-disqualified"></span>Disqualified</button></div></span>
-									<?php if (in_array($b['Status'] ?? '', ['setup', ''], true)): ?><button class="tn-remove-participant" data-pid="<?= (int)$p['ParticipantId'] ?>" data-bid="<?= $bid ?>" data-tid="<?= $tid ?>" data-tip="Remove participant" onclick="tnRemoveParticipant(this)">&times;</button><?php else: ?><button class="tn-remove-participant" disabled data-tip="Participants are locked once the bracket starts." aria-label="Remove participant (locked)">&times;</button><?php endif; ?>
-									<?php endif; ?>
+								<?php endif; ?>
+								<?php if ($canManage): ?>
+								<span class="tn-status-wrap"><button type="button" class="tn-status-btn" onclick="tnToggleParticipantMenu(this)" data-tip="Set status" aria-label="Set status" aria-haspopup="menu" aria-expanded="false"><i class="fas fa-ellipsis-v" aria-hidden="true"></i></button><div class="tn-status-menu" role="menu" aria-label="Participant status"><button type="button" role="menuitem" tabindex="-1" class="tn-status-menu-item<?= $_pStatus==='active'?' tn-sm-active':'' ?>" onclick="tnSetParticipantStatus(<?= (int)$p['ParticipantId'] ?>, 'active', <?= $bid ?>, this)"><span class="tn-sm-dot tn-sm-dot-active"></span>Active</button><button type="button" role="menuitem" tabindex="-1" class="tn-status-menu-item<?= $_pStatus==='withdrawn'?' tn-sm-active':'' ?>" onclick="tnWithdrawIntent(<?= (int)$p['ParticipantId'] ?>, 'withdrawn', <?= $bid ?>, this)"><span class="tn-sm-dot tn-sm-dot-withdrawn"></span>Withdrawn</button><button type="button" role="menuitem" tabindex="-1" class="tn-status-menu-item<?= $_pStatus==='disqualified'?' tn-sm-active':'' ?>" onclick="tnWithdrawIntent(<?= (int)$p['ParticipantId'] ?>, 'disqualified', <?= $bid ?>, this)"><span class="tn-sm-dot tn-sm-dot-disqualified"></span>Disqualified</button></div></span>
+								<?php if ($_isSetup): ?><button class="tn-remove-participant" data-pid="<?= (int)$p['ParticipantId'] ?>" data-bid="<?= $bid ?>" data-tid="<?= $tid ?>" data-tip="Remove participant" onclick="tnRemoveParticipant(this)">&times;</button><?php else: ?><button class="tn-remove-participant" disabled data-tip="Participants are locked once the bracket starts." aria-label="Remove participant (locked)">&times;</button><?php endif; ?>
 								<?php endif; ?>
 								</li>
 								<?php if (($p['IsTeam'] ?? false) && !empty($p['Members'])): ?>
@@ -273,9 +260,8 @@
 									<span class="tn-seq-count"><?= $_isIronman ? count($mList) . ' fight' . (count($mList) === 1 ? '' : 's') : $_mcHdr['done'] . ' of ' . $_mcHdr['total'] . ' played' ?></span>
 								</button>
 								<div id="<?= $_seqId ?>" style="display:none;margin-top:8px">
-								<?php $_isTeamBracket = ($b['Participants'] ?? 'individual') === 'team'; ?>
-								<?php $_side = $_isTeamBracket ? 'Team' : 'Participant'; $_resLabels = ['1-wins' => $_side . ' 1 wins', '2-wins' => $_side . ' 2 wins', 'tie' => 'Tie', 'forfeit' => $_side . ' 1 forfeits', 'disqualified' => $_side . ' 1 disqualified', '1-forfeits' => $_side . ' 1 forfeits', '2-forfeits' => $_side . ' 2 forfeits', '1-is-disqualified' => $_side . ' 1 disqualified', '2-is-disqualified' => $_side . ' 2 disqualified'];
-								// Result key => [side, verb]: labels name the side ('<Team name> wins') when its alias is known.
+								<?php $_side = $_isTeamB ? 'Team' : 'Participant';
+								// Result key => [side, verb]: labels name the side ('<Team name> wins') when its alias is known, else its number.
 								$_resSides = ['1-wins' => [1, 'wins'], '2-wins' => [2, 'wins'], 'forfeit' => [1, 'forfeits'], 'disqualified' => [1, 'disqualified'], '1-forfeits' => [1, 'forfeits'], '2-forfeits' => [2, 'forfeits'], '1-is-disqualified' => [1, 'disqualified'], '2-is-disqualified' => [2, 'disqualified']]; ?>
 								<?php $_mMax = tnMaxRoundBySide($mList); ?>
 								<table class="tn-table tn-match-results-table">
@@ -285,9 +271,9 @@
 											<?php if ($_isIronman): /* an ironman records the winner only: no losses */ ?>
 											<th>Winner</th>
 											<?php else: ?>
-											<th><?= $_isTeamBracket ? 'Team 1' : 'Participant 1' ?></th>
+											<th><?= $_isTeamB ? 'Team 1' : 'Participant 1' ?></th>
 											<th>Result</th>
-											<th><?= $_isTeamBracket ? 'Team 2' : 'Participant 2' ?></th>
+											<th><?= $_isTeamB ? 'Team 2' : 'Participant 2' ?></th>
 											<?php endif; ?>
 										</tr>
 									</thead>
@@ -309,7 +295,8 @@
 											<td><?php if ($_mWin === 1): ?><i class="fas fa-circle" style="color:#38a169;font-size:8px;margin-right:5px;vertical-align:middle"></i><?php endif; ?><?= htmlspecialchars($m['Participant1Alias'] ?? '—') ?></td>
 											<td class="tn-muted" style="text-align:center"><?php if ($_mVoided): ?><span class="tn-pstatus-pill tn-match-void-pill" data-tip="Voided — excluded from standings">VOID</span><?php elseif ($_mBye): ?>Bye<?php else: ?><?php
 												$_rs = $_resSides[$_mRes] ?? null; $_rsName = $_rs ? trim((string)($m['Participant' . $_rs[0] . 'Alias'] ?? '')) : '';
-												echo htmlspecialchars($_rsName !== '' ? $_rsName . ' ' . $_rs[1] : ($_resLabels[$_mRes] ?? ($_mRes ?: '—')));
+												if ($_rs) echo htmlspecialchars(($_rsName !== '' ? $_rsName : "$_side {$_rs[0]}") . ' ' . $_rs[1]);
+												else echo $_mRes === 'tie' ? 'Tie' : htmlspecialchars($_mRes ?: '—');
 											?><?php endif; ?></td>
 											<td><?php if ($_mWin === 2): ?><i class="fas fa-circle" style="color:#38a169;font-size:8px;margin-right:5px;vertical-align:middle"></i><?php endif; ?><?= htmlspecialchars($m['Participant2Alias'] ?? '—') ?></td>
 											<?php endif; ?>
@@ -319,7 +306,7 @@
 								</table>
 								</div>
 							</div>
-							<?php elseif (count($pList) > 0 && !in_array($b['Method'] ?? '', ['points', 'ironman'], true) && in_array($b['Status'] ?? '', ['setup', ''], true)): ?>
+							<?php elseif (count($pList) > 0 && !in_array($b['Method'] ?? '', ['points', 'ironman'], true) && $_isSetup): ?>
 							<div class="tn-empty" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--ork-border)">
 								No draw yet.<?= $canManage ? ' Use Generate draw to create the matches.' : '' ?>
 							</div>

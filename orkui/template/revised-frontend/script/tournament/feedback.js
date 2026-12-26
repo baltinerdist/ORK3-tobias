@@ -42,8 +42,7 @@ window.tnResync = (function() {
 			var bd = TnConfig.bracketData[parseInt(br.BracketId, 10)];
 			if (bd) bd.Bracket = br;
 		});
-		var sel = document.getElementById('tn-bv-bracket-select');
-		var cur = sel ? (parseInt(sel.value, 10) || 0) : 0;
+		var cur = tnRunBid();
 		if (cur) w.bids[cur] = true;
 		Object.keys(w.bids).forEach(function(k) {
 			var b = parseInt(k, 10) || 0;
@@ -98,7 +97,7 @@ window.tnToast = function(msg, ms, opts) {
 	t.className = 'tn-toast';
 	t.textContent = msg;
 	// Errors announce assertively: role=alert on the toast node overrides the
-	// polite wrap for this message only (#77). Auto-classified so the ~40 error
+	// polite wrap for this message only. Auto-classified so the ~40 error
 	// call sites don't each need an opts flag; opts.assertive forces it.
 	var _isErr = (opts && opts.assertive) || /\b(error|fail(ed)?|network|timed out|could not|unable|not saved|not recorded)\b/i.test(msg || '');
 	// Optional tap affordance (the wrap is pointer-events:none, so opt the toast back in).
@@ -128,7 +127,7 @@ window.tnToast = function(msg, ms, opts) {
 		t.appendChild(txt);
 		t.appendChild(btn);
 	} else if (_isErr) {
-		t.setAttribute('role', 'alert');   // assertive announcement for errors (#77)
+		t.setAttribute('role', 'alert');   // assertive announcement for errors
 	}
 	// Stack new toasts ABOVE existing ones: the wrap is bottom-anchored, so appending
 	// pushed a live toast (e.g. one with Undo) upward and slid the new one under the
@@ -163,30 +162,27 @@ window.tnResetMatchAjax = function(matchId, bid) {
 	});
 };
 
-// #35: one helper every record-result success path shares — shows "Result recorded"
+// One helper every record-result success path shares — shows "Result recorded"
 // and, when the just-recorded match can actually be reset, offers an Undo button that
 // reuses tnResetMatchAjax. Call AFTER the post-result refresh so the resettability
 // test sees current downstream state. Accepts a matchId (+ optional bracket id).
 window.tnResultRecordedToast = function(matchId, bid) {
-	var resettable = false, what = 'Result recorded', b = parseInt(bid) || 0;
-	if (!b) { var _bsel = document.getElementById('tn-bv-bracket-select'); b = _bsel ? (parseInt(_bsel.value) || 0) : 0; }
+	var resettable = false, what = 'Result recorded', b = parseInt(bid) || tnRunBid();
 	window.tnAfterResultRecorded(b);
-	try {
-		var mo = (b && TnConfig.bracketData[b] && TnConfig.bracketData[b].Matches)
-			? TnConfig.bracketData[b].Matches.find(function(m) { return parseInt(m.MatchId) === parseInt(matchId); })
-			: null;
-		if (mo) {
-			if (mo.BracketId == null) mo.BracketId = b;
-			resettable = window.tnIsMatchResettable(mo);
-			// Say which match it would undo: the next one may already be on screen.
-			var side = tnWinnerSide(mo.Result), names = [mo.Participant1Id, mo.Participant2Id].map(function(id) {
-				var p = (TnConfig.bracketData[b].Participants || []).find(function(x) { return parseInt(x.ParticipantId) === parseInt(id); });
-				var n = Array.from(p ? (p.Alias || p.Persona || '') : '');
-				return n.length > 24 ? n.slice(0, 23).join('') + '…' : n.join('');
-			});
-			if (names[0] && names[1]) what = side ? names[side - 1] + ' beat ' + names[2 - side] : names[0] + ' tied ' + names[1];
-		}
-	} catch (e) {}
+	var mo = (b && TnConfig.bracketData[b] && TnConfig.bracketData[b].Matches)
+		? TnConfig.bracketData[b].Matches.find(function(m) { return parseInt(m.MatchId) === parseInt(matchId); })
+		: null;
+	if (mo) {
+		if (mo.BracketId == null) mo.BracketId = b;
+		resettable = window.tnMatchResetBlock(mo) === '';
+		// Say which match it would undo: the next one may already be on screen.
+		var side = tnWinnerSide(mo.Result), names = [mo.Participant1Id, mo.Participant2Id].map(function(id) {
+			var p = (TnConfig.bracketData[b].Participants || []).find(function(x) { return parseInt(x.ParticipantId) === parseInt(id); });
+			var n = Array.from(p ? (p.Alias || p.Persona || '') : '');
+			return n.length > 24 ? n.slice(0, 23).join('') + '…' : n.join('');
+		});
+		if (names[0] && names[1]) what = side ? names[side - 1] + ' beat ' + names[2 - side] : names[0] + ' tied ' + names[1];
+	}
 	if (resettable && matchId) {
 		window.tnToast(what, 6000, { button: { label: 'Undo', onClick: function() { window.tnResetMatchAjax(matchId, b); } } });
 	} else {
@@ -230,14 +226,8 @@ window.tnOwnAction = function() {
 	return id;
 };
 // Drop a previously-registered own-action id (e.g. after a local write failed/aborted)
-// so that when the server-committed change echoes back it is treated as new (#28).
+// so that when the server-committed change echoes back it is treated as new.
 window.tnUnregisterAction = function(id) { if (id && window.TnOwnActions) delete window.TnOwnActions[id]; };
-// A tie is only a valid, non-stranding result in non-elimination formats. In
-// single/double/ironman elimination a committed tie leaves the bracket unable to
-// advance, so the Tie option and every tie auto-resolution are suppressed there (#13).
-// Ties are legitimate only where they don't strand advancement: round-robin, swiss
-// (half-point standings, re-paired each round) and points. Single/double/ironman
-// elimination MUST have a winner, so a tie there would leave nobody to advance.
 // Someone else changed these brackets: refresh their Brackets-tab cards now if that tab is
 // open, else the next time it opens.
 window.tnCardsChanged = function(bids) {
@@ -249,4 +239,7 @@ window.tnCardsChanged = function(bids) {
 window.tnIsRosterEvent = function(type) {
 	return !/^(match_result|match_reset|ironman_|point_score|points_round|bracket_completed|bracket_finalized)/.test(String(type || ''));
 };
+// Ties are legitimate only where they don't strand advancement: round-robin, swiss
+// (half-point standings, re-paired each round) and points. Single/double/ironman
+// elimination MUST have a winner, so a tie there would leave nobody to advance.
 window.tnMethodAllowsTie = function(method) { return method === 'round-robin' || method === 'swiss' || method === 'points'; };

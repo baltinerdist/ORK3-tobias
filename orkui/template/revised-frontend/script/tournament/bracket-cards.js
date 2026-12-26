@@ -1,25 +1,25 @@
 // Tournament page: Brackets tab: cards, seeding order, generating a draw. Also the bracket and standings pills.
 // Loaded by Tournametnew_index.tpl, in the order listed there. TnConfig is set by that page.
 
-// ============================================================
-// Standings: bracket selector + sortable columns
-// ============================================================
+// Make a bracket the one on the Run tab: its hidden select and its pill.
+window.tnSelectRunBracket = function(bracketId) {
+	var bid = parseInt(bracketId, 10) || 0;
+	var sel = document.getElementById('tn-bv-bracket-select');
+	if (sel) sel.value = bid;
+	document.querySelectorAll('#tn-tab-bracketviz .tn-bk-pill').forEach(function(b) {
+		b.classList.toggle('tn-bk-pill-active', parseInt(b.dataset.bid, 10) === bid);
+	});
+};
+
+// A pill on the Run tab.
 window.tnBracketPillClick = function(btn, bracketId) {
-	// Only this strip: the Standings strip keeps its own selection.
-	btn.closest('.tn-bk-pills').querySelectorAll('.tn-bk-pill').forEach(function(b) { b.classList.remove('tn-bk-pill-active'); });
-	btn.classList.add('tn-bk-pill-active');
-	var inp = document.getElementById('tn-bv-bracket-select');
-	if (inp) inp.value = bracketId;
+	tnSelectRunBracket(bracketId);
 	tnRenderBracketViz(bracketId);
 };
 
 window.tnGoToBracket = function(bracketId) {
 	tnActivateTab('bracketviz');
-	var inp = document.getElementById('tn-bv-bracket-select');
-	if (inp) inp.value = bracketId;
-	document.querySelectorAll('#tn-tab-bracketviz .tn-bk-pill').forEach(function(b) {
-		b.classList.toggle('tn-bk-pill-active', parseInt(b.dataset.bid) === bracketId);
-	});
+	tnSelectRunBracket(bracketId);
 	tnRenderBracketViz(bracketId);
 };
 
@@ -158,37 +158,30 @@ document.addEventListener('DOMContentLoaded', function() {
 	});
 });
 
-// ============================================================
-// Phase 7: Drag-and-drop seed reorder
-// ============================================================
+// ---- Drag-and-drop seed reorder ----
 (function() {
 	var dragSrc = null;
 
-	// --- Shared persistence + DOM-renumber, used by BOTH desktop HTML5 DnD
-	//     and the touch long-press reorder (B2). Reads the list's current
-	//     DOM child order, renumbers the seed circles, and POSTs to the
-	//     existing reorder endpoint; reverts to `prevOrder` on failure.
-	//     `prevOrder` is the snapshot taken BEFORE the move (Array of <li>).
-	// Shared seed-label renumber (used by commitReorder + the touch cancel path).
+	// Renumber the seed circles to match the list's order.
 	function renumberList(list) {
 		list.querySelectorAll('li[data-pid]').forEach(function(item, idx) {
 			var seedEl = item.querySelector('.tn-seed-enhanced') || item.querySelector('.tn-participant-seed');
 			if (seedEl) seedEl.textContent = idx + 1;
 		});
 	}
+	// Renumber and save the list as it now stands, after a mouse drop or a touch drop.
+	// prevOrder: the rows as they were before the move, put back if the server refuses.
 	function commitReorder(list, bracketId, prevOrder) {
-		function renumber() { renumberList(list); }
 		var newOrder = [];
 		list.querySelectorAll('li[data-pid]').forEach(function(item) { newOrder.push(item.dataset.pid); });
-		renumber();
+		renumberList(list);
 		function restoreOrder() {
 			prevOrder.forEach(function(item) { list.appendChild(item); });
-			renumber();
+			renumberList(list);
 			list.setAttribute('data-error', 'Reorder save failed — restored previous order');
 			list.classList.add('tn-dnd-error');
 			setTimeout(function() { list.classList.remove('tn-dnd-error'); list.removeAttribute('data-error'); }, 4000);
 		}
-		// Save new order (same endpoint + payload for desktop & touch).
 		tnPost('bracket/' + bracketId + '/reorder', { Order: JSON.stringify(newOrder), TournamentId: TnConfig.tournamentId }).then(function(d) {
 			if (!d || d.status !== 0) { console.warn('Reorder save failed', d); restoreOrder(); }
 		}).catch(function(e) { console.warn('Reorder error', e); window.tnLost('the new order may or may not have saved', { reload: true }); });
@@ -234,10 +227,8 @@ document.addEventListener('DOMContentLoaded', function() {
 		initTouchDnd(list, bracketId);
 	}
 
-	// --- Touch long-press reorder (B2). HTML5 DnD does not fire on touch,
-	//     so this is an additive path that drives the SAME commitReorder.
-	//     Sets TnMobile.dragActive while a lift is live so TnMobile.swipe
-	//     consumers (row swipe, deck) stand down (arbitration contract).
+	// Touch: hold a row to lift it (HTML5 drag and drop does not fire on touch).
+	// TnMobile.dragActive is true while a row is lifted, so TnMobile.swipe stands down.
 	function initTouchDnd(list, bracketId) {
 		var LONG_PRESS_MS = 320;   // hold before lifting
 		var MOVE_CANCEL   = 10;    // px of finger travel that cancels a pending lift (= scroll)
@@ -308,7 +299,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			// moveLifted doesn't re-query the DOM on every touchmove.
 			refreshDragSiblings();
 			// Non-passive list touchmove only exists while a drag is live (registered
-			// here, removed in dropRow/cancelLift) so idle scrolling stays smooth.
+			// here, removed in endLift) so idle scrolling stays smooth.
 			list.addEventListener('touchmove', onListTouchMove, { passive: false });
 			if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
 			moveLifted(clientY);
@@ -319,9 +310,6 @@ document.addEventListener('DOMContentLoaded', function() {
 		function refreshDragSiblings() {
 			dragSiblings = Array.prototype.slice.call(list.querySelectorAll('li[data-pid]:not(.tn-dnd-lifted)'));
 		}
-
-		// Renumber visible seed labels to match current DOM order (mirrors commitReorder.renumber).
-		function renumberSeeds() { renumberList(list); }
 
 		function moveLifted(clientY) {
 			// Position the fixed lifted row to follow the finger.
@@ -341,38 +329,35 @@ document.addEventListener('DOMContentLoaded', function() {
 			}
 		}
 
-		function dropRow() {
-			if (!lifted) return;
-			// Drop the row into the placeholder slot (same DOM move as desktop drop).
+		// End a lift: take away its listener, placeholder and styling. Returns the order from
+		// before it.
+		function endLift() {
+			var snapshot = prevOrder;
 			list.removeEventListener('touchmove', onListTouchMove, { passive: false });
-			list.insertBefore(lifted, placeholder);
-			if (placeholder && placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
+			if (placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
 			lifted.classList.remove('tn-dnd-lifted');
 			lifted.style.width = ''; lifted.style.left = ''; lifted.style.top = '';
-			var movedList = list, movedBid = bracketId, snapshot = prevOrder;
 			lifted = null; placeholder = null; prevOrder = null; dragSiblings = null;
 			stopAutoscroll();
 			TnMobile.dragActive = false;
-			commitReorder(movedList, movedBid, snapshot);
+			return snapshot;
+		}
+
+		function dropRow() {
+			if (!lifted) return;
+			list.insertBefore(lifted, placeholder);
+			commitReorder(list, bracketId, endLift());
 		}
 
 		function cancelLift() {
 			if (!lifted) return;
-			list.removeEventListener('touchmove', onListTouchMove, { passive: false });
-			// Clear the lifted row's styling before restoring DOM order. The
-			// placeholder no longer marks the original slot (moveLifted dragged it
-			// to follow the finger), so restore from the prevOrder snapshot instead.
-			if (placeholder && placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
-			lifted.classList.remove('tn-dnd-lifted');
-			lifted.style.width = ''; lifted.style.left = ''; lifted.style.top = '';
-			if (prevOrder) { prevOrder.forEach(function(item) { list.appendChild(item); }); renumberSeeds(); }
-			lifted = null; placeholder = null; prevOrder = null; dragSiblings = null;
-			stopAutoscroll();
-			TnMobile.dragActive = false;
+			// The placeholder follows the finger, so it no longer marks the original slot.
+			endLift().forEach(function(item) { list.appendChild(item); });
+			renumberList(list);
 		}
 
 		// Named so it can be add/removed per-drag (registered in liftRow, removed in
-		// dropRow/cancelLift). Non-passive so it can preventDefault the page scroll.
+		// endLift). Non-passive so it can preventDefault the page scroll.
 		function onListTouchMove(e) {
 			if (!lifted) return;
 			var t = e.touches && e.touches[0];
@@ -517,7 +502,7 @@ window.tnGenerateMatches = function(bracketId, tournamentId, skipConfirm) {
 			danger: isRegen,
 			onConfirm: function() {
 				// An active bracket must be cleared first; the server refuses to generate over it.
-				if (isRegen) window.tnRegenCommit(bracketId, tournamentId);
+				if (isRegen) window.tnRegenCommit(bracketId);
 				else tnGenerateMatches(bracketId, tournamentId, true);
 			}
 		});
@@ -533,11 +518,7 @@ window.tnGenerateMatches = function(bracketId, tournamentId, skipConfirm) {
 				// Refresh in place so the Run view stays on the bracket we just
 				// generated (a blanket reload re-seeds #tn-bv-bracket-select to
 				// array_key_first($bracketData), snapping back to the first bracket).
-				var _sel = document.getElementById('tn-bv-bracket-select');
-				if (_sel) _sel.value = bracketId;
-				document.querySelectorAll('#tn-tab-bracketviz .tn-bk-pill').forEach(function(b) {
-					b.classList.toggle('tn-bk-pill-active', parseInt(b.dataset.bid) === parseInt(bracketId));
-				});
+				tnSelectRunBracket(bracketId);
 				window.tnRefreshAndRender(bracketId);
 			} else {
 				window.tnToast((d && d.error) ? d.error : 'Failed to generate matches.');
@@ -546,66 +527,12 @@ window.tnGenerateMatches = function(bracketId, tournamentId, skipConfirm) {
 		.catch(function() { window.tnLost('the matches may or may not have been generated', { bids: bracketId }); });
 };
 
-// ============================================================
-// B3 — Mobile bracket-card actions (presentation only).
-//   tnMobileGenerate:    styled confirm sheet -> EXISTING generate path.
-//                        First-gen calls tnGenerateMatches(...,true) (skips
-//                        the native confirm()); regen calls tnRegenCommit
-//                        (the SAME clear+generate chain desktop's countdown
-//                        commits, minus the countdown UI).
-//   tnMobileBracketMore: "More" action sheet wiring the secondary card
-//                        actions (Edit/Copy/Add/Paste/Delete) to their
-//                        EXISTING functions. No new endpoints.
-// Guarded on TnConfig.canManage + the .tn-mobile runtime check (never on
-// element presence).
-// ============================================================
-window.tnMobileGenerate = function(bracketId, tournamentId, isRegen, matchCount) {
-	if (!TnConfig.canManage) return;
-	if (!(window.TnMobile && TnMobile.sheet && TnMobile.viewMode
-		&& TnMobile.viewMode.isMobile && TnMobile.viewMode.isMobile())) {
-		// Not mobile (e.g. flipped to desktop): fall back to the desktop path.
-		tnGenerateMatches(bracketId, tournamentId);
-		return;
-	}
-	var bd = TnConfig.bracketData[bracketId];
-	if (isRegen) {
-		// Destructive: warn, then commit via the EXISTING tnRegenCommit chain.
-		TnMobile.sheet.actionSheet([{
-			label: (bd && bd.Bracket && bd.Bracket.Method === 'ironman')
-				? 'Regenerate — clears ' + matchCount + ' recorded fight' + (matchCount === 1 ? '' : 's')
-				: 'Regenerate — clears ' + matchCount + ' match' + (matchCount === 1 ? '' : 'es') + ' & results',
-			danger: true,
-			onTap: function() { tnRegenCommit(bracketId, tournamentId); }
-		}]);
-		return;
-	}
-	window.tnDrawPlan(bracketId).then(function(plan) {
-		if (!plan) return;
-		// Someone is left out of the draw or rematches are unavoidable: use the full
-		// confirm, which says so, instead of the one-line sheet.
-		if (plan.leftOut.length || plan.warnings.length) { tnGenerateMatches(bracketId, tournamentId); return; }
-		// First generation: informational; surfaces byes/rounds like the desktop
-		// confirm() would. Calls tnGenerateMatches with skipConfirm=true.
-		var sub = plan.active + ' fighters';
-		if (plan.byes > 0) sub += ' → ' + plan.byes + ' bye' + (plan.byes === 1 ? '' : 's');
-		if (plan.rounds) sub += ' · ' + plan.rounds + (typeof plan.rounds === 'number' ? ' rounds' : '');
-		// Points brackets have no matches: starting one just opens the scoring grid.
-		var isPoints = !!(bd && bd.Bracket && bd.Bracket.Method === 'points');
-		TnMobile.sheet.actionSheet([{
-			label: (isPoints ? 'Start scoring (' : 'Generate matches (') + sub + ')',
-			onTap: function() { tnGenerateMatches(bracketId, tournamentId, true); }
-		}]);
-	});
-};
-
+// A phone's "More" sheet on a bracket card: the actions the desktop card shows as buttons.
 window.tnMobileBracketMore = function(bracketId, tournamentId, isTeam, editData) {
-	if (!TnConfig.canManage) return;
-	if (!(window.TnMobile && TnMobile.sheet && TnMobile.viewMode
-		&& TnMobile.viewMode.isMobile && TnMobile.viewMode.isMobile())) return;
+	if (!TnConfig.canManage || !TnMobile.isMobile()) return;
 	var items = [];
-	// Edit opens the (B1) sheet-ified edit wizard via the existing opener.
 	items.push({ label: 'Edit bracket', onTap: function() { tnOpenEditBracketModal(bracketId, editData); } });
-	items.push({ label: 'Duplicate bracket', onTap: function() { tnCopyBracket(bracketId, tournamentId); } });
+	items.push({ label: 'Duplicate bracket', onTap: function() { tnCopyBracket(bracketId); } });
 	// Roster adds only while the bracket is in setup (the server refuses otherwise).
 	var _bd = TnConfig.bracketData && TnConfig.bracketData[bracketId];
 	var _card = document.getElementById('tn-bracket-' + bracketId);
@@ -631,7 +558,13 @@ window.tnMobileBracketMore = function(bracketId, tournamentId, isTeam, editData)
 	var _mc = _rgb ? (parseInt(_rgb.getAttribute('data-match-count'), 10) || 0) : 0;
 	if (_st === 'active' && _rgb) {
 		var _mcU = _rgb.getAttribute('data-match-unit') === 'fight' ? (_mc === 1 ? 'fight' : 'fights') : (_mc === 1 ? 'match' : 'matches');
-		items.push({ label: 'Re-generate draw (throws away all ' + _mc + ' ' + _mcU + ')', danger: true, onTap: function() { tnMobileGenerate(bracketId, tournamentId, true, _mc); } });
+		items.push({ label: 'Re-generate draw (throws away all ' + _mc + ' ' + _mcU + ')', danger: true, onTap: function() {
+			// The second sheet is the confirmation.
+			var clears = (_bd && _bd.Bracket && _bd.Bracket.Method === 'ironman')
+				? _mc + ' recorded fight' + (_mc === 1 ? '' : 's')
+				: _mc + ' match' + (_mc === 1 ? '' : 'es') + ' & results';
+			TnMobile.sheet.actionSheet([{ label: 'Regenerate — clears ' + clears, danger: true, onTap: function() { tnRegenCommit(bracketId); } }]);
+		} });
 	}
 	if (_st === 'complete' || _st === 'finalized') {
 		items.push({ label: 'Reopen bracket (to correct a result or a status)', onTap: function() { window.tnReopenBracket(bracketId); } });
@@ -641,6 +574,6 @@ window.tnMobileBracketMore = function(bracketId, tournamentId, isTeam, editData)
 	if (_st === 'active' && _card && _card.querySelector('.tn-endswiss-item')) {
 		items.push({ label: 'End after this round (removes the rounds after it)', onTap: function() { window.tnEndSwissEarly(bracketId); } });
 	}
-	items.push({ label: 'Delete bracket (removes every result)', danger: true, onTap: function() { tnDeleteBracket(bracketId, tournamentId); } });
+	items.push({ label: 'Delete bracket (removes every result)', danger: true, onTap: function() { tnDeleteBracket(bracketId); } });
 	TnMobile.sheet.actionSheet(items);
 };

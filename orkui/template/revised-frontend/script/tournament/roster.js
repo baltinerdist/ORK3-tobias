@@ -1,6 +1,44 @@
 // Tournament page: Participants tab: roster, registration, teams, and adding one entrant to brackets.
 // Loaded by Tournametnew_index.tpl, in the order listed there. TnConfig is set by that page.
 
+// The members of a team being built, as chips. onRemove(mundaneId) is called by a chip's x.
+function tnRenderTeamMembers(container, members, onRemove) {
+	container.innerHTML = '';
+	if (members.length === 0) {
+		container.innerHTML = '<div class="tn-muted" style="font-size:12px;padding:4px 0">No members added yet</div>';
+		return;
+	}
+	members.forEach(function(m) {
+		var tag = document.createElement('span');
+		tag.className = 'tn-team-member-tag';
+		tag.innerHTML = '<i class="fas fa-user" style="font-size:12px"></i> ' + tnEsc(m.Persona);
+		var x = document.createElement('button');
+		x.className = 'tn-team-member-remove';
+		x.innerHTML = '&times;';
+		x.setAttribute('data-tip', 'Remove');
+		x.addEventListener('click', function() { onRemove(m.MundaneId); });
+		tag.appendChild(x);
+		container.appendChild(tag);
+	});
+}
+
+// One Quick Add row: a name and its Add button.
+function tnQuickAddRow(name, onAdd) {
+	var row = document.createElement('div');
+	row.className = 'tn-quickadd-row';
+	var nameEl = document.createElement('span');
+	nameEl.className = 'tn-quickadd-name';
+	nameEl.textContent = name || '—';
+	var btn = document.createElement('button');
+	btn.className = 'tn-btn tn-btn-outline tn-btn-sm';
+	btn.style.cssText = 'padding:2px 10px;flex-shrink:0';
+	btn.innerHTML = '<i class="fas fa-plus"></i> Add';
+	btn.addEventListener('click', onAdd);
+	row.appendChild(nameEl);
+	row.appendChild(btn);
+	return row;
+}
+
 // ---- Add Participant Modal ----
 (function() {
 	var OVERLAY      = 'tn-addparticipant-overlay';
@@ -17,10 +55,6 @@
 		playerSearch.close();
 		tnHideFeedback('tn-addparticipant-feedback');
 		tnBuildQuickAddList(bracketId, tournamentId);
-		// Mobile: present as a bottom sheet (swipe-down dismiss, sticky footer,
-		// keyboard-safe height); desktop falls through to the legacy centered
-		// overlay so behavior is byte-identical. tnCloseModal routes the
-		// _tnSheet overlay back through TnMobile.sheet.close on teardown.
 		tnOpenAsSheet(OVERLAY, {});
 	};
 
@@ -73,21 +107,63 @@
 		}
 
 		candidates.forEach(function(p) {
-			var row = document.createElement('div');
-			row.className = 'tn-quickadd-row';
-			var nameEl = document.createElement('span');
-			nameEl.className = 'tn-quickadd-name';
-			nameEl.textContent = p.Alias || p.Persona || '—';
-			if (p.Persona && p.Alias && p.Alias !== p.Persona) nameEl.setAttribute('data-tip', p.Persona);
-			var btn = document.createElement('button');
-			btn.className = 'tn-btn tn-btn-outline tn-btn-sm';
-			btn.style.cssText = 'padding:2px 10px;flex-shrink:0';
-			btn.innerHTML = '<i class="fas fa-plus"></i> Add';
-			btn.addEventListener('click', function() { tnQuickAdd(p, bracketId, tournamentId, row); });
-			row.appendChild(nameEl);
-			row.appendChild(btn);
+			var row = tnQuickAddRow(p.Alias || p.Persona, function() { tnQuickAdd(p, bracketId, tournamentId, row); });
+			if (p.Persona && p.Alias && p.Alias !== p.Persona) row.querySelector('.tn-quickadd-name').setAttribute('data-tip', p.Persona);
 			panel.appendChild(row);
 		});
+	}
+
+	// After the server added someone: keep bracketData (Run view, Quick Add list), the
+	// roster and the bracket card in step without a reload. p: { Alias, MundaneId, Persona }.
+	function participantAdded(bracketId, d, p) {
+		_addedCount++;
+		tnApNoteLate(bracketId);
+		var bd = TnConfig.bracketData[bracketId];
+		if (bd) {
+			if (!bd.Participants) bd.Participants = [];
+			bd.Participants.push({
+				ParticipantId: d.participantId || 0,
+				ParticipantNumber: d.participantNumber || 0,
+				Alias: p.Alias,
+				MundaneId: p.MundaneId,
+				Persona: p.Persona
+			});
+		}
+		window.tnRefreshRoster();
+
+		var card = document.getElementById('tn-bracket-' + bracketId);
+		if (!card) return;
+		var emptyEl = card.querySelector('.tn-bracket-body .tn-empty');
+		if (emptyEl) emptyEl.remove();
+		var ul = card.querySelector('.tn-participant-list');
+		if (!ul) {
+			ul = document.createElement('ul');
+			ul.className = 'tn-participant-list';
+			var body = card.querySelector('.tn-bracket-body');
+			if (body) body.insertBefore(ul, body.firstChild);
+		}
+		var li = document.createElement('li');
+		var numSpan = document.createElement('span');
+		numSpan.className = d.participantNumber ? 'tn-pid' : 'tn-participant-seed';
+		numSpan.textContent = d.participantNumber || (ul.querySelectorAll('li').length + 1);
+		if (d.participantNumber) numSpan.setAttribute('data-tip', 'Player #' + d.participantNumber + ' — same number across every bracket');
+		li.appendChild(numSpan);
+		var aliasSpan = document.createElement('span');
+		aliasSpan.style.flex = '1';
+		aliasSpan.textContent = p.Alias;
+		li.appendChild(aliasSpan);
+		if (TnConfig.canManage) {
+			var rmBtn = document.createElement('button');
+			rmBtn.className = 'tn-remove-participant';
+			rmBtn.setAttribute('data-pid', String(d.participantId || 0));
+			rmBtn.setAttribute('data-bid', String(bracketId));
+			rmBtn.setAttribute('data-tid', String(TnConfig.tournamentId));
+			rmBtn.setAttribute('data-tip', 'Remove participant');
+			rmBtn.innerHTML = '&times;';
+			rmBtn.addEventListener('click', function() { tnRemoveParticipant(this); });
+			li.appendChild(rmBtn);
+		}
+		ul.appendChild(li);
 	}
 
 	function tnQuickAdd(p, bracketId, tournamentId, rowEl) {
@@ -99,55 +175,10 @@
 		tnPost('bracket/' + bracketId + '/addparticipant', { Alias: alias, MundaneId: mundaneId, TournamentId: tournamentId })
 			.then(function(d){
 				if (d && d.status === 0) {
-					_addedCount++;
-					tnApNoteLate(bracketId);
+					participantAdded(bracketId, d, { Alias: alias, MundaneId: parseInt(mundaneId, 10) || 0, Persona: p.Persona || alias });
 					if (d.note) tnShowFeedback('tn-addparticipant-feedback', 'Added. ' + d.note, true);
-					// Keep bracketData in sync so BracketViz + the quick-add list reflect
-					// the add without a full reload (#59). Mirrors the team-add patch.
-					if (TnConfig.bracketData[bracketId]) {
-						if (!TnConfig.bracketData[bracketId].Participants) TnConfig.bracketData[bracketId].Participants = [];
-						TnConfig.bracketData[bracketId].Participants.push({
-							ParticipantId: d.participantId || 0,
-							ParticipantNumber: d.participantNumber || 0,
-							Alias: alias,
-							MundaneId: mundaneId,
-							Persona: (p && p.Persona) ? p.Persona : alias
-						});
-					}
-					window.tnRefreshRoster();
 					rowEl.classList.add('tn-quickadd-done');
 					if (qBtn) { qBtn.innerHTML = '<i class="fas fa-check"></i>'; qBtn.disabled = true; }
-					var card = document.getElementById('tn-bracket-' + bracketId);
-					if (card) {
-						var emptyEl = card.querySelector('.tn-bracket-body .tn-empty');
-						if (emptyEl) emptyEl.remove();
-						var ul = card.querySelector('.tn-participant-list');
-						if (!ul) { ul = document.createElement('ul'); ul.className = 'tn-participant-list'; var body = card.querySelector('.tn-bracket-body'); if (body) body.insertBefore(ul, body.firstChild); }
-						var num = ul.querySelectorAll('li').length + 1;
-						var li  = document.createElement('li');
-						var seedSpan = document.createElement('span');
-						seedSpan.className = d.participantNumber ? 'tn-pid' : 'tn-participant-seed';
-						seedSpan.textContent = d.participantNumber || num; if (d.participantNumber) seedSpan.setAttribute('data-tip', 'Player #' + d.participantNumber + ' — same number across every bracket');
-						li.appendChild(seedSpan);
-						var aliasSpan = document.createElement('span');
-						aliasSpan.style.flex = '1';
-						aliasSpan.textContent = alias;
-						li.appendChild(aliasSpan);
-						if (TnConfig.canManage) {
-							var rmBtn = document.createElement('button');
-							rmBtn.className = 'tn-remove-participant';
-							rmBtn.setAttribute('data-pid', String(d.participantId || 0));
-							rmBtn.setAttribute('data-bid', String(bracketId));
-							rmBtn.setAttribute('data-tid', String(TnConfig.tournamentId));
-							rmBtn.setAttribute('data-tip', 'Remove participant');
-							rmBtn.innerHTML = '&times;';
-							rmBtn.addEventListener('click', function() { tnRemoveParticipant(this); });
-							li.appendChild(rmBtn);
-						}
-						ul.appendChild(li);
-						var hdr = card.querySelector('.tn-bracket-header');
-						if (hdr) hdr.querySelectorAll('span').forEach(function(s){ if(/\d+ participant/.test(s.textContent)) s.textContent = num + ' participant' + (num !== 1 ? 's' : ''); });
-					}
 				} else {
 					if (qBtn) qBtn.disabled = false;
 					tnShowFeedback('tn-addparticipant-feedback', (d && d.error) ? d.error : 'Failed to add.', false);
@@ -156,11 +187,6 @@
 			.catch(function(){ if (qBtn) qBtn.disabled = false; tnShowFeedback('tn-addparticipant-feedback', window.tnLostText('the participant may or may not have been added', { bids: bracketId }), false); window.tnResync({ bids: bracketId }); });
 	}
 
-	// After adds, sync the on-screen BracketViz in place instead of a full reload (#59).
-	// The bracket-card DOM + TnConfig.bracketData were already updated per-add, so we
-	// only re-render the viz when the changed bracket is the one currently displayed
-	// (mirrors the collab refetchBracket guard); otherwise the next tab activation
-	// renders it from the patched bracketData.
 	// A late entrant joined a running bracket: its pairings or grid changed on the server, so
 	// the card and the Run view are fetched fresh when the dialog closes (not patched in place).
 	var _lateBids = {};
@@ -168,22 +194,20 @@
 		var _b = TnConfig.bracketData[bracketId] && TnConfig.bracketData[bracketId].Bracket;
 		if (_b && _b.Status && _b.Status !== 'setup') _lateBids[parseInt(bracketId, 10)] = true;
 	}
+	// The card and bracketData were updated with each add, so only the Run view is left to
+	// repaint, and only when it shows this bracket.
 	function tnAfterParticipantsAdded() {
 		var _late = Object.keys(_lateBids).map(Number);
 		_lateBids = {};
 		if (_late.length) {
 			window.tnRefreshBracketCard(_late);
-			var _ls = document.getElementById('tn-bv-bracket-select');
-			var _lc = _ls ? parseInt(_ls.value, 10) : 0;
-			_late.forEach(function(b) { if (b === _lc) window.tnRefreshAndRender(b); });
+			if (_late.indexOf(tnRunBid()) !== -1) window.tnRefreshAndRender(tnRunBid());
 		}
 		if (_addedCount <= 0) return;
 		_addedCount = 0;
 		var _apB = document.getElementById('tn-addparticipant-bracket-id');
 		var _apBid = _apB ? parseInt(_apB.value) : 0;
-		var _apSel = document.getElementById('tn-bv-bracket-select');
-		var _apCur = _apSel ? parseInt(_apSel.value) : 0;
-		if (_apBid && _apBid === _apCur) tnRenderBracketViz(_apBid);
+		if (_apBid && _apBid === tnRunBid()) tnRenderBracketViz(_apBid);
 	}
 
 	// However the dialog closes (button, backdrop, Escape, swipe): sync what was added.
@@ -241,60 +265,10 @@
 				.then(function(d) {
 					btn.disabled = false;
 					if (d && d.status === 0) {
-						_addedCount++;
-						// Keep bracketData in sync (#59) — see the quick-add path.
-						if (TnConfig.bracketData[bracketId]) {
-							if (!TnConfig.bracketData[bracketId].Participants) TnConfig.bracketData[bracketId].Participants = [];
-							TnConfig.bracketData[bracketId].Participants.push({
-								ParticipantId: d.participantId || 0,
-								ParticipantNumber: d.participantNumber || 0,
-								Alias: alias,
-								MundaneId: parseInt(mundaneId) || 0,
-								Persona: alias
-							});
-						}
-						tnApNoteLate(bracketId);
+						participantAdded(bracketId, d, { Alias: alias, MundaneId: parseInt(mundaneId, 10) || 0, Persona: alias });
 						tnShowFeedback('tn-addparticipant-feedback', d.note
 							? 'Added. ' + d.note + ' Add another, or close when done.'
 							: 'Added! (' + _addedCount + ' so far) Keep adding, or close when done.', true);
-						window.tnRefreshRoster();
-						// Update bracket card DOM in-place
-						var card = document.getElementById('tn-bracket-' + bracketId);
-						if (card) {
-							var emptyEl = card.querySelector('.tn-bracket-body .tn-empty');
-							if (emptyEl) emptyEl.remove();
-							var ul = card.querySelector('.tn-participant-list');
-							if (!ul) {
-								ul = document.createElement('ul');
-								ul.className = 'tn-participant-list';
-								var body = card.querySelector('.tn-bracket-body');
-								if (body) body.insertBefore(ul, body.firstChild);
-							}
-							var num = ul.querySelectorAll('li').length + 1;
-							var li = document.createElement('li');
-							var seedSpan2 = document.createElement('span');
-							seedSpan2.className = d.participantNumber ? 'tn-pid' : 'tn-participant-seed';
-							seedSpan2.textContent = d.participantNumber || num; if (d.participantNumber) seedSpan2.setAttribute('data-tip', 'Player #' + d.participantNumber + ' — same number across every bracket');
-							li.appendChild(seedSpan2);
-							var aliasSpan2 = document.createElement('span');
-							aliasSpan2.style.flex = '1';
-							aliasSpan2.textContent = alias;
-							li.appendChild(aliasSpan2);
-							if (TnConfig.canManage) {
-								var rmBtn2 = document.createElement('button');
-								rmBtn2.className = 'tn-remove-participant';
-								rmBtn2.setAttribute('data-pid', String(d.participantId || 0));
-								rmBtn2.setAttribute('data-bid', String(bracketId));
-								rmBtn2.setAttribute('data-tid', String(TnConfig.tournamentId));
-								rmBtn2.setAttribute('data-tip', 'Remove participant');
-								rmBtn2.innerHTML = '&times;';
-								rmBtn2.addEventListener('click', function() { tnRemoveParticipant(this); });
-								li.appendChild(rmBtn2);
-							}
-							ul.appendChild(li);
-							var hdr = card.querySelector('.tn-bracket-header');
-							if (hdr) { hdr.querySelectorAll('span').forEach(function(s) { if (/\d+ participant/.test(s.textContent)) s.textContent = num + ' participant' + (num !== 1 ? 's' : ''); }); }
-						}
 						tnResetAddParticipantForm();
 					} else {
 						console.error('[AddParticipant] server error:', d);
@@ -311,9 +285,7 @@
 })();
 
 // ---- Participants sub-tabs (Individuals | Teams) ----
-// Defined unconditionally so later tasks can call them. Toggles the two
-// subpanels, the active class on the toggle buttons, and (when present) the
-// swapping action buttons.
+// Shows one of the two subpanels, with its toggle button and its action buttons.
 function tnParticipantsSubtab(which) {
 	var isTeams = (which === 'teams');
 	var pInd = document.getElementById('tn-subpanel-individuals');
@@ -359,15 +331,12 @@ function tnBracketChip(b, cls) {
 	return '<span class="' + cls + '" data-tip="' + tnEsc(tip) + '">' + (n ? '<span class="tn-bnum" aria-label="Bracket ' + n + '">' + n + '</span>' : '') + tnEsc(style) + (br && TnConfig.methodShort[br.Method] ? '<span class="tn-chip-fmt">' + TnConfig.methodShort[br.Method] + '</span>' : '')
 		+ (b.TeamName ? '<span class="tn-chip-team"><i class="fas fa-users" aria-hidden="true"></i> ' + tnEsc(b.TeamName) + '</span>' : '') + '</span>';
 }
-// tnRenderTeamsRoster() rebuilds the Teams table from TnConfig.registeredTeams.
-// Defined unconditionally (mirror of tnRenderRoster) so later tasks can refresh
-// the teams roster after create/edit without a full page reload.
+// Rebuild the Teams table from TnConfig.registeredTeams.
 function tnRenderTeamsRoster() {
 	var wrap = document.getElementById('tn-teams-table-wrap');
 	if (!wrap) return;
 	var teams = TnConfig.registeredTeams || [];
 	var canManage = !!TnConfig.canManage;
-	var styleLabels = TnConfig.styleLabels || {};
 
 	tnDestroyDataTable(document.getElementById('tn-teams-table'));
 	if (!teams.length) {
@@ -385,9 +354,7 @@ function tnRenderTeamsRoster() {
 		var members = t.Members || [];
 
 		var nameCell = (t.Name ? tnEsc(t.Name) : '&mdash;')
-			+ '<span style="display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle">'
-			+ '<span class="tn-pill tn-pill-team-wl" data-tip="Team warrior level: members’ Warrior levels added up">Lv '
-			+ (parseInt(t.WarriorLevel, 10) || 0) + '</span></span>';
+			+ '<span style="display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle">' + tnTeamLevelPill(t.WarriorLevel) + '</span>';
 
 		var membersCell;
 		if (members.length) {
@@ -460,10 +427,8 @@ function tnRenderTeamActions() {
 }
 
 // ============================================================
-// Create / Edit Team modal (tournament-level roster).
-// Mirrors the per-bracket "Add Team" member-builder + kingdom-scoped
-// player search, plus a "pick from registered individuals" picker.
-// OVERRIDES the Task 9 stub via direct assignment (not ||=).
+// Create / Edit Team modal (tournament-level roster): members come from
+// the player search or from the registered individuals listed under it.
 // ============================================================
 (function() {
 	if (!TnConfig.canManage) {
@@ -506,23 +471,7 @@ function tnRenderTeamActions() {
 
 	function tnRenderCreateTeamMembers() {
 		if (!membersEl) return;
-		membersEl.innerHTML = '';
-		if (_ctMembers.length === 0) {
-			membersEl.innerHTML = '<div class="tn-muted" style="font-size:12px;padding:4px 0">No members added yet</div>';
-			return;
-		}
-		_ctMembers.forEach(function(m) {
-			var tag = document.createElement('span');
-			tag.className = 'tn-team-member-tag';
-			tag.innerHTML = '<i class="fas fa-user" style="font-size:12px"></i> ' + tnEsc(m.Persona);
-			var x = document.createElement('button');
-			x.className = 'tn-team-member-remove';
-			x.innerHTML = '&times;';
-			x.setAttribute('data-tip', 'Remove');
-			x.addEventListener('click', function() { tnRemoveCreateTeamMember(m.MundaneId); });
-			tag.appendChild(x);
-			membersEl.appendChild(tag);
-		});
+		tnRenderTeamMembers(membersEl, _ctMembers, tnRemoveCreateTeamMember);
 	}
 
 	// Set (map) of mundane_ids already rostered on ANOTHER registration team —
@@ -554,6 +503,7 @@ function tnRenderTeamActions() {
 		});
 		if (!regs.length) {
 			listEl.innerHTML = '<div class="tn-createteam-regempty">No registered individuals to add.</div>';
+			filterRegList();
 			return;
 		}
 		regs.forEach(function(r) {
@@ -578,14 +528,37 @@ function tnRenderTeamActions() {
 			}
 			listEl.appendChild(chip);
 		});
+		filterRegList();
 	}
 
-	// ---- kingdom-scoped player search (mirror Add Team exactly) ----
+	// The player search box also filters the registered-individual chips.
+	function filterRegList() {
+		var listEl = document.getElementById('tn-createteam-reglist');
+		if (!playerInput || !listEl) return;
+		var typed = playerInput.value.trim(), shown = 0;
+		listEl.querySelectorAll('.tn-createteam-regchip').forEach(function(chip) {
+			chip.hidden = chip.textContent.toLowerCase().indexOf(typed.toLowerCase()) === -1;
+			if (!chip.hidden) shown++;
+		});
+		var note = listEl.querySelector('.tn-ct-nomatch');
+		if (typed && !shown) {
+			if (!note) {
+				note = document.createElement('div');
+				note.className = 'tn-ct-nomatch';
+				listEl.appendChild(note);
+			}
+			note.textContent = 'No registered fighter matches “' + typed + '”.';
+		} else if (note) {
+			note.remove();
+		}
+	}
+	if (playerInput) playerInput.addEventListener('input', filterRegList);
+
 	var playerSearch = tnPlayerSearch({
 		input: playerInput, list: resultsEl,
 		pick: function(mid, name) {
+			playerInput.value = '';   // first: adding redraws the chips, filtered by this box
 			tnAddCreateTeamMember(mid, name);
-			playerInput.value = '';
 			playerInput.focus();
 		}
 	});
@@ -647,13 +620,8 @@ function tnRenderTeamActions() {
 					var msg = teamNumber > 0
 						? ('Team "' + name + '" updated.' + (d.RosterLocked ? ' (Roster locked — only the name was changed.)' : ''))
 						: ('Team "' + name + '" created.');
-					// Re-fetch the teams roster and re-render in place.
-					tnGet('tournament/registeredteams')
-						.then(function(resp) {
-							if (resp && resp.status === 0 && resp.teams) {
-								TnConfig.registeredTeams = resp.teams;
-								tnRenderTeamsRoster();
-							}
+					tnLoadTeams()
+						.then(function() {
 							tnCloseModal(OVERLAY);
 							// The modal's own feedback is hidden once it closes — confirm on the page.
 							window.tnToast(msg);
@@ -683,6 +651,25 @@ function tnRenderTeamActions() {
 })();
 
 // ---- Participants Roster: render + Register modal ----
+// Fetch the roster (or the teams) and redraw its table. The promise resolves when the server
+// refuses too, and rejects when it does not answer.
+function tnLoadRoster() {
+	return tnGet('tournament/registrants').then(function(d) {
+		if (d && d.status === 0) {
+			TnConfig.registrants = d.registrants || [];
+			tnRenderRoster();
+		}
+	});
+}
+function tnLoadTeams() {
+	return tnGet('tournament/registeredteams').then(function(d) {
+		if (d && d.status === 0 && d.teams) {
+			TnConfig.registeredTeams = d.teams;
+			tnRenderTeamsRoster();
+		}
+	});
+}
+
 // tnRefreshRoster() re-fetches the roster and re-renders it. Every bracket add
 // auto-registers the player server-side, so add paths (and peers' changes via
 // collab) call this to keep the Participants tab current without a reload.
@@ -693,27 +680,17 @@ window.tnRefreshRoster = (function() {
 		if (!TnConfig.canManage) return; // the registrants endpoint needs a manager session
 		clearTimeout(timer);
 		timer = setTimeout(function() {
-			tnGet('tournament/registrants')
-				.then(function(rd) {
-					if (rd && rd.status === 0) {
-						TnConfig.registrants = rd.registrants || [];
-						tnRenderRoster();
-					}
-				})
-				.catch(function() {});
+			tnLoadRoster().catch(function(err) { console.warn('[tn] roster refresh failed', err); });
 		}, 400);
 	};
 })();
 
-// tnRenderRoster() rebuilds the Participants table from TnConfig.registrants.
-// Defined unconditionally so later tasks (assign-to-bracket, bulk modal) can
-// call it to refresh the roster without a full page reload.
+// Rebuild the Participants table from TnConfig.registrants.
 function tnRenderRoster() {
 	var wrap = document.getElementById('tn-roster-table-wrap');
 	if (!wrap) return;
 	var regs = TnConfig.registrants || [];
 	var canManage = !!TnConfig.canManage;
-	var styleLabels = TnConfig.styleLabels || {};
 
 	// Keep the header stat and the Participants tab count in step with the roster.
 	// Same rule as the controller's TotalParticipants: distinct people by MundaneId,
@@ -746,18 +723,7 @@ function tnRenderRoster() {
 		var pnum = parseInt(r.ParticipantNumber, 10) || 0;
 		var withdrawn = (r.Status === 'withdrawn');
 
-		// Warrior/award pills (mirror PHP tnParticipantPills)
-		var pills = '';
-		var wc = parseInt(r.WarriorCount, 10) || 0;
-		if (wc > 0) {
-			var wcShow = Math.min(wc, 10);
-			pills += '<span class="tn-pill tn-pill-warrior" data-tip="Order of the Warrior x' + wc + '">' + wcShow + '</span>';
-		}
-		if (r.IsWarlord) pills += '<span class="tn-pill tn-pill-warlord" data-tip="Warlord">W</span>';
-		if (r.IsKnightSword) pills += '<span class="tn-pill tn-pill-knight" data-tip="Knight of the Sword">K</span>';
-		var pillsCell = pills
-			? '<span style="display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle">' + pills + '</span>'
-			: '<span class="tn-muted">&mdash;</span>';
+		var pillsCell = tnAwardPills(r) || '<span class="tn-muted">&mdash;</span>';
 
 		var mid = parseInt(r.MundaneId, 10) || 0;
 
@@ -819,6 +785,28 @@ function tnInitRosterTable() {
 		pick: function(mid, name) { document.getElementById('tn-register-alias').value = name; }
 	});
 
+	// Optional: brackets to add the fighter to once registered.
+	function drawBracketChecklist() {
+		var body = document.querySelector('#tn-register-overlay .tn-modal-body');
+		if (!body) return;
+		var open = [];
+		Object.keys(TnConfig.bracketData || {}).forEach(function(k) {
+			var b = TnConfig.bracketData[k].Bracket;
+			if (b && b.Participants !== 'team' && (!b.Status || b.Status === 'setup')) open.push(b);
+		});
+		if (!open.length) return;
+		var wrap = document.createElement('div');
+		wrap.className = 'tn-regbrackets';
+		wrap.id = 'tn-regbrackets';
+		wrap.innerHTML = '<label>Also add to brackets <span style="font-weight:400">(optional)</span></label><div class="tn-regbrackets-list">'
+			+ open.map(function(b) { return '<label><input type="checkbox" value="' + b.BracketId + '"> ' + tnEsc(tnBracketLabel(b)) + ' <span class="tn-sidebar-method">' + tnEsc((TnConfig.methodLabels || {})[b.Method] || b.Method) + '</span></label>'; }).join('')
+			+ '</div><div class="tn-regbrackets-note">Only brackets still in setup are listed.</div>';
+		body.appendChild(wrap);
+	}
+	function tickedBrackets() {
+		return Array.prototype.slice.call(document.querySelectorAll('#tn-regbrackets input:checked')).map(function(i) { return i.value; });
+	}
+	drawBracketChecklist();
 
 	// One "visit" per opening of the dialog: a reply that lands after the reeve closed
 	// and reopened it must not clear or close the new one.
@@ -846,13 +834,7 @@ function tnInitRosterTable() {
 		playerSearch.close();
 	}
 	function regRefreshRoster() {
-		return tnGet('tournament/registrants')
-			.then(function(rd) {
-				if (rd && rd.status === 0) {
-					TnConfig.registrants = rd.registrants || [];
-					tnRenderRoster();
-				}
-			})
+		return tnLoadRoster()
 			.catch(function(err) {
 				console.error('[Register] roster refresh failed:', err);
 				window.tnResync();
@@ -904,7 +886,7 @@ function tnInitRosterTable() {
 		}
 
 		var myVisit = visit;
-		var picks = window.tnRegisterBracketPicks ? window.tnRegisterBracketPicks() : [];
+		var picks = tickedBrackets();
 		tnHideFeedback('tn-register-feedback');
 		regSetBusy(true);
 		tnPost('tournament/register', { Alias: alias, MundaneId: mundaneId })
@@ -959,7 +941,7 @@ function tnInitRosterTable() {
 // Edit-alias is intentionally NOT offered here: a tournament-level
 // registrant has no single bracket_id, and the updatealias endpoint
 // is per-bracket (needs data-pid/data-bid). Alias edits remain on the
-// per-bracket participant lists. (Task 11)
+// per-bracket participant lists.
 // ============================================================
 (function() {
 	if (!TnConfig.canManage) return;
@@ -1015,7 +997,7 @@ function tnInitRosterTable() {
 					if (!d || d.status !== 0) { tnShowFeedback('tn-linkplayer-feedback', (d && d.error) ? d.error : 'The player was not linked.', false); return; }
 					close();
 					window.tnToast('#' + linkPnum + ' is now linked to ' + (d.persona || 'the player') + '.');
-					refreshRoster().catch(function() {});
+					tnLoadRoster().catch(function() {});
 					// Bracket cards show the player link and profile name.
 					var bids = (regByPnum(linkPnum) || {}).Brackets || [];
 					if (bids.length) window.tnRefreshBracketCard(bids.map(function(b) { return b.BracketId; }));
@@ -1071,19 +1053,6 @@ function tnInitRosterTable() {
 		populateInitialActions();
 	}
 
-	// Re-fetch the roster from the server, update TnConfig, re-render. Returns a
-	// promise so callers can chain UI updates (close modal, etc.).
-	function refreshRoster() {
-		return tnGet('tournament/registrants')
-			.then(function(rd) {
-				if (rd && rd.status === 0) {
-					TnConfig.registrants = rd.registrants || [];
-					tnRenderRoster();
-				}
-				return rd;
-			});
-	}
-
 	// ---- Assign to brackets modal ----
 	var _assignPnum = 0;
 
@@ -1109,7 +1078,6 @@ function tnInitRosterTable() {
 			var status = br.Status || 'setup';
 			var isTeam = (br.Participants === 'team');
 			var label  = tnBracketLabel(br) || ('Bracket #' + bid);
-			var checked = !!current[bid];
 
 			// Team brackets are shown DISABLED (assignment here is individual-only).
 			// Non-setup individual brackets are shown DISABLED (participants locked).
@@ -1126,14 +1094,7 @@ function tnInitRosterTable() {
 				meta = '<span class="tn-assign-meta">Setup</span>';
 			}
 
-			rows += '<div class="tn-assign-row' + (disabled ? ' tn-assign-disabled' : '') + '"'
-				+ (tip ? ' data-tip="' + tnEsc(tip) + '"' : '') + '>'
-				+ '<input type="checkbox" id="tn-assign-cb-' + bid + '" data-bid="' + bid + '" '
-				+ 'data-was="' + (checked ? '1' : '0') + '"'
-				+ (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '>'
-				+ '<label for="tn-assign-cb-' + bid + '">' + tnEsc(label) + '</label>'
-				+ meta
-				+ '</div>';
+			rows += tnAssignRowHtml({ cbId: 'tn-assign-cb-' + bid, bid: bid, label: label, checked: !!current[bid], tip: tip, meta: meta, locked: disabled });
 		});
 
 		var list = document.getElementById('tn-assign-list');
@@ -1142,72 +1103,41 @@ function tnInitRosterTable() {
 		tnOpenAsSheet(ASSIGN_OVERLAY, {});
 	};
 
-	window.tnSubmitAssign = function() {
+	function submitAssign() {
 		var btn = document.getElementById('tn-assign-submit');
-		var pnum = _assignPnum;
 		var list = document.getElementById('tn-assign-list');
 		if (!list) return;
 
-		// Diff checked-vs-was over enabled (setup individual) checkboxes only.
-		var toAssign = [], toUnassign = [];
-		list.querySelectorAll('input[type=checkbox]').forEach(function(cb) {
-			if (cb.disabled) return;
-			var bid = parseInt(cb.getAttribute('data-bid'), 10) || 0;
-			var was = cb.getAttribute('data-was') === '1';
-			if (cb.checked && !was) toAssign.push(bid);
-			else if (!cb.checked && was) toUnassign.push(bid);
-		});
-
-		if (!toAssign.length && !toUnassign.length) {
+		var changes = tnTickedChanges(list, 'data-bid');
+		var bids = changes.add.concat(changes.remove);
+		if (!bids.length) {
 			tnCloseModal(ASSIGN_OVERLAY);
 			return;
 		}
 
 		btn.disabled = true;
-
-		function callBracket(action, bid) {
-			return tnPost('bracket/' + bid + '/' + action, { TournamentId: TnConfig.tournamentId, ParticipantNumbers: JSON.stringify([pnum]) })
-				.then(function(d) { return { bid: bid, action: action, d: d }; });
-		}
-
-		var ops = [];
-		toAssign.forEach(function(bid)   { ops.push(['assign', bid]); });
-		toUnassign.forEach(function(bid) { ops.push(['unassign', bid]); });
-
-		// Run sequentially so one failure doesn't race the others.
-		var errors = [];
-		var chain = Promise.resolve();
-		ops.forEach(function(op) {
-			chain = chain.then(function() {
-				return callBracket(op[0], op[1]).then(function(r) {
-					if (!r.d || r.d.status !== 0) {
-						errors.push((r.d && r.d.error) ? r.d.error : ('Failed to ' + r.action + ' bracket #' + r.bid));
-					}
-				});
-			});
-		});
-
-		chain.then(function() {
+		tnAssignToBrackets('ParticipantNumbers', _assignPnum, '', changes).then(function(errors) {
 			// Keep the touched Brackets-tab cards (participant list, counts) current too.
-			window.tnRefreshBracketCard(ops.map(function(op) { return op[1]; }));
-			return refreshRoster();
-		}).then(function() {
-			btn.disabled = false;
-			if (errors.length) {
-				tnShowFeedback('tn-assign-feedback', errors.join(' '), false);
-			} else {
-				tnCloseModal(ASSIGN_OVERLAY);
-			}
+			window.tnRefreshBracketCard(bids);
+			return tnLoadRoster().then(function() {
+				btn.disabled = false;
+				if (errors.length) {
+					tnShowFeedback('tn-assign-feedback', errors.join(' '), false);
+				} else {
+					tnCloseModal(ASSIGN_OVERLAY);
+				}
+			});
 		}).catch(function(err) {
 			console.error('[Assign] failed:', err);
 			btn.disabled = false;
-			tnShowFeedback('tn-assign-feedback', window.tnLostText('the bracket changes may or may not have saved', { bids: toAssign.concat(toUnassign) }), false); window.tnResync({ bids: toAssign.concat(toUnassign) });
+			tnShowFeedback('tn-assign-feedback', window.tnLostText('the bracket changes may or may not have saved', { bids: bids }), false);
+			window.tnResync({ bids: bids });
 		});
-	};
+	}
 
 	tnWireDialog(ASSIGN_OVERLAY, 'tn-assign');
 	var assignSubmit = document.getElementById('tn-assign-submit');
-	if (assignSubmit) assignSubmit.addEventListener('click', tnSubmitAssign);
+	if (assignSubmit) assignSubmit.addEventListener('click', submitAssign);
 
 	// ---- Withdraw / Reactivate toggle ----
 	// The roster Withdraw / Reactivate goes through the same bracket logic as the
@@ -1281,10 +1211,7 @@ function tnInitRosterTable() {
 						(d.brackets || []).forEach(function(o) { if (o.Note) msg += ' ' + String(o.Note); });
 						window.tnToast(msg, (d.brackets || []).some(function(o) { return o.Note; }) ? 8000 : 5000);
 						// Every bracket they are in: Run view, cards and standings follow.
-						bids.forEach(function(b) {
-							var sel = document.getElementById('tn-bv-bracket-select');
-							if (sel && parseInt(sel.value, 10) === b) window.tnRefreshAndRender(b);
-						});
+						if (bids.indexOf(tnRunBid()) !== -1) window.tnRefreshAndRender(tnRunBid());
 						if (bids.length) window.tnRefreshBracketCard(bids);
 						window.tnMarkStandingsDirty();
 					})

@@ -1,9 +1,6 @@
 /*
  * Tournament Quick Bracket (spec docs/superpowers/specs/2026-10-02-tournament-quick-bracket-design.md).
  * Loaded by Tournametnew_index.tpl after script/tournament/*.js; exposes window.TnQuickBracket.
- * Page globals used: TnConfig, tnOpenAsSheet, tnCloseModal, tnShowFeedback, tnFixedAcPosition,
- * tnFindPlayers, tnPost, tnToast, tnRefreshAndRender,
- * tnRenderBracketViz, tnOpenEditBracketModal.
  */
 (function () {
     'use strict';
@@ -75,8 +72,7 @@
         setChip('tn-qb-size', p.size);
         var st = document.getElementById('tn-qb-style');
         if (st && Array.prototype.some.call(st.options, function (o) { return o.value === p.style; })) st.value = p.style;
-        var fb = document.getElementById('tn-qb-feedback');
-        if (fb) fb.style.display = 'none';
+        window.tnHideFeedback('tn-qb-feedback');
         var btn = document.getElementById('tn-qb-generate');
         if (btn) btn.disabled = false;
         window.tnOpenAsSheet(OVERLAY, {});
@@ -424,11 +420,6 @@
         return true;
     }
 
-    function runBid() {
-        var sel = document.getElementById('tn-bv-bracket-select');
-        return sel ? (parseInt(sel.value, 10) || 0) : 0;
-    }
-
     function itemKey(it) {
         return it ? it.kind + ':' + (parseInt(it.MundaneId, 10) || 0) + ':' + String(it.Alias || '').toLowerCase() : '';
     }
@@ -540,7 +531,7 @@
             if ((num && inB.nums[num]) || (mid && inB.ids[mid]) || (!mid && inB.aliases[name.toLowerCase()])) return;
             if (t && name.toLowerCase().indexOf(t) === -1 && String(r.Persona || '').toLowerCase().indexOf(t) === -1) return;
             seen[key] = true;
-            out.push({ kind: 'roster', label: name, sub: 'On the roster', MundaneId: mid, Alias: name });
+            out.push({ kind: 'roster', label: name, MundaneId: mid, Alias: name });
         });
         return out;
     }
@@ -561,7 +552,7 @@
                 row.appendChild(el('span', 'tn-qb-ac-sub', '\u2014 add as typed (not linked to an ORK player)'));
             } else {
                 row.appendChild(document.createTextNode(it.label));
-                if (it.sub && it.kind === 'player') { row.appendChild(document.createTextNode(' ')); row.appendChild(el('span', 'tn-qb-ac-sub', '(' + it.sub + ')')); }
+                if (it.sub) { row.appendChild(document.createTextNode(' ')); row.appendChild(el('span', 'tn-qb-ac-sub', '(' + it.sub + ')')); }
             }
             row.addEventListener('mousedown', function (e) { e.preventDefault(); pick(it); });
             dd.appendChild(row);
@@ -579,7 +570,6 @@
             dd.style.bottom = 'auto';
         };
         window.tnFixedAcPosition(input, dd);
-        dd._tnAcPlace();
         dd.classList.add('kn-ac-open');
     }
 
@@ -807,7 +797,7 @@
                 return;
             }
             _localRoster.push({ ParticipantNumber: d.participantNumber, Alias: item.Alias, Persona: temp.Persona, MundaneId: temp.MundaneId, Status: 'active' });
-            if (window.tnRefreshRoster) window.tnRefreshRoster();   // Participants tab picks up a new registrant
+            window.tnRefreshRoster();   // Participants tab picks up a new registrant
             var pid = parseInt(d.participantId, 10) || 0;
             var have = (bd.Participants || []).some(function (p) { return (parseInt(p.ParticipantId, 10) || 0) === pid; });
             if (pid && !have) {
@@ -882,7 +872,7 @@
         post('TournamentAjax/bracket/' + bid + '/removeparticipant', { TournamentId: TnConfig.tournamentId, ParticipantId: pid })
             .then(function (d) {
                 if (!d || d.status !== 0) { window.tnToast((d && d.error) || 'Could not remove that fighter.'); window.tnRefreshAndRender(bid, false, true); }
-                else { settle(bid); if (window.tnRefreshRoster) window.tnRefreshRoster(); }   // their Brackets column changes
+                else { settle(bid); window.tnRefreshRoster(); }   // their Brackets column changes
             });
     }
 
@@ -929,7 +919,7 @@
     // changes keep arriving through the collab refetch.
     function teardown() {
         closeEditor(); _restore = null; _swapSrc = 0; _swapFresh = false; _held = {};
-        var cur = runBid(), owed = Object.keys(_dirty);
+        var cur = window.tnRunBid(), owed = Object.keys(_dirty);
         _dirty = {};
         owed.forEach(function (k) { if (parseInt(k, 10) === cur) window.tnRefreshAndRender(cur); });
     }
@@ -997,27 +987,9 @@
         isDraft: isDraft,
         renderDraft: renderDraft,
         buildDraftBox: buildDraftBox,
-        _post: post,
         teardown: teardown,
         isEditing: isEditing,
         holdRepaint: holdRepaint,
-        _test: {
-            setCtx: function (c) { _ctx = c; },
-            rosterItems: rosterItems,
-            setItems: setItems,
-            swapSeats: swapSeats,
-            openEditor: openEditor,
-            getEd: function () { return _ed; },
-            getRestore: function () { return _restore; },
-            getDirty: function () { return _dirty; },
-            getHeld: function () { return _held; },
-            pick: pick,
-            runNote: runNote,
-            draftLayout: draftLayout,
-            defaultHighlight: defaultHighlight,
-            enteredItem: enteredItem,
-            getSwapSrc: function () { return _swapSrc; },
-            setSwapSrc: function (v) { _swapSrc = v; }
-        }
+        _test: { draftLayout: draftLayout, defaultHighlight: defaultHighlight, enteredItem: enteredItem }
     };
 })();

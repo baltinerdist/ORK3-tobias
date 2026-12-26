@@ -2,7 +2,7 @@
 // Individual | Team segmented control.
 // Loaded by Tournametnew_index.tpl, in the order listed there. TnConfig is set by that page.
 
-// Issue 2: Individual/Team segmented-control helpers (mirrors tn-...-firstround).
+// A segmented control (.tn-seg): the value of its lit button.
 function tnSegGet(id) {
 	var el = document.getElementById(id); if (!el) return '';
 	var a = el.querySelector('.tn-seg-btn.tn-seg-active');
@@ -17,42 +17,32 @@ function tnSegSet(id, val) {
 (function() {
 	['tn-addbracket-participants', 'tn-editbracket-participants'].forEach(function(id) {
 		var seg = document.getElementById(id); if (!seg) return;
-		// Make the .tn-seg behave like a form control with a .value, so the mobile
-		// wizard (radioStep) and the desktop toggle share one source of truth.
-		try {
-			Object.defineProperty(seg, 'value', {
-				configurable: true,
-				get: function() { return tnSegGet(id); },
-				set: function(v) { tnSegSet(id, v); }
-			});
-		} catch (e) { /* already defined */ }
+		// A .value, like a form field's: the phone's steps (radioStep) read and write it.
+		Object.defineProperty(seg, 'value', {
+			configurable: true,
+			get: function() { return tnSegGet(id); },
+			set: function(v) { tnSegSet(id, v); }
+		});
 		seg.addEventListener('click', function(e) {
-			var b = e.target.closest('.tn-seg-btn'); if (!b || b.disabled) return;
-			Array.prototype.forEach.call(seg.querySelectorAll('.tn-seg-btn'), function(x) { x.classList.remove('tn-seg-active'); });
-			b.classList.add('tn-seg-active');
+			var b = e.target.closest('.tn-seg-btn');
+			if (b && !b.disabled) tnSegSet(id, b.getAttribute('data-val'));
 		});
 	});
 })();
 document.title = 'ORK 3: ' + TnConfig.tournamentName;
 
 // =============================================
-// Mobile foundation (PHASE C0) — TnMobile namespace.
-// Created with the `|| {}` idiom so sibling foundation tasks (swipe, sheet,
-// deck) can extend it without clobbering. Other tasks depend on the EXACT
-// names below: TnMobile.viewMode.init()/.set('mobile'|'desktop')/.isMobile(),
-// the `tn:viewmodechange` event, the `tn-mobile` class on #tn-root, and the
-// sessionStorage key `tnViewMode_<tournamentId>`.
+// TnMobile: the phone view. viewMode decides whether it is on (a narrow screen, unless the
+// person chose Desktop view: kept in sessionStorage as tnViewMode_<tournamentId>), puts the
+// tn-mobile class on <body> and fires tn:viewmodechange on #tn-root. swipe, sheet and deck
+// are below.
 // =============================================
 window.TnMobile = window.TnMobile || {};
-// Shared helpers (de-duped): single source for #tn-root lookup and the
-// mobile-view predicate. Local wrappers across the IIFEs delegate here.
-TnMobile._rootEl = function() { return document.getElementById('tn-root'); };
-TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMode.isMobile && TnMobile.viewMode.isMobile()); };
+TnMobile.isMobile = function() { return TnMobile.viewMode.isMobile(); };
 (function() {
 	var MQ_QUERY  = '(max-width:768px)';
 	var STORE_KEY = 'tnViewMode_' + TnConfig.tournamentId;
 
-	function rootEl()  { return TnMobile._rootEl(); }
 	function stored()  { try { return sessionStorage.getItem(STORE_KEY); } catch (e) { return null; } }
 	function persist(v) { try { sessionStorage.setItem(STORE_KEY, v); } catch (e) {} }
 
@@ -64,7 +54,7 @@ TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMod
 		// Toggle on <body>, NOT #tn-root: the modal overlays/sheets are siblings of
 		// #tn-root, so a class on #tn-root can't match `.tn-mobile .tn-overlay` rules.
 		document.body.classList.toggle('tn-mobile', _mobile);
-		var root = rootEl();
+		var root = document.getElementById('tn-root');
 		if (root) {
 			root.dispatchEvent(new CustomEvent('tn:viewmodechange', {
 				bubbles: true,
@@ -128,44 +118,21 @@ TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMod
 })();
 
 // =============================================
-// Swipe utility (PHASE C0 Task 2) — TnMobile.swipe.
+// TnMobile.swipe(el, { onLeft, onRight, onDown, threshold }) -> destroy()
+//   All optional. threshold: the least travel that counts, in px (40).
 //
-//   var destroy = TnMobile.swipe(el, {
-//       onLeft, onRight, onUp, onDown,   // all optional
-//       threshold: 40,                   // min primary-axis distance to fire
-//       restraint: 60                    // max cross-axis drift allowed
-//   });
-//   destroy();                           // detach listeners (re-mount-safe)
-//
-// Behavior:
-//   - touchstart records the origin (x, y, time).
-//   - touchmove axis-LOCKS to the dominant axis once |dx| OR |dy| first
-//     exceeds START_DELTA (10px); once locked it stays that axis for the
-//     whole gesture, so vertical scroll never masquerades as a horizontal
-//     swipe (and vice-versa).
-//   - touchend fires the matching callback ONLY when the primary-axis travel
-//     is >= threshold AND the cross-axis drift is <= restraint.
-//
-// GESTURE-ARBITRATION CONTRACT (critical — C1 consumers rely on this):
-// the swipe is fully SUPPRESSED (no callback, no interference with native
-// scroll) when EITHER:
-//   (a) the touchstart target is, or is inside, an element matching
-//       [data-tn-no-swipe] (drag handles, sliders, etc.), OR
-//   (b) TnMobile.dragActive === true (set by the touch-DnD reorder while a
-//       drag is live). NOTE: dragActive is intentionally only READ here; a
-//       later task owns setting it. An undefined property reads falsy, which
-//       is the correct default.
-//
-// Listeners are registered {passive:true} — this utility NEVER calls
-// preventDefault, so it stays scroll-friendly and lets the browser optimize.
+// The axis is locked once the finger has moved START_DELTA, so a scroll is never taken for a
+// sideways swipe. A swipe does nothing when it starts on or in [data-tn-no-swipe] (drag
+// handles, sliders), or while TnMobile.dragActive is true (a seed row is being dragged, see
+// bracket-cards.js). The listeners are passive: scrolling is never blocked.
 // =============================================
 (function() {
 	TnMobile.swipe = function(el, opts) {
 		if (!el) return function() {};
 		opts = opts || {};
 		var threshold = (typeof opts.threshold === 'number') ? opts.threshold : 40;
-		var restraint = (typeof opts.restraint === 'number') ? opts.restraint : 60;
 		var START_DELTA = 10; // px before we commit to an axis
+		var RESTRAINT = 60;   // px of drift allowed across the swipe's axis
 
 		var startX = 0, startY = 0;
 		var axis = null;        // null | 'x' | 'y' — locked once set
@@ -213,14 +180,13 @@ TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMod
 			var dx = t.clientX - startX;
 			var dy = t.clientY - startY;
 			if (axis === 'x') {
-				if (Math.abs(dx) >= threshold && Math.abs(dy) <= restraint) {
+				if (Math.abs(dx) >= threshold && Math.abs(dy) <= RESTRAINT) {
 					if (dx < 0) { if (opts.onLeft)  opts.onLeft(e);  }
 					else        { if (opts.onRight) opts.onRight(e); }
 				}
 			} else if (axis === 'y') {
-				if (Math.abs(dy) >= threshold && Math.abs(dx) <= restraint) {
-					if (dy < 0) { if (opts.onUp)   opts.onUp(e);   }
-					else        { if (opts.onDown) opts.onDown(e); }
+				if (Math.abs(dy) >= threshold && Math.abs(dx) <= RESTRAINT) {
+					if (dy > 0 && opts.onDown) opts.onDown(e);
 				}
 			}
 		}
@@ -242,43 +208,23 @@ TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMod
 })();
 
 // =============================================
-// Bottom-sheet + action-sheet primitive (PHASE C0 Task 3) — TnMobile.sheet.
+// TnMobile.sheet: bottom sheets.
+//   open(el, { variant, onDismiss })   close(el)
+//   actionSheet([{ label, danger, onTap }, ...]) -> element
 //
-// API (C1 tracks depend on these EXACT names):
-//   TnMobile.sheet.open(el, { variant, onDismiss })
-//   TnMobile.sheet.close(el)
-//   TnMobile.sheet.actionSheet([{ label, danger, onTap }, ...])  -> element
+// open() presents an existing .tn-overlay: it adds the same .tn-open class as tnOpenModal, and
+// the .tn-mobile CSS makes that markup a sheet (on a desktop it stays a centered overlay). On a
+// phone it adds: tap the backdrop or swipe down to close, and a height that follows the soft
+// keyboard. actionSheet() is the only one that builds its own markup, removed on close.
 //
-// NO DOM DUPLICATION CONTRACT:
-//   A sheet is a `.tn-mobile`-only PRESENTATION of an EXISTING `.tn-overlay`
-//   element. `open(el)`/`close(el)` simply add/remove the same `.tn-open`
-//   class the existing tnOpenModal/tnCloseModal use, so the existing
-//   open/close transitions and DESKTOP centered-overlay behavior are
-//   untouched. Under `.tn-mobile`, CSS re-styles that same markup into a
-//   bottom sheet; on desktop it stays a centered overlay. The only extra
-//   behavior `open` layers on is: backdrop-tap dismiss + swipe-down dismiss +
-//   keyboard-safe height tracking — all of which are harmless on desktop
-//   (swipe is touch-only; backdrop-tap matches the existing overlay UX).
-//
-//   `actionSheet(items)` is the ONE case that builds fresh DOM (there is no
-//   existing markup for a generic option menu); it builds a `.tn-overlay`
-//   styled with the `tn-sheet--action` auto-height variant and opens it via
-//   the same `open()` path, then removes itself from the DOM on close.
-//
-// KEYBOARD-SAFE HEIGHT: while a sheet is open we set `--tn-vvh` on #tn-root to
-// the visualViewport height (px) so the sheet's `max-height` (and thus its
-// sticky footer) tracks the area above the soft keyboard. When
-// `window.visualViewport` is undefined the var is left unset and the CSS falls
-// back to its `92dvh`/`92vh` declarations.
+// While a sheet is open, --tn-vvh on #tn-root is the visible height in px, so the footer stays
+// above the keyboard. Without window.visualViewport the CSS falls back to dvh/vh.
 // =============================================
 (function() {
-	function rootEl() { return TnMobile._rootEl(); }
-	function isMobile() { return TnMobile.isMobile(); }
-
 	// --- visualViewport height tracking (shared by all open sheets) ---
 	var _vvCount = 0;          // number of currently-open sheets needing the var
 	function applyVvh() {
-		var root = rootEl();
+		var root = document.getElementById('tn-root');
 		if (!root) return;
 		var vv = window.visualViewport;
 		if (vv) root.style.setProperty('--tn-vvh', vv.height + 'px');
@@ -296,7 +242,7 @@ TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMod
 	function stopVvTracking() {
 		_vvCount = Math.max(0, _vvCount - 1);
 		if (_vvCount === 0) {
-			var root = rootEl();
+			var root = document.getElementById('tn-root');
 			if (root) root.style.removeProperty('--tn-vvh');
 		}
 	}
@@ -332,7 +278,7 @@ TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMod
 			// Everything below is the mobile sheet layer. On desktop the element
 			// is just a normal centered overlay — skip the sheet-only bindings so
 			// desktop behavior is identical to tnOpenModal.
-			if (!isMobile()) {
+			if (!TnMobile.isMobile()) {
 				el._tnSheet = { opts: opts, mobile: false };
 				return el;
 			}
@@ -345,7 +291,7 @@ TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMod
 			};
 			el.addEventListener('click', onBackdrop);
 
-			// Swipe-down on the box dismisses (per the foundation swipe util).
+			// Swipe-down on the box dismisses.
 			var destroySwipe = box
 				? TnMobile.swipe(box, { onDown: function() { TnMobile.sheet.close(el); }, threshold: 50 })
 				: function() {};
@@ -455,7 +401,7 @@ TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMod
 	// CSS sheet rules are gated on `.tn-mobile`, so removing that class (done by
 	// viewMode) is what visually reverts it; here we just clean up the JS layer.
 	(function bindViewModeRevert() {
-		var root = rootEl();
+		var root = document.getElementById('tn-root');
 		if (!root) {
 			document.addEventListener('DOMContentLoaded', bindViewModeRevert);
 			return;
@@ -482,34 +428,19 @@ TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMod
 })();
 
 // =============================================
-// Card-deck primitive (PHASE C0 Task 4) — TnMobile.deck.
-//
-// API (Track R depends on these EXACT names):
+// TnMobile.deck: one full "lead" card with the others compact below it (next-up.js).
 //   var handle = TnMobile.deck.mount(container, {
-//       items,           // array of objects, each with a stable `id` (string|number)
-//       renderFull,      // fn(item) -> HTML STRING for the lead (full) card body
-//       renderCompact,   // fn(item) -> HTML STRING for a compact on-deck card body
-//       onLeadChange     // fn(leadId) — optional; fired whenever the lead changes
+//       items,           // objects with a stable id (string|number)
+//       renderFull,      // fn(item) -> HTML string for the lead card's body
+//       renderCompact,   // fn(item) -> HTML string for a compact card's body
+//       onLeadChange     // fn(leadId), optional: only when the lead really changes
 //   });
-//   handle.setLead(id)   // jump: make item with `id` the full lead (Bout-List contract)
-//   handle.update(items) // re-render with a new array, preserving current lead by id
-//   handle.getLeadId()   // current lead id (convenience)
-//   handle.destroy()     // tear down swipe + clear container
+//   handle.setLead(id)   // make that item the lead
+//   handle.update(items) // re-render, keeping the lead when it is still there
+//   handle.destroy()
 //
-// RENDER CONTRACT: renderFull/renderCompact return HTML STRINGS (matching this
-//   file's templating conventions). The primitive wraps each in the
-//   `.tn-deck-card--full` / `.tn-deck-card--compact` chrome.
-//
-// WINDOWING: the primitive renders the lead FULL + the REST compact for whatever
-//   array it is given. It does NOT slice/window internally — the CONSUMER passes a
-//   pre-sliced array (e.g. Track R passes current + next 2 = 3 items). This keeps
-//   the "current + next N" policy out of the primitive.
-//
-// GESTURES: swipe-left = advance lead (next item), swipe-right = previous item,
-//   clamped to [0, items.length-1]; tapping a compact card promotes it to lead.
-//   Uses TnMobile.swipe, so it honors [data-tn-no-swipe] + TnMobile.dragActive.
-//
-// onLeadChange fires only when the lead id ACTUALLY changes (no redundant calls).
+// Every item given is shown: the caller passes only the few it wants. Swipe left for the next
+// item, right for the previous; tapping a compact card makes it the lead.
 // =============================================
 (function() {
 	function idOf(item) { return (item && item.id != null) ? item.id : null; }
@@ -623,10 +554,9 @@ TnMobile.isMobile = function() { return !!(TnMobile.viewMode && TnMobile.viewMod
 			lastLeadId = currentLeadId();
 
 			return {
-				setLead:   setLead,
-				update:    update,
-				getLeadId: currentLeadId,
-				destroy:   destroy
+				setLead: setLead,
+				update:  update,
+				destroy: destroy
 			};
 		}
 	};

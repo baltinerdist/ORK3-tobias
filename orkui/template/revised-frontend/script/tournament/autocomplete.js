@@ -169,17 +169,9 @@ function tnFixedAcPosition(inputEl, dropdownEl) {
 		dropdownEl._tnAcGuard.observe(dropdownEl, { attributes: true, attributeFilter: ['class'] });
 	}
 
-	// --- Re-anchor while open (PHASE C0 Task 3) ---------------------------
-	// The snapshot above is correct at call time, but inside a bottom sheet the
-	// body scrolls and the soft keyboard resizes the viewport, so the fixed
-	// dropdown drifts from its input. While the dropdown is OPEN, listen for
-	// scroll (capture: catches the sheet body's inner scroll too) and
-	// visualViewport/window resize, and re-snapshot. Listeners are attached
-	// once per dropdown and torn down automatically the moment the dropdown is
-	// no longer open (class removed) or detached from the DOM — so no leak and
-	// DESKTOP is unaffected: on desktop the dropdown closes the same way and
-	// the listeners self-remove; while open, a re-snapshot is a harmless no-op
-	// (the input doesn't move on a non-scrolling desktop modal).
+	// Keep it under its input while it is open: the sheet's body scrolls and the soft keyboard
+	// resizes the viewport. The listeners are added once per dropdown and remove themselves when
+	// it is closed or detached.
 	if (!dropdownEl._tnAcReanchor) {
 		var vv = window.visualViewport || null;
 		var reposition = function(e) {
@@ -189,8 +181,6 @@ function tnFixedAcPosition(inputEl, dropdownEl) {
 			if (!open) { teardown(); return; }
 			// Scrolling the result list itself never moves the input.
 			if (e && e.type === 'scroll' && e.target === dropdownEl) return;
-			// A dropdown with its own placement (e.g. flip above the input)
-			// supplies it as _tnAcPlace; defer to it so re-anchoring keeps it.
 			tnPlaceFixedAc(dropdownEl._tnAcInput || inputEl, dropdownEl);
 		};
 		var teardown = function() {

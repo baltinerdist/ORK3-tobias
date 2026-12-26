@@ -242,8 +242,7 @@ class Controller_Tournament extends Controller
         }
 
         // Load per-bracket participants and matches
-        $bracketData  = [];
-        $totalMatches = 0;
+        $bracketData = [];
         foreach ($brackets as $b) {
             $bid   = (int)$b['BracketId'];
             // For team brackets, use a per-bracket fetch so GetParticipants can
@@ -260,12 +259,6 @@ class Controller_Tournament extends Controller
                 'Participants' => $pList,
                 'Matches'      => $mList,
             ];
-            $totalMatches += count($mList);
-        }
-        // Hydrate PointStandings for Points-method brackets (must run BEFORE
-        // bracketData is copied into $this->data — PHP arrays are by-value).
-        foreach ($brackets as $b) {
-            $bid = (int)$b['BracketId'];
             if (($b['Method'] ?? '') === 'points') {
                 $_ps = $this->Tournament->get_point_standings(['BracketId' => $bid]);
                 $bracketData[$bid]['PointStandings'] = ($_ps['Status'] == 0) ? $_ps['Detail'] : [];
@@ -274,7 +267,6 @@ class Controller_Tournament extends Controller
         $this->data['bracket_data']      = $bracketData;
         $this->data['draw_seed_orders']  = $this->Tournament->get_seed_orders()['Detail'] ?? [];
         $this->data['TotalBrackets']     = count($brackets);
-        $this->data['TotalMatches']      = $totalMatches;
 
         // Tournament-level registrants (roster: registered, with their bracket assignments)
         $_regs = $this->Tournament->get_registrants(['TournamentId' => $tournament_id]);
@@ -295,10 +287,8 @@ class Controller_Tournament extends Controller
         $this->data['standings_data']   = $standingsData;
         $this->data['standings_points'] = $_standings['Points'] ?? [5,4,3,2,1,0,0,0];
         $this->data['leaderboard']      = $_standings['Leaderboard'] ?? null;
-        // Header stat + Participants tab label reflect the registered roster; the
-        // bracket-ASSIGNED count is kept for any per-bracket use.
-        $this->data['TotalParticipants']    = $_standings['ParticipantCount'] ?? 0;
-        $this->data['TotalBracketAssigned'] = $_standings['BracketAssignedCount'] ?? 0;
+        // Header stat + Participants tab label reflect the registered roster.
+        $this->data['TotalParticipants'] = $_standings['ParticipantCount'] ?? 0;
 
         // Elimination placements (same resolver as the Tournament Report podium) for
         // completed single/double brackets — standings Points/Losses can't tell the

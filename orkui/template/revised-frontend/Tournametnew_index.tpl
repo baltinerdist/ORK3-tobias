@@ -7,7 +7,6 @@ $standingsData     = $standings_data    ?? [];
 $placementsData    = $placements_data   ?? [];
 $totalBrackets     = (int)($TotalBrackets     ?? 0);
 $totalParticipants = (int)($TotalParticipants ?? 0);
-$totalMatches      = (int)($TotalMatches      ?? 0);
 $canManage         = !empty($CanManageTournament);
 $loggedIn          = !empty($LoggedIn);
 $canManageReeves   = !empty($CanManageReeves);
@@ -37,6 +36,7 @@ $tUrl         = trim($tournament['Url']                    ?? '');
 // still want to show the raw text can use htmlspecialchars($tUrl) directly.
 $tUrlIsLink   = ($tUrl !== '' && preg_match('~^https?://~i', $tUrl) === 1);
 $tDate        = $tournament['DateTime']                    ?? '';
+$tHasDate     = $tDate && substr($tDate, 0, 10) !== '0000-00-00';
 $tKingdomId   = (int)($tournament['KingdomId']             ?? 0);
 // Effective player-search kingdom: tournament > park > event kingdom (controller-resolved)
 $tSearchKingdomId = (int)($SearchKingdomId                 ?? 0);
@@ -49,10 +49,10 @@ $tEventId     = (int)($tournament['EventId']               ?? 0);
 $tEventLabel  = $tournament_event_label ?? '';
 $standingsPoints = $standings_points ?? [5,4,3,2,1,0,0,0];
 
-$displayDate   = ($tDate && substr($tDate, 0, 10) !== '0000-00-00')
+$displayDate   = $tHasDate
 	? date('F j, Y', strtotime($tDate))
 	: 'Date TBD';
-$shortDate     = ($tDate && substr($tDate, 0, 10) !== '0000-00-00')
+$shortDate     = $tHasDate
 	? date('M j, Y', strtotime($tDate))
 	: '—';
 
@@ -113,6 +113,13 @@ if (!function_exists('tnRoundName')) {
 		$mx = [];
 		foreach ($mList as $m) { $sd = (string)($m['BracketSide'] ?? '') ?: 'winners'; $mx[$sd] = max($mx[$sd] ?? 0, (int)($m['Round'] ?? 0)); }
 		return $mx;
+	}
+}
+if (!function_exists('tnStatusPillHtml')) {
+	// WD / DQ pill; nothing for an active fighter.
+	function tnStatusPillHtml(string $status): string {
+		$text = ['withdrawn' => 'WD', 'disqualified' => 'DQ'][$status] ?? '';
+		return $text === '' ? '' : '<span class="tn-pstatus-pill tn-pstatus-pill-' . $status . '">' . $text . '</span>';
 	}
 }
 if (!function_exists('tnRosterBtnHtml')) {
@@ -198,6 +205,11 @@ if (!function_exists('tnBracketMarkers')) {
 		foreach (tnBracketMarkers($b) as $mk) $h .= ' <span class="tn-tag tn-tag-' . strtolower($mk) . '">' . $mk . '</span>';
 		return $h;
 	}
+	// "Single Sword (note)", not escaped.
+	function tnBracketLabel(array $b, array $styleLabelMap): string {
+		$note = trim($b['StyleNote'] ?? '');
+		return ($styleLabelMap[$b['Style']] ?? $b['Style']) . ($note !== '' ? ' (' . $note . ')' : '');
+	}
 	function tnBracketNumHtml(int $n): string {
 		return $n > 0 ? '<span class="tn-bnum" aria-label="Bracket ' . $n . '">' . $n . '</span>' : '';
 	}
@@ -210,7 +222,7 @@ foreach ($brackets as $b) {
 }
 $heroStyles = array_keys($heroStyles);
 // Hero counts: fighters and teams separately, matches by tnMatchCounts().
-$totalMatches = 0; $tnTeamCount = 0;
+$totalMatches = 0;
 foreach ($bracketData as $__bd) {
 	if (($__bd['Bracket']['Method'] ?? '') === 'ironman') {
 		foreach (($__bd['Matches'] ?? []) as $__m) { if (!empty($__m['Result']) && empty($__m['Voided'])) $totalMatches++; }
@@ -218,12 +230,12 @@ foreach ($bracketData as $__bd) {
 		$totalMatches += tnMatchCounts($__bd['Matches'] ?? [])['total'];
 	}
 }
-foreach (($registered_teams ?? []) as $__t) { $tnTeamCount++; }
+$tnTeamCount = count($registered_teams ?? []);
 // The playtest warning is for tournaments being run now: not for old records (more
 // than two weeks past) or ones whose every bracket is already finished.
 $tnAllDone = !empty($brackets);
 foreach ($brackets as $__b) { if (!in_array($__b['Status'] ?? '', ['complete', 'finalized'], true)) { $tnAllDone = false; break; } }
-$tnPastDate = ($tDate && substr($tDate, 0, 10) !== '0000-00-00' && strtotime($tDate) < strtotime('-14 days'));
+$tnPastDate = ($tHasDate && strtotime($tDate) < strtotime('-14 days'));
 $tnShowPlaytest = !$tnAllDone && !$tnPastDate;
 
 // Refresh after a result (tnRefreshBracketCard): only the counts and the cards asked for,
@@ -250,7 +262,7 @@ if (isset($_GET['cards'])) {
 <div id="tn-root">
 
 <?php if ($isSpectator): ?>
-<!-- Spectator Mode banner (Feature 1) — auto-updates via /version poll loop -->
+<!-- Spectator Mode banner — auto-updates via /version poll loop -->
 <div class="tn-spectator-bar" id="tn-spectator-bar">
 	<span class="tn-spectator-msg">
 		<span class="tn-spectator-dot" aria-hidden="true"></span>
@@ -457,7 +469,7 @@ if (!function_exists('tnFirstRunHtml')) {
 				<li style="cursor:pointer" role="button" tabindex="0" data-tn-keyclick onclick="tnActivateTab('brackets');tnScrollToBracket(<?= (int)$b['BracketId'] ?>)">
 					<span class="tn-participant-seed"><?= $i + 1 ?></span>
 					<span>
-						<strong><?= htmlspecialchars($styleLabelMap[$b['Style']] ?? $b['Style']) ?><?= trim($b['StyleNote'] ?? '') !== '' ? ' (' . htmlspecialchars(trim($b['StyleNote'])) . ')' : '' ?></strong>
+						<strong><?= htmlspecialchars(tnBracketLabel($b, $styleLabelMap)) ?></strong>
 						<span class="tn-sidebar-method"><?= htmlspecialchars($methodLabelMap[$b['Method']] ?? $b['Method']) ?></span><?= tnBracketMarkersHtml($b) ?>
 					</span>
 				</li>
@@ -519,7 +531,7 @@ if (!function_exists('tnFirstRunHtml')) {
 				<?php endif; ?>
 
 				<?php if ($canManageReeves): ?>
-				<!-- Tournament Reeves panel (Feature 2) -->
+				<!-- Tournament Reeves panel -->
 				<div class="tn-reeves-card" id="tn-reeves-card">
 					<div class="tn-reeves-head">
 						<h2 class="tn-reeves-title"><i class="fas fa-user-shield" aria-hidden="true"></i> Tournament Reeves</h2>
@@ -678,7 +690,7 @@ if (!function_exists('tnFirstRunHtml')) {
 				<?php if ($totalBrackets > 1): ?>
 				<div class="tn-bk-pills">
 					<?php $bvFirst = true; foreach ($bracketData as $bvid => $bvd): $bvb = $bvd['Bracket']; ?>
-					<button class="tn-bk-pill<?= $bvFirst ? ' tn-bk-pill-active' : '' ?>" data-bid="<?= $bvid ?>" data-status="<?= htmlspecialchars($bvb['Status'] ?: 'setup') ?>" onclick="tnBracketPillClick(this, <?= $bvid ?>)"><?= tnBracketNumHtml($bracketNum[$bvid] ?? 0) ?><?= htmlspecialchars($styleLabelMap[$bvb['Style']] ?? $bvb['Style']) ?><?= trim($bvb['StyleNote'] ?? '') !== '' ? ' (' . htmlspecialchars(trim($bvb['StyleNote'])) . ')' : '' ?> &mdash; <?= htmlspecialchars($methodLabelMap[$bvb['Method']] ?? $bvb['Method']) ?><?= tnBracketMarkersHtml($bvb) ?></button>
+					<button class="tn-bk-pill<?= $bvFirst ? ' tn-bk-pill-active' : '' ?>" data-bid="<?= $bvid ?>" data-status="<?= htmlspecialchars($bvb['Status'] ?: 'setup') ?>" onclick="tnBracketPillClick(this, <?= $bvid ?>)"><?= tnBracketNumHtml($bracketNum[$bvid] ?? 0) ?><?= htmlspecialchars(tnBracketLabel($bvb, $styleLabelMap)) ?> &mdash; <?= htmlspecialchars($methodLabelMap[$bvb['Method']] ?? $bvb['Method']) ?><?= tnBracketMarkersHtml($bvb) ?></button>
 					<?php $bvFirst = false; endforeach; ?>
 				</div>
 				<?php endif; ?>
@@ -690,7 +702,7 @@ if (!function_exists('tnFirstRunHtml')) {
 			<!-- Standings Tab -->
 			<div class="tn-tab-panel" id="tn-tab-standings" role="tabpanel" aria-labelledby="tn-tabhdr-standings" tabindex="0" style="display:none">
 <?php
-			// #58: a workbook is only meaningful once there is standings data to export.
+			// A workbook is only meaningful once there is standings data to export.
 			// With no completed/finalized bracket AND no recorded matches the export is an
 			// empty file, so gate the link the same way the leaderboard empty-states gate.
 			$hasStandingsData = ($totalMatches > 0);
@@ -711,7 +723,7 @@ if (!function_exists('tnFirstRunHtml')) {
 							<i class="fas fa-trophy" style="margin-right:5px;color:#d69e2e"></i>Leaderboard
 						</button>
 					</div>
-					<button class="tn-btn tn-btn-ghost tn-btn-sm" id="tn-standings-refresh" onclick="tnRefreshStandings(this)" data-tip="Recalculate standings from the latest results" aria-label="Recalculate standings" data-tip-right style="padding:6px 10px;flex-shrink:0">
+					<button class="tn-btn tn-btn-ghost tn-btn-sm" onclick="tnRefreshStandings(this)" data-tip="Recalculate standings from the latest results" aria-label="Recalculate standings" data-tip-right style="padding:6px 10px;flex-shrink:0">
 						<i class="fas fa-sync-alt"></i>
 					</button>
 <?php if ($hasStandingsData): ?>
@@ -737,8 +749,8 @@ if (!function_exists('tnFirstRunHtml')) {
 					<div class="tn-muted" style="margin-bottom:10px;font-size:12px">
 						Points awarded by final bracket placement: <span id="tn-ldb-pts-summary" class="tn-std-placepts" style="font-weight:600"></span>
 					</div>
-<?php $tnHasTeamBracketTop = false; foreach ($brackets as $_tb) { if (($_tb['Participants'] ?? 'individual') === 'team') { $tnHasTeamBracketTop = true; break; } } ?>
-<?php if ($tnHasTeamBracketTop): ?>
+<?php $tnHasTeamBracket = false; foreach ($brackets as $_tb) { if (($_tb['Participants'] ?? 'individual') === 'team') { $tnHasTeamBracket = true; break; } } ?>
+<?php if ($tnHasTeamBracket): ?>
 					<h2 class="tn-lb-heading" id="tn-lb-heading">Fighters</h2>
 <?php endif; ?>
 					<table class="tn-table" id="tn-leaderboard-table">
@@ -758,10 +770,6 @@ if (!function_exists('tnFirstRunHtml')) {
 							<tr><td colspan="<?= $canRecommend ? 6 : 5 ?>" class="tn-muted" style="text-align:center;padding:20px">Computing leaderboard…</td></tr>
 						</tbody>
 					</table>
-<?php
-	$tnHasTeamBracket = false;
-	foreach ($brackets as $_tb) { if (($_tb['Participants'] ?? 'individual') === 'team') { $tnHasTeamBracket = true; break; } }
-?>
 <?php if ($tnHasTeamBracket): ?>
 					<h2 class="tn-lb-heading" id="tn-team-lb-heading">Teams</h2>
 					<p class="tn-muted" style="margin:0 0 10px;font-size:12px">Team brackets are ranked here, separately from individual fighters.</p>
@@ -799,7 +807,6 @@ if (!function_exists('tnFirstRunHtml')) {
      ============================================= -->
 <?php $_bfEdit = false; include __DIR__ . '/tournament/bracket_form.tpl'; ?>
 
-<?php if ($canManage): ?>
 <!-- =============================================
      Quick Bracket Modal (spec 2026-10-02)
      ============================================= -->
@@ -842,7 +849,6 @@ if (!function_exists('tnFirstRunHtml')) {
 		</div>
 	</div>
 </div>
-<?php endif; ?>
 
 <!-- =============================================
      Edit Bracket Modal
@@ -895,7 +901,6 @@ if (!function_exists('tnFirstRunHtml')) {
 <!-- =============================================
      Register Participant Modal (tournament-level roster)
      ============================================= -->
-<?php if ($canManage): ?>
 <div class="tn-overlay" id="tn-register-overlay">
 	<div class="tn-modal-box" style="width:480px;max-width:calc(100vw - 40px)">
 		<div class="tn-modal-header">
@@ -929,7 +934,7 @@ if (!function_exists('tnFirstRunHtml')) {
 </div>
 
 <!-- =============================================
-     Link a name-only entrant to their ORK player (TD-F13)
+     Link a name-only entrant to their ORK player
      ============================================= -->
 <div class="tn-overlay" id="tn-linkplayer-overlay">
 	<div class="tn-modal-box" style="width:460px;max-width:calc(100vw - 40px)">
@@ -1014,7 +1019,7 @@ if (!function_exists('tnFirstRunHtml')) {
 		<div class="tn-modal-body">
 			<div id="tn-assignparts-feedback" class="tn-feedback"></div>
 			<div id="tn-assignparts-subtitle" class="tn-muted" style="font-size:13px;margin-bottom:10px"></div>
-			<div id="tn-assignparts-controls" style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+			<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
 				<input type="text" id="tn-assignparts-filter" class="tn-assignparts-filter" placeholder="Filter by alias or persona…" autocomplete="off">
 				<button type="button" class="tn-btn tn-btn-ghost tn-btn-sm" id="tn-assignparts-selectall">Select all</button>
 				<button type="button" class="tn-btn tn-btn-ghost tn-btn-sm" id="tn-assignparts-clear">Clear</button>
@@ -1042,7 +1047,7 @@ if (!function_exists('tnFirstRunHtml')) {
 		<div class="tn-modal-body">
 			<div id="tn-assignteams-feedback" class="tn-feedback"></div>
 			<div id="tn-assignteams-subtitle" class="tn-muted" style="font-size:13px;margin-bottom:10px"></div>
-			<div id="tn-assignteams-controls" style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+			<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
 				<input type="text" id="tn-assignteams-filter" class="tn-assignparts-filter" placeholder="Filter by team name…" autocomplete="off">
 				<button type="button" class="tn-btn tn-btn-ghost tn-btn-sm" id="tn-assignteams-selectall">Select all</button>
 				<button type="button" class="tn-btn tn-btn-ghost tn-btn-sm" id="tn-assignteams-clear">Clear</button>
@@ -1057,7 +1062,6 @@ if (!function_exists('tnFirstRunHtml')) {
 		</div>
 	</div>
 </div>
-<?php endif; ?>
 
 <!-- =============================================
      Bulk Add (Paste Roster) Modal — one alias per line
@@ -1174,7 +1178,7 @@ if (!function_exists('tnFirstRunHtml')) {
 					<div id="tn-createteam-player-results" class="kn-ac-results"></div>
 				</div>
 			</div>
-			<div id="tn-createteam-regsection" style="margin-top:4px">
+			<div style="margin-top:4px">
 				<div class="tn-muted" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">Add from registered individuals</div>
 				<div id="tn-createteam-reglist" class="tn-createteam-reglist"></div>
 			</div>
@@ -1314,7 +1318,7 @@ if (!function_exists('tnFirstRunHtml')) {
 				<div id="tn-et-event-results" class="kn-ac-results"></div>
 			</div>
 			<?php if (!empty($CanDeleteTournament)): ?>
-			<?php /* Delete tournament (TD-F12): two steps — open the panel, then type the name. Kingdom, park or event officers only. */ ?>
+			<?php /* Delete tournament: two steps — open the panel, then type the name. Kingdom, park or event officers only. */ ?>
 			<div class="tn-et-danger">
 				<button type="button" class="tn-btn tn-btn-danger tn-btn-sm" id="tn-et-delete-open" aria-expanded="false" aria-controls="tn-et-delete-panel"><i class="fas fa-trash" aria-hidden="true"></i> Delete tournament&hellip;</button>
 				<div id="tn-et-delete-panel" class="tn-et-delete-panel" hidden>
@@ -1341,7 +1345,7 @@ if (!function_exists('tnFirstRunHtml')) {
 
 
 <!-- =============================================
-     Add Reeve Modal (Feature 2)
+     Add Reeve Modal
      ============================================= -->
 <?php if ($canManageReeves): ?>
 <div class="tn-overlay" id="tn-addreeve-overlay">
@@ -1457,7 +1461,7 @@ if (!function_exists('tnFirstRunHtml')) {
 
 <?php if ($canRecommend): ?>
 <!-- =============================================
-     Recommend Award Modal (Feature 3)
+     Recommend Award Modal
      ============================================= -->
 <div class="tn-overlay" id="tn-rec-overlay">
 	<div class="tn-modal-box" style="width:460px;max-width:calc(100vw - 40px)">
@@ -1470,7 +1474,7 @@ if (!function_exists('tnFirstRunHtml')) {
 			<form id="tn-rec-form" method="post" action="">
 				<input type="hidden" name="AwardId" id="tn-rec-award-id" value="">
 				<p class="tn-rec-target">Recommending <strong id="tn-rec-persona"></strong> for <strong id="tn-rec-award-name"></strong>.</p>
-				<div class="tn-field" id="tn-rec-rank-row">
+				<div class="tn-field">
 					<label>Rank <span class="tn-muted" style="font-weight:400;font-size:12px">&mdash; click to select</span></label>
 					<div class="tn-rec-standing" id="tn-rec-standing"></div>
 					<div class="tn-rank-pills" id="tn-rec-rank-pills" role="group" aria-label="Rank"></div>
@@ -1497,7 +1501,7 @@ if (!function_exists('tnFirstRunHtml')) {
      ============================================= -->
 <script>
 <?php
-// #63 — Lazy-load the heaviest per-tab payload (BracketViz/Run match data).
+// Lazy-load the heaviest per-tab payload (BracketViz/Run match data).
 // The full match set for EVERY bracket is the largest chunk embedded here and is
 // only needed once the BracketViz/Run tab is opened. Ship bracketData WITHOUT the
 // per-bracket Matches arrays (keeping keys, Bracket meta, and Participants that the
@@ -1512,24 +1516,23 @@ foreach (($bracketData ?? []) as $__bid => $__bd) {
     unset($__copy['Matches']);
     $bracketDataLite[$__bid] = $__copy;
 }
+$tnJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 ?>
 var TnConfig = {
 	methodShort: <?= json_encode($methodShortMap) ?>,
-	uir:                  <?= json_encode(UIR, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	httpService:          <?= json_encode(HTTP_SERVICE, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
+	uir:                  <?= json_encode(UIR, $tnJsonFlags) ?>,
 	tournamentId:         <?= $tid ?>,
 	kingdomId:            <?= $tKingdomId ?>,
 	searchKingdomId:      <?= $tSearchKingdomId ?>,
-	kingdomName:          <?= json_encode($tKingdomName, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
+	kingdomName:          <?= json_encode($tKingdomName, $tnJsonFlags) ?>,
 	parkId:               <?= $tParkId ?>,
-	parkName:             <?= json_encode($tParkName, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	tournamentName:       <?= json_encode($tName, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	tournamentDescription:<?= json_encode($tDescription, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	tournamentDate:       <?= json_encode(($tDate && substr($tDate,0,10) !== '0000-00-00') ? substr($tDate,0,10) : '', JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	tournamentUrl:        <?= json_encode($tUrl, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
+	parkName:             <?= json_encode($tParkName, $tnJsonFlags) ?>,
+	tournamentName:       <?= json_encode($tName, $tnJsonFlags) ?>,
+	tournamentDescription:<?= json_encode($tDescription, $tnJsonFlags) ?>,
+	tournamentDate:       <?= json_encode($tHasDate ? substr($tDate,0,10) : '', $tnJsonFlags) ?>,
+	tournamentUrl:        <?= json_encode($tUrl, $tnJsonFlags) ?>,
 	ecdId:                <?= $tECDId ?>,
-	eventLabel:           <?= json_encode($tEventLabel, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	eventName:            <?= json_encode($tEventName, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
+	eventLabel:           <?= json_encode($tEventLabel, $tnJsonFlags) ?>,
 	canManage:            <?= $canManage ? 'true' : 'false' ?>,
 	canManageReeves:      <?= $canManageReeves ? 'true' : 'false' ?>,
 	isOrganizerReeve:     <?= $isOrganizerReeve ? 'true' : 'false' ?>,
@@ -1540,15 +1543,15 @@ var TnConfig = {
 	spectator:            <?= $isSpectator ? 'true' : 'false' ?>,
 	currentUserId:        <?= $tCurrentUserId ?>,
 	loggedIn:             <?= $loggedIn ? 'true' : 'false' ?>,
-	bracketData:          <?= json_encode($bracketDataLite, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	seedOrders:           <?= json_encode((object)($draw_seed_orders ?? []), JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	methodLabels:         <?= json_encode($methodLabelMap, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	styleLabels:          <?= json_encode($styleLabelMap, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	standingsData:        <?= json_encode($standingsData, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	standingsPoints:      <?= json_encode($standingsPoints, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	leaderboard:          <?= json_encode($leaderboard ?? null, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	registrants:          <?= json_encode($registrants ?? [], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
-	registeredTeams:      <?= json_encode($registered_teams ?? [], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>,
+	bracketData:          <?= json_encode($bracketDataLite, $tnJsonFlags) ?>,
+	seedOrders:           <?= json_encode((object)($draw_seed_orders ?? []), $tnJsonFlags) ?>,
+	methodLabels:         <?= json_encode($methodLabelMap, $tnJsonFlags) ?>,
+	styleLabels:          <?= json_encode($styleLabelMap, $tnJsonFlags) ?>,
+	standingsData:        <?= json_encode($standingsData, $tnJsonFlags) ?>,
+	standingsPoints:      <?= json_encode($standingsPoints, $tnJsonFlags) ?>,
+	leaderboard:          <?= json_encode($leaderboard ?? null, $tnJsonFlags) ?>,
+	registrants:          <?= json_encode($registrants ?? [], $tnJsonFlags) ?>,
+	registeredTeams:      <?= json_encode($registered_teams ?? [], $tnJsonFlags) ?>,
 	bracketNum:         <?= json_encode((object)$bracketNum) ?>,
 };
 </script>
@@ -1568,6 +1571,7 @@ var TnConfig = {
 	'assign',
 	'bracket-cards',
 	'bracket-view',
+	'participant-status',
 	'record-result',
 	'next-up',
 	'feedback',
