@@ -252,6 +252,55 @@
 <link rel="stylesheet" href="<?= HTTP_TEMPLATE ?>revised-frontend/style/revised.css?v=<?= filemtime(DIR_TEMPLATE . 'revised-frontend/style/revised.css') ?>">
 <link rel="stylesheet" href="<?= HTTP_TEMPLATE ?>revised-frontend/style/event-board.css?v=<?= filemtime(DIR_TEMPLATE . 'revised-frontend/style/event-board.css') ?>">
 <style>
+.ev-share-btn { display:inline-flex; align-items:center; gap:7px; padding:7px 13px; border-radius:7px;
+	border:1px solid #c9ced6; background:#f3f5f8; color:#2d3748; font-size:13px; font-weight:600;
+	cursor:pointer; line-height:1; transition:background .15s,border-color .15s; }
+.ev-share-btn:hover { background:#e8ecf1; border-color:#aab2bd; }
+.ev-share-btn.is-shared { background:#e6f4ea; border-color:#9bd3ad; color:#1f6b3a; }
+.ev-share-wrap { position:relative; display:inline-block; }
+.ev-share-menu { position:absolute; z-index:50; top:calc(100% + 6px); left:0; min-width:220px;
+	background:#fff; border:1px solid #d4d9e0; border-radius:8px; box-shadow:0 6px 22px rgba(0,0,0,.14);
+	padding:6px; }
+.ev-share-row { display:flex; align-items:center; gap:9px; padding:8px 9px; border-radius:6px;
+	font-size:13px; color:#2d3748; cursor:pointer; }
+.ev-share-row:hover { background:#f1f4f8; }
+.ev-share-row input { width:15px; height:15px; cursor:pointer; }
+html[data-theme="dark"] .ev-share-btn { background:#2a2f37; border-color:#444b56; color:#e3e7ee; }
+html[data-theme="dark"] .ev-share-btn:hover { background:#333a44; border-color:#566070; }
+html[data-theme="dark"] .ev-share-btn.is-shared { background:#1f3a29; border-color:#2f6b45; color:#9be3b4; }
+/* Already-shared: hovering (or keyboard focus) reveals a red "Stop Sharing?" affordance; clicking unshares. */
+.ev-share-btn .ev-share-ic-stop, .ev-share-btn .ev-share-stop-label { display:none; }
+.ev-share-btn.is-shared:hover,
+.ev-share-btn.is-shared:focus-visible { background:#fdeaea; border-color:#e2a3a3; color:#b02a2a; }
+.ev-share-btn.is-shared:hover .ev-share-ic-on, .ev-share-btn.is-shared:hover .ev-share-label,
+.ev-share-btn.is-shared:focus-visible .ev-share-ic-on, .ev-share-btn.is-shared:focus-visible .ev-share-label { display:none; }
+.ev-share-btn.is-shared:hover .ev-share-ic-stop, .ev-share-btn.is-shared:hover .ev-share-stop-label,
+.ev-share-btn.is-shared:focus-visible .ev-share-ic-stop, .ev-share-btn.is-shared:focus-visible .ev-share-stop-label { display:inline; }
+html[data-theme="dark"] .ev-share-btn.is-shared:hover,
+html[data-theme="dark"] .ev-share-btn.is-shared:focus-visible { background:#3a1f1f; border-color:#7a3a3a; color:#f3a6a6; }
+html[data-theme="dark"] .ev-share-menu { background:#23272e; border-color:#3a414b; box-shadow:0 6px 22px rgba(0,0,0,.5); }
+html[data-theme="dark"] .ev-share-row { color:#e3e7ee; }
+html[data-theme="dark"] .ev-share-row:hover { background:#2d333c; }
+/* Kingdoms this event has been shared INTO (shown to the event's own managers). */
+.ev-sharedinto { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:10px 0 0;
+	font-size:12.5px; color:#4a5568; }
+.ev-sharedinto-head { font-weight:600; color:#2d3748; }
+.ev-sharedinto-head i { margin-right:5px; opacity:.7; }
+.ev-sharedinto-list { display:flex; flex-wrap:wrap; gap:6px; }
+.ev-sharedinto-chip { display:inline-flex; align-items:center; gap:6px; padding:3px 5px 3px 9px;
+	border:1px solid #9bd3ad; background:#e6f4ea; color:#1f6b3a; border-radius:999px; font-weight:600; }
+.ev-sharedinto-revoke { display:inline-flex; align-items:center; justify-content:center;
+	width:18px; height:18px; padding:0; border:none; border-radius:50%; cursor:pointer;
+	background:transparent; color:#1f6b3a; font-size:11px; line-height:1;
+	transition:background .15s, color .15s; }
+.ev-sharedinto-revoke:hover, .ev-sharedinto-revoke:focus-visible { background:#fdeaea; color:#b02a2a; }
+.ev-sharedinto-revoke[disabled] { opacity:.5; cursor:default; }
+html[data-theme="dark"] .ev-sharedinto { color:#b6bdc9; }
+html[data-theme="dark"] .ev-sharedinto-head { color:#e3e7ee; }
+html[data-theme="dark"] .ev-sharedinto-chip { background:#1f3a29; border-color:#2f6b45; color:#9be3b4; }
+html[data-theme="dark"] .ev-sharedinto-revoke { color:#9be3b4; }
+html[data-theme="dark"] .ev-sharedinto-revoke:hover,
+html[data-theme="dark"] .ev-sharedinto-revoke:focus-visible { background:#3a1f1f; color:#f3a6a6; }
 .ev-export-bar { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 10px; }
 .ev-checkin-locked { display:flex; align-items:flex-start; gap:10px; background:#fffbeb; border:1px solid #f6e05e; border-radius:7px; padding:11px 14px; margin-bottom:14px; font-size:13px; color:#744210; line-height:1.45; }
 .ev-checkin-locked i { color:#d69e2e; margin-top:1px; flex-shrink:0; }
@@ -835,6 +884,45 @@ html[data-theme="dark"] .ev-ds-action-btn:hover{background:rgba(72,187,120,.2)}
 				<i class="fas fa-eye-slash"></i><span class="ev-hide-draft-label"> Hide as draft</span>
 			</button>
 			<?php endif; ?>
+				<?php if (!empty($ShareableKingdoms)): ?>
+					<?php if (count($ShareableKingdoms) === 1): $sk = $ShareableKingdoms[0]; ?>
+						<button type="button"
+							class="ev-share-btn<?= $sk['IsShared'] ? ' is-shared' : '' ?>"
+							id="ev-share-single"
+							data-event="<?= (int)$event_id ?>"
+							data-kingdom="<?= (int)$sk['KingdomId'] ?>"
+							data-kingdom-name="<?= htmlspecialchars($sk['KingdomName']) ?>"
+							data-shared="<?= $sk['IsShared'] ? '1' : '0' ?>"
+							data-share-tip="Show this event on <?= htmlspecialchars($sk['KingdomName']) ?>'s events list"
+							<?php if (!$sk['IsShared']): ?>data-tip="Show this event on <?= htmlspecialchars($sk['KingdomName']) ?>'s events list"<?php endif; ?>
+							onclick="evToggleShare(this)">
+							<i class="fas fa-share-alt ev-share-ic-on"></i>
+							<i class="fas fa-ban ev-share-ic-stop"></i>
+							<span class="ev-share-label"><?= $sk['IsShared'] ? 'Shared with ' . htmlspecialchars($sk['KingdomName']) : 'Share with My Kingdom' ?></span>
+							<span class="ev-share-stop-label">Stop Sharing?</span>
+						</button>
+					<?php else: ?>
+						<div class="ev-share-wrap">
+							<button type="button" class="ev-share-btn" onclick="evToggleShareMenu(this)">
+								<i class="fas fa-share-alt"></i> <span class="ev-share-label">Share with my kingdom(s)</span>
+								<i class="fas fa-caret-down" style="margin-left:6px"></i>
+							</button>
+							<div class="ev-share-menu" id="ev-share-menu" hidden>
+								<?php foreach ($ShareableKingdoms as $sk): ?>
+									<label class="ev-share-row">
+										<input type="checkbox"
+											class="ev-share-check"
+											data-event="<?= (int)$event_id ?>"
+											data-kingdom="<?= (int)$sk['KingdomId'] ?>"
+											<?= $sk['IsShared'] ? 'checked' : '' ?>
+											onchange="evToggleShare(this)">
+										<span><?= htmlspecialchars($sk['KingdomName']) ?></span>
+									</label>
+								<?php endforeach; ?>
+							</div>
+						</div>
+					<?php endif; ?>
+				<?php endif; ?>
 			<?php if ($loggedIn && !$isPastEvent): ?>
 			<form method="post" action="<?= UIR ?>Event/detail/<?= $eventId ?>/<?= $detailId ?>/rsvp" style="margin:0;display:inline-flex;gap:6px">
 				<button type="submit" name="status" value="going"
@@ -852,6 +940,33 @@ html[data-theme="dark"] .ev-ds-action-btn:hover{background:rgba(72,187,120,.2)}
 
 	</div>
 </div>
+
+<?php // ---- KINGDOMS THIS EVENT IS SHARED INTO (event managers only) ---- ?>
+<?php if (!empty($SharedIntoKingdoms)): ?>
+<div class="ev-sharedinto" id="ev-sharedinto">
+	<span class="ev-sharedinto-head"><i class="fas fa-share-alt"></i>Shared with:</span>
+	<span class="ev-sharedinto-list">
+		<?php foreach ($SharedIntoKingdoms as $sik): ?>
+		<?php // An orphaned share row (kingdom deleted) joins to an empty name; label it
+		      // rather than rendering a bare x with a nonsense tooltip. ?>
+		<?php $sikName = $sik['KingdomName'] !== '' ? $sik['KingdomName'] : '(unknown kingdom)'; ?>
+		<span class="ev-sharedinto-chip">
+			<?= htmlspecialchars($sikName) ?>
+			<?php if (!empty($sik['CanRevoke'])): ?>
+			<button type="button" class="ev-sharedinto-revoke"
+				data-event="<?= (int)$event_id ?>"
+				data-kingdom="<?= (int)$sik['KingdomId'] ?>"
+				data-tip="Stop showing this event on <?= htmlspecialchars($sikName) ?>'s events list"
+				aria-label="Stop sharing this event with <?= htmlspecialchars($sikName) ?>"
+				onclick="evRevokeShare(this)">
+				<i class="fas fa-times"></i>
+			</button>
+			<?php endif; ?>
+		</span>
+		<?php endforeach; ?>
+	</span>
+</div>
+<?php endif; ?>
 
 <?php // ---- DRAFT BANNER (visible to editors) ---- ?>
 <?php if ($evtIsDraft): ?>
@@ -1172,6 +1287,7 @@ html[data-theme="dark"] .ev-ds-action-btn:hover{background:rgba(72,187,120,.2)}
 				<button type="button" class="ev-sched-copy-btn" onclick="evCopyScheduleLink(this)" data-tip="Copy a link that opens the schedule in this exact view">
 					<i class="fas fa-link"></i> Copy link
 				</button>
+				<button type="button" class="orkdoc-help-btn" data-tip="Learn more about The Event Schedule Board in the ORK help library." aria-label="Learn more about The Event Schedule Board in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('event-schedule-board')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button>
 				<div class="evb-share">
 					<button type="button" class="ev-sched-copy-btn evb-share-btn" aria-expanded="false" aria-controls="evb-share-menu" data-tip="A picture of the board to post">
 						<i class="fas fa-image"></i> Share as image
@@ -1571,7 +1687,7 @@ html[data-theme="dark"] .ev-ds-action-btn:hover{background:rgba(72,187,120,.2)}
 				<div class="ev-checkin-locked"><i class="fas fa-clock"></i> Sign-ins for this event can be processed starting on <?= htmlspecialchars($checkinOpenLabel) ?>.</div>
 				<?php else: ?>
 				<div class="ev-att-form">
-					<h4><i class="fas fa-plus-circle" style="margin-right:6px;color:#276749"></i>Add Attendance</h4>
+					<h4><i class="fas fa-plus-circle" style="margin-right:6px;color:#276749"></i>Add Attendance <button type="button" class="orkdoc-help-btn" data-tip="Learn more about RSVP &amp; Event Attendance in the ORK help library." aria-label="Learn more about RSVP &amp; Event Attendance in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('rsvp-attendance')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></h4>
 					<form method="post" id="ev-attendance-form" action="<?= UIR ?>EventAjax/add_attendance/<?= $eventId ?>/<?= $detailId ?>" onsubmit="evHandleAttendanceSubmit(this); return false;">
 						<div class="ev-form-row">
 							<div class="ev-form-field ev-pn-field">
@@ -1903,7 +2019,7 @@ html[data-theme="dark"] .ev-ds-action-btn:hover{background:rgba(72,187,120,.2)}
 <div class="ev-modal-overlay" id="ev-edit-modal">
 	<div class="ev-modal">
 		<div class="ev-modal-header">
-			<h3><i class="fas fa-pencil-alt" style="margin-right:8px"></i>Edit Event Details</h3>
+			<h3><i class="fas fa-pencil-alt" style="margin-right:8px"></i>Edit Event Details <button type="button" class="orkdoc-help-btn" data-tip="Learn more about Creating Events in the ORK help library." aria-label="Learn more about Creating Events in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('creating-events')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></h3>
 			<button class="ev-modal-close" type="button" onclick="evCloseEditModal()">&times;</button>
 		</div>
 		<form method="post" id="ev-edit-form" action="<?= UIR ?>Event/detail/<?= $eventId ?>/<?= $detailId ?>/edit">
@@ -2067,6 +2183,13 @@ html[data-theme="dark"] .ev-ds-action-btn:hover{background:rgba(72,187,120,.2)}
 
 			</div><!-- /.ev-modal-body -->
 		</form>
+<?php $evSchedCount = count($ScheduleList ?? []); if ($evSchedCount > 0): ?>
+		<div class="ev-modal-notice-box" id="ev-date-shift-warning" hidden>
+			<i class="fas fa-exclamation-triangle" style="margin-right:6px;flex-shrink:0;margin-top:2px"></i>
+			<span class="ev-shift-all">Heads up: changing the date of this event will also move all <?= $evSchedCount ?> schedule <?= $evSchedCount === 1 ? 'item' : 'items' ?>!</span>
+			<span class="ev-shift-some" hidden>Heads up: changing the end date of this event may also move some of its <?= $evSchedCount ?> schedule <?= $evSchedCount === 1 ? 'item' : 'items' ?>!</span>
+		</div>
+<?php endif; ?>
 		<div class="ev-modal-footer" style="justify-content:space-between;align-items:center;display:flex">
 			<div>
 <?php if ($canDelete): ?>
@@ -2250,6 +2373,121 @@ function evCopyScheduleLink(btn) {
 	evShareUrl(btn);
 }
 
+function evToggleShareMenu(btn) {
+	var menu = document.getElementById('ev-share-menu');
+	if (menu) menu.hidden = !menu.hidden;
+}
+document.addEventListener('click', function(e) {
+	var menu = document.getElementById('ev-share-menu');
+	if (menu && !menu.hidden && !e.target.closest('.ev-share-wrap')) menu.hidden = true;
+});
+function evToggleShare(el) {
+	var eventId = el.dataset.event;
+	var kingdomId = el.dataset.kingdom;
+	var isCheckbox = el.tagName === 'INPUT';
+	// For checkbox, the desired action is determined by its new checked state:
+	var doShare = isCheckbox ? el.checked : (el.dataset.shared !== '1');
+	var action = doShare ? 'share' : 'unshare';
+	var body = 'KingdomId=' + encodeURIComponent(kingdomId);
+	if (isCheckbox) el.disabled = true; else el.style.pointerEvents = 'none';
+	fetch('<?= UIR ?>EventAjax/share/' + encodeURIComponent(eventId) + '/' + action, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+		body: body
+	})
+	.then(function(r){ return r.json(); })
+	.then(function(d){
+		if (d.status !== 0) { throw new Error(d.error || 'Share failed'); }
+		if (isCheckbox) {
+			el.disabled = false;
+		} else {
+			el.dataset.shared = doShare ? '1' : '0';
+			el.classList.toggle('is-shared', doShare);
+			el.style.pointerEvents = '';
+			var lbl = el.querySelector('.ev-share-label');
+			var kname = el.dataset.kingdomName || 'My Kingdom';
+			if (lbl) lbl.textContent = doShare ? ('Shared with ' + kname) : 'Share with My Kingdom';
+			// Keep the informational tip only while NOT shared; when shared the red
+			// hover state ("Stop Sharing?") already explains the click.
+			if (doShare) { el.removeAttribute('data-tip'); }
+			else if (el.dataset.shareTip) { el.setAttribute('data-tip', el.dataset.shareTip); }
+		}
+		// Keep the "Shared with:" chip list in step with the hero control.
+		if (!doShare) { evDropSharedIntoChip(el.dataset.kingdom); }
+	})
+	.catch(function(err){
+		console.error('[evToggleShare]', err);
+		if (isCheckbox) { el.checked = !el.checked; el.disabled = false; }
+		else { el.style.pointerEvents = ''; }
+	});
+}
+
+// --- Keeping the two share surfaces in step -------------------------------
+// The hero button/menu and the "Shared with:" chip list can both represent the
+// same kingdom. Whichever one performs the change updates the other, so the page
+// never shows "Shared with X" next to a list that no longer contains X.
+
+// Reset the hero control for a kingdom to the not-shared state.
+function evSyncHeroControl(kingdomId, isShared) {
+	var check = document.querySelector('.ev-share-check[data-kingdom="' + kingdomId + '"]');
+	if (check) { check.checked = isShared; }
+	var single = document.getElementById('ev-share-single');
+	if (single && single.dataset.kingdom === String(kingdomId)) {
+		single.dataset.shared = isShared ? '1' : '0';
+		single.classList.toggle('is-shared', isShared);
+		var lbl = single.querySelector('.ev-share-label');
+		var kname = single.dataset.kingdomName || 'My Kingdom';
+		if (lbl) { lbl.textContent = isShared ? ('Shared with ' + kname) : 'Share with My Kingdom'; }
+		if (isShared) { single.removeAttribute('data-tip'); }
+		else if (single.dataset.shareTip) { single.setAttribute('data-tip', single.dataset.shareTip); }
+	}
+}
+
+// Remove a kingdom's chip from the "Shared with:" list, dropping the whole block
+// once the last chip is gone.
+function evDropSharedIntoChip(kingdomId) {
+	var wrap = document.getElementById('ev-sharedinto');
+	if (!wrap || !kingdomId) { return; }
+	var btn = wrap.querySelector('.ev-sharedinto-revoke[data-kingdom="' + kingdomId + '"]');
+	var chip = btn ? btn.closest('.ev-sharedinto-chip') : null;
+	if (chip) { chip.parentNode.removeChild(chip); }
+	if (!wrap.querySelector('.ev-sharedinto-chip')) { wrap.parentNode.removeChild(wrap); }
+}
+
+// Revoke a share another kingdom created on this event. Same endpoint as the share
+// control; the domain layer also authorises the event's OWNING kingdom to unshare.
+function evRevokeShare(btn) {
+	var eventId = btn.dataset.event;
+	var kingdomId = btn.dataset.kingdom;
+	btn.disabled = true;
+	fetch('<?= UIR ?>EventAjax/share/' + encodeURIComponent(eventId) + '/unshare', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+		body: 'KingdomId=' + encodeURIComponent(kingdomId)
+	})
+	.then(function(r){ return r.json(); })
+	.then(function(d){
+		if (d.status !== 0) { throw new Error(d.error || 'Unshare failed'); }
+		var chip = btn.closest('.ev-sharedinto-chip');
+		if (chip) chip.parentNode.removeChild(chip);
+		var wrap = document.getElementById('ev-sharedinto');
+		if (wrap && !wrap.querySelector('.ev-sharedinto-chip')) {
+			// The activating button is going away with it; move focus somewhere
+			// real instead of letting it fall to <body> silently.
+			var refocus = document.getElementById('ev-share-single')
+				|| document.querySelector('.ev-share-btn');
+			wrap.parentNode.removeChild(wrap);
+			if (refocus) refocus.focus();
+		}
+		// The hero share control may show the same kingdom; keep them in step.
+		evSyncHeroControl(kingdomId, false);
+	})
+	.catch(function(err){
+		console.error('[evRevokeShare]', err);
+		btn.disabled = false;
+	});
+}
+
 function evPositionDelTooltip(wrap) {
 	var btn = wrap.querySelector('button');
 	var tip = wrap.querySelector('.ev-del-detail-tooltip');
@@ -2268,7 +2506,7 @@ var _evRsvpCr = document.getElementById('ev-rsvp-credits'); if (_evRsvpCr && _ev
 <div id="ev-signin-link-overlay" onclick="if(event.target===this)evCloseSigninLinkModal()">
 	<div class="ev-signin-link-modal">
 		<div class="ev-signin-link-modal-header">
-			<span><i class="fas fa-qrcode" style="margin-right:8px;color:#2b6cb0"></i>Event Sign-In Link</span>
+			<span><i class="fas fa-qrcode" style="margin-right:8px;color:#2b6cb0"></i>Event Sign-In Link <button type="button" class="orkdoc-help-btn" data-tip="Learn more about Event Sign-In Links &amp; QR Codes in the ORK help library." aria-label="Learn more about Event Sign-In Links &amp; QR Codes in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('event-signin-links')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></span>
 			<button type="button" onclick="evCloseSigninLinkModal()" class="ev-signin-link-close">&times;</button>
 		</div>
 		<div class="ev-signin-link-modal-body">
@@ -2409,7 +2647,7 @@ var EvConfig = {
 <div class="ev-modal-overlay" id="ev-staff-modal">
 	<div class="ev-modal">
 		<div class="ev-modal-header">
-			<h3><i class="fas fa-id-badge" style="margin-right:8px"></i>Add Staff Member</h3>
+			<h3><i class="fas fa-id-badge" style="margin-right:8px"></i>Add Staff Member <button type="button" class="orkdoc-help-btn" data-tip="Learn more about Event Planning: Schedule Staff &amp; Feast in the ORK help library." aria-label="Learn more about Event Planning: Schedule Staff &amp; Feast in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('event-planning')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></h3>
 			<button class="ev-modal-close" type="button" onclick="evCloseStaffModal()">&times;</button>
 		</div>
 		<div class="ev-modal-body">
@@ -2713,7 +2951,7 @@ html[data-theme="dark"] #ev-attendance-table_wrapper .dataTables_paginate .pagin
 <div class="ev-modal-overlay" id="ev-schedule-modal">
 	<div class="ev-modal">
 		<div class="ev-modal-header">
-			<h3><i class="fas fa-clock" style="margin-right:8px"></i><span id="ev-sched-modal-title">Add Schedule Item</span></h3>
+			<h3><i class="fas fa-clock" style="margin-right:8px"></i><span id="ev-sched-modal-title">Add Schedule Item</span> <button type="button" class="orkdoc-help-btn" data-tip="Learn more about Event Planning: Schedule Staff &amp; Feast in the ORK help library." aria-label="Learn more about Event Planning: Schedule Staff &amp; Feast in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('event-planning')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></h3>
 			<button class="ev-modal-close" type="button" onclick="evCloseScheduleModal()">&times;</button>
 		</div>
 		<div class="ev-modal-body">
@@ -3245,6 +3483,21 @@ var _fpOpts = {
 	time_24hr: false
 };
 var _prevStartDate = null;
+// Show the "schedule will move" notice once either date's DAY differs from what was loaded
+// (time-only edits don't move anything).
+var _evOrigDays = { start: <?= json_encode($eventStart ? date('Y-m-d', strtotime($eventStart)) : '') ?>, end: <?= json_encode($eventEnd ? date('Y-m-d', strtotime($eventEnd)) : '') ?> };
+function evUpdateDateShiftNotice() {
+	var box = document.getElementById('ev-date-shift-warning');
+	if (!box) return;
+	var s = (document.getElementById('ev-fp-start').value || '').slice(0, 10);
+	var e = (document.getElementById('ev-fp-end').value || '').slice(0, 10);
+	var startMoved = s && s !== _evOrigDays.start;
+	var endMoved = e && e !== _evOrigDays.end;
+	box.hidden = !(startMoved || endMoved);
+	// A moved start shifts the whole schedule; an end-only change only displaces items on days the new window drops.
+	box.querySelector('.ev-shift-all').hidden = !startMoved;
+	box.querySelector('.ev-shift-some').hidden = !!startMoved;
+}
 var _fpStart = flatpickr('#ev-fp-start', Object.assign({}, _fpOpts, {
 	onReady: function(sel, str, fp) {
 		fpAddTitle('Start Date & Time', fp.calendarContainer);
@@ -3260,10 +3513,12 @@ var _fpStart = flatpickr('#ev-fp-start', Object.assign({}, _fpOpts, {
 			_fpEnd.setDate(new Date(sel[0].getTime() + 60 * 60 * 1000), true);
 		}
 		_prevStartDate = sel[0];
+		evUpdateDateShiftNotice();
 	}
 }));
 var _fpEnd = flatpickr('#ev-fp-end', Object.assign({}, _fpOpts, {
-	onReady: function(sel, str, fp) { fpAddTitle('End Date & Time', fp.calendarContainer); }
+	onReady: function(sel, str, fp) { fpAddTitle('End Date & Time', fp.calendarContainer); },
+	onChange: evUpdateDateShiftNotice
 }));
 }
 <?php if ($canManageAttendance): ?>
