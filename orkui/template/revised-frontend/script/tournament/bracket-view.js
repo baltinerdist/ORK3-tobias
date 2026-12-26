@@ -1147,7 +1147,13 @@
 		}
 		return _tnAvatarColors[_tnAvKey[pid] % _tnAvatarColors.length];
 	}
-	function tnInitials(name) { if (!name) return '?'; var parts = name.trim().split(/\s+/); return parts.length > 1 ? (parts[0][0]+parts[parts.length-1][0]).toUpperCase() : name.substring(0,2).toUpperCase(); }
+	// First letter of the first and last word that start with a letter or digit ("Kai (alt)" is K,
+	// not "K("), by whole characters; a single word gives its first two.
+	function tnInitials(name) {
+		var parts = String(name || '').trim().split(/\s+/).filter(function(w) { return /^[\p{L}\p{N}]/u.test(w); });
+		if (!parts.length) return Array.from(String(name || '').trim())[0] || '?';
+		return (parts.length > 1 ? Array.from(parts[0])[0] + Array.from(parts[parts.length - 1])[0] : Array.from(parts[0]).slice(0, 2).join('')).toUpperCase();
+	}
 
 	// Tooltip singleton
 	var _tnTooltipEl = null;

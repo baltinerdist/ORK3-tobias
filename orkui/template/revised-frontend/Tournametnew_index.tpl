@@ -388,6 +388,8 @@ foreach ($brackets as $__b) { if (!in_array($__b['Status'] ?? '', ['setup', ''],
 $anyEntrants = $totalParticipants > 0;
 foreach ($bracketData as $__bd) { if (!empty($__bd['Participants'])) { $anyEntrants = true; break; } }
 $showFirstRun = $canManage && !$anyStarted;
+// A Quick Bracket being filled in is its own guide on Run Tournament: the checklist pushed its seats down the page.
+$hasQuickDraft = (bool)array_filter($brackets, fn ($__b) => (int)($__b['DrawSize'] ?? 0) > 0 && in_array($__b['Status'] ?? '', ['setup', ''], true));
 $firstRunStep = $totalBrackets === 0 ? 1 : (!$anyEntrants ? 2 : 3);
 if (!function_exists('tnFirstRunHtml')) {
 	function tnFirstRunHtml(int $step, int $totalBrackets): string {
@@ -668,7 +670,7 @@ if (!function_exists('tnFirstRunHtml')) {
 
 			<!-- Run Tournament Tab -->
 			<div class="tn-tab-panel" id="tn-tab-bracketviz" role="tabpanel" aria-labelledby="tn-tabhdr-bracketviz" tabindex="0" style="display:none">
-				<?php if ($showFirstRun): ?><?= tnFirstRunHtml($firstRunStep, $totalBrackets) ?><?php endif; ?>
+				<?php if ($showFirstRun && !$hasQuickDraft): ?><?= tnFirstRunHtml($firstRunStep, $totalBrackets) ?><?php endif; ?>
 				<?php if ($totalBrackets === 0): ?>
 				<?php if (!$showFirstRun): ?><div class="tn-bv-empty">No brackets yet.<?= $canManage ? ' Use Add Bracket or Quick Bracket at the top of the page to create one.' : '' ?></div><?php endif; ?>
 				<?php else: ?>

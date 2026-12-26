@@ -124,7 +124,10 @@
     var _starting = {};    // bracketId → true while a quickstart is in flight (double-click guard)
     function start(bracketId, btn) {
         if (_starting[bracketId]) return Promise.resolve();
-        if (_ctx && _ctx.bracketId === (parseInt(bracketId, 10) || 0) && hasPending()) return Promise.resolve();   // placements still in flight
+        if (_ctx && _ctx.bracketId === (parseInt(bracketId, 10) || 0) && (hasPending() || (_ed && _ed.pendingEnter))) {   // placements still in flight
+            window.tnToast('Still placing the last fighter. Press Start Bracket again in a moment.');
+            return Promise.resolve();
+        }
         _starting[bracketId] = true;
         if (btn) btn.disabled = true;
         return post('TournamentAjax/bracket/' + bracketId + '/quickstart', { TournamentId: TnConfig.tournamentId })
@@ -212,6 +215,7 @@
 
     function renderDraft(container, bd, bracketId, renderTree) {
         bracketId = parseInt(bracketId, 10) || 0;
+        keepPlacing(bracketId, bd);
         if (_ctx && _ctx.bracketId !== bracketId) teardown();   // switching drafts: drop A's editor, restore and swap mode
         if (_ed) closeEditor(true);
         delete _held[bracketId];   // this paint is the one a held repaint was waiting for
@@ -229,6 +233,15 @@
         if (_ctx.extra) container.appendChild(buildExtraSeat());
         if (_ctx.canEdit) afterRender(container, bracketId);
         fetchMissingSeats(bracketId, parts);
+    }
+
+    // Placements still being saved. A refetch that began before one landed comes back without it: put
+    // its row back, or the seat looks empty and the next fighter typed is sent to the same seat.
+    var _placing = {};       // bracketId → placeholder rows
+    function keepPlacing(bid, bd) {
+        var parts = bd.Participants || [], seats = seatMap(parts);
+        var lost = (_placing[bid] || []).filter(function (t) { return !seats[t.DraftSeat]; });
+        if (lost.length) bd.Participants = parts.concat(lost);
     }
 
     function maxSeatOf(seats) {
@@ -428,9 +441,9 @@
     // Everything needed to reopen the editor as it was: text, highlighted row (by identity),
     // a waiting Enter, the original Enter-guard start, and the landed search results.
     function snapshot() {
-        var e = _ed, term = e.input.value.trim();
+        var e = _ed, term = edTerm(e);
         return { bracketId: e.bracketId, seed: e.seed, value: e.input.value, hiKey: itemKey(e.items[e.hi]),
-            pendingEnter: !!e.pendingEnter, openedAt: e.openedAt,
+            pendingEnter: !!e.pendingEnter, openedAt: e.openedAt, marks: e.marks, leaving: e.leaving, nextSeat: e.nextSeat,
             players: (!e.searching && e.playersTerm === term) ? e.players : null };
     }
 
@@ -464,6 +477,7 @@
     function patchDraw(bid) {
         var c = _ctx;
         if (!c || c.bracketId !== bid || !c.container || !c.container.isConnected) { _held[bid] = true; return; }
+        keepPlacing(bid, c.bd);
         var parts = c.bd.Participants || [], seats = seatMap(parts), ext = draftExtent(c.bd.Bracket, parts, seats), eff = ext.eff;
         // Draw resized, or the one-more seat appears/goes: repaint on close.
         if (drawSlots(eff) !== drawSlots(c.eff) || ext.extra !== c.extra) { _held[bid] = true; return; }
@@ -605,6 +619,16 @@
         renderItems();
     }
 
+    // Typing ahead: Enter waits for the persona search, but fingers do not. What is typed meanwhile
+    // stays in the box; marks holds where each Enter fell, and pick() carries the rest to the next seat.
+    function edTerm(e) { return (e.marks.length ? e.input.value.slice(0, e.marks[0]) : e.input.value).trim(); }
+    function typedAhead(value, marks) {
+        if (!marks.length) return null;
+        var rest = value.slice(marks[0]);
+        if (!rest.trim()) return null;
+        return { value: rest, marks: marks.slice(1).map(function (m) { return m - marks[0]; }) };
+    }
+
     // Act on an Enter that was waiting for the persona search to land.
     function flushPendingEnter(ed) {
         if (!ed.pendingEnter) return;
@@ -618,6 +642,7 @@
         var req = ++ed.req;            // every call supersedes any in-flight response
         ed.searching = false;
         ed.pendingEnter = false;
+        ed.marks = [];
         ed.wantHi = '';
         setItems(term, []);            // roster + alias row immediately
         if (term.length < 2 || !(TnConfig.searchKingdomId > 0)) return;
@@ -640,14 +665,17 @@
     }
 
     // restore: a snapshot() when reopening after a re-render — keeps hi, pendingEnter and openedAt.
-    function openEditor(line, seed, value, restore) {
-        var r = restore || null;
+    // ahead: what was typed past the last seat's Enter (see typedAhead()).
+    function openEditor(line, seed, value, restore, ahead) {
+        var r = restore || null, marks = (r && r.marks) || (ahead && ahead.marks) || [];
+        // Another seat clicked while a name waits for its search: that name lands first, then this opens.
+        if (!r && _ed && _ed.pendingEnter) { _ed.nextSeat = seed; _ed.leaving = false; return; }
         closeEditor();
         var hint = line.querySelector('.tn-qb-hint');
         if (hint) hint.parentNode.removeChild(hint);
         var input = el('input', 'tn-qb-input');
         input.type = 'text';
-        input.maxLength = 100;
+        input.maxLength = marks.length ? 1000 : 100;
         input.autocomplete = 'off';
         input.placeholder = (_ctx.placed === 0 && seed === 1) ? 'Type to search for player' : 'Search player or type a name';
         input.setAttribute('aria-label', 'Seed ' + seed + ' fighter');
@@ -657,13 +685,18 @@
         dd.setAttribute('role', 'listbox');
         document.body.appendChild(dd);
         _ed = { bracketId: _ctx.bracketId, seed: seed, input: input, dd: dd, items: [], hi: 0, timer: null, req: 0, searching: false, pendingEnter: false,
-            openedAt: (r && r.openedAt) || Date.now(), players: [], playersTerm: '', wantHi: '' };
+            openedAt: ahead ? 0 : (r && r.openedAt) || Date.now(), players: [], playersTerm: '', wantHi: '',
+            marks: marks, leaving: !!(r && r.leaving), nextSeat: (r && r.nextSeat) || 0 };
         // Remember the open editor so any re-render (own confirm refresh, peer change) reopens it.
         _restore = { bracketId: _ctx.bracketId, seed: seed, value: input.value };
         var bid = _ed.bracketId;
         input.addEventListener('input', function () {
             if (!_ed || _ed.input !== input) return;
             _restore = { bracketId: bid, seed: seed, value: input.value };
+            _ed.openedAt = 0;   // typed here, so the next Enter is meant for this seat
+            var last = _ed.marks[_ed.marks.length - 1];
+            if (_ed.pendingEnter && input.value.length >= last && input.value.slice(0, last) === _ed.sealed) return;   // typing ahead
+            input.maxLength = 100;
             search(input.value.trim());
         });
         input.addEventListener('keydown', function (e) {
@@ -673,13 +706,18 @@
                 e.preventDefault();
             } else if (e.key === 'Enter') {
                 e.preventDefault();
+                if (_ed.pendingEnter) {   // a further name typed ahead
+                    var lastMark = _ed.marks[_ed.marks.length - 1];
+                    if (!e.repeat && !e.isComposing && input.value.slice(lastMark).trim()) sealName(_ed);
+                    return;
+                }
                 // Held/double Enter or IME commit must not auto-fill several seats from the roster.
                 if (e.repeat || e.isComposing || Date.now() - _ed.openedAt < 300) return;
                 var term = input.value.trim();
                 if (term === '' && !_ed.items.length) return;
                 // Persona search still pending/in flight: wait for it rather than adding an alias.
                 var hl = _ed.items[_ed.hi];
-                if (term.length >= 2 && _ed.searching && hl && hl.kind === 'alias') { _ed.pendingEnter = true; return; }
+                if (term.length >= 2 && _ed.searching && hl && hl.kind === 'alias') { _ed.pendingEnter = true; sealName(_ed); return; }
                 if (hl) pick(hl);
             } else if (e.key === 'Escape') {
                 e.preventDefault();
@@ -690,6 +728,7 @@
         input.addEventListener('blur', function () {
             setTimeout(function () {
                 if (input.isConnected && _ed && _ed.input === input && document.activeElement !== input) {
+                    if (_ed.pendingEnter) { _ed.leaving = !_ed.nextSeat; return; }   // Enter was pressed: the name still goes in
                     closeEditor();
                     finishEditing(bid);
                 }
@@ -698,40 +737,65 @@
         input.focus();
         var len = input.value.length;
         input.setSelectionRange(len, len);
-        var term = input.value.trim();
+        var term = edTerm(_ed), sealed = _ed.marks;
         if (r && r.players && r.value.trim() === term) setItems(term, r.players);   // results already landed: same list, no flash
         else search(term);
         if (r) {
-            if (r.pendingEnter && _ed.searching) _ed.pendingEnter = true;
+            if (r.pendingEnter) waitForSearch(_ed, sealed);
             var i = indexOfKey(r.hiKey);
             if (i >= 0) { _ed.hi = i; renderItems(); }
             else if (r.hiKey && _ed.searching && !_ed.pendingEnter) _ed.wantHi = r.hiKey;
+        } else if (sealed.length) {
+            waitForSearch(_ed, sealed);
         }
+    }
+    function waitForSearch(ed, marks) {
+        ed.pendingEnter = true;
+        reseal(ed, marks);
+        if (!ed.searching) setTimeout(function () { if (_ed === ed) flushPendingEnter(ed); }, 0);   // nothing to wait for
+    }
+    function reseal(ed, marks) {
+        ed.marks = marks;
+        ed.sealed = marks.length ? ed.input.value.slice(0, marks[marks.length - 1]) : '';
+    }
+    function sealName(ed) {
+        ed.input.maxLength = 1000;
+        reseal(ed, ed.marks.concat([ed.input.value.length]));
     }
 
     function pick(item) {
         if (!_ed || !item || !item.Alias) return;
-        var bid = _ed.bracketId, seed = _ed.seed, bd = _ctx.bd;
-        var owed = !!_dirty[bid];
+        var bid = _ed.bracketId, seed = _ed.seed;
+        var owed = !!_dirty[bid], ahead = typedAhead(_ed.input.value, _ed.marks);
+        var next = !_ed.leaving || ahead ? { seat: _ed.nextSeat, ahead: ahead } : null;
         delete _dirty[bid];
         delete _held[bid];
         closeEditor();
+        if (next) _focusNext[bid] = next;
+        place(bid, seed, item, 0);        // placeholder + the next seat's editor
+        if (owed) window.tnRefreshAndRender(bid);   // its paint waits for that editor to close
+    }
+
+    // Put a fighter in a seat: a placeholder at once, the real row when the server has saved it.
+    function place(bid, seed, item, moved) {
+        var bd = _ctx.bd;
         var temp = { ParticipantId: -seed, Seed: seed, DraftSeat: seed, Alias: item.Alias, Persona: item.kind === 'player' ? item.label : '',
             MundaneId: item.MundaneId || 0, _pending: true };
         bd.Participants = (bd.Participants || []).concat([temp]);
-        _focusNext[bid] = true;
-        window.tnRenderBracketViz(bid);   // placeholder + the next seat's editor
-        if (owed) window.tnRefreshAndRender(bid);   // its paint waits for that editor to close
+        (_placing[bid] = _placing[bid] || []).push(temp);
+        if (moved && isEditing(bid) && _ed.seed !== seed) patchDraw(bid);
+        else window.tnRenderBracketViz(bid);
         var fields = { TournamentId: TnConfig.tournamentId, Seed: seed, Alias: item.Alias };
         if (item.MundaneId > 0) fields.MundaneId = item.MundaneId;
         post('TournamentAjax/bracket/' + bid + '/quickplace', fields).then(function (d) {
+            _placing[bid] = _placing[bid].filter(function (t) { return t !== temp; });
             bd.Participants = (bd.Participants || []).filter(function (p) { return p !== temp; });
             if (!d || d.status !== 0) {
                 var err = (d && d.error) || 'Could not place that fighter.';
-                window.tnToast(err);
-                // A peer took the seat: refetch and repaint now (the restore path moves the open editor).
-                if (/^Seed \d+ was just filled/.test(err)) window.tnRefreshAndRender(bid, false, true);
-                else settle(bid);
+                // Someone else took the seat. The name was typed and entered, so it goes to the next empty seat.
+                if (/^Seed \d+ was just filled/.test(err)) { placeElsewhere(bid, seed, item, moved, err); return; }
+                window.tnToast(item.Alias + ' was not added. ' + err);
+                settle(bid);
                 return;
             }
             _localRoster.push({ ParticipantNumber: d.participantNumber, Alias: item.Alias, Persona: temp.Persona, MundaneId: temp.MundaneId, Status: 'active' });
@@ -742,8 +806,27 @@
                 bd.Participants = (bd.Participants || []).concat([{ ParticipantId: pid, ParticipantNumber: d.participantNumber,
                     Seed: seed, DraftSeat: seed, Alias: item.Alias, Persona: temp.Persona, MundaneId: temp.MundaneId }]);
             }
+            if (moved) window.tnToast(item.Alias + ' went to seed ' + seed + ': the seat chosen was just filled.');
             settle(bid);
         });
+    }
+
+    function placeElsewhere(bid, seed, item, moved, err) {
+        function giveUp() {
+            window.tnToast(err + ' ' + item.Alias + ' was not added.');
+            window.tnRefreshAndRender(bid, false, true);
+        }
+        if (moved >= 3 || !_ctx || _ctx.bracketId !== bid) { giveUp(); return; }
+        window.tnGet('bracket/' + bid + '/participants').then(function (d) {
+            if (!d || d.status !== 0 || !Array.isArray(d.participants) || !_ctx || _ctx.bracketId !== bid) { giveUp(); return; }
+            _ctx.bd.Participants = d.participants;
+            keepPlacing(bid, _ctx.bd);
+            _ctx.seats = seatMap(_ctx.bd.Participants);
+            var ext = draftExtent(_ctx.bd.Bracket, _ctx.bd.Participants, _ctx.seats);
+            _ctx.eff = ext.eff; _ctx.extra = ext.extra;
+            var to = lowestEmptySeat();
+            if (to) place(bid, to, item, moved + 1); else giveUp();
+        }).catch(giveUp);
     }
 
     function afterRender(container, bracketId) {
@@ -755,17 +838,20 @@
                 var same = container.querySelector('.tn-qb-empty[data-seed="' + r.seed + '"]');
                 if (same) { openEditor(same, r.seed, r.value, r); return; }
             } else {
-                window.tnToast('Seed ' + r.seed + ' was just filled.');
+                if (!(_ctx.seats[r.seed] || {})._pending) window.tnToast('Seed ' + r.seed + ' was just filled.');   // not by our own fighter
                 var s2 = lowestEmptySeat(), ln2 = s2 && container.querySelector('.tn-qb-empty[data-seed="' + s2 + '"]');
+                r.seed = s2;
                 if (ln2) { openEditor(ln2, s2, r.value, r); return; }
             }
             _restore = null;
         }
         if (_focusNext[bracketId]) {
+            var want = _focusNext[bracketId], ahead = want.ahead || null;
             delete _focusNext[bracketId];
-            var s = lowestEmptySeat();
+            var s = want.seat && !_ctx.seats[want.seat] && seatOpen(want.seat) ? want.seat : lowestEmptySeat();
             var ln = s && container.querySelector('.tn-qb-empty[data-seed="' + s + '"]');
-            if (ln) openEditor(ln, s, '');
+            if (ln) openEditor(ln, s, ahead ? ahead.value : '', null, ahead);
+            else if (ahead) window.tnToast('No empty seat left for ' + ahead.value.trim() + '.');
         }
     }
 

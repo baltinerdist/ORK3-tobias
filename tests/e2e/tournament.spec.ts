@@ -511,3 +511,37 @@ test('phone 320px: Undo is a button of its own, best of 5 fits, a lost session o
   ok(await deleteTournament(page, tid), 'delete');
   await ctx.close();
 });
+
+test('Quick Bracket: names typed without waiting all get a seat; a long name stays in its matrix column', async ({ browser }, testInfo) => {
+  needSetup(testInfo);
+  const { ctx, page } = await signIn(browser, { width: 1280, height: 900 });
+  const tid = await apiTournament(page, `${PREFIX} quick seats`);
+  const quick = async (size: number) => (ok(await post(page, `TournamentAjax/tournament/${tid}/quickbracket`, { Method: 'single', DrawSize: size, Style: 'Open Weapons' }), 'quickbracket')).bracketId as number;
+  const seated = async (bid: number) => (ok(await get(page, `TournamentAjax/bracket/${bid}/participants`), 'participants').participants as any[])
+    .sort((a, b) => a.DraftSeat - b.DraftSeat).map((p) => p.Alias);
+  const bid = await quick(8);
+  // Every save and every refetch is slow, so refetches land while later names are being saved.
+  await page.route(/TournamentAjax/, async (r) => { await new Promise((z) => setTimeout(z, 300)); await r.continue().catch(() => {}); });
+  await openTournament(page, tid, 'bracketviz');
+  if (!(await page.locator('.tn-qb-input').count())) await page.locator('.tn-qb-empty').first().click();
+  await expect(page.locator('.tn-qb-input')).toBeFocused();
+  const names = ['Qx Ash', 'Qx Birch', 'Qx Cedar', 'Qx Dale', 'Qx Elm', 'Qx Fir'];
+  for (const n of names) {
+    await page.keyboard.type(n, { delay: 15 });
+    await page.keyboard.press('Enter');
+  }
+  await expect.poll(() => seated(bid), { timeout: 20_000 }).toEqual(names);
+  await page.unroute(/TournamentAjax/);
+
+  const long = 'Viscount Sir Wrenfield Oakenshade Archmage of the Western Marches';
+  const rr = await apiBracket(page, tid, { Method: 'round-robin' }, [long, 'Birch', 'Cedar', 'Dale']);
+  await page.goto(page.url().split('#')[0]);
+  await dismissWhatsNew(page);
+  await page.evaluate((b) => (window as any).tnGoToBracket(b), rr);
+  await page.getByRole('button', { name: 'Matrix' }).click();
+  const cell = page.locator('.tn-rr-mx-player-col', { hasText: long });
+  expect(await cell.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(cell.locator('.tn-rr-mx-avatar')).toHaveText('VM');
+  ok(await deleteTournament(page, tid), 'delete');
+  await ctx.close();
+});
