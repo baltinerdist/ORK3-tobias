@@ -1904,7 +1904,7 @@ html[data-theme="dark"] .ev-ds-action-btn:hover{background:rgba(72,187,120,.2)}
 				?>
 				<?php if ($esmMap || $esmCanEdit): ?>
 				<section id="esm-root" class="esm" aria-labelledby="esm-h">
-					<h3 id="esm-h" class="esm-h">Site map</h3>
+					<h3 class="esm-h"><span id="esm-h">Site map</span> <button type="button" class="orkdoc-help-btn" data-tip="Learn more about The Event Site Map in the ORK help library." aria-label="Learn more about The Event Site Map in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('event-site-map')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></h3>
 					<div class="esm-bar">
 						<div id="esm-toolbar" class="esm-toolbar" role="group" aria-label="Zoom"<?= $esmMap ? '' : ' hidden' ?>>
 							<button type="button" class="esm-btn" data-esm-zoom="out" aria-label="Zoom out" data-tip="Zoom out"><i class="fas fa-minus" aria-hidden="true"></i></button>
