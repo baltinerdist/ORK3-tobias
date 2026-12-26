@@ -106,7 +106,7 @@
             var a = document.createElement('a');
             a.href = openUrl;
             a.className = 'imp-hub-link';
-            a.textContent = 'Open';
+            a.textContent = 'See what to do';
             msg.appendChild(a);
         }
         msg.hidden = false;

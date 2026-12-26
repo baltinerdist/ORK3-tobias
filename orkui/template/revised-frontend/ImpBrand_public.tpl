@@ -95,7 +95,7 @@ $bpuSections = [
     ['marks', 'Logos and heraldry', 'fa-shield-halved', ''],
     ['fonts', 'Fonts', 'fa-font', ''],
     ['words', 'Words', 'fa-quote-left', 'Names, website, taglines, hashtags, accounts and the About text to reuse.'],
-    ['voice', 'Voice', 'fa-comment-dots', 'How we sound, and what to do and avoid.'],
+    ['voice', 'How we write', 'fa-comment-dots', 'The tone our posts have, and what to do and avoid.'],
 ];
 
 $impPublicName = $bpuName;

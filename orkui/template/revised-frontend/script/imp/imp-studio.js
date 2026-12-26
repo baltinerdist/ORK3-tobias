@@ -91,8 +91,8 @@
         for (var i = 0; i < Core.SIZE_GROUPS.length; i++) if (Core.SIZE_GROUPS[i].key === g) return Core.SIZE_GROUPS[i].label;
         return g;
     }
-    var LOOKS = { none: 'Original', sepia: 'Sepia', bw: 'Black & white', tint: 'Tint', duotone: 'Duotone' };
-    var FILL_MODES = { solid: 'Solid', tone: 'Tone on tone', fade: 'Fade into photo', custom: 'Two colors' };
+    var LOOKS = { none: 'Original', sepia: 'Sepia', bw: 'Black & white', tint: 'One-color wash', duotone: 'Two-color photo' };
+    var FILL_MODES = { solid: 'Solid', tone: 'Two shades of one color', fade: 'Fade into photo', custom: 'Two colors' };
     var FITS = { fill: 'Fill', blur: 'Whole, blurred', solid: 'Whole, color' };
     // The face registry and loader live in imp-fonts.js (shared with the
     // other IMP studios); these local names keep the studio's code unchanged.
@@ -155,6 +155,7 @@
         makeFlyer: $('imp-make-flyer'),
         planAttach: $('imp-plan-attach'),
         planAttachAll: $('imp-plan-attach-all'),
+        planAdd: $('imp-plan-add'),
         planDone: $('imp-plan-done')
     };
     var ctx = canvas.getContext('2d');
@@ -1681,7 +1682,7 @@
 
     function setToolsEnabled(on) {
         tools.concat('style').forEach(function (name) { var b = toolBtn(name); if (b) b.disabled = !on; });
-        [els.dl, els.dlAll, els.share, els.makeFlyer, els.planAttach, els.planAttachAll].forEach(function (b) { if (b) b.disabled = !on || isBusy(); });
+        [els.dl, els.dlAll, els.share, els.makeFlyer, els.planAttach, els.planAttachAll, els.planAdd].forEach(function (b) { if (b) b.disabled = !on || isBusy(); });
         if (els.stageBar) els.stageBar.hidden = !on;
         syncPhotoControls();
         syncSave();
@@ -1693,7 +1694,7 @@
         if (z.group !== 'posts') showMoreSizes(true);
         $('imp-v-size').textContent = z.label;
         var stageTitle = $('imp-stage-title');
-        if (stageTitle) stageTitle.textContent = z.label + ' \u00b7 ' + z.w + ' \u00d7 ' + z.h;
+        if (stageTitle) stageTitle.textContent = z.label;
         var lk = S.doc.look;
         $('imp-v-look').textContent = (LOOKS[lk.kind] || LOOKS.none) + (lk.brightness || lk.contrast || lk.saturation || lk.warmth || lk.vignette ? ', adjusted' : '');
         var ft = fitFor(S.doc.size);
@@ -1749,7 +1750,7 @@
                 + '<p class="imp-pop-group" id="imp-size-g-' + g.key + '">' + esc(g.label) + '</p>'
                 + '<div role="group" aria-labelledby="imp-size-g-' + g.key + '">' + keys.map(function (k) {
                     var z = Core.SIZES[k];
-                    var note = z.safe ? ' · safe area ' + z.safe.w + ' &times; ' + z.safe.h : (z.circle ? ' · shown as a circle' : '');
+                    var note = z.safe ? ' · keep words in the middle ' + z.safe.w + ' &times; ' + z.safe.h : (z.circle ? ' · shown as a circle' : '');
                     return '<label class="imp-check imp-size-opt"><input type="radio" name="imp-size" value="' + k + '"'
                         + (k === S.doc.size ? ' checked' : '') + '><span class="imp-size-thumb" aria-hidden="true"><span class="imp-size-shape'
                         + (z.circle ? ' is-circle' : '') + '" style="' + thumb(z) + '"></span></span><span><strong>'
@@ -1849,7 +1850,7 @@
             S.doc.look.tint = hex;
             syncLookControls();
             lookChanged();
-            say('Tint color: ' + b.getAttribute('data-tip') + '.');
+            say('Wash color: ' + b.getAttribute('data-tip') + '.');
         });
         p.addEventListener('input', function (ev) {
             var t = ev.target, d = LOOK_SLIDERS[t.id];
@@ -2068,7 +2069,7 @@
     $('imp-flip-badge').addEventListener('click', flipBadge);
 
     // Border: none, thin or double rule, or a mat; banner colour, white or black.
-    var BORDERS = { none: 'None', keyline: 'Thin line', 'double': 'Double line', mat: 'Mat' };
+    var BORDERS = { none: 'None', keyline: 'Thin line', 'double': 'Double line', mat: 'Wide edge' };
     function syncBorderControls() {
         var b = S.doc.border, p = pop('border');
         var r = p.querySelector('input[name="imp-border"][value="' + b.style + '"]');
@@ -2187,7 +2188,7 @@
         }
         // Tuned for a banner (hue kept); the badge's raw colour is in the tooltip.
         el.innerHTML = pal.map(function (sw) {
-            return swatchHtml(sw.hex, 'From your heraldry (' + sw.raw.toUpperCase() + '), near ' + Core.nearestTincture(sw.hex).label.toLowerCase());
+            return swatchHtml(sw.hex, 'From your heraldry (' + sw.raw.toUpperCase() + '), close to ' + Core.nearestTincture(sw.hex).hint);
         }).join('');
         el.hidden = h.hidden = !pal.length;
         syncSwatchPressed();
@@ -2403,7 +2404,7 @@
         S.doc.alt = '';
         checkpoint();
         syncAlt();
-        say('Alt text written again from the post.');
+        say('Picture description written again from the post.');
     });
 
     // ---- what the words are filled from: an event, or one of the park's days ----
@@ -2592,6 +2593,8 @@
         phone.sync(false);
         clearPhoto();
         S.doc = newDoc();
+        // The next post is a new plan item, not another image on the last one.
+        if (C.planNew && els.planAdd) { C.plan = null; els.planAdd.hidden = false; els.planDone.hidden = true; }
         S.design = null;
         dirty = false;
         invalidateShare();
@@ -3197,6 +3200,7 @@
         els.busy.hidden = !(isBusy('photo') || isBusy('font'));
         var ex = exporting();
         if (els.makeFlyer) els.makeFlyer.disabled = isBusy() || !S.open;   // no spinner: it doesn't export
+        if (els.planAdd) els.planAdd.disabled = isBusy() || !S.open;
         [els.planAttach, els.planAttachAll].forEach(function (b) {
             if (!b) return;
             b.disabled = isBusy() || !S.open;
@@ -3581,8 +3585,9 @@
     function planReplacing() {
         return !!(Link && Link.ctx && Number(Link.ctx.ReplaceAssetId) > 0);
     }
-    function attachToPlan(keysOf) {
+    function attachToPlan(keysOf, done) {
         if (!Link) return;
+        done = done || function (n, readyOk) { Link.done(els.planDone, n, readyOk); };
         run(function (job) {
             var keys = keysOf(job);
             if (!keys.length) throw userError('There is no size to attach.');
@@ -3608,11 +3613,11 @@
                 });
             }, Promise.resolve()).then(function () {
                 afterExport(keys.length > 1 ? 'Attached ' + keys.length + ' sizes to the plan.' : 'Attached ' + Core.SIZES[keys[0]].label + ' to the plan.', job);
-                Link.done(els.planDone, n, readyOk);
+                done(n, readyOk);
                 exported(job, keys, files);
             }, function (e) {
                 // Some sizes went before one failed: say what is on the plan now.
-                if (n > 0) Link.done(els.planDone, n, false);
+                if (n > 0) done(n, false);
                 throw e;
             });
         });
@@ -3642,6 +3647,53 @@
         }
     })();
 
+    // Add to the plan: a post made on its own becomes a draft on the Planner, due
+    // today with the usual channels, and the image goes on it like any attach. The
+    // item is made once: a second tap, or a retry after a failed attach, reuses it.
+    function addedToPlan() {
+        var a = document.createElement('a');
+        els.planDone.textContent = 'On the plan as a draft for today. ';
+        a.className = 'imp-plan-done-link';
+        a.href = Link.backUrl();
+        a.setAttribute('data-imp-guard', '');
+        a.textContent = 'Choose the day and where to post it';
+        els.planDone.appendChild(a);
+        els.planDone.hidden = false;
+        els.planAdd.hidden = true;
+        // On a phone the note can sit below the fold.
+        els.planDone.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    }
+    function attachNew() {
+        Link = window.ImpPlanLink;
+        attachToPlan(function (job) { return [job.doc.size]; }, addedToPlan);
+    }
+    if (els.planAdd && C.planNew && window.ImpPlanLink) {
+        els.planAdd.addEventListener('click', function () {
+            if (isBusy() || !S.open) return;
+            if (S.editing) closeEditor(true);
+            if (C.plan) { attachNew(); return; }
+            var purpose = Words.purpose(S.doc.purpose), now = new Date(), tz = '';
+            var title = (S.doc.title || (purpose && purpose.label) || (S.photo && S.photo.Title) || 'New post').replace(/\s+/g, ' ').trim().slice(0, 80);
+            try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { tz = ''; }
+            els.planAdd.disabled = true;
+            Api.post('ImpPlanAjax/itemsave', {
+                scope: C.scope, item_id: 0, version: 0,
+                item: {
+                    Type: 'social', Title: title, Caption: captionOut(), Time: '', Tz: tz,
+                    Date: [now.getFullYear(), ('0' + (now.getMonth() + 1)).slice(-2), ('0' + now.getDate()).slice(-2)].join('-'),
+                    ChannelIds: C.planNew.ChannelIds, AssigneeId: C.planNew.AssigneeId
+                }
+            }).then(function (r) {
+                els.planAdd.disabled = false;
+                C.plan = { ItemId: r.item_id, Title: title, Sizes: [], ReplaceAssetId: 0, BackUrl: C.uir + 'ImpPlan/item/' + C.scope + '&id=' + r.item_id };
+                attachNew();
+            }, function (e) {
+                els.planAdd.disabled = false;
+                failExport(userError((e && e.message) || 'That couldn’t be added to the plan. Please try again.'));
+            });
+        });
+    }
+
     // Copies a text, saying so on the button; falls back to selecting it.
     function copyText(text, btn, field, what) {
         var done = function () {
@@ -3661,7 +3713,7 @@
     }
     [[els.altCopy, els.alt], [els.captionAltCopy, els.captionAlt]].forEach(function (pair) {
         if (!pair[0]) return;
-        pair[0].addEventListener('click', function () { copyText(pair[1] ? pair[1].value : altValue(), pair[0], pair[1], 'Alt text'); });
+        pair[0].addEventListener('click', function () { copyText(pair[1] ? pair[1].value : altValue(), pair[0], pair[1], 'Picture description'); });
     });
 
     // Undo, redo, reset all: buttons, and Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z (or

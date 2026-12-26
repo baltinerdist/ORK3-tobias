@@ -329,9 +329,9 @@ final class ImpBrandMarkTest extends TestCase
         $this->assertSame(1, (int) $this->scalarQ('SELECT rev FROM ' . DB_PREFIX . 'imp_brand WHERE kingdom_id = ? AND park_id = ?', [$this->K, $this->Y]));
 
         // Name and kind rules for new marks.
-        $this->assertSame('Give the mark a name (40 characters or fewer).', $this->upload(0, 'full', ['Name' => ''])['Error']);
-        $this->assertSame('Give the mark a name (40 characters or fewer).', $this->upload(0, 'full', ['Name' => str_repeat('n', 41)])['Error']);
-        $this->assertSame('Choose a kind of mark: logo, wordmark, icon or heraldry.', $this->upload(0, 'full', ['Kind' => 'banner'])['Error']);
+        $this->assertSame('Give the logo a name (40 characters or fewer).', $this->upload(0, 'full', ['Name' => ''])['Error']);
+        $this->assertSame('Give the logo a name (40 characters or fewer).', $this->upload(0, 'full', ['Name' => str_repeat('n', 41)])['Error']);
+        $this->assertSame('Choose a kind: logo, name only, icon or heraldry.', $this->upload(0, 'full', ['Kind' => 'banner'])['Error']);
         // A new mark starts with its full-colour version.
         $this->assertSame(1, $this->upload(0, 'dark')['Status']);
         // A refused file surfaces process()'s message and stores nothing.
@@ -353,8 +353,8 @@ final class ImpBrandMarkTest extends TestCase
         $this->assertSame(3, $m->setPublic($this->K, $this->Y, true, true)['Status']);
         // Another scope's mark is not this scope's to touch.
         $other = $this->brandMark($this->K, 0, ['name' => 'Kingdom logo'], [['version' => 'full']]);
-        $this->assertSame('That mark could not be found.', $this->y()->markSave($this->K, $this->Y, $other, ['Name' => 'Mine'])['Error']);
-        $this->assertSame('That mark could not be found.', $this->y()->markRemove($this->K, $this->Y, $other)['Error']);
+        $this->assertSame('That logo could not be found.', $this->y()->markSave($this->K, $this->Y, $other, ['Name' => 'Mine'])['Error']);
+        $this->assertSame('That logo could not be found.', $this->y()->markRemove($this->K, $this->Y, $other)['Error']);
     }
 
     public function testSeventhMarkIsRefused(): void
@@ -364,7 +364,7 @@ final class ImpBrandMarkTest extends TestCase
         }
         $r = $this->upload(0, 'full', ['Name' => 'Mark 7']);
         $this->assertSame(1, $r['Status']);
-        $this->assertSame('A group can have up to 6 marks.', $r['Error']);
+        $this->assertSame('A group can have up to 6 logos.', $r['Error']);
         // A removed mark frees its place.
         $first = (int) $this->scalarQ('SELECT MIN(imp_brand_mark_id) FROM ' . DB_PREFIX . 'imp_brand_mark WHERE park_id = ?', [$this->Y]);
         $this->assertSame(0, $this->y()->markRemove($this->K, $this->Y, $first)['Status']);
@@ -484,7 +484,7 @@ final class ImpBrandMarkTest extends TestCase
 
         $r = $this->y()->markSave($this->K, $this->Y, $logo, ['Internal' => true]);
         $this->assertSame(1, $r['Status']);
-        $this->assertSame("The primary mark can't be internal. Make another mark primary first.", $r['Error']);
+        $this->assertSame("The main logo can't be internal. Make another logo the main one first.", $r['Error']);
         $this->assertFalse($this->own()['marks'][0]['internal']);
 
         $this->y()->markUpload($this->K, $this->Y, $logo, 'dark', ['Attest' => true], $this->tinyPng(true), 'image/png');

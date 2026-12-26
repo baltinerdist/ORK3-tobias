@@ -184,7 +184,7 @@ final class ImpPressLibrarySeamTest extends TestCase
         $this->assertMatchesRegularExpression('#<input[^>]*name="PressUse"(?![^>]*checked)[^>]*>#', $html);
         $this->assertStringContainsString('Optional.', $html);
         $this->assertStringContainsString('ImpPress/pressuse', $html);
-        $this->assertStringContainsString('Also allow news media to use what you upload here for coverage of Amtgard (Press Use, press-1.0).', $html);
+        $this->assertStringContainsString('Also allow news media to use what you upload here for coverage of Amtgard (the Press Use terms, version press-1.0).', $html);
         $this->assertStringContainsString('You can change this later.', $html);
         // Under the attestations, not one of them: the submit gate counts only imp-attest boxes.
         $this->assertDoesNotMatchRegularExpression('#name="imp-attest"[^>]*value="press#', $html);
@@ -249,7 +249,7 @@ final class ImpPressLibrarySeamTest extends TestCase
         $this->assertStringContainsString('imp/imp-press-library.js', $tpl);
         $this->assertLessThan(strpos($tpl, 'imp/imp-library.js'), strpos($tpl, 'imp/imp-press-library.js'));
         $this->assertMatchesRegularExpression('#<input type="checkbox" id="imp-filter-press"(?![^>]*checked)#', $tpl);
-        $this->assertStringContainsString('Press use allowed', $tpl);
+        $this->assertStringContainsString('News media may use it', $tpl);
 
         $js = $this->src('template/revised-frontend/script/imp/imp-library.js');
         $this->assertStringContainsString('press: state.press', $js);
@@ -267,15 +267,15 @@ final class ImpPressLibrarySeamTest extends TestCase
         $this->assertStringContainsString("'ImpPressAjax/addphoto'", $js);
         $this->assertStringNotContainsString('ImpPressApi', $js); // ImpApi with full routes (spec R19)
         foreach ([
-            'Press use: allowed (',
-            'Press use: not allowed',
-            'Allow press use',
-            'Withdraw press use',
+            'News media may use it: yes',
+            'News media may use it: no',
+            'Let news media use it',
+            'Stop news media using it',
             'News media will be able to download this photo from public press pages, with the credit.',
             "This photo will leave every public press page now. Coverage already published can't be recalled.",
-            'In press kits: ',
+            'Press kits it’s in: ',
             'Add to press kit',
-            'No press use consent. Ask the uploader.',
+            'The person who uploaded this photo hasn’t said news media may use it. Ask them.',
             'Use persona names unless the person has agreed to be named.',
         ] as $copy) {
             $this->assertStringContainsString($copy, $js);

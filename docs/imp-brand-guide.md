@@ -1,11 +1,11 @@
 # Brand — How to Use
 
 Brand is your group's brand guide: its colors, fonts, logos and heraldry, the words you reuse
-(names, taglines, hashtags, accounts, About text) and how you sound. Officers set it once; every
+(names, taglines, hashtags, accounts, About text) and how you write. Officers set it once; every
 member reads it on the same page.
 
-The rest of Marketing uses it. Posts (Image Studio) and Flyers (Print Studio) start from your colors, fonts and
-logos; the Planner's caption **Insert** menu offers your hashtags and lines; the Press Kit takes
+The rest of Marketing uses it. Posts and Flyers start from your colors, fonts and
+logos; the Planner's caption **Add details** menu offers your hashtags and lines; the Press Kit takes
 your About text and logos from here.
 
 ---
@@ -19,15 +19,14 @@ The page has five sections:
   read text on says so.
 - **Fonts**: a **Title font** for names, titles and banners, and a **Body font** for longer text.
 - **Logos and heraldry**: your heraldry from the ORK plus up to six logos, each in **Full color**,
-  **For dark grounds** and **One color** versions, with the clear space and smallest size to use.
-  The first is the **Primary mark**: use it unless a layout needs another.
+  **For dark grounds** and **One color** versions, with how much empty space to leave around it and
+  the smallest size to use. The first is your **Main logo**: use it unless it doesn't fit.
 - **Words**: official and short name, taglines, hashtags (**Copy all hashtags**), your accounts,
-  website, the About text in three lengths (each with a copy button), and required lines every post or
-  flyer must carry.
-- **Voice**: a few words and a paragraph on how you sound, and **Do and don't** rules.
+  website, the About text in three lengths (each with a copy button), and the **Words every post must carry**.
+- **How we write**: a few words and a sentence or two on your tone, and **Do and don't** rules.
 
-Every page in Marketing also has a **Brand** button in its header. It opens a quick panel with
-your colors, fonts, primary logo (with a download), hashtags (**Copy all**) and accounts, and a
+Every page in Marketing also has a **Logo & colors** button in its header. It opens a quick panel with
+your colors, fonts, main logo (with a download), hashtags (**Copy all**) and accounts, and a
 **Brand guidelines** link back to this page.
 
 ## Where each value comes from
@@ -36,9 +35,9 @@ A park, a kingdom and Amtgard can each have a brand. Your page shows your brand 
 filled from the groups above you, and every borrowed value is labeled, for example
 **From the Kingdom of the Iron Mountains**.
 
-- **Colors, fonts, taglines and the primary logo** come from the nearest group that set them:
+- **Colors, fonts, taglines and the main logo** come from the nearest group that set them:
   your own if you have one, otherwise your kingdom's, otherwise Amtgard's.
-- **Hashtags, required lines, voice, rules and About text** add up: you see your own and those of
+- **Hashtags, words every post must carry, tone, rules and About text** add up: you see your own and those of
   the groups above you, grouped by where they come from.
 - **Accounts and website** are your own only. Your kingdom's accounts show as **Also tag**.
 
@@ -56,7 +55,7 @@ and your heraldry, ending in the Amtgard phoenix.
    in your heraldry are already picked, the biggest one as Primary. Skip any step; you can change everything later.
 2. After that, edit right on the page. Tap **Edit** on a section, or **Change for {your group}**
    on a borrowed value, change it, and save.
-3. Add logos under **Logos and heraldry** with **Add a mark** (PNG, JPEG or WebP; images over
+3. Add logos under **Logos and heraldry** with **Add a logo** (PNG, JPEG or WebP; images over
    5 MB are made smaller for you). **Remove the white background** and
    **Make a one-color version** help when you only have one file.
 4. Mark anything that isn't for outsiders as **Internal**: it is hidden from the public page and
@@ -91,18 +90,18 @@ Every member of the team can read the brand, copy from it, use the quick panel a
 brand sheet and logos. Officers (and ORK admins) also can:
 
 - Edit every part of the brand, and run the three-step setup.
-- Upload, replace and remove logos, and choose the primary mark.
+- Upload, replace and remove logos, and choose the main logo.
 - Turn the public brand page and its profile link on and off.
 - See the list of changes.
 
-## Photos, credit and takedowns
+## Photos, credit and removed photos
 
 Brand holds no photos. Logos and heraldry only: photos go in the Photo Library, where the
-release, credit and takedown rules apply.
+release, credit and reporting rules apply.
 
-Every logo upload needs the tick **This is not a photograph of people.** Only upload marks your
+Every logo upload needs the tick **This is not a photograph of people.** Only upload logos your
 group has the right to use. Because logos are not photos, they can be shown on public pages and
-placed on flyers without a photo credit, and they are not part of the library's takedown process;
-an officer removes a logo here with **Remove mark**.
+placed on flyers without a photo credit, and they are not part of the library's reporting process;
+an officer removes a logo here with **Remove logo**.
 
-How Marketing works: roles, scopes, turning it on — tap the link at the bottom of this sheet.
+For who can do what and how to turn Marketing on, tap the link at the bottom of this sheet.

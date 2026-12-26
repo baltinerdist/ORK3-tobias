@@ -483,9 +483,9 @@
         if (!force && !isDirty()) { root.ImpSave.done(saveBtn, 'Campaign saved'); return; }   // nothing new to send
         var c = readHead();
         var err = K.campaignError(c);
-        if (!err && c.EventDetailIds.length > 20) err = 'Link up to 20 events.';
+        if (!err && c.EventDetailIds.length > 20) err = 'Choose up to 20 events.';
         if (err) { say(errorEl, err); return; }
-        if (!/^[0-9]{0,7}$/.test(String(c.TargetValue))) { say(errorEl, 'Enter the target as a whole number of zero or more.'); return; }
+        if (!/^[0-9]{0,7}$/.test(String(c.TargetValue))) { say(errorEl, 'Enter “Aiming for” as a whole number of zero or more.'); return; }
         c.TargetValue = +c.TargetValue || 0;
         say(errorEl, '');
         if (conflictBar) conflictBar.hidden = true;

@@ -667,7 +667,7 @@ class ImpTakedown
         }
         $scope = $access->resolveScope(ImpAccess::scopeToken($k, $p));
         $name = $scope === null ? 'the group that owns the photo' : (string) $scope['name'];
-        return 'It waits in the queue for ' . $name . ', where another officer or an ORK administrator can decide it.';
+        return 'It waits on the Approvals page for ' . $name . ', where another officer or an ORK administrator can decide it.';
     }
 
     private function clip(string $s, int $max): string

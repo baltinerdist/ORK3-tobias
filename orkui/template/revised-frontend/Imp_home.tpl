@@ -128,7 +128,7 @@ $hubRowHtml = static function (array $r, bool $late, bool $more) use ($hubH, $hu
     $route = $hubS($a['Route'] ?? '');
     if (($a['Kind'] ?? 'link') !== 'link' || $route === '' || $label === '') {
         // Never a post as the primary action (R42): fall back to opening the item.
-        $label = 'Open';
+        $label = 'See what to do';
         $route = $open;
     }
     $channel = $hubS($r['ChannelLabel'] ?? '');
@@ -137,7 +137,7 @@ $hubRowHtml = static function (array $r, bool $late, bool $more) use ($hubH, $hu
     }
     $owner = $hubS($r['Owner'] ?? '');
     $status = $hubS($r['StatusLabel'] ?? '');
-    $meta = implode(' · ', array_filter([$owner, $status], 'strlen'));
+    $meta = implode(' · ', array_filter([$owner !== '' ? 'Assigned to ' . $owner : 'Not assigned to anyone', $status], 'strlen'));
     $time = $hubTime($hubS($r['Time'] ?? ''));
     $sec = is_array($r['Secondary'] ?? null) && $late && $id > 0 ? $r['Secondary'] : null;
 
@@ -294,7 +294,8 @@ $hubConfig = [
 
         <?php /* 3. Quick actions */ ?>
         <?php if ($hubActions !== []): ?>
-            <nav class="imp-hub-actions imp-hub-side" aria-label="Quick actions">
+            <nav class="imp-hub-actions imp-hub-side" aria-labelledby="imp-hub-make-title">
+                <h2 class="imp-hub-actions-h" id="imp-hub-make-title">What do you want to do?</h2>
                 <?php foreach ($hubActions as $hubA): ?>
                     <a class="imp-hub-action" href="<?= $hubR($hubA['Route']) ?>"><i class="<?= $hubH($hubIcon($hubA['Icon'] ?? '', 'fas fa-arrow-right')) ?>" aria-hidden="true"></i><span><?= $hubH($hubA['Label'] ?? '') ?></span></a>
                 <?php endforeach; ?>
@@ -305,7 +306,7 @@ $hubConfig = [
         <?php if ($hubNeedTotal > 0): ?>
             <section class="imp-hub-block imp-hub-needs" id="imp-needs" aria-labelledby="imp-needs-title">
                 <div class="imp-hub-head">
-                    <h2 id="imp-needs-title" tabindex="-1">Needs you <span class="imp-count-pill"><?= $hubH($hubNeedTotal) ?></span></h2>
+                    <h2 id="imp-needs-title" tabindex="-1">Needs your decision <span class="imp-count-pill"><?= $hubH($hubNeedTotal) ?></span></h2>
                 </div>
                 <ul class="imp-hub-list">
                     <?php foreach ($hubNeedItems as $hubI): ?>
@@ -339,7 +340,7 @@ $hubConfig = [
         <?php if ($hubNews !== []): ?>
             <section class="imp-hub-block imp-hub-reports" aria-labelledby="imp-hub-reports-title" data-hub-block="reports">
                 <div class="imp-hub-head">
-                    <h2 id="imp-hub-reports-title" tabindex="-1">Your reports</h2>
+                    <h2 id="imp-hub-reports-title" tabindex="-1">Photos you reported</h2>
                 </div>
                 <ul class="imp-hub-list">
                     <?php foreach ($hubNews as $hubNw): ?>
@@ -355,7 +356,7 @@ $hubConfig = [
                 </ul>
                 <div class="imp-hub-block-actions">
                     <button type="button" class="imp-btn imp-btn-secondary" data-hub-dismiss="reports">Got it</button>
-                    <a class="imp-hub-link" href="<?= $hubR('Imp/index/' . $hubTok . '&reports=1') ?>">See all my reports</a>
+                    <a class="imp-hub-link" href="<?= $hubR('Imp/index/' . $hubTok . '&reports=1') ?>">See all the photos I reported</a>
                 </div>
                 <p class="imp-hub-row-msg" role="alert" hidden></p>
             </section>

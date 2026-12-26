@@ -119,7 +119,7 @@ $ppJobs = [
     ['event_poster', 'Event poster', 'Your event’s name, date and place, filled from the ORK.'],
     ['event_handbill', 'Event handbill', 'Small flyers to hand out, four to a sheet.'],
     ['table_sign', 'Demo table sign', 'A sign for your demo table, with a big QR code.'],
-    ['site_sign', 'Site sign', 'Registration, Troll, Parking or Feast, with an arrow.'],
+    ['site_sign', 'Site sign', 'Registration, Troll (check-in), Parking or Feast, with an arrow.'],
     ['custom', 'Flyer or poster', 'A flyer or poster for Amtgard as a whole.'],
 ];
 
@@ -231,7 +231,7 @@ foreach ($ppTemplates as $ppT):
                 </div>
                 <label class="impp-check impp-fit-only">
                     <input type="checkbox" id="impp-fit-only">
-                    <span>Print-ready for this size</span>
+                    <span>Only photos sharp enough for this size</span>
                 </label>
                 <div class="imp-strip-list impp-strip-list" id="impp-strip-list" role="list" aria-label="Photos to print"></div>
                 <p class="imp-strip-note" id="impp-strip-note" aria-live="polite" hidden></p>
@@ -254,7 +254,7 @@ foreach ($ppTemplates as $ppT):
                     <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" id="impp-reset" data-tip="Back to how this flyer started. Undo brings it back."><i class="fas fa-arrows-rotate" aria-hidden="true"></i><span>Reset all</span></button>
                     <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm impp-preflight-btn" id="impp-preflight-btn" aria-expanded="false" aria-controls="impp-preflight"><i class="fas fa-list-check" aria-hidden="true"></i><span>Ready to print?</span><span class="impp-count" id="impp-preflight-count" hidden></span></button>
                     <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" id="impp-gray" aria-pressed="false" data-tip="How the flyer looks on a black-and-white copier"><i class="fas fa-circle-half-stroke" aria-hidden="true"></i><span>See it photocopied</span></button>
-                    <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" id="impp-guides" aria-pressed="false" data-tip="Keep words and codes inside the blue line"><i class="fas fa-expand" aria-hidden="true"></i><span>Show trim and safe area</span></button>
+                    <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" id="impp-guides" aria-pressed="false" data-tip="Keep words and QR codes inside the blue line, so none are cut off"><i class="fas fa-expand" aria-hidden="true"></i><span>Show where it gets cut</span></button>
                 </div>
 
                 <div class="imp-msg imp-msg-info impp-copy-notes" id="impp-copy-notes" role="status" aria-live="polite" hidden>
@@ -295,7 +295,7 @@ foreach ($ppTemplates as $ppT):
                             </div>
                         </div>
                     </div>
-                    <p class="impp-canvas-hint rp-sr-only" id="impp-canvas-hint">Tap any words to change them, the date or place to edit it, or the shield to move it to the other side. Drag or pinch the photo to frame it. With the preview selected, the arrow keys move the photo, + and &minus; zoom, and Enter edits the title.</p>
+                    <p class="impp-canvas-hint rp-sr-only" id="impp-canvas-hint">Tap any words to change them, the date or place to edit it, or the logo to move it to the other side. Drag or pinch the photo to frame it. With the preview selected, the arrow keys move the photo, + and &minus; zoom, and Enter edits the title.</p>
                     <div class="impp-canvas-foot">
                         <p class="impp-ppi" id="impp-ppi" aria-live="polite"></p>
                         <p class="impp-canvas-tip">Tap words to change them. Drag the photo to frame it.</p>
@@ -307,7 +307,7 @@ foreach ($ppTemplates as $ppT):
                         <p class="impp-sizes-h" id="impp-sizes-h">Sizes</p>
                         <div class="imp-segment impp-family" role="radiogroup" aria-label="Paper sizes">
                             <label class="imp-seg"><input type="radio" name="impp-family" value="us"><span>US sizes</span></label>
-                            <label class="imp-seg"><input type="radio" name="impp-family" value="iso"><span>A sizes</span></label>
+                            <label class="imp-seg"><input type="radio" name="impp-family" value="iso"><span>A4 and metric</span></label>
                         </div>
                     </div>
                     <div class="impp-sizes-row" id="impp-sizes-row"></div>
@@ -357,7 +357,7 @@ foreach ($ppTemplates as $ppT):
                             </label>
                             <label class="impp-choice impp-dl-mode">
                                 <input type="radio" name="impp-dl-mode" value="shop">
-                                <span><strong>At a print shop</strong><small>Full bleed, with the trim size set for the shop.</small></span>
+                                <span><strong>At a print shop</strong><small>The color runs a little past the edge, so the shop can cut it clean.</small></span>
                             </label>
                         </fieldset>
                         <label class="impp-choice impp-dl-nup" id="impp-dl-nup-row" hidden>
@@ -366,12 +366,12 @@ foreach ($ppTemplates as $ppT):
                         </label>
                         <label class="impp-choice impp-dl-crop" id="impp-dl-crop-row" hidden>
                             <input type="checkbox" id="impp-dl-crop">
-                            <span><strong>Crop marks</strong><small>Thin lines past the corners that show the shop where to cut. Ask first: some shops add their own.</small></span>
+                            <span><strong>Add cutting marks</strong><small>Thin lines past the corners that show the shop where to cut. Ask first: some shops add their own.</small></span>
                         </label>
                         <div class="impp-dl-actions" id="impp-dl-actions">
                             <button type="button" class="imp-btn imp-btn-primary" id="impp-dl-pdf"><i class="fas fa-file-pdf" aria-hidden="true"></i><span>Download PDF</span></button>
-                            <button type="button" class="imp-btn imp-btn-secondary" id="impp-dl-png"><i class="fas fa-file-image" aria-hidden="true"></i><span>Download PNG (300 dpi)</span></button>
-                            <button type="button" class="imp-btn imp-btn-secondary" id="impp-dl-screens" hidden><i class="fas fa-display" aria-hidden="true"></i><span>Download for screens (JPEG)</span></button>
+                            <button type="button" class="imp-btn imp-btn-secondary" id="impp-dl-png"><i class="fas fa-file-image" aria-hidden="true"></i><span>Download as a picture (PNG)</span></button>
+                            <button type="button" class="imp-btn imp-btn-secondary" id="impp-dl-screens" hidden><i class="fas fa-display" aria-hidden="true"></i><span>Download to post online (JPEG)</span></button>
                             <button type="button" class="imp-btn imp-btn-secondary" id="impp-dl-share" hidden><i class="fas fa-share-nodes" aria-hidden="true"></i><span>Share</span></button>
                             <button type="button" class="imp-btn imp-btn-primary" id="impp-dl-share-now" hidden><i class="fas fa-share-from-square" aria-hidden="true"></i><span>Share now</span></button>
                         </div>
@@ -431,7 +431,7 @@ foreach ($ppTemplates as $ppT):
                     <p class="imp-save-state" id="impp-save-state"></p>
                     <div class="impp-save-row">
                         <button type="button" class="imp-btn imp-btn-save" id="impp-save"><i class="fas fa-floppy-disk" aria-hidden="true"></i><span>Save</span></button>
-                        <button type="button" class="imp-btn imp-btn-secondary" id="impp-download" disabled aria-expanded="false" aria-controls="impp-dl" data-tip="A print-ready PDF, or a 300 dpi PNG"><i class="fas fa-download" aria-hidden="true"></i><span>Download</span></button>
+                        <button type="button" class="imp-btn imp-btn-secondary" id="impp-download" disabled aria-expanded="false" aria-controls="impp-dl" data-tip="A PDF to print, or a picture"><i class="fas fa-download" aria-hidden="true"></i><span>Download</span></button>
                     </div>
                     <button type="button" class="imp-btn imp-btn-secondary impp-more-btn" id="impp-exports-more" aria-expanded="false" aria-controls="impp-next"><span>More</span></button>
                     <p class="impp-save-status" id="impp-save-status" role="status" aria-live="polite"></p>
@@ -439,8 +439,8 @@ foreach ($ppTemplates as $ppT):
                         <p class="impp-next-h">Next</p>
                         <button type="button" class="imp-btn imp-btn-secondary impp-matching impp-next" id="impp-matching" hidden data-tip="Makes a social post from this photo with this flyer's title, colors and look"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Make the matching post</span></button>
 <?php if ($ppPress !== ''): ?>
-                        <div class="impp-plan impp-publish" id="impp-publish-row" role="group" aria-label="Publish to Downloads" hidden>
-                            <button type="button" class="imp-btn imp-btn-secondary impp-next" id="impp-publish" disabled data-tip="Puts this design's PDF in your Press Kit, ready to download"><i class="fas fa-newspaper" aria-hidden="true"></i><span>Publish to Downloads</span></button>
+                        <div class="impp-plan impp-publish" id="impp-publish-row" role="group" aria-label="Share on our Downloads page" hidden>
+                            <button type="button" class="imp-btn imp-btn-secondary impp-next" id="impp-publish" disabled data-tip="Puts this design's PDF in your Press Kit, ready to download"><i class="fas fa-newspaper" aria-hidden="true"></i><span>Share on our Downloads page</span></button>
                             <p class="impp-save-status impp-plan-note" id="impp-publish-note">Save the design first.</p>
                             <p class="impp-save-status impp-plan-done" id="impp-publish-done" role="status" aria-live="polite" hidden></p>
                         </div>

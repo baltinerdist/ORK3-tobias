@@ -194,7 +194,7 @@ $impConfig = [
                         </label>
                     </fieldset>
                     <p class="imp-release-note">This release lets Amtgard and its kingdoms, parks and events use the photo. It gives no rights to anyone else.</p>
-                    <p class="imp-hint">Release <?= $impH($ReleaseVersion ?? '') ?>. The credit choice can't be changed after upload.</p>
+                    <p class="imp-hint">You can't change the credit choice after you upload. (Release version <?= $impH($ReleaseVersion ?? '') ?>)</p>
                 </div>
             </section>
 
@@ -211,7 +211,7 @@ $impConfig = [
                     <?php /* Press Use (presskit-design §8.6): optional, unchecked, not an attestation. */ ?>
                     <label class="imp-check imp-check-press">
                         <input type="checkbox" name="PressUse" id="imp-press-use" value="1">
-                        <span>Also allow news media to use what you upload here for coverage of Amtgard (Press Use<?= $impPressVersion !== '' ? ', ' . $impH($impPressVersion) : '' ?>).
+                        <span>Also allow news media to use what you upload here for coverage of Amtgard (the Press Use terms<?= $impPressVersion !== '' ? ', version ' . $impH($impPressVersion) : '' ?>).
                             <strong>Optional.</strong> You can change this later.
                             <a class="imp-link" href="<?= UIR ?>ImpPress/pressuse" target="_blank" rel="noopener">Read the Press Use terms <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a></span>
                     </label>

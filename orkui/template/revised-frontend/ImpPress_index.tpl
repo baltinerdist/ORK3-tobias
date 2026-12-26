@@ -122,9 +122,9 @@ $pkSections = [
     'statement' => ['title' => 'Statements', 'types' => ['statement'], 'icon' => 'fa-comment',
         'empty' => 'No statements. Officers write one when the group needs to say something on the record.'],
     'file' => ['title' => 'Documents and graphics', 'types' => ['document', 'graphic'], 'icon' => 'fa-file-arrow-down',
-        'empty' => 'No documents or graphics yet: flyers, handouts, permit letters.'],
+        'empty' => 'No documents or graphics yet: flyers, handouts, letters.'],
     'photo' => ['title' => 'Press photos', 'types' => ['photo'], 'icon' => 'fa-camera',
-        'empty' => 'No press photos yet. They are linked from Photos, never copied.'],
+        'empty' => 'No press photos yet. Pick good ones from Photos for reporters to use.'],
 ];
 // An empty group's own add action: [?new= type, words]. The file and photo groups open the page's panels instead.
 $pkAddLinks = [
@@ -287,7 +287,7 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
                     <?php endif; ?>
                 <?php else : ?>
                     <h2 id="imppk-golive-title">Get your press page ready</h2>
-                    <p class="imp-hint"><?= $pkSetupLast ? 'One step left. Check these words, save, and your public press page is live.' : 'Your public press page opens once the required lines are done. Until then its address shows nothing.' ?></p>
+                    <p class="imp-hint"><?= $pkSetupLast ? 'One step left. Check these words, save, and your public press page is live.' : 'Your public press page opens once the steps marked Required are done. Until then, nobody else can see it.' ?></p>
                     <?php if ($pkSetup) : ?>
                         <form class="imppk-contact-form imppk-setup" id="imppk-setup-form" novalidate data-contact="<?= $pkSetContact ? 1 : 0 ?>" data-about="<?= $pkSetAbout ? 1 : 0 ?>">
                             <?php if ($pkSetContact) : ?>
@@ -433,14 +433,14 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
                 <div class="imppk-add">
                     <button type="button" class="imp-btn imp-btn-primary" id="imppk-add-btn" aria-expanded="false" aria-controls="imppk-add-menu"><i class="fas fa-plus" aria-hidden="true"></i><span>Add</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
                     <div class="imppk-add-menu" id="imppk-add-menu" role="menu" hidden>
-                        <a class="imppk-add-item" role="menuitem" href="<?= $pkH($pkEditBase . '&new=factsheet') ?>" data-imp-guard><i class="fas fa-list-check" aria-hidden="true"></i>Fact sheet</a>
-                        <a class="imppk-add-item" role="menuitem" href="<?= $pkH($pkEditBase . '&new=release') ?>" data-imp-guard><i class="fas fa-bullhorn" aria-hidden="true"></i>Press release</a>
-                        <a class="imppk-add-item" role="menuitem" href="<?= $pkH($pkEditBase . '&new=statement') ?>" data-imp-guard><i class="fas fa-comment" aria-hidden="true"></i>Statement</a>
+                        <a class="imppk-add-item" role="menuitem" href="<?= $pkH($pkEditBase . '&new=factsheet') ?>" data-imp-guard><i class="fas fa-list-check" aria-hidden="true"></i><span>Fact sheet<small>The basics about your group, on one page</small></span></a>
+                        <a class="imppk-add-item" role="menuitem" href="<?= $pkH($pkEditBase . '&new=release') ?>" data-imp-guard><i class="fas fa-bullhorn" aria-hidden="true"></i><span>Press release<small>News you want reporters to cover</small></span></a>
+                        <a class="imppk-add-item" role="menuitem" href="<?= $pkH($pkEditBase . '&new=statement') ?>" data-imp-guard><i class="fas fa-comment" aria-hidden="true"></i><span>Statement<small>Your group’s official answer to something</small></span></a>
                         <?php if ($pkHasCalendar) : ?>
-                            <button type="button" class="imppk-add-item" role="menuitem" data-act="open-events"><i class="fas fa-calendar-day" aria-hidden="true"></i>Press release for an event</button>
+                            <button type="button" class="imppk-add-item" role="menuitem" data-act="open-events"><i class="fas fa-calendar-day" aria-hidden="true"></i><span>Press release for an event<small>Starts with the event’s date and place</small></span></button>
                         <?php endif; ?>
-                        <button type="button" class="imppk-add-item" role="menuitem" data-act="open-upload"><i class="fas fa-file-arrow-up" aria-hidden="true"></i>Document or graphic</button>
-                        <button type="button" class="imppk-add-item" role="menuitem" data-act="open-photo"><i class="fas fa-camera" aria-hidden="true"></i>Press photo</button>
+                        <button type="button" class="imppk-add-item" role="menuitem" data-act="open-upload"><i class="fas fa-file-arrow-up" aria-hidden="true"></i><span>Document or graphic<small>A flyer, handout or letter you already have</small></span></button>
+                        <button type="button" class="imppk-add-item" role="menuitem" data-act="open-photo"><i class="fas fa-camera" aria-hidden="true"></i><span>Press photo<small>One reporters may use, from Photos</small></span></button>
                     </div>
                 </div>
             </div>
@@ -497,7 +497,7 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
 
             <form class="imp-card imppk-panel" id="imppk-photo-form" aria-labelledby="imppk-photo-title" novalidate hidden>
                 <h3 id="imppk-photo-title">Add a press photo</h3>
-                <p class="imp-hint">Press photos are linked from Photos, never copied. A public press photo needs its uploader's press use consent (<?= $pkH($PressUseVersion ?? '') ?>).</p>
+                <p class="imp-hint">Pick from the photos in Photos. To make one public, the person who uploaded it must have said news media may use it.</p>
                 <div class="imppk-photo-search">
                     <label class="rp-sr-only" for="imppk-photo-q">Search photos</label>
                     <input type="search" class="imp-input" id="imppk-photo-q" placeholder="Search photos" autocomplete="off">
@@ -525,7 +525,7 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
             </form>
 
             <div class="imp-card imppk-kit" id="imppk-kit">
-            <?php if ($pkItems !== []) : ?><div class="imppk-kit-cols" aria-hidden="true"><span>Title</span><span>Audience</span><span>State</span><span>Review</span><span data-tip="Counts are approximate (bots are not counted) and never say who downloaded anything.">Downloads</span><span></span></div><?php endif; ?>
+            <?php if ($pkItems !== []) : ?><div class="imppk-kit-cols" aria-hidden="true"><span>Title</span><span>Who sees it</span><span>Status</span><span>Check it by</span><span data-tip="Counts are approximate (bots are not counted) and never say who downloaded anything.">Downloads</span><span></span></div><?php endif; ?>
 
             <?php foreach ($pkSections as $pkSec => $pkDef) :
                 $pkRows = array_values(array_filter($pkItems, static fn (array $i): bool => in_array((string) ($i['Type'] ?? ''), $pkDef['types'], true)));
@@ -553,9 +553,9 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
                                 <thead>
                                     <tr>
                                         <th class="imp-col-name">Title</th>
-                                        <th class="imppk-col-aud">Audience</th>
-                                        <th class="imppk-col-state">State</th>
-                                        <th class="imppk-col-review">Review</th>
+                                        <th class="imppk-col-aud">Who sees it</th>
+                                        <th class="imppk-col-state">Status</th>
+                                        <th class="imppk-col-review">Check it by</th>
                                         <th class="imppk-col-dl" data-tip="Counts are approximate (bots are not counted) and never say who downloaded anything.">Downloads</th>
                                         <th class="imp-col-actions"><span class="rp-sr-only">Actions</span></th>
                                     </tr>
@@ -592,8 +592,8 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
                                                 <span class="imppk-requested"><i class="fas fa-hand" aria-hidden="true"></i> Asked to be public<?= (string) ($pkRow['RequestedByPersona'] ?? '') !== '' ? ' by ' . $pkH($pkRow['RequestedByPersona']) : '' ?></span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="imppk-col-aud" data-label="Audience"><?= $pkH($pkAudiences[(string) ($pkRow['Audience'] ?? 'team')] ?? '') ?></td>
-                                        <td class="imppk-col-state" data-label="State" data-order="<?= $pkH($pkStateKey) ?>">
+                                        <td class="imppk-col-aud" data-label="Who sees it"><?= $pkH($pkAudiences[(string) ($pkRow['Audience'] ?? 'team')] ?? '') ?></td>
+                                        <td class="imppk-col-state" data-label="Status" data-order="<?= $pkH($pkStateKey) ?>">
                                             <span class="imppk-pill" data-state="<?= $pkH($pkStateKey) ?>"><?= $pkH($pkStateText) ?></span>
                                             <?php if ($pkBlocked && (string) ($pkRow['BlockText'] ?? '') !== '') : ?>
                                                 <span class="imppk-block"><?= $pkH($pkRow['BlockText']) ?></span>
@@ -603,9 +603,9 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
                                                 <span class="imppk-sub">Until <?= $pkH($pkDate($pkShowUntil)) ?></span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="imppk-col-review" data-label="Review" data-order="<?= $pkH($pkReviewBy) ?>">
+                                        <td class="imppk-col-review" data-label="Check it by" data-order="<?= $pkH($pkReviewBy) ?>">
                                             <?php if (!empty($pkRow['ReviewDue'])) : ?>
-                                                <span class="imppk-due"><i class="fas fa-clock" aria-hidden="true"></i> Review due</span>
+                                                <span class="imppk-due"><i class="fas fa-clock" aria-hidden="true"></i> Time to check it</span>
                                             <?php elseif ($pkReviewBy !== '') : ?>
                                                 <span class="imppk-sub">By <?= $pkH($pkDate($pkReviewBy)) ?></span>
                                             <?php else : ?>
@@ -651,7 +651,7 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
                                 <tr>
                                     <th class="imp-col-name">Title</th>
                                     <th class="imppk-col-type">Type</th>
-                                    <th class="imppk-col-aud">Audience</th>
+                                    <th class="imppk-col-aud">Who sees it</th>
                                     <th class="imppk-col-here" data-tip="Whether this item shows on your own public press page">On our press page</th>
                                     <th class="imp-col-actions"><span class="rp-sr-only">Actions</span></th>
                                 </tr>
@@ -675,7 +675,7 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
                                         <?php endif; ?>
                                     </td>
                                     <td class="imppk-col-type" data-label="Type"><?= $pkH($pkTypeLabels[(string) ($pkRow['Type'] ?? '')] ?? '') ?></td>
-                                    <td class="imppk-col-aud" data-label="Audience"><?= $pkH($pkAudiences[(string) ($pkRow['Audience'] ?? 'team')] ?? '') ?></td>
+                                    <td class="imppk-col-aud" data-label="Who sees it"><?= $pkH($pkAudiences[(string) ($pkRow['Audience'] ?? 'team')] ?? '') ?></td>
                                     <td class="imppk-col-here" data-label="On our press page"><span class="imppk-here" data-here="<?= $pkReach ? ($pkHidden ? 'hidden' : 'shown') : 'none' ?>"><?= $pkH($pkHere) ?></span></td>
                                     <td class="imp-col-actions">
                                         <div class="imp-row-actions imppk-actions">

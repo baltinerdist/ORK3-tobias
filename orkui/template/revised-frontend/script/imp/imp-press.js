@@ -471,7 +471,7 @@
         }
         var no = doc.createElement('span');
         no.className = 'imppk-photo-no';
-        no.textContent = 'No press use consent. Ask the uploader.';
+        no.textContent = 'The person who uploaded this photo hasn’t said news media may use it. Ask them.';
         b.appendChild(no);
         return b;
     }

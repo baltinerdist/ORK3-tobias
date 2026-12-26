@@ -215,7 +215,7 @@
     // ---- words ----
 
     function sourceChip(brand, from) {
-        if (from === 'default') return 'ORK default';
+        if (from === 'default') return 'Standard ORK look';
         if (brand && brand.scope && from === brand.scope.token) return '';
         if (from === 'a') return 'From Amtgard';
         var name = brand && brand.sources && brand.sources[from];

@@ -152,13 +152,13 @@ $impConfig = [
         <?php if ($aEnabled): ?>
             <section class="imp-section" aria-labelledby="imp-members-title">
                 <div class="imp-section-head">
-                    <h2 id="imp-members-title">Members <span class="imp-count-pill" id="imp-members-n"><?= count($aMembers) ?></span></h2>
-                    <p>Members can use every Marketing tool for <?= $impH($aName) ?>. Officers (managers) also approve, manage the team and set the official brand.</p>
+                    <h2 id="imp-members-title">Team members <span class="imp-count-pill" id="imp-members-n"><?= count($aMembers) ?></span></h2>
+                    <p>Team members can use every Marketing tool for <?= $impH($aName) ?>. Officers have access already, so you don’t need to add them. They also approve things, manage this team and set the official brand.</p>
                 </div>
                 <div class="imp-msg imp-msg-ok imp-section-msg" id="imp-a-status" role="status" hidden></div>
 
                 <form class="imp-add-member" id="imp-add-form" autocomplete="off">
-                    <label class="imp-label" for="imp-add-q">Add a member</label>
+                    <label class="imp-label" for="imp-add-q">Add someone to the team</label>
                     <div class="imp-add-row">
                         <div class="imp-add-search">
                             <i class="fas fa-search" aria-hidden="true"></i>

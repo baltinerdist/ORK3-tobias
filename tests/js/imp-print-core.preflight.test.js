@@ -293,7 +293,7 @@ test('instructions: the confirmation lines in order', () => {
   assert.deepEqual(P.instructions(tab, { mode: 'shop' }), [
     'Print at Actual size (100%), not Fit to page.',
     'Paper: Tabloid (11 x 17 in).',
-    'Tell the shop: full bleed, trim to 11 x 17 in.',
+    'Tell the shop: “Full bleed, trim to 11 x 17 in.” They will know what it means.',
     'Paper tip: matte 80 lb / 120 gsm cover; gloss glares under store lights.'
   ]);
   const a4 = goodDoc({ product: 'a4' });

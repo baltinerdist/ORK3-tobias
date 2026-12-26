@@ -209,7 +209,7 @@ final class ImpPlanFeedTest extends TestCase
         $this->assertSame('Call the paper', $ev[$press]['SUMMARY']);
         $this->assertSame('20270315', $ev[$press]['DTSTART;VALUE=DATE'], 'Untimed items are all-day');
         $this->assertSame('20270316', $ev[$press]['DTEND;VALUE=DATE']);
-        $this->assertStringStartsWith('Press outreach\n', $ev[$press]['DESCRIPTION']);
+        $this->assertStringStartsWith('Contact the press\n', $ev[$press]['DESCRIPTION']);
 
         $this->assertSame('Private item', $ev[$private]['SUMMARY'], 'Even for its own team: feeds are read by outside services');
         $this->assertStringStartsWith('Private item\n', $ev[$private]['DESCRIPTION']);

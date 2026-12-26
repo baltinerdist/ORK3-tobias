@@ -42,9 +42,9 @@ final class ImpSuiteModuleDocsTest extends TestCase
     public function testEachGuideCoversTheSpecificsItsInterfaceNames(): void
     {
         $want = [
-            'planner' => ['in-app', 'The ORK never posts for you', 'Post now', 'Mark posted', 'Calendar feed', 'Private'],
+            'planner' => ['in-app', 'The ORK never posts for you', 'Post now', 'Mark posted', 'calendar link', 'Private'],
             'print'   => ['At home or the office', 'At a print shop', 'Test this code', 'Ready to print?', 'Photos may never show anyone under 18.'],
-            'press'   => ['Public', 'Players', 'Marketing team', 'Download with credit on it', 'Withdraw press use'],
+            'press'   => ['Public', 'Players', 'Marketing team', 'Download with credit on it', 'Stop news media using it'],
             'brand'   => ['your own value wins; nothing is ever forced on you', 'Public brand page', 'This is not a photograph of people.'],
         ];
         foreach ($want as $k => $strings) {
@@ -61,7 +61,7 @@ final class ImpSuiteModuleDocsTest extends TestCase
             $md = self::md($k);
             $this->assertMatchesRegularExpression('/^# /m', $md, $k . ': a top heading');
             $this->assertMatchesRegularExpression('/^## What officers can do/m', $md, $k . ': officers section');
-            $this->assertMatchesRegularExpression('/^## Photos, credit and takedowns/m', $md, $k . ': photos section');
+            $this->assertMatchesRegularExpression('/^## Photos, credit and removed photos/m', $md, $k . ': photos section');
         }
     }
 
@@ -69,7 +69,7 @@ final class ImpSuiteModuleDocsTest extends TestCase
     {
         foreach (self::KEYS as $k) {
             $lines = preg_split('/\R/', rtrim(self::md($k)));
-            $this->assertStringContainsString('How Marketing works: roles, scopes, turning it on', (string) end($lines), $k);
+            $this->assertStringContainsString('who can do what and how to turn Marketing on', (string) end($lines), $k);
         }
     }
 }

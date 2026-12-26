@@ -5,8 +5,7 @@ the library, or at a print shop. It uses photos from the Photo Library, your gro
 your Brand colors and fonts, and it can add a QR code that takes people to your ORK page, an
 event or a web address.
 
-You end up with a print-ready PDF the exact size of the paper, a 300 dpi PNG, or a JPEG for
-screens. It all works on a phone.
+You end up with a PDF the exact size of the paper, or a picture to print or to post. It all works on a phone.
 
 ---
 
@@ -17,7 +16,7 @@ screens. It all works on a phone.
    - **Event poster**: your event's name, date and place, filled from the ORK.
    - **Event handbill**: small flyers to hand out, four to a sheet.
    - **Demo table sign**: a sign for your demo table, with a big QR code.
-   - **Site sign**: Registration, Troll, Parking or Feast, with an arrow.
+   - **Site sign**: Registration, Troll (check-in), Parking or Feast, with an arrow.
    - **Flyer or poster**: anything else.
 
    An event job asks **Which event is it for?** when you have more than one coming up. A
@@ -26,13 +25,13 @@ screens. It all works on a phone.
    Or **Start from a template** your group (or a group above you) shared, or
    **Open a saved design**.
 2. **Size.** Choose the paper. **US sizes** (Letter, Tabloid, Half Letter, Quarter Letter) and
-   **A sizes** (A4, A3, A5, A6) are both there.
+   **A4 and metric** (A4, A3, A5, A6) are both there.
 3. **Photo.** A flyer looks finished without one. To add one, pick a library photo (see *Photos and sharpness* below). Drag or pinch it to frame
    it. Signs don't print photos.
 4. **Details.** Tap any words on the preview to change them. Event and recruiting flyers fill in
    the date, time and place from the ORK; the weekday is worked out for you, so it can't be
    wrong. If you type a date yourself, check the weekday once more.
-5. **Layout and Style.** Style holds the color, fonts, shield, photo look and border. Your Brand
+5. **Layout and Style.** Style holds the color, fonts, logo, photo look and border. Your Brand
    colors and fonts come first. **See it photocopied** shows how a black-and-white copier prints it.
 6. **QR code.** Choose where the code goes (see *QR codes* below).
 7. **Ready to print?** Read the check list, fix anything it blocks, then download.
@@ -47,7 +46,7 @@ and the code.
 Each photo in the picker has a badge for the size you chose: **Sharp**, **Fine**, **Soft** or
 **Too small**. Under the preview a live line says how sharp the photo will print, from **Sharp**
 through **Fine from a step back** and **Soft up close** to **Too small**. Tick
-**Print-ready for this size** to hide photos that would print blurry.
+**Only photos sharp enough for this size** to hide photos that would print blurry.
 
 A small heraldry image gets a note saying how large it prints sharp.
 
@@ -89,16 +88,16 @@ The check list sorts problems into two kinds:
 **Where will you print it?**
 
 - **At home or the office**: a PDF the size of the paper. Most home printers can't print to the
-  very edge, so **Border**, under **Style**, offers **Mat (a white edge for home printers)**. Handbills and small cards come **Several to a sheet, with cut lines**: cut along the
+  very edge, so **Border**, under **Style**, offers **White edge (best for home printers)**. Handbills and small cards come **Several to a sheet, with cut lines**: cut along the
   gray lines.
-- **At a print shop**: full bleed, with the trim size set for the shop. Tell the shop the trim
-  size the sheet shows. **Crop marks** adds thin lines past the corners showing where to cut;
+- **At a print shop**: the color runs a little past the edge so the shop can cut it clean. The
+  sheet shows the words to tell the shop. **Add cutting marks** adds thin lines past the corners showing where to cut;
   ask first, because some shops add their own.
 
 **Print at Actual size (100%), not Fit to page.** Fit to page shrinks the flyer and can make the
 QR code too small to scan.
 
-**Download PNG (300 dpi)** gives an image for a printer that wants one.
+**Download as a picture (PNG)** gives an image for a printer that wants one.
 **Download for screens (JPEG)** makes a version sized for a feed or an email, with the credit
 large enough to read. On a phone, **Share** then **Share now** sends the file to another app.
 
@@ -106,7 +105,7 @@ After the download the sheet shows **How to print it**, the photo credit to copy
 email, and, where they are turned on:
 
 - **Attach to plan**: puts the PDF on a Planner item.
-- **Publish to Downloads**: saves the PDF in your Press Kit for the team, players or the press.
+- **Share on our Downloads page**: saves the PDF in your Press Kit for the team, players or the press.
 - **Make the matching post**: starts a social post with the same photo and words.
 
 ## Saving and reusing
@@ -126,13 +125,13 @@ to update the flyer.
 Every member of the team can make, save and download designs, and save changes to the group's
 designs. Officers (and ORK admins) also can:
 
-- **Publish as a template**: groups below yours can start from a copy. Only officers here can
+- **Share as a template**: groups below yours can start from a copy. Only officers here can
   change the original. **Stop sharing as a template** takes it back; copies already made stay
   with the groups that made them.
 - **Rename** or **Delete** anyone's design (members rename and delete their own).
 - Fill a flyer from a draft event that isn't published yet.
 
-## Photos, credit and takedowns
+## Photos, credit and removed photos
 
 **Photos may never show anyone under 18.** Only photos from the Photo Library, your group's
 heraldry and your Brand logos can go on a flyer; there is no other image upload.
@@ -143,10 +142,10 @@ can't turn it off, and if the paper is too small to carry it, the check list blo
 until you pick a larger size or another photo. When credit isn't required it is a switch. The
 credit also goes into the PDF's file details.
 
-**Takedowns.** If a photo in a saved design is taken down, it drops out when the design is
+**Removed photos.** If a photo in a saved design is taken down, it drops out when the design is
 opened ("1 photo was taken down and removed from this design.") and the design can't be
 downloaded with it until you choose another photo. A PDF already published to the Press Kit
 from that design is deleted and the item asks for a new one from Flyers; a PDF on a plan
 item stops being offered.
 
-How Marketing works: roles, scopes, turning it on — tap the link at the bottom of this sheet.
+For who can do what and how to turn Marketing on, tap the link at the bottom of this sheet.

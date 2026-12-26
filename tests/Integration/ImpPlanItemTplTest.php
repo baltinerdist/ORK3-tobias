@@ -277,7 +277,7 @@ final class ImpPlanItemTplTest extends TestCase
         $this->assertStringNotContainsString('Make the image', $social);
         $socialWith = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $this->item()));
         $this->assertStringContainsString('Make the image', $socialWith);
-        $this->assertStringContainsString('Image ready elsewhere', $socialWith);
+        $this->assertStringContainsString('Our image is somewhere else', $socialWith);
     }
 
     public function testImagesShowBySizeWithDownloadReplaceAndRemove(): void
@@ -333,10 +333,10 @@ final class ImpPlanItemTplTest extends TestCase
     public function testThePressLetterLinkNeedsAPressUrl(): void
     {
         $with = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $this->pressItem([])));
-        $this->assertStringContainsString('Add the press letter', $with);
+        $this->assertStringContainsString('Write a press letter', $with);
         $this->assertStringContainsString('ImpPress/edit/p12&amp;new=release&amp;date=2026-12-12&amp;plan=503', $with);
         $without = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $this->pressItem([]), ['PressUrl' => '']));
-        $this->assertStringNotContainsString('Add the press letter', $without);
+        $this->assertStringNotContainsString('Write a press letter', $without);
     }
 
     // -----------------------------------------------------------------------
@@ -419,7 +419,7 @@ final class ImpPlanItemTplTest extends TestCase
     public function testAttachElsewhereShowsBothTicksAndTheRule(): void
     {
         $html = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $this->item()));
-        $this->assertStringContainsString('Attach an image made elsewhere', $html);
+        $this->assertStringContainsString('Upload an image we already have', $html);
         $form = $this->inside($html, 'imp-plan-elsewhere');
         $this->assertStringContainsString(' hidden', $this->openTag($html, 'imp-plan-elsewhere'));
         foreach (['No one in this image is under 18', 'Everyone recognizable agreed to be shown', 'Photos may never show anyone under 18.'] as $s) {
@@ -469,8 +469,7 @@ final class ImpPlanItemTplTest extends TestCase
             $this->itemChannel(7, 'Park Instagram', 'instagram', 'pending', ['CaptionOverride' => 'Link in bio!']),
         ]]);
         $html = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $item));
-        $this->assertStringContainsString('Customize for Park Instagram', $html);
-        $this->assertStringContainsString('Customize for Park Discord', $html);
+        $this->assertStringContainsString('Use a different caption in one place', $html);
         $this->assertMatchesRegularExpression('#<textarea[^>]*data-override="7"[^>]*>Link in bio!</textarea>#', $html);
         $this->assertStringContainsString('data-override-counter="7"', $html);
         $this->assertStringContainsString('data-override-counter="8"', $html);
@@ -479,14 +478,14 @@ final class ImpPlanItemTplTest extends TestCase
         $this->assertStringNotContainsString(' hidden', $this->openTag($html, 'impl-ov-body-7'));
         $this->assertStringContainsString(' hidden', $this->openTag($html, 'impl-ov-8'));
         $this->assertStringContainsString(' hidden', $this->openTag($html, 'impl-ov-body-8'));
-        $this->assertStringContainsString('Use the shared caption', $html);
+        $this->assertStringContainsString('Use the main caption', $html);
     }
 
     public function testBrandWordsHaveTheirHostsAndTheConfigStillCarriesNoBrand(): void
     {
         $html = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $this->item()));
         $this->assertStringContainsString(' hidden', $this->openTag($html, 'imp-plan-voice'));
-        $this->assertStringContainsString('How we sound', $this->inside($html, 'imp-plan-voice'));
+        $this->assertStringContainsString('Writing tips from our brand', $this->inside($html, 'imp-plan-voice'));
         $this->assertStringContainsString(' hidden', $this->openTag($html, 'imp-plan-tagoffer'));
         $this->assertArrayNotHasKey('brand', $this->config($html)['planner']);
         $this->assertLessThan(strpos($html, 'imp-plan-item.js'), strpos($html, 'imp-plan-core.js'));
@@ -496,7 +495,7 @@ final class ImpPlanItemTplTest extends TestCase
     {
         $html = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $this->item()));
         $box = $this->inside($html, 'imp-plan-repeat');
-        $this->assertStringContainsString('Repeat…', $box);
+        $this->assertStringContainsString('Repeat this item…', $box);
         $this->assertStringContainsString(' hidden', $this->openTag($html, 'imp-plan-repeat-form'));
         // 2026-12-12 is the 2nd Saturday of its month.
         $this->assertMatchesRegularExpression('#<select[^>]*id="imp-plan-repeat-weekday".*?<option value="6" selected>Saturday</option>#s', $box);
@@ -599,7 +598,7 @@ final class ImpPlanItemTplTest extends TestCase
     {
         $html = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $this->item()));
         $this->assertStringContainsString('<strong>Private</strong>: only this group\'s team can see it', $html);
-        $this->assertMatchesRegularExpression('#<p class="imp-hint[^"]*" id="imp-plan-private-hint">[^<]*creator[^<]*</p>#', $html);
+        $this->assertMatchesRegularExpression('#<p class="imp-hint[^"]*" id="imp-plan-private-hint">[^<]*person who made it[^<]*</p>#', $html);
         $this->assertStringContainsString('aria-describedby="imp-plan-private-hint"', $html);
     }
 

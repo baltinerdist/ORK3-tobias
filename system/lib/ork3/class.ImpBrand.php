@@ -94,9 +94,9 @@ class ImpBrand
     private const MARK_VERSIONS = ['full', 'dark', 'mono'];
     private const VERSION_WORDS = ['full' => 'full-color', 'dark' => 'for-dark-grounds', 'mono' => 'one-color'];
     private const AMTGARD_MARK_NAME = 'Amtgard phoenix';
-    private const E_NO_MARK = 'That mark could not be found.';
+    private const E_NO_MARK = 'That logo could not be found.';
     private const E_ORK_FULL = "The ORK heraldry's full-color image comes from the ORK profile.";
-    private const E_MARK_SAVE = "The mark couldn't be saved. Please try again.";
+    private const E_MARK_SAVE = "The logo couldn't be saved. Please try again.";
 
     private const UNAVAILABLE = "This brand page isn't available.";
 
@@ -372,9 +372,9 @@ class ImpBrand
     /** Plain words for each element in log summaries. */
     private const ELEMENT_WORDS = [
         'short_name' => 'the short name', 'palette' => 'the colors', 'fill' => 'the fill', 'font_title' => 'the title font',
-        'font_body' => 'the body font', 'font_note' => 'the font note', 'primary_mark' => 'the primary mark',
+        'font_body' => 'the body font', 'font_note' => 'the font note', 'primary_mark' => 'the main logo',
         'taglines' => 'the taglines', 'hashtags' => 'the hashtags', 'handles' => 'the accounts', 'website' => 'the website',
-        'about' => 'the About text', 'required_lines' => 'the required lines', 'voice' => 'the voice',
+        'about' => 'the About text', 'required_lines' => 'the words every post must carry', 'voice' => 'how you write',
         'rules' => "the do and don't rules",
     ];
 
@@ -453,15 +453,15 @@ class ImpBrand
         $mark = null;
         if ($markId === 0) {
             if ($version !== 'full') {
-                return $this->fail('A new mark starts with its full-color version.');
+                return $this->fail('A new logo starts with its full-color version.');
             }
             $name = self::line($in['Name'] ?? '');
             if ($name === null || $name === '' || mb_strlen($name) > 40) {
-                return $this->fail('Give the mark a name (40 characters or fewer).');
+                return $this->fail('Give the logo a name (40 characters or fewer).');
             }
             $kind = $in['Kind'] ?? 'logo';
             if (!is_string($kind) || !in_array($kind, self::MARK_KINDS, true)) {
-                return $this->fail('Choose a kind of mark: logo, wordmark, icon or heraldry.');
+                return $this->fail('Choose a kind: logo, name only, icon or heraldry.');
             }
             $count = $this->row(
                 "SELECT COUNT(*) AS n, COALESCE(MAX(sort_order), 0) AS top FROM {$px}imp_brand_mark
@@ -469,7 +469,7 @@ class ImpBrand
                 ['k' => $k, 'p' => $p]
             );
             if ((int) ($count['n'] ?? 0) >= self::MAX_MARKS) {
-                return $this->fail('A group can have up to ' . self::MAX_MARKS . ' marks.');
+                return $this->fail('A group can have up to ' . self::MAX_MARKS . ' logos.');
             }
             $new = [
                 'name' => $name,
@@ -542,7 +542,7 @@ class ImpBrand
             }
             if ($new !== null) {
                 $element = 'mark';
-                $summary = 'Added the mark "' . $markName . '"';
+                $summary = 'Added the logo "' . $markName . '"';
                 $before = null;
                 $after = ['id' => $id, 'name' => $new['name'], 'kind' => $new['kind'], 'internal' => $new['internal'],
                     'attested' => true, 'attestation' => self::MARK_ATTEST, 'file' => $fileFacts + ['fileId' => $fileId]];
@@ -607,13 +607,13 @@ class ImpBrand
         if (array_key_exists('Name', $in)) {
             $name = self::line($in['Name']);
             if ($name === null || $name === '' || mb_strlen($name) > 40) {
-                return $this->fail('Give the mark a name (40 characters or fewer).');
+                return $this->fail('Give the logo a name (40 characters or fewer).');
             }
             $next['name'] = $name;
         }
         if (array_key_exists('Kind', $in)) {
             if (!is_string($in['Kind']) || !in_array($in['Kind'], self::MARK_KINDS, true)) {
-                return $this->fail('Choose a kind of mark: logo, wordmark, icon or heraldry.');
+                return $this->fail('Choose a kind: logo, name only, icon or heraldry.');
             }
             if ($isOrk && $in['Kind'] !== 'heraldry') {
                 return $this->fail('The ORK heraldry is always heraldry.');
@@ -670,7 +670,7 @@ class ImpBrand
             $next['blazon'] = '';
         }
         if ($next['internal'] && !$cur['internal'] && $mark !== null && $this->isDesignatedPrimary($k, $p, (int) $mark['imp_brand_mark_id'])) {
-            return $this->fail("The primary mark can't be internal. Make another mark primary first.");
+            return $this->fail("The main logo can't be internal. Make another logo the main one first.");
         }
         // Nothing changed: no write, no rev bump, no log line, even when the ORK heraldry has no settings row yet.
         if ($next === $cur) {
@@ -730,7 +730,7 @@ class ImpBrand
             return $this->fail(self::E_NO_MARK);
         }
         if ($version === 'full') {
-            return $this->fail("The full-color version can't be removed on its own. Remove the whole mark instead.");
+            return $this->fail("The full-color version can't be removed on its own. Remove the whole logo instead.");
         }
         $id = (int) $mark['imp_brand_mark_id'];
         $name = (string) $mark['name'];
@@ -749,7 +749,7 @@ class ImpBrand
         } else {
             $files = $this->rows("SELECT * FROM {$px}imp_brand_mark_file WHERE imp_brand_mark_id = :id", ['id' => $id]);
             $element = 'mark';
-            $summary = 'Removed the mark "' . $name . '"';
+            $summary = 'Removed the logo "' . $name . '"';
             $before = ['id' => $id] + self::markSettings($mark) + ['files' => array_map(static fn (array $f) => (string) $f['version'], $files)];
             $after = ['id' => $id, 'status' => 'removed'];
         }
@@ -1188,7 +1188,7 @@ class ImpBrand
         return match ($element) {
             'palette' => 'Changed the colors (' . $n . ($n === 1 ? ' color)' : ' colors)'),
             'taglines', 'hashtags', 'handles', 'required_lines', 'rules' => 'Changed ' . $words . ' (' . $n . ')',
-            'primary_mark' => $after['kind'] === 'auto' ? 'Set the primary mark to automatic' : 'Changed the primary mark',
+            'primary_mark' => $after['kind'] === 'auto' ? 'Set the main logo to automatic' : 'Changed the main logo',
             default => 'Changed ' . $words,
         };
     }
@@ -1398,7 +1398,7 @@ class ImpBrand
             $entries[] = ['key' => $key, 'name' => $name, 'hex' => $hex, 'role' => $role, 'print' => $print];
         }
         if ($entries !== [] && $primaries !== 1) {
-            return ['Error' => 'Choose one Primary color.'];
+            return ['Error' => 'Choose one Primary (main) color.'];
         }
         if ($secondaries > 1) {
             return ['Error' => 'Only one color can be Secondary.'];
@@ -1478,7 +1478,7 @@ class ImpBrand
             return ['Value' => ['kind' => 'ork', 'id' => 0], 'Cols' => ['primary_kind' => 'ork', 'primary_mark_id' => 0]];
         }
         if ($kind !== 'mark') {
-            return ['Error' => 'Choose automatic, the ORK heraldry or one of your own marks.'];
+            return ['Error' => 'Choose automatic, the ORK heraldry or one of your own logos.'];
         }
         $px = DB_PREFIX;
         $m = $id > 0 ? $this->row(
@@ -1490,10 +1490,10 @@ class ImpBrand
             ['id' => $id, 'k' => $k, 'p' => $p]
         ) : null;
         if ($m === null) {
-            return ['Error' => 'Choose one of your own marks.'];
+            return ['Error' => 'Choose one of your own logos.'];
         }
         if ((int) $m['internal'] === 1) {
-            return ['Error' => "An internal mark can't be the primary mark."];
+            return ['Error' => "An internal logo can't be the main logo."];
         }
         return ['Value' => ['kind' => 'mark', 'id' => $id], 'Cols' => ['primary_kind' => 'mark', 'primary_mark_id' => $id]];
     }
@@ -1555,10 +1555,10 @@ class ImpBrand
             }
             $platform = $h['platform'] ?? '';
             if (!in_array($platform, self::PLATFORMS, true)) {
-                return ['Error' => 'Choose a platform from the list.'];
+                return ['Error' => 'Choose a site or app from the list.'];
             }
             if (isset($seen[$platform])) {
-                return ['Error' => 'One account per platform.'];
+                return ['Error' => 'One account for each site or app.'];
             }
             $seen[$platform] = true;
             $label = self::PLATFORM_LABELS[$platform];
@@ -1998,7 +1998,7 @@ class ImpBrand
                 ? ['name' => $r['names']['fullName'], 'publicOn' => $r['row']['public_on'] && $r['on']]
                 : $r['names']['fullName'];
         }
-        $sources['default'] = $mode === 'press' ? ['name' => 'ORK default', 'publicOn' => true] : 'ORK default';
+        $sources['default'] = $mode === 'press' ? ['name' => 'Standard ORK look', 'publicOn' => true] : 'Standard ORK look';
 
         $updated = '';
         foreach ($contrib as $r) {

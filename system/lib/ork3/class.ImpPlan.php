@@ -41,7 +41,7 @@ class ImpPlan
         'plan' => ['label' => 'Plan', 'icon' => 'fa-calendar-days', 'route' => 'ImpPlan/index'],
         'campaigns' => ['label' => 'Campaigns', 'icon' => 'fa-bullhorn', 'route' => 'ImpPlan/campaigns'],
         'mine' => ['label' => 'My items', 'icon' => 'fa-user-check', 'route' => 'ImpPlan/mine'],
-        'channels' => ['label' => 'Channels', 'icon' => 'fa-share-nodes', 'route' => 'ImpPlan/channels', 'manager' => true],
+        'channels' => ['label' => 'Channels & settings', 'icon' => 'fa-share-nodes', 'route' => 'ImpPlan/channels', 'manager' => true],
     ];
 
     /** The hub's sentence when one tap can't mark every place a post went. */
@@ -69,11 +69,11 @@ class ImpPlan
     /** Work-type labels (planner design §4.1): a context's ChannelLabel for work that is not a social post. */
     private const TYPE_LABELS = [
         'social' => 'Social post',
-        'print' => 'Print run',
-        'press' => 'Press outreach',
-        'listing' => 'Event listing',
+        'print' => 'Flyers or posters',
+        'press' => 'Contact the press',
+        'listing' => 'Event page or listing',
         'newsletter' => 'Newsletter / announcement',
-        'in_person' => 'In person',
+        'in_person' => 'In-person demo or visit',
         'other' => 'Other',
     ];
 

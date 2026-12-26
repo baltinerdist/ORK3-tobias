@@ -129,7 +129,7 @@ $pdConfig = [
                                 <th class="impp-col-size">Size</th>
                                 <th class="impp-col-when">Changed</th>
                                 <th class="impp-col-by">By</th>
-                                <th class="impp-col-scans">Scans</th>
+                                <th class="impp-col-scans">QR code scans</th>
                                 <th class="imp-col-actions"><span class="rp-sr-only">Actions</span></th>
                             </tr>
                         </thead>
@@ -162,16 +162,16 @@ $pdConfig = [
                                 <td class="impp-col-when" data-label="Changed" data-order="<?= $pdH($pdWhen) ?>"><?= $pdH($pdDate($pdWhen)) ?></td>
                                 <td class="impp-col-by" data-label="By"><?= $pdH($pdRow['UpdatedBy'] ?? '') ?></td>
                                 <?php $pdScans = $pdRow['Scans'] ?? null; ?>
-                                <td class="impp-col-scans" data-label="Scans" data-order="<?= $pdScans === null ? -1 : (int) $pdScans ?>"><?= $pdScans === null ? '<span class="rp-sr-only">Not counted</span>' : (int) $pdScans ?></td>
+                                <td class="impp-col-scans" data-label="QR code scans" data-order="<?= $pdScans === null ? -1 : (int) $pdScans ?>"><?= $pdScans === null ? '<span class="rp-sr-only">Not counted</span>' : (int) $pdScans ?></td>
                                 <td class="imp-col-actions">
                                     <div class="imp-row-actions impp-dactions">
                                         <a class="imp-btn imp-btn-secondary" data-act="open" href="<?= $pdH($pdMake . '&design=' . $pdId) ?>" data-imp-guard data-tip="Open it to change or download"><i class="fas fa-pen-to-square" aria-hidden="true"></i><span>Open</span></a>
                                         <button type="button" class="imp-btn imp-btn-secondary" data-act="duplicate" aria-expanded="false" data-tip="Save a copy here and open it: reuse last year’s flyer"><i class="fas fa-clone" aria-hidden="true"></i><span>Duplicate</span></button>
                                         <?php if (!empty($pdCan['Rename'])) : ?>
-                                            <button type="button" class="imp-btn imp-btn-secondary imp-btn-icon-desk" data-act="rename" aria-expanded="false" data-tip="Change the name"><i class="fas fa-i-cursor" aria-hidden="true"></i><span class="imp-btn-label">Rename</span></button>
+                                            <button type="button" class="imp-btn imp-btn-secondary imp-btn-icon-desk" data-act="rename" aria-expanded="false" data-tip="Change the name"><i class="fas fa-pen" aria-hidden="true"></i><span class="imp-btn-label">Rename</span></button>
                                         <?php endif; ?>
                                         <?php if (!empty($pdCan['Template'])) : $pdIsT = !empty($pdRow['IsTemplate']); ?>
-                                            <button type="button" class="imp-btn imp-btn-secondary" data-act="template" aria-pressed="<?= $pdIsT ? 'true' : 'false' ?>" data-tip="<?= $pdIsT ? 'Groups below this one stop seeing it. Copies they made stay theirs.' : 'Groups below this one can start from a copy. Only officers here can change it.' ?>"><i class="fas fa-layer-group" aria-hidden="true"></i><span><?= $pdIsT ? 'Stop sharing as a template' : 'Publish as a template' ?></span></button>
+                                            <button type="button" class="imp-btn imp-btn-secondary" data-act="template" aria-pressed="<?= $pdIsT ? 'true' : 'false' ?>" data-tip="<?= $pdIsT ? 'Groups below this one stop seeing it. Copies they made stay theirs.' : 'Groups below this one can start from a copy. Only officers here can change it.' ?>"><i class="fas fa-layer-group" aria-hidden="true"></i><span><?= $pdIsT ? 'Stop sharing as a template' : 'Share as a template' ?></span></button>
                                         <?php endif; ?>
                                         <?php if (!empty($pdCan['Delete'])) : ?>
                                             <button type="button" class="imp-btn imp-btn-danger-quiet imp-btn-icon-desk" data-act="delete" aria-expanded="false" data-tip="Remove it from this list"><i class="fas fa-trash-can" aria-hidden="true"></i><span class="imp-btn-label">Delete</span></button>

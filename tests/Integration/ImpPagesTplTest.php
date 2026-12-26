@@ -20,7 +20,7 @@ final class ImpPagesTplTest extends TestCase
 
     private const NOT_SHIPPED = ['planner' => null, 'print' => null, 'press' => null, 'brand' => null];
 
-    private const LEDE = 'Officers (managers) also approve, manage the team and set the official brand.';
+    private const LEDE = 'They also approve things, manage this team and set the official brand.';
 
     private const PARK_MOVE = "This park's Marketing data is still filed under its old kingdom. Reload this page to try again. If this stays, tell an ORK administrator.";
 
@@ -285,7 +285,7 @@ final class ImpPagesTplTest extends TestCase
     {
         $html = $this->impRender('Imp_access.tpl', $this->accessData());
         $this->assertSame(1, substr_count($html, self::LEDE));
-        $this->assertStringContainsString('Members can use every Marketing tool for ', $html);
+        $this->assertStringContainsString('Team members can use every Marketing tool for ', $html);
         $this->assertStringNotContainsString('IMP is', $html);
         $this->assertStringNotContainsString('Turn IMP', $html);
         $this->assertStringNotContainsString(' title=', $html);

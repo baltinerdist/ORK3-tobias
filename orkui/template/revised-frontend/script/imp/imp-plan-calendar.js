@@ -382,6 +382,23 @@
         return null;
     }
 
+    /** The key under the calendar: what each icon and color stands for. */
+    (function () {
+        var box = $('imp-plan-key-body');
+        if (!box) return;
+        var row = function (mark, words) { return '<li><span class="impl-key-mark">' + mark + '</span><span>' + words + '</span></li>'; };
+        var glyph = function (cls) { return '<i class="' + esc(cls) + '" aria-hidden="true"></i>'; };
+        box.innerHTML = '<h3 class="impl-up-h">On the calendar</h3><ul class="impl-key-list">'
+            + row(glyph('fas fa-tree'), '<strong>Park day.</strong> Tap it to write a post about it.')
+            + row(glyph('fas fa-calendar'), '<strong>Event.</strong> Tap it to see what’s planned for it, or to plan its promotion.')
+            + row('<span class="impl-band is-first is-last"></span>', '<strong>Campaign.</strong> The colored bar runs from its first day to its last.')
+            + Object.keys(Core.TYPES).map(function (k) { return row(glyph(Core.TYPES[k].icon), esc(Core.TYPES[k].label)); }).join('')
+            + '</ul><h3 class="impl-up-h">Status</h3><ul class="impl-key-list">'
+            + Object.keys(Core.STATUS).map(function (k) { return row(statusHtml(k, true), esc(Core.STATUS_HINT[k])); }).join('')
+            + row(pastDueHtml(), 'Its day or time has gone by. Mark it posted or done, change its date, or mark it Skipped.')
+            + '</ul>';
+    }());
+
     /** One chip; `full` draws it roomy (day sheet, agenda, week column). */
     function chipHtml(c, full) {
         if (isPrivateStub(c)) {
@@ -465,12 +482,13 @@
             + (showLabel ? '<i class="fas fa-calendar" aria-hidden="true"></i><span>' + esc(label) + '</span>' : '<span class="rp-sr-only">' + esc(label) + '</span>')
             + '</button>';
     }
-    function bandSegHtml(seg) {
+    function bandSegHtml(seg, label) {
         if (!seg) return '<span class="impl-band-gap" aria-hidden="true"></span>';
         var b = seg.obj || {};
         var col = safeColor(b.Color);
         return '<span class="impl-band' + (seg.first ? ' is-first' : '') + (seg.last ? ' is-last' : '') + '" role="img"'
-            + (col ? ' style="--impl-band:' + col + '"' : '') + ' aria-label="Campaign: ' + esc(b.Name) + '" data-tip="Campaign: ' + esc(b.Name) + '"></span>';
+            + (col ? ' style="--impl-band:' + col + '"' : '') + ' aria-label="Campaign: ' + esc(b.Name) + '" data-tip="Campaign: ' + esc(b.Name) + '">'
+            + (label ? '<span class="impl-band-name" aria-hidden="true">' + esc(b.Name) + '</span>' : '') + '</span>';
     }
     function rowsHtml(segs, maxRow, fn, labelAlways) {
         if (maxRow == null || maxRow < 0) return '';
@@ -581,7 +599,7 @@
                 + '<div class="impl-day-head"><span class="impl-wday-name">' + esc(DAYS[Core.weekdayOf(date)]) + ' <span class="impl-day-num">' + Core.parseDate(date).d + '</span></span>'
                 + '<button type="button" class="impl-add" data-act="quick" data-date="' + date + '" tabindex="-1" aria-label="Add an item on ' + esc(dayLabel(date)) + '" data-tip="Add an item">'
                 + '<i class="fas fa-plus" aria-hidden="true"></i></button></div>'
-                + '<div class="impl-bands">' + dayBands.map(function (b) { return bandSegHtml({ obj: b, first: b.StartDate === date, last: b.EndDate === date }); }).join('') + '</div>'
+                + '<div class="impl-bands">' + dayBands.map(function (b) { return bandSegHtml({ obj: b, first: b.StartDate === date, last: b.EndDate === date }, true); }).join('') + '</div>'
                 + '<div class="impl-anchors">' + dayEvents.map(function (e) {
                     return anchorSegHtml({ obj: e, id: e.DetailId, first: true, last: true }, true);
                 }).join('') + '</div>';
@@ -605,7 +623,7 @@
      */
     function cadenceRows(list) {
         return '<ul class="impl-cad-list">' + list.map(function (w) {
-            return '<li><span class="impl-cad-name">' + esc(w.Name) + '</span><span class="impl-cad-n">' + (+w.Planned) + ' of ' + (+w.Target) + '</span></li>';
+            return '<li><span class="impl-cad-name">' + esc(w.Name) + '</span><span class="impl-cad-n">' + (+w.Planned) + ' of ' + (+w.Target) + ' wanted</span></li>';
         }).join('') + '</ul>';
     }
     function renderCadence() {
@@ -619,7 +637,7 @@
                 var first = Core.weekDays(S.date)[0];
                 var shown = weeks.filter(function (w) { return w.WeekStart === first; });
                 if (shown.length) {
-                    h = '<h3 class="impl-up-h">Posting rhythm'
+                    h = '<h3 class="impl-up-h">Posts planned'
                         + (first === thisWeek ? ' this week' : ', week of ' + esc(Core.fmtWhen(first, '').replace(/^\w+, /, ''))) + '</h3>'
                         + cadenceRows(shown);
                 }
@@ -633,8 +651,8 @@
                 });
                 order.sort();
                 var later = order.filter(function (ws) { return ws !== thisWeek; });
-                if (byWeek[thisWeek]) h += '<h3 class="impl-up-h">Posting rhythm this week</h3>' + cadenceRows(byWeek[thisWeek]);
-                else if (later.length) h += '<h3 class="impl-up-h">Posting rhythm</h3>';
+                if (byWeek[thisWeek]) h += '<h3 class="impl-up-h">Posts planned this week</h3>' + cadenceRows(byWeek[thisWeek]);
+                else if (later.length) h += '<h3 class="impl-up-h">Posts planned</h3>';
                 if (later.length) {
                     h += '<details class="impl-cad-more"><summary>Later weeks (' + later.length + ')</summary>'
                         + later.map(function (ws) {
@@ -788,7 +806,7 @@
         Object.keys(Core.TYPES).forEach(function (k) { ty.push([k, Core.TYPES[k].label]); });
         fillSelect($('imp-plan-f-type'), ty, S.filters.type);
         fillSelect($('imp-plan-f-channel'), [['', 'Any channel']].concat(channels.map(function (c) { return [c.Name, c.Name]; })), S.filters.channel);
-        var who = [['', 'Anyone'], ['me', 'Me'], ['none', 'Nobody yet']];
+        var who = [['', 'Anyone'], ['me', 'Me'], ['none', 'No one yet']];
         people.forEach(function (p) { if (+p.MundaneId !== +P.uid) who.push([String(p.MundaneId), p.Persona]); });
         fillSelect($('imp-plan-f-assignee'), who, S.filters.assignee);
         fillSelect($('imp-plan-f-campaign'), [['', 'Any campaign']].concat(campaigns.map(function (c) { return [String(c.CampaignId), c.Name]; })), S.filters.campaign);
@@ -1261,11 +1279,11 @@
         var defTime = P.settings && P.settings.DefaultPostTime ? str(P.settings.DefaultPostTime).slice(0, 5) : '';
         f.innerHTML = '<p class="impl-quick-day">' + esc(dayLabel(date)) + '</p>'
             + '<label class="impl-field"><span>What’s going out?</span><input type="text" class="imp-input" name="title" maxlength="200" autocomplete="off" required></label>'
-            + (chHtml ? '<div class="impl-chpicks" role="group" aria-label="Where it goes">' + chHtml + '</div>' : '')
+            + (chHtml ? '<div class="impl-chpicks" role="group" aria-label="Where to post it"><span class="impl-chpicks-label">Where to post it</span>' + chHtml + '</div>' : '')
             + '<label class="impl-field impl-field-inline"><span>Time (optional)</span><input type="time" class="imp-input" name="time" value="' + esc(defTime) + '"></label>'
             + '<p class="imp-msg imp-msg-error impl-quick-err" role="alert" hidden></p>'
-            + '<div class="impl-actions"><button type="submit" class="imp-btn imp-btn-primary impl-btn">Add draft</button>'
-            + '<a class="imp-btn imp-btn-link impl-btn" href="' + esc(newHref(date)) + '">Write the post now</a>'
+            + '<div class="impl-actions"><button type="submit" class="imp-btn imp-btn-primary impl-btn">Add the idea as a draft</button>'
+            + '<a class="imp-btn imp-btn-link impl-btn" href="' + esc(newHref(date)) + '">Write it now</a>'
             + '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-quick="close">Cancel</button></div>';
         host.appendChild(f);
         quick = { form: f, date: date };
@@ -1346,13 +1364,13 @@
         var hasChannels = (c.Platforms || []).length > 0 || (c.ChannelNames || []).length > 0;
         Core.nextStatuses(c.Type, c.Status).forEach(function (s) {
             if (s.key === 'posted') return;
-            h += menuButton('status', s.icon, s.label, ' data-to="' + esc(s.key) + '"');
+            h += menuButton('status', s.icon, s.key === 'skipped' ? 'Not doing it' : 'Mark as ' + s.label, ' data-to="' + esc(s.key) + '"');
         });
         var st = own(Core.STATUS, c.Status);
         if (isPost && st && st.open) h += menuButton('posted', 'fas fa-check-double', hasChannels ? 'Mark posted…' : 'Mark posted');
-        if (!isLocked(c)) h += menuButton('move', 'fas fa-calendar-day', 'Move to…');
-        h += '<a role="menuitem" class="impl-menu-item" tabindex="-1" href="' + esc(itemHref(c.ItemId, c.Token)) + '"><i class="fas fa-up-right-from-square" aria-hidden="true"></i><span>Open</span></a>';
-        h += menuButton('dup', 'fas fa-clone', 'Duplicate to next week');
+        if (!isLocked(c)) h += menuButton('move', 'fas fa-calendar-day', 'Change the date…');
+        h += '<a role="menuitem" class="impl-menu-item" tabindex="-1" href="' + esc(itemHref(c.ItemId, c.Token)) + '"><i class="fas fa-up-right-from-square" aria-hidden="true"></i><span>Open and edit</span></a>';
+        h += menuButton('dup', 'fas fa-clone', 'Copy to next week');
         if (P.isManager) h += menuButton('delete', 'fas fa-trash', 'Delete', ' data-danger="1"');
         menuEl.innerHTML = h;
         placeMenu(from || calEl);
@@ -1558,13 +1576,13 @@
         }
         if (pn.Moved && +pn.Moved.Count > 0) {
             var m = pn.Moved;
-            h += '<div class="imp-msg imp-msg-warning impl-anchor-msg"><p>Event moved from ' + esc(dayLabel(m.Old)) + ' to ' + esc(dayLabel(m.New)) + '. Shift '
+            h += '<div class="imp-msg imp-msg-warning impl-anchor-msg"><p>Event moved from ' + esc(dayLabel(m.Old)) + ' to ' + esc(dayLabel(m.New)) + '. Move '
                 + esc(plural(+m.Count, 'item')) + ' by ' + esc(signed(+m.Days)) + ' ' + (Math.abs(+m.Days) === 1 ? 'day' : 'days') + '?</p>'
-                + '<button type="button" class="imp-btn imp-btn-primary impl-btn" data-anchor="shift">Shift ' + esc(plural(+m.Count, 'item')) + '</button></div>';
+                + '<button type="button" class="imp-btn imp-btn-primary impl-btn" data-anchor="shift">Move ' + esc(plural(+m.Count, 'item')) + '</button></div>';
         }
         if (pn.Cancelled) {
             h += '<div class="imp-msg imp-msg-warning impl-anchor-msg"><p>Event cancelled or unpublished.</p><div class="impl-actions">'
-                + (+pn.OpenCount > 0 ? '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-anchor="skip">Skip remaining items</button>' : '')
+                + (+pn.OpenCount > 0 ? '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-anchor="skip">Not doing what’s left</button>' : '')
                 + '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-anchor="notice">Add a cancellation notice</button></div></div>';
         }
         var items = pn.Items || [];
@@ -1576,7 +1594,12 @@
             h += '<p class="impl-note"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Last time (' + esc(dayLabel(dateOf(prev.Date))) + '): '
                 + esc(plural(+prev.Items || 0, 'item')) + ' planned.' + (prev.RetroNote ? ' How it went: ' + esc(prev.RetroNote) : '') + '</p>';
         }
-        if (ev && !pn.Cancelled) {
+        // Once it's over every suggestion is past its day, so offer one post about how it went.
+        var over = !!ev && dateOf(ev.End || ev.Start) < todayStr();
+        if (over && !pn.Cancelled) {
+            h += '<div class="impl-actions"><button type="button" class="imp-btn imp-btn-primary impl-btn" data-anchor="recap">'
+                + '<i class="fas fa-plus" aria-hidden="true"></i><span>Post about how it went</span></button></div>';
+        } else if (ev && !pn.Cancelled) {
             h += '<div class="impl-actions"><button type="button" class="imp-btn imp-btn-primary impl-btn" data-anchor="promote" aria-expanded="false" aria-controls="imp-plan-promo">'
                 + '<i class="fas fa-bullhorn" aria-hidden="true"></i><span>Plan promotion</span></button>'
                 // PL-S4: reuse last time's plan, re-dated to this occurrence (suggestions only).
@@ -1584,7 +1607,7 @@
                     + '<i class="fas fa-copy" aria-hidden="true"></i><span>' + esc('Copy the plan from ' + dayLabel(dateOf(prev.Date))) + '</span></button>' : '')
                 + '</div>';
         }
-        h += '<section class="impl-promo" id="imp-plan-promo" aria-label="Promotion timeline" hidden></section>';
+        h += '<section class="impl-promo" id="imp-plan-promo" aria-label="Posts to promote it" hidden></section>';
         anchorBody.innerHTML = h;
     }
     /** The promotion checklist: a timeline template, or (previous) last time's plan re-dated to this occurrence. */
@@ -1623,10 +1646,10 @@
                 + (r.retro_note ? '<p class="impl-note impl-retro"><i class="fas fa-comment" aria-hidden="true"></i> How it went last time: ' + esc(r.retro_note) + '</p>' : '');
             if (!rows.length) h += '<p class="impl-note">Nothing from last time to copy.</p>';
         } else {
-            h = '<h3 class="impl-sheet-h">Promotion timeline</h3><p class="impl-note">Suggestions only: keep the ones you want and add them as drafts. Each post starts with a caption you can edit, and they’re all assigned to you.</p>';
+            h = '<h3 class="impl-sheet-h">Posts to promote it</h3><p class="impl-note">Suggestions only: keep the ones you want and add them as drafts. Each post starts with a caption you can edit, and they’re all assigned to you.</p>';
         }
         if ((r.templates || []).length > 1) {
-            h += '<label class="impl-field"><span>Timeline</span><select class="imp-input" data-promo="template">'
+            h += '<label class="impl-field"><span>What kind of event is it?</span><select class="imp-input" data-promo="template">'
                 + r.templates.map(function (t) { return '<option value="' + esc(t.Key) + '"' + (t.Key === r.template ? ' selected' : '') + '>' + esc(t.Label) + '</option>'; }).join('')
                 + '</select></label>';
         }
@@ -1640,7 +1663,7 @@
                 + '<div class="impl-promo-meta"><span><i class="' + esc(t ? t.icon : 'fas fa-thumbtack') + '" aria-hidden="true"></i> ' + esc(t ? t.label : row.Type) + '</span></div>'
                 + '<label class="impl-field impl-field-inline"><span>Date</span><input type="text" class="imp-input impl-promo-date" value="' + esc(row.Date) + '"></label>';
             if (row.Type === 'social' && channels.length) {
-                h += '<div class="impl-chpicks" role="group" aria-label="Where it goes">' + channels.map(function (c) {
+                h += '<div class="impl-chpicks" role="group" aria-label="Where to post it"><span class="impl-chpicks-label">Where to post it</span>' + channels.map(function (c) {
                     var on = (row.ChannelIds || []).map(Number).indexOf(+c.ChannelId) >= 0;
                     return '<button type="button" class="impl-chpick" data-ch="' + (+c.ChannelId) + '" aria-pressed="' + (on ? 'true' : 'false') + '">'
                         + '<i class="' + esc(c.Icon || 'fas fa-bullhorn') + '" aria-hidden="true"></i><span>' + esc(c.Name) + '</span></button>';
@@ -1705,7 +1728,7 @@
             if (act === 'repeat') {
                 b.disabled = true;
                 Api.post(A + 'parkdayseries', { scope: TOKEN, parkday_id: anchor.parkday, channel_ids: [], tz: TZ }).then(function (r) {
-                    say('Added ' + plural(+r.created || 0, 'draft') + '. New ones appear by themselves. Stop any time on the Channels page.');
+                    say('Added ' + plural(+r.created || 0, 'draft') + '. New ones appear by themselves. Stop any time on the Channels & settings page.');
                     closeSheet(anchorEl);
                     return refresh();
                 }, function (er) { b.disabled = false; fail(er); });
@@ -1736,13 +1759,15 @@
                 });
             } else if (act === 'skip') {
                 confirmBar('Skip the ' + plural(+pn.OpenCount, 'open item') + ' for this event? They stay on the calendar, marked Skipped.',
-                    'Skip remaining items', 'Keep them').then(function (ok) {
+                    'Mark them Skipped', 'Keep them').then(function (ok) {
                     if (!ok) return;
                     Api.post(A + 'skipremaining', { scope: TOKEN, detail_id: id }).then(function (r) {
                         say('Skipped ' + plural(+r.skipped || 0, 'item') + '.');
                         return refresh().then(function () { openAnchor(id, false, null, sheetReturn); });
                     }, fail);
                 });
+            } else if (act === 'recap') {
+                root.location.href = newHref(todayStr()) + '&detail=' + id;
             } else if (act === 'notice') {
                 b.disabled = true;
                 Api.post(A + 'cancelnotice', { scope: TOKEN, detail_id: id, tz: TZ }).then(function (r) {
@@ -1774,8 +1799,8 @@
             h += '<div class="impl-actions impl-up-actions">'
                 + (isPost ? '<a class="imp-btn imp-btn-secondary impl-btn" href="' + esc(itemHref(c.ItemId, c.Token) + '&kit=1') + '">Mark posted</a>'
                     : '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-up="done">Mark done</button>')
-                + '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-up="move" aria-haspopup="menu">Move</button>'
-                + '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-up="skip">Skip</button></div>';
+                + '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-up="move" aria-haspopup="menu">Change date</button>'
+                + '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-up="skip">Not doing it</button></div>';
         }
         return h + '</li>';
     }
@@ -1783,11 +1808,11 @@
         if (!upEl) return;
         var u = S.upNext || {};
         var yours = u.Yours || [], nobody = u.Nobody || [], waiting = u.AwaitingOk || [];
-        var h = '<h3 class="impl-up-h">Yours</h3>';
+        var h = '<h3 class="impl-up-h">Assigned to you</h3>';
         h += yours.length ? '<ul class="impl-up-list">' + yours.map(function (c) { return upRow(c, true); }).join('') + '</ul>'
             : '<p class="impl-note">Nothing assigned to you this week.</p>';
         if (P.isManager && nobody.length) {
-            h += '<h3 class="impl-up-h">Nobody’s on these</h3><ul class="impl-up-list">' + nobody.map(function (c) { return upRow(c, false); }).join('') + '</ul>';
+            h += '<h3 class="impl-up-h">Not assigned to anyone</h3><ul class="impl-up-list">' + nobody.map(function (c) { return upRow(c, false); }).join('') + '</ul>';
         }
         upEl.innerHTML = h;
         renderOk(waiting);
@@ -2029,7 +2054,7 @@
             b.disabled = true;
             Api.post(A + 'onboardingdismiss', { scope: TOKEN }).then(function () {
                 onboardEl.hidden = true;
-                say('Put away. Plan promotion any time from an event on the calendar.');
+                say('Hidden. To plan an event’s promotion later, tap the event on the calendar.');
                 var add = $('imp-plan-add');
                 if (add) add.focus();
             }, function (er) {
@@ -2048,12 +2073,12 @@
     function renderFeed() {
         if (!feedBody) return;
         feedBody.innerHTML = feed.On
-            ? '<label class="impl-field"><span>Feed link</span><input type="text" class="imp-input" id="imp-plan-feed-url" readonly value="' + esc(feed.Url) + '"></label>'
+            ? '<label class="impl-field"><span>Calendar link</span><input type="text" class="imp-input" id="imp-plan-feed-url" readonly value="' + esc(feed.Url) + '"></label>'
                 + '<div class="impl-actions">'
                 + '<button type="button" class="imp-btn imp-btn-primary impl-btn" data-feed="copy"><i class="fas fa-copy" aria-hidden="true"></i><span>Copy link</span></button>'
-                + '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-feed="reset">Reset link</button>'
+                + '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-feed="reset">Make a new link</button>'
                 + '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-feed="disable">Turn off</button></div>'
-            : '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-feed="enable"><i class="fas fa-rss" aria-hidden="true"></i><span>Turn on the feed</span></button>';
+            : '<button type="button" class="imp-btn imp-btn-secondary impl-btn" data-feed="enable"><i class="fas fa-rss" aria-hidden="true"></i><span>Get the calendar link</span></button>';
     }
     function feedOp(op, done) {
         return Api.post(A + 'feed', { scope: TOKEN, op: op, kind: 'scope' }).then(function (r) {
@@ -2068,7 +2093,7 @@
     function copyFeed() {
         var input = $('imp-plan-feed-url');
         if (!input) return;
-        var ok = function () { say('Feed link copied. Paste it into your calendar app’s “add by URL”.'); };
+        var ok = function () { say('Link copied. In your calendar app, choose “add by URL” or “subscribe”, and paste it there.'); };
         if (root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) {
             root.navigator.clipboard.writeText(input.value).then(ok, function () { input.focus(); input.select(); say('Select the link and copy it.'); });
         } else {
@@ -2083,14 +2108,14 @@
             if (!b) return;
             var op = b.getAttribute('data-feed');
             if (op === 'copy') copyFeed();
-            else if (op === 'enable') feedOp('enable', 'Calendar feed on. Copy the link into your calendar app.');
+            else if (op === 'enable') feedOp('enable', 'Your link is ready. Copy it into your calendar app.');
             else if (op === 'reset') {
-                confirmBar('Reset the feed link? The old link stops working at once; calendars using it need the new one.', 'Reset link', 'Keep it', false).then(function (ok) {
-                    if (ok) feedOp('reset', 'New feed link made. The old one no longer works.');
+                confirmBar('Make a new link? The old one stops working at once; calendars using it need the new one.', 'Make a new link', 'Keep it', false).then(function (ok) {
+                    if (ok) feedOp('reset', 'New link made. The old one no longer works.');
                 });
             } else if (op === 'disable') {
-                confirmBar('Turn off the calendar feed? The link stops working and calendars using it stop updating.', 'Turn off', 'Keep it', false).then(function (ok) {
-                    if (ok) feedOp('disable', 'Calendar feed turned off.');
+                confirmBar('Turn off the calendar link? It stops working, and calendars using it stop updating.', 'Turn off', 'Keep it', false).then(function (ok) {
+                    if (ok) feedOp('disable', 'Calendar link turned off.');
                 });
             }
         });

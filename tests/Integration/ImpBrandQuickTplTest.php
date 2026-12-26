@@ -95,7 +95,7 @@ final class ImpBrandQuickTplTest extends TestCase
             '<button type="button" class="imp-btn imp-btn-secondary" id="imp-brand-btn" aria-expanded="false" aria-controls="imp-brand-panel">',
             $html
         );
-        $this->assertMatchesRegularExpression('/<button[^>]*id="imp-brand-btn"[^>]*>.*Brand.*<\/button>/s', $html);
+        $this->assertMatchesRegularExpression('/<button[^>]*id="imp-brand-btn"[^>]*>.*Logo &amp; colors.*<\/button>/s', $html);
         $this->assertMatchesRegularExpression('/<div[^>]*id="imp-brand-panel"[^>]*hidden[^>]*><\/div>/', $html);
         // The primary swatch is the button's icon, in its true color.
         $this->assertStringContainsString('background-color:#14285a', $html);

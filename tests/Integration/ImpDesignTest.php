@@ -899,7 +899,7 @@ final class ImpDesignTest extends TestCase
         $this->assertStringContainsString('From ' . htmlspecialchars($kName, ENT_QUOTES), $html);
         $this->assertStringContainsString('ImpPrint/index/p' . $this->Y . '&amp;template=' . $this->kDesign, $html);
         $this->assertStringNotContainsString('template=' . $this->kPlainDesign, $html);
-        foreach (['impp-matching', 'Make the matching post', 'impp-gray', 'impp-copy-notes', 'impp-dl-crop', 'Crop marks', 'impp-dl-screens', 'Download for screens'] as $needle) {
+        foreach (['impp-matching', 'Make the matching post', 'impp-gray', 'impp-copy-notes', 'impp-dl-crop', 'Add cutting marks', 'impp-dl-screens', 'Download to post online'] as $needle) {
             $this->assertStringContainsString($needle, $html, $needle);
         }
         $this->assertStringNotContainsString(' title="', $html, 'tooltips use data-tip');
@@ -914,7 +914,7 @@ final class ImpDesignTest extends TestCase
         ]);
         $this->assertSame(2, substr_count($html, 'data-act="template"'));
         $this->assertStringContainsString('Stop sharing as a template', $html);
-        $this->assertStringContainsString('Publish as a template', $html);
+        $this->assertStringContainsString('Share as a template', $html);
         $this->assertStringNotContainsString('Templates from', $html, "a scope's own templates are in its table");
 
         // Designs at Y for a member: no toggle, and the kingdom's template under "Templates from".

@@ -135,15 +135,19 @@ final class ImpStudioPlanTest extends TestCase
         $this->assertSame(0, $x->query('//*[@id="imp-exports-more-list"]//*[@id="imp-plan-attach"]')->length);
     }
 
-    public function testWithoutAPlanNothingOfThePlannerIsLoaded(): void
+    public function testWithoutAPlanThePostCanStillBeAddedToOne(): void
     {
         $c = $this->controllerAs($this->memberY, []);
         $c->studio('p' . $this->Y);
         $this->assertNull($c->data['PlanHandoff']);
         $html = $this->impRender('Imp_studio.tpl', $c->data);
         $this->assertStringContainsString('"plan":null', $html);
-        $this->assertStringNotContainsString('imp-plan-link.js', $html);
         $this->assertStringNotContainsString('imp-plan-attach', $html);
+        // "Add to the plan" makes the item first, with the new item's own defaults.
+        $this->assertSame((int) $this->memberY, $c->data['PlanNew']['AssigneeId']);
+        $this->assertStringContainsString('"planNew":{"ChannelIds":[', $html);
+        $this->assertStringContainsString('imp-plan-link.js', $html);
+        $this->assertStringContainsString('id="imp-plan-add"', $html);
 
         $x = $this->xpath($html);
         $prim = $x->query('//*[' . self::cls('imp-exports') . ']//*[' . self::cls('imp-btn-primary') . ']');
@@ -169,6 +173,8 @@ final class ImpStudioPlanTest extends TestCase
         $this->assertSame([], $c->data['PlannedCounts']);
         $html = $this->impRender('Imp_studio.tpl', $c->data);
         $this->assertStringContainsString('"planned":{}', $html);
+        $this->assertNull($c->data['PlanNew']);
+        $this->assertStringNotContainsString('id="imp-plan-add"', $html);
         $this->assertStringNotContainsString('imp-plan-link.js', $html);
     }
 

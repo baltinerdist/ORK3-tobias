@@ -56,7 +56,7 @@ class ImpSuite
             'pages' => [
                 'browse'  => ['label' => 'Browse', 'icon' => 'fa-images', 'route' => 'Imp/index'],
                 'upload'  => ['label' => 'Upload', 'icon' => 'fa-upload', 'route' => 'Imp/upload'],
-                'reports' => ['label' => 'My reports', 'icon' => 'fa-flag', 'route' => 'Imp/index', 'query' => ['reports' => 1], 'nav' => false],
+                'reports' => ['label' => 'Photos I reported', 'icon' => 'fa-flag', 'route' => 'Imp/index', 'query' => ['reports' => 1], 'nav' => false],
             ]],
         'image'   => ['label' => 'Posts', 'title' => 'Posts', 'icon' => 'fa-wand-magic-sparkles',
             'provider' => '', 'help' => 'image', 'photos' => true, 'manager' => false,
@@ -553,12 +553,12 @@ class ImpSuite
             $items[] = [
                 'Kind' => 'takedown',
                 'Id' => (int) $t['TakedownId'],
-                'What' => 'Takedown report: “' . $t['Title'] . '”',
+                'What' => 'Reported photo: “' . $t['Title'] . '”',
                 'Why' => self::REASON_LABELS[(string) $t['Reason']] ?? '',
                 'Who' => !empty($t['FiledByHidden']) ? '' : (string) $t['FiledBy'],
                 'Since' => (string) $t['FiledAt'],
                 'Urgent' => $urgent,
-                'UrgentLabel' => $urgent ? 'Hiding this photo everywhere' : '',
+                'UrgentLabel' => $urgent ? 'Hidden from everyone until you decide' : '',
                 'Route' => self::route('team', $token, ['report' => (int) $t['TakedownId']], 'approvals'),
             ];
         }

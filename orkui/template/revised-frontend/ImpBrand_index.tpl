@@ -106,7 +106,7 @@ $bpSections = [
     ['marks', 'Logos and heraldry', 'fa-shield-halved', ''],
     ['fonts', 'Fonts', 'fa-font', ''],
     ['words', 'Words', 'fa-quote-left', 'Names, website, taglines, hashtags, accounts and the About text to reuse.'],
-    ['voice', 'Voice', 'fa-comment-dots', 'How we sound, and what to do and avoid.'],
+    ['voice', 'How we write', 'fa-comment-dots', 'The tone your posts should have, and what to do and avoid.'],
 ];
 
 // Managers: the saved public-page state for the two Share switches (own values first).
@@ -149,7 +149,7 @@ $bpLevelWord = $bpP > 0 ? 'park' : ($bpK > 0 ? 'kingdom' : 'group');
 
         <template id="imp-brand-markup-tpl">
             <div class="imp-brand-markup" data-markup="root">
-                <p class="imp-brand-markup-note"><i class="fas fa-circle-info" aria-hidden="true"></i><span>Logos and heraldry only. Photos go on the Photos page. Only upload marks your group has the right to use.</span></p>
+                <p class="imp-brand-markup-note"><i class="fas fa-circle-info" aria-hidden="true"></i><span>Logos and heraldry only. Photos go on the Photos page. Only upload logos your group has the right to use.</span></p>
                 <label class="imp-check imp-brand-attest">
                     <input type="checkbox" data-markup="attest" required>
                     <span>This is not a photograph of people.</span>
@@ -174,7 +174,7 @@ $bpLevelWord = $bpP > 0 ? 'park' : ($bpK > 0 ? 'kingdom' : 'group');
                         <label class="imp-label" for="imp-brand-mark-kind">Kind</label>
                         <select class="imp-input" id="imp-brand-mark-kind" data-markup="kind">
                             <option value="logo">Logo</option>
-                            <option value="wordmark">Wordmark</option>
+                            <option value="wordmark">Name only (no picture)</option>
                             <option value="icon">Icon</option>
                             <option value="heraldry">Heraldry</option>
                         </select>
@@ -246,7 +246,7 @@ $bpLevelWord = $bpP > 0 ? 'park' : ($bpK > 0 ? 'kingdom' : 'group');
                             <input type="checkbox" id="imp-brand-public-on" role="switch"<?= $bpPublic['on'] ? ' checked' : '' ?>>
                             <span class="imp-brand-switch-track" aria-hidden="true"></span>
                             <span class="imp-brand-switch-text">Share our brand page
-                                <span class="imp-brand-switch-hint">Anyone with the link can see this guide and download the sheet and logos. Internal notes and internal marks stay private.</span>
+                                <span class="imp-brand-switch-hint">Anyone with the link can see this guide and download the sheet and logos. Anything marked internal stays private.</span>
                             </span>
                         </label>
                         <label class="imp-brand-switch" for="imp-brand-public-listed">
@@ -266,7 +266,7 @@ $bpLevelWord = $bpP > 0 ? 'park' : ($bpK > 0 ? 'kingdom' : 'group');
             <section class="imp-brand-sec imp-brand-changes" id="imp-brand-changes" data-brand-sec="changes" aria-labelledby="imp-brand-h-changes">
                 <div class="imp-brand-sec-head">
                     <h2 id="imp-brand-h-changes"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i>Changes</h2>
-                    <p>The last 50 changes to this brand: who made them, and what it was before and after. Managers only.</p>
+                    <p>The last 50 changes to this brand: who made them, and what it was before and after. Only officers see this.</p>
                 </div>
                 <button type="button" class="imp-btn imp-btn-secondary imp-brand-changes-btn" id="imp-brand-changes-btn" aria-expanded="false" aria-controls="imp-brand-changes-panel"><i class="fas fa-chevron-down" aria-hidden="true"></i><span>Show changes</span></button>
                 <div class="imp-brand-changes-panel" id="imp-brand-changes-panel" hidden>

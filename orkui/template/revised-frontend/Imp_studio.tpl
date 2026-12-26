@@ -85,6 +85,8 @@ if ($impPhoto === null && is_array($impSavedPhoto) && !empty($impSavedPhoto['Can
 }
 // The Planner seam (Task 68): the plan item's handoff, or null; the planned-item count per event.
 $impPlan = is_array($PlanHandoff ?? null) ? $PlanHandoff : null;
+// No plan item yet, but one can be made from here: the new item's defaults.
+$impPlanNew = $impPlan === null && is_array($PlanNew ?? null) ? $PlanNew : null;
 $impPlanned = [];
 foreach ((is_array($PlannedCounts ?? null) ? $PlannedCounts : []) as $impEv => $impN) {
     if ((int) $impEv > 0 && (int) $impN > 0) {
@@ -138,6 +140,7 @@ $impConfig = [
     'context'    => $impCtx,
     'sizeKey'    => (string) ($SizeKey ?? ''),
     'plan'       => $impPlan,
+    'planNew'    => $impPlanNew,
     'planned'    => (object) $impPlanned,
 ];
 ?>
@@ -163,7 +166,7 @@ $impConfig = [
                 <div class="imp-stage-hist" role="group" aria-label="Edit history">
                     <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm imp-btn-icon" id="imp-undo" aria-keyshortcuts="Control+Z Meta+Z" data-tip="Undo (Ctrl or Cmd + Z)" disabled><i class="fas fa-rotate-left" aria-hidden="true"></i><span class="imp-btn-label">Undo</span></button>
                     <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm imp-btn-icon" id="imp-redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" data-tip="Redo (Shift + Ctrl or Cmd + Z)" disabled><i class="fas fa-rotate-right" aria-hidden="true"></i><span class="imp-btn-label">Redo</span></button>
-                    <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm imp-btn-icon" id="imp-reset-all" aria-label="Reset all" data-tip="Every size back to the default look. Your words stay, and Undo brings it back."><i class="fas fa-arrows-rotate" aria-hidden="true"></i><span class="imp-btn-label">Reset all</span></button>
+                    <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm imp-btn-icon" id="imp-reset-all" aria-label="Reset all" data-tip="Every size back to the default look. Your words stay, and Undo brings it back."><i class="fas fa-eraser" aria-hidden="true"></i><span class="imp-btn-label">Reset all</span></button>
                     <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" id="imp-new-post"><i class="fas fa-file-circle-plus" aria-hidden="true"></i><span>New</span></button>
                     <span class="imp-save-state" id="imp-save-state"></span>
                     <button type="button" class="imp-btn imp-btn-save imp-btn-sm" id="imp-save-post"><i class="fas fa-floppy-disk" aria-hidden="true"></i><span>Save</span></button>
@@ -223,8 +226,8 @@ $impConfig = [
                     <button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" id="imp-caption-auto" hidden><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Write it again</span></button>
                 </div>
                 <div class="imp-caption-alt">
-                    <h2 id="imp-caption-alt-h" class="imp-caption-h">Alt text</h2>
-                    <p class="imp-hint">Paste it in the platform's alt text (image description) field. Edit it first if you like.</p>
+                    <h2 id="imp-caption-alt-h" class="imp-caption-h">Picture description (alt text)</h2>
+                    <p class="imp-hint">For people who can't see the picture. Copy it and paste it where Facebook, Instagram or another site asks for alt text.</p>
                     <div class="imp-caption-row imp-caption-row-top">
                         <textarea class="imp-input imp-alt-text" id="imp-caption-alt" rows="3" maxlength="1000" aria-labelledby="imp-caption-alt-h"></textarea>
                         <button type="button" class="imp-btn imp-btn-secondary" id="imp-caption-alt-copy"><i class="fas fa-copy" aria-hidden="true"></i><span>Copy</span></button>
@@ -244,15 +247,15 @@ $impConfig = [
                         <p class="imp-pop-title">Words</p>
                         <div class="imp-fields" id="imp-fields">
                             <div class="imp-field" id="imp-fill-row" hidden>
-                                <label for="imp-fill-from">Fill in from</label>
+                                <label for="imp-fill-from">Fill in from an event or park day</label>
                                 <select class="imp-input" id="imp-fill-from"></select>
                             </div>
                             <div class="imp-field" data-field="eyebrow">
-                                <label for="imp-f-eyebrow">Top line</label>
+                                <label for="imp-f-eyebrow">Small line above the headline</label>
                                 <input type="text" class="imp-input" id="imp-f-eyebrow" maxlength="40" autocomplete="off">
                             </div>
                             <div class="imp-field" data-field="rank">
-                                <label for="imp-f-rank">Rank or title line</label>
+                                <label for="imp-f-rank">Their rank or title</label>
                                 <input type="text" class="imp-input" id="imp-f-rank" maxlength="60" placeholder="Sir, Dame, Squire&hellip;" autocomplete="off">
                             </div>
                             <div class="imp-field" data-field="title">
@@ -307,7 +310,7 @@ $impConfig = [
                             <div class="imp-layout-grid" id="imp-layout-grid"></div>
                         </fieldset>
                         <fieldset class="imp-fieldset" id="imp-band-row">
-                            <legend class="imp-pop-sub">Band height</legend>
+                            <legend class="imp-pop-sub">Banner height</legend>
                             <div class="imp-segment">
                                 <label class="imp-seg"><input type="radio" name="imp-band" value="S"><span>Small</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-band" value="M" checked><span>Medium</span></label>
@@ -357,14 +360,14 @@ $impConfig = [
                             <legend class="imp-pop-title">Banner color</legend>
                             <div class="imp-segment">
                                 <label class="imp-seg"><input type="radio" name="imp-fill" value="solid" checked><span>Solid</span></label>
-                                <label class="imp-seg"><input type="radio" name="imp-fill" value="tone"><span>Tone on tone</span></label>
+                                <label class="imp-seg"><input type="radio" name="imp-fill" value="tone"><span>Two shades of one color</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-fill" value="fade"><span>Fade into photo</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-fill" value="custom"><span>Two colors</span></label>
                             </div>
                         </fieldset>
                         <p class="imp-pop-sub" id="imp-brand-h" hidden>Your brand</p>
                         <div class="imp-swatches" id="imp-brand-sw" role="group" aria-labelledby="imp-brand-h" hidden></div>
-                        <p class="imp-pop-sub" id="imp-tinct-h">Tinctures</p>
+                        <p class="imp-pop-sub" id="imp-tinct-h">Heraldry colors</p>
                         <div class="imp-swatches" id="imp-tinctures" role="group" aria-labelledby="imp-tinct-h"></div>
                         <p class="imp-pop-sub" id="imp-herald-h" hidden>From your heraldry</p>
                         <div class="imp-swatches" id="imp-heraldry" role="group" aria-labelledby="imp-herald-h" hidden></div>
@@ -405,10 +408,10 @@ $impConfig = [
 
                 <div class="imp-tool">
                     <button type="button" class="imp-tool-btn" id="imp-t-shield" aria-expanded="false" aria-controls="imp-p-shield">
-                        <i class="fas fa-shield-halved" aria-hidden="true"></i><span class="imp-tool-name">Shield</span><span class="imp-tool-val" id="imp-v-shield"></span><i class="fas fa-chevron-down imp-tool-chev" aria-hidden="true"></i>
+                        <i class="fas fa-shield-halved" aria-hidden="true"></i><span class="imp-tool-name">Logo</span><span class="imp-tool-val" id="imp-v-shield"></span><i class="fas fa-chevron-down imp-tool-chev" aria-hidden="true"></i>
                     </button>
-                    <div class="imp-pop" id="imp-p-shield" role="group" aria-label="Shield" hidden>
-                        <p class="imp-pop-title">Shield</p>
+                    <div class="imp-pop" id="imp-p-shield" role="group" aria-label="Logo" hidden>
+                        <p class="imp-pop-title">Logo</p>
                         <fieldset class="imp-fieldset">
                             <legend class="imp-pop-sub">Size</legend>
                             <div class="imp-segment">
@@ -418,28 +421,28 @@ $impConfig = [
                             </div>
                         </fieldset>
                         <fieldset class="imp-fieldset" id="imp-sh-mark-row" hidden>
-                            <legend class="imp-pop-sub">Which mark</legend>
+                            <legend class="imp-pop-sub">Which logo</legend>
                             <div class="imp-pop-list" id="imp-sh-mark-list"></div>
                         </fieldset>
                         <fieldset class="imp-fieldset" id="imp-sh-place-row">
                             <legend class="imp-pop-sub">Placement</legend>
                             <div class="imp-segment">
-                                <label class="imp-seg"><input type="radio" name="imp-sh-place" value="band" checked><span>On the band</span></label>
+                                <label class="imp-seg"><input type="radio" name="imp-sh-place" value="band" checked><span>On the color banner</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-sh-place" value="break"><span>Rising above</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-sh-place" value="corner"><span>Corner</span></label>
                             </div>
                         </fieldset>
                         <fieldset class="imp-fieldset">
-                            <legend class="imp-pop-sub">Backing</legend>
+                            <legend class="imp-pop-sub">Shape behind the logo</legend>
                             <div class="imp-segment">
                                 <label class="imp-seg"><input type="radio" name="imp-sh-back" value="none" checked><span>None</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-sh-back" value="ring"><span>Ring</span></label>
-                                <label class="imp-seg"><input type="radio" name="imp-sh-back" value="disc"><span>Disc</span></label>
-                                <label class="imp-seg"><input type="radio" name="imp-sh-back" value="plate"><span>Plate</span></label>
+                                <label class="imp-seg"><input type="radio" name="imp-sh-back" value="disc"><span>Circle</span></label>
+                                <label class="imp-seg"><input type="radio" name="imp-sh-back" value="plate"><span>Box</span></label>
                             </div>
                         </fieldset>
                         <div class="imp-pop-row" id="imp-sh-color-row" hidden>
-                            <label for="imp-sh-color">Backing color</label>
+                            <label for="imp-sh-color">Color of that shape</label>
                             <input type="color" class="imp-color" id="imp-sh-color" value="#ffffff">
                         </div>
                         <fieldset class="imp-fieldset">
@@ -453,7 +456,7 @@ $impConfig = [
                         <label class="imp-check"><input type="checkbox" id="imp-show-name" checked><span>Show the group name<span class="imp-wordmark-preview" id="imp-wordmark-preview"></span></span></label>
                         <p class="imp-hint imp-hint-after">Turn it off when the heraldry already carries the name.</p>
                         <div class="imp-pop-actions">
-                            <button type="button" class="imp-btn imp-btn-secondary" id="imp-flip-badge"><i class="fas fa-right-left" aria-hidden="true"></i>Move the shield</button>
+                            <button type="button" class="imp-btn imp-btn-secondary" id="imp-flip-badge"><i class="fas fa-right-left" aria-hidden="true"></i>Move the logo</button>
                         </div>
                     </div>
                 </div>
@@ -469,8 +472,8 @@ $impConfig = [
                                 <label class="imp-seg"><input type="radio" name="imp-look" value="none" checked><span>Original</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-look" value="sepia"><span>Sepia</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-look" value="bw"><span>Black &amp; white</span></label>
-                                <label class="imp-seg"><input type="radio" name="imp-look" value="tint"><span>Tint</span></label>
-                                <label class="imp-seg"><input type="radio" name="imp-look" value="duotone"><span>Duotone</span></label>
+                                <label class="imp-seg"><input type="radio" name="imp-look" value="tint"><span>One-color wash</span></label>
+                                <label class="imp-seg"><input type="radio" name="imp-look" value="duotone"><span>Two-color photo</span></label>
                             </div>
                         </fieldset>
                         <p class="imp-hint imp-hint-note" id="imp-duo-hint" hidden>Shadows take the banner color; highlights a warm off-white.</p>
@@ -479,7 +482,7 @@ $impConfig = [
                             <div class="imp-swatches" id="imp-look-brand-sw" role="group" aria-labelledby="imp-look-brand-h"></div>
                         </div>
                         <div class="imp-pop-row" id="imp-tint-row" hidden>
-                            <label for="imp-tint">Tint color</label>
+                            <label for="imp-tint">Wash color</label>
                             <input type="color" class="imp-color" id="imp-tint" value="#3a6db5">
                         </div>
                         <div class="imp-range" id="imp-strength-row" hidden>
@@ -487,7 +490,7 @@ $impConfig = [
                             <input type="range" id="imp-strength" min="0" max="100" step="1" value="100">
                         </div>
                         <fieldset class="imp-fieldset">
-                            <legend class="imp-pop-sub">Scrim behind text on the photo</legend>
+                            <legend class="imp-pop-sub">Shade behind the words</legend>
                             <div class="imp-segment">
                                 <label class="imp-seg"><input type="radio" name="imp-scrim" value="auto" checked><span>Auto</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-scrim" value="off"><span>Off</span></label>
@@ -496,13 +499,13 @@ $impConfig = [
                                 <label class="imp-seg"><input type="radio" name="imp-scrim" value="full"><span>Full</span></label>
                             </div>
                         </fieldset>
-                        <p class="imp-hint imp-hint-note">Auto darkens the bottom on No frame and Badge watermark.</p>
+                        <p class="imp-hint imp-hint-note">Auto darkens the bottom only when the words sit right on the photo.</p>
                         <div class="imp-range" id="imp-scrim-row">
-                            <label for="imp-scrim-amt">Scrim strength <output id="imp-scrim-out" for="imp-scrim-amt">45%</output></label>
+                            <label for="imp-scrim-amt">How dark <output id="imp-scrim-out" for="imp-scrim-amt">45%</output></label>
                             <input type="range" id="imp-scrim-amt" min="0" max="80" step="1" value="45">
                         </div>
                         <div class="imp-range">
-                            <label for="imp-vignette">Vignette <output id="imp-vignette-out" for="imp-vignette">0%</output></label>
+                            <label for="imp-vignette">Darken the edges <output id="imp-vignette-out" for="imp-vignette">0%</output></label>
                             <input type="range" id="imp-vignette" min="0" max="100" step="1" value="0">
                         </div>
                         <div class="imp-range">
@@ -536,7 +539,7 @@ $impConfig = [
                                 <label class="imp-seg"><input type="radio" name="imp-border" value="none" checked><span>None</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-border" value="keyline"><span>Thin line</span></label>
                                 <label class="imp-seg"><input type="radio" name="imp-border" value="double"><span>Double line</span></label>
-                                <label class="imp-seg"><input type="radio" name="imp-border" value="mat"><span>Mat</span></label>
+                                <label class="imp-seg"><input type="radio" name="imp-border" value="mat"><span>Wide edge</span></label>
                             </div>
                         </fieldset>
                         <fieldset class="imp-fieldset" id="imp-border-color-row" hidden>
@@ -554,11 +557,11 @@ $impConfig = [
 
                 <div class="imp-tool imp-tool-gap">
                     <button type="button" class="imp-tool-btn" id="imp-t-alt" aria-expanded="false" aria-controls="imp-p-alt">
-                        <i class="fas fa-universal-access" aria-hidden="true"></i><span class="imp-tool-name"><span class="imp-tool-long">Alt text</span><span class="imp-tool-short">Alt</span></span><span class="imp-tool-val" id="imp-v-alt"></span><i class="fas fa-chevron-down imp-tool-chev" aria-hidden="true"></i>
+                        <i class="fas fa-universal-access" aria-hidden="true"></i><span class="imp-tool-name"><span class="imp-tool-long">Picture description</span><span class="imp-tool-short">Describe</span></span><span class="imp-tool-val" id="imp-v-alt"></span><i class="fas fa-chevron-down imp-tool-chev" aria-hidden="true"></i>
                     </button>
-                    <div class="imp-pop" id="imp-p-alt" role="group" aria-label="Alt text" hidden>
-                        <label class="imp-pop-title" for="imp-alt">Alt text</label>
-                        <p class="imp-hint">Describes the post for people using screen readers: the photo, then the words on it. Edit it, then copy it into the platform's alt text field.</p>
+                    <div class="imp-pop" id="imp-p-alt" role="group" aria-label="Picture description" hidden>
+                        <label class="imp-pop-title" for="imp-alt">Picture description (alt text)</label>
+                        <p class="imp-hint">Read aloud to people who can't see the picture: what the photo shows, then the words on it. Edit it, then copy it and paste it where the site asks for alt text.</p>
                         <textarea class="imp-input imp-alt-text" id="imp-alt" rows="6" maxlength="1000"></textarea>
                         <div class="imp-pop-actions">
                             <button type="button" class="imp-btn imp-btn-secondary" id="imp-alt-copy"><i class="fas fa-copy" aria-hidden="true"></i><span>Copy</span></button>
@@ -590,6 +593,9 @@ $impConfig = [
                     <?php if ($impPlanLeadAll) : /* the other attach button: the current size only */ ?>
                     <button type="button" class="imp-btn imp-btn-secondary" id="imp-plan-attach" hidden><i class="fas fa-paperclip" aria-hidden="true"></i><span>Attach to plan</span></button>
                     <?php endif; ?>
+                    <?php if ($impPlanNew !== null) : ?>
+                    <button type="button" class="imp-btn imp-btn-secondary" id="imp-plan-add" data-tip="Puts this image and its caption on the Planner as a draft"><i class="fas fa-calendar-plus" aria-hidden="true"></i><span>Add to the plan</span></button>
+                    <?php endif; ?>
                     <button type="button" class="imp-btn imp-btn-secondary" id="imp-dl-all" aria-label="Download all sizes" aria-describedby="imp-dl-all-hint"><i class="fas fa-file-zipper" aria-hidden="true"></i><span class="imp-tool-long">Download all sizes</span><span class="imp-tool-short" aria-hidden="true">All sizes</span></button>
                     <p class="imp-export-hint" id="imp-dl-all-hint"></p>
                     <button type="button" class="imp-btn imp-btn-secondary" id="imp-share" hidden><i class="fas fa-share-nodes" aria-hidden="true"></i><span>Share</span></button>
@@ -599,7 +605,7 @@ $impConfig = [
                     <button type="button" class="imp-btn imp-btn-secondary" id="imp-make-flyer" hidden><i class="fas fa-print" aria-hidden="true"></i><span>Make a flyer from this</span></button>
                 </div>
                 <p class="imp-export-note" id="imp-profile-note" hidden></p>
-                <?php if ($impPlan !== null) : /* ImpPlanLink.done(): "Attached to {Title}" and "Back to the plan" */ ?>
+                <?php if ($impPlan !== null || $impPlanNew !== null) : /* ImpPlanLink.done(): "Attached to {Title}" and "Back to the plan" */ ?>
                 <p class="imp-export-note imp-plan-done" id="imp-plan-done" role="status" hidden></p>
                 <?php endif; ?>
             </div>
@@ -620,7 +626,7 @@ $impConfig = [
 <?php endif; ?>
 <script src="<?= $impJs('imp/imp-studio-brand.js') ?>"></script>
 <script src="<?= $impJs('imp/imp-handoff.js') ?>"></script>
-<?php if ($impPlan !== null) : ?>
+<?php if ($impPlan !== null || $impPlanNew !== null) : ?>
 <script src="<?= $impJs('imp/imp-plan-link.js') ?>"></script>
 <?php endif; ?>
 <script src="<?= $impJs('imp/imp-phone.js') ?>"></script>

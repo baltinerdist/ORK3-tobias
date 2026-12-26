@@ -17,7 +17,7 @@ behind its **Help** button.
 **Photos may never show anyone under 18.**
 
 Not in the background, not in a crowd shot, not with their parent's permission. If you aren't
-sure, don't upload it. If you see one in the library, report it (see *Takedowns* below): the
+sure, don't upload it. If you see one in the library, report it (see *Taking a photo down or reporting it* below): the
 photo is hidden everywhere the moment you send the report.
 
 ---
@@ -83,13 +83,13 @@ The Marketing button lands here. It is a to-do list, not a dashboard: **This wee
 the plan has due in the next seven days (with anything overdue first), each with one next step
 such as **Make the image** or **Post now**; until your group has the Planner it shows your next
 events as **Coming up** instead. Below that are quick actions (Make a post, Make a flyer, Upload
-photos, Plan something, Get our logo & colors, Press kit), **Needs you** for managers, and
+photos, Plan something, Get our logo & colors, Press kit), **Needs your decision** for managers, and
 **Getting started** for a new group. The Help button on Home opens this guide.
 
 ### Planner
 
-The Planner is your group's marketing calendar: social posts, campaigns, print runs, press
-outreach and event listings on one calendar, with suggested timelines for your ORK events. A
+The Planner is your group's marketing calendar: social posts, campaigns, flyers to put up,
+newspapers to contact and event listings on one calendar, with suggested timelines for your ORK events. A
 post goes from an idea to an image made in Posts to a post-now kit that copies the
 caption and shares the image. Reminders appear inside the ORK only, and the ORK never posts for
 you or needs your account password. Open Help inside Planner for the full guide.
@@ -98,14 +98,14 @@ you or needs your account password. Open Help inside Planner for the full guide.
 
 Photos is a shared library of Amtgard photos your group can use in posts, flyers and
 press kits, every one released under the Amtgard Media Release. Members browse, upload, sort into albums, ask to
-share a photo up, and report a photo; managers approve shares and take photos down. Its full
-guide is the rest of this page: *Uploading*, *Albums, search and Select*, *Sharing a photo up*, *Using a photo outside the
-ORK*, *Takedowns* and *Fixing a credit* below.
+share a photo with more groups, and report a photo; managers approve shares and take photos down. Its full
+guide is the rest of this page: *Uploading*, *Albums, search and Select*, *Sharing a photo with more groups*, *Using a photo outside the
+ORK*, *Taking a photo down or reporting it* and *Fixing a credit* below.
 
 ### Posts
 
 Posts turns a library photo into a ready-to-post image: the right size for each platform,
-a layout, a look, your group's mark and the photographer's credit. It opens on your group's
+a layout, a look, your group's logo and the photographer's credit. It opens on your group's
 brand colors, font and logo. Opened from a Planner item, it can attach the finished image back to
 the plan; **Make a flyer from this** carries the same photo into Flyers. Open Help inside
 Posts for the full guide.
@@ -129,7 +129,7 @@ permission before they show in public. Open Help inside Press for the full guide
 ### Brand
 
 Brand is where your group sets its colors, logos and heraldry, fonts, hashtags, accounts and
-About text. Every other tool starts from it, and the **Brand** button in the header copies a
+About text. Every other tool starts from it, and the **Logo & colors** button in the header copies a
 color or downloads a logo from any page. Your group's own value always wins; nothing from your
 kingdom is ever forced on you. Managers edit it, and can turn on a public brand page. Open Help
 inside Brand for the full guide.
@@ -137,11 +137,11 @@ inside Brand for the full guide.
 ### Team & approvals
 
 Managers only, from the button beside **Help** in the header. **Approvals** lists everything waiting for a decision: donated photos,
-share requests, photo reports and the other tools' sign-offs; tick several donated photos or
-share requests to approve them together. **Team** is where you turn Marketing on and add or
+requests to share photos, reported photos and the other tools' sign-offs; tick several donated photos or
+sharing requests to approve them together. **Team** is where you turn Marketing on and add or
 remove members. **Tags** (ORK admins) tidies the library's photo tags. The red number on the
-Marketing button and in the header counts everything in Approvals and Needs you. *Who can use
-Marketing* above, and *Takedowns* below, cover how it works.
+Marketing button and in the header counts everything in Approvals and Needs your decision. *Who can use
+Marketing* above, and *Taking a photo down or reporting it* below, cover how it works.
 
 ---
 
@@ -197,7 +197,7 @@ The release version and the credit choice are **locked when you upload**. If you
 wrong one, ask an officer to take the photo down, then upload it again.
 
 The photographer's **name** is different: if it's misspelled or the photographer wants a
-different name or handle, an officer who manages the photo can fix it with **Correct credit**
+different name or handle, an officer who manages the photo can fix it with **Fix the photographer’s name**
 (see *Fixing a credit* below). That never changes whether credit is required.
 
 ### Nobody else gets anything
@@ -294,7 +294,7 @@ that player.
 A tag says who is in the picture. It is **not** that person's agreement: whoever uploads or donates
 the photo still promises that everyone in it agreed.
 
-### Sharing a photo up
+### Sharing a photo with more groups
 
 A photo belongs to the place it was uploaded to, and it **flows down** on its own: an Amtgard
 photo can be used by every kingdom and park, and a kingdom photo by that kingdom's parks.
@@ -306,7 +306,7 @@ Going **up** takes approval, one rung at a time:
 3. kingdom → Amtgard-wide
 
 The uploader, or a manager of the highest place the photo has reached, opens the photo and
-chooses **Request share up**. The request goes to the **Approvals** page of the place it's
+chooses **Ask to share with more groups**. The request goes to the **Approvals** page of the place it's
 entering, where that place's managers approve or reject it; ORK admins approve Amtgard-wide
 shares. A rejection carries a reason the uploader can see, and the photo can be put forward again later.
 
@@ -330,7 +330,7 @@ for new posts, but posts already made stay up unless their owners remove them.
 
 ---
 
-## Takedowns
+## Taking a photo down or reporting it
 
 There are three ways to pull a photo, and all start from the photo's details in the library.
 Which button you see depends on your role.
@@ -358,37 +358,36 @@ Which button you see depends on your role.
   The others leave it visible while the report waits.
 
 Reports go to the **Approvals** page of the group that owns the photo and of any group it was
-shared up to; ORK admins can act on every queue. A report on a photo a park owns (and hasn't
-shared up) lands in **that park's** queue, not the kingdom's: kingdom officers review it by
-opening the park's **Team & approvals → Approvals** page. The reviewer either **reinstates**
-the photo or **removes** it. A removed photo's files are deleted for good; the record of what
+shared up to; ORK admins can decide any of them. A report on a photo a park owns (and hasn't
+shared up) goes to **that park's** Approvals page, not the kingdom's: kingdom officers review it by
+opening the park's **Team & approvals → Approvals** page. The reviewer either **puts the photo back** or **removes** it. A removed photo's files are deleted for good; the record of what
 happened is kept.
-You can follow your own reports under **My reports**, below the library's filters.
+You can follow your own reports under **Photos I reported**, below the library's filters.
 
 Waiting requests show as a red number on **Team & approvals** in the Marketing header and on the
 **Marketing** button of the kingdom or park page, so managers can see at a glance that something
-needs a decision. The number counts share requests and open reports together with anything the
+needs a decision. The number counts sharing requests and reported photos together with anything the
 other tools are waiting on a manager for.
 
 Some extra care applies to the three reasons that hide a photo (consent, photographer, minor):
 
-- **A note is required to reinstate.** Say how you checked; the person who reported it sees
-  your note under **My reports**.
-- **You can't reinstate it if you uploaded the photo or filed the report yourself.** Another
+- **A note is required to put it back.** Say how you checked; the person who reported it sees
+  your note under **Photos I reported**.
+- **You can't put it back if you uploaded the photo or filed the report yourself.** Another
   manager has to decide (ORK admins are the exception). The attempt is logged, and the message
   says where the report waits:
-  - **A park officer's own upload** goes up to the **kingdom's** queue as well, marked
+  - **A park officer's own upload** goes up to the **kingdom's** Approvals page as well, marked
     **From {park}**, since the park's officers may be the only ones who'd otherwise see it. A
     kingdom officer opens the photo from there (it opens in the park's library) and decides.
-  - **Anything else** waits in the queue of the group that owns the photo, for one of its
+  - **Anything else** waits on the Approvals page of the group that owns the photo, for one of its
     other officers. ORK admins can decide any report.
-- **The uploader doesn't see who reported their photo.** If you uploaded it, the queue shows
+- **The uploader doesn't see who reported their photo.** If you uploaded it, the page shows
   "Reporter hidden" instead of a name.
 
 ### Fixing a credit
 
 If the photographer's name on a photo is wrong, a manager who could take the photo down can
-choose **Correct credit** on it instead. Type the right name or handle and say why it's
+choose **Fix the photographer’s name** on it instead. Type the right name or handle and say why it's
 changing; the ORK keeps the old name, the new one, who changed it and when. Posts made from then
 on show the new credit. Posts already downloaded keep the old one. The credit choice (required
 or not) can't be changed this way or any other way.
@@ -401,7 +400,7 @@ or not) can't be changed this way or any other way.
 |---|---|
 | I don't see the Marketing button. | The Marketing tools aren't turned on for your kingdom, or you don't have a role there. Ask an officer of your park or kingdom to add you on the Team page. |
 | My upload says "Photos must be 5 MB or smaller." | The ORK couldn't shrink it enough in your browser. Export a smaller copy and try again. |
-| Can I change the credit on a photo? | A manager can fix the photographer's name with **Correct credit**. Whether credit is required is locked at upload; to change that, have it taken down and upload it again. |
+| Can I change the credit on a photo? | A manager can fix the photographer's name with **Fix the photographer’s name**. Whether credit is required is locked at upload; to change that, have it taken down and upload it again. |
 | Someone outside the ORK wants their photo removed. | A manager of a group the photo belongs to can take it down directly and record who asked. Anyone else can report it and choose the reason that fits; the photo is hidden at once for consent, photographer and minor reports. |
 | Why can't I reinstate a photo I uploaded? | For consent, photographer and minor reports, someone other than the uploader or the reporter has to decide. If you're a park officer and uploaded it to your park, the report also goes to your kingdom's queue for a kingdom officer; otherwise another officer of the group that owns the photo (or an ORK admin) decides. |
 | Why can't I add more tags? | A photo can have up to 20 tags. Remove one to add another. |

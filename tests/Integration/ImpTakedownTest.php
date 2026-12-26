@@ -327,7 +327,7 @@ final class ImpTakedownTest extends TestCase
         $this->assertNotNull($seen, 'the kingdom officer opens it through the returned token');
         $this->assertSame('hidden', $seen['Status']);
         $this->assertSame(count($this->takedowns->queue($this->k, 0)['Takedowns']), $this->takedowns->openCount($this->k, 0));
-        $this->assertStringContainsString('It waits in the queue for T11SHARE impTdK', $r['Error']);
+        $this->assertStringContainsString('It waits on the Approvals page for T11SHARE impTdK', $r['Error']);
 
         // ...and sees the report without the filer's name.
         $this->takedowns->setActor($this->yOfficer);

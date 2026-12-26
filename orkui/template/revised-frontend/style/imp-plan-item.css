@@ -36,7 +36,7 @@
 .impl-kit h2 { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .impl-kit h2:focus { outline: none; }
 .impl-kit h2 { scroll-margin-top: 72px; }
-.impl-kit-lede { margin: 0; font-size: 13px; color: var(--ork-text-secondary); }
+.impl-kit-lede { margin: 0; padding-left: 20px; font-size: 13px; color: var(--ork-text-secondary); }
 /* The channels' rows sit side by side where there is room (min() keeps one column from overflowing a phone). */
 .impl-kit-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 12px; }
 .impl-kit-row {
@@ -98,7 +98,16 @@
 .impl-item-group { background: var(--ork-badge-blue-bg); color: var(--ork-badge-blue-text); }
 .impl-item-typesel { width: auto; min-height: var(--imp-ctl); font-weight: 600; }
 .impl-item-statusbox { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.impl-item-next-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.impl-item-next-list { display: flex; flex-direction: column; gap: 6px; }
+.impl-item-next-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.impl-item-next-row > .imp-hint { margin: 0; }
+.impl-item-head > .imp-label { flex-basis: 100%; margin: 0 0 -4px; }
+.impl-item-head:has(> .imp-label) { align-items: flex-start; }
+.impl-item-head:has(> .imp-label) .impl-item-statusbox { min-height: 44px; }
+/* Opened, the choices drop below the pill instead of pulling it down the middle. */
+.impl-item-statusbox:has(details[open]) { align-items: flex-start; padding-top: 10px; }
+.impl-item-titlelabel, .impl-item-caplabel { margin: 0; }
+.impl-item-titlelabel + .impl-item-title { margin-top: -8px; }
 .impl-item-next-label { font-size: 12px; color: var(--ork-text-secondary); }
 .impl-item-postnow { margin-left: auto; }
 .impl-item-pastdue { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ork-alert-warning-text); }
@@ -179,6 +188,8 @@
     text-align: center;
 }
 .impl-item-slot-empty > i { font-size: 28px; flex-basis: 100%; color: var(--ork-text-muted); }
+/* With an image on the item the question is settled, unless it was already ticked. */
+[data-asset-tile] ~ .impl-item-elsewhere:not(:has(:checked)) { display: none; }
 .impl-item-elsewhere { flex-basis: 100%; min-height: var(--imp-ctl); }
 .impl-item-tile { flex: 1 1 200px; max-width: 280px; margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .impl-item-tile img { width: 100%; height: auto; max-height: 280px; object-fit: contain; border-radius: 6px; border: 1px solid var(--rp-border); background: var(--ork-card-bg); }
@@ -312,6 +323,9 @@
 .impl-item-chan:has(input:checked) { border-color: var(--ork-link); background: var(--ork-badge-blue-bg); color: var(--ork-badge-blue-text); font-weight: 600; }
 .impl-item-chan:has(input:focus-visible) { box-shadow: var(--ork-shadow-focus); }
 .impl-item-chan:has(input:disabled) { cursor: default; opacity: 0.75; }
+.impl-item-chan-tick { display: none; }
+.impl-item-chan:has(input:checked) > .impl-item-chan-tick { display: inline; }
+.impl-item-chans > .imp-hint, .impl-item-assign > .imp-hint { margin: 0; }
 .impl-item-chan-archived { border-style: dashed; }
 .impl-item-ac { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .impl-item-ac .imp-input { flex: 1 1 200px; }
@@ -390,7 +404,7 @@
     .impl-item-card:not(.impl-item-ro) > .impl-item-meta { grid-column: 2; grid-template-columns: minmax(0, 1fr); padding: 0 0 0 16px; border-top: 0; border-left: 1px solid var(--ork-divider); }
     .impl-item-meta .impl-item-grid { grid-template-columns: minmax(0, 1fr); }
     .impl-item-when-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .impl-item-head { flex-wrap: nowrap; }
+    .impl-item-head:not(:has(> .imp-label)) { flex-wrap: nowrap; }
     .impl-kit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 60ch); column-gap: 16px; align-items: center; }
     .impl-kit > * { grid-column: 1 / -1; }
     .impl-kit > h2 { grid-column: 1; }
@@ -602,5 +616,6 @@ html[data-theme="dark"] #theme_container textarea.impl-item-caption:focus { bord
     .impl-item-foot.is-bar .impl-item-step-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .impl-item-foot.is-bar .impl-item-step .impl-item-actions { flex-wrap: nowrap; gap: 8px; width: 100%; }
     .impl-item-foot.is-bar > .impl-item-step:not(:has(button)) { display: none; }
-    .impl-item-foot.is-bar .impl-item-step .imp-btn { flex: 1 1 0; min-width: 0; min-height: 48px; justify-content: center; }
+    .impl-item-foot.is-bar .impl-item-step .imp-btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 6px; justify-content: center; white-space: normal; line-height: 1.2; }
+    .impl-item-foot.is-bar:has(.impl-item-step .imp-btn + .imp-btn) .imp-btn i { display: none; }
 }

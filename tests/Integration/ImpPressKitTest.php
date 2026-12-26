@@ -355,7 +355,7 @@ final class ImpPressKitTest extends TestCase
         $this->assertSame([true, true, true, true, false], array_column($c['Lines'], 'Required'));
         $lines = array_column($c['Lines'], null, 'Key');
         $this->assertSame('Write your About text', $lines['about']['Label']);
-        $this->assertSame('Add something to hand out', $lines['handout']['Label']);
+        $this->assertSame('Add a flyer, fact sheet or press release', $lines['handout']['Label']);
         $this->assertSame([true, true, true, true, false], array_column($c['Lines'], 'Done'));
         $this->assertTrue($c['Live']);
 

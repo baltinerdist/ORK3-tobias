@@ -335,7 +335,7 @@ final class ImpPressTeamTplTest extends TestCase
         }
         $this->assertSame(1, preg_match('#<table[^>]*id="imppk-t-file"[^>]*>#', $html, $t));
         $this->assertStringContainsString('imp-dt', $t[0], 'the shared table class stacks rows into cards under 600px');
-        foreach (['Title', 'Audience', 'State', 'Review', 'Downloads'] as $h) {
+        foreach (['Title', 'Who sees it', 'Status', 'Check it by', 'Downloads'] as $h) {
             $this->assertMatchesRegularExpression('#<th[^>]*>' . preg_quote($h, '#') . '</th>#', $html, $h);
         }
 
@@ -345,9 +345,9 @@ final class ImpPressTeamTplTest extends TestCase
         $this->assertStringContainsString('>12<', $doc);
         $this->assertStringContainsString('30 days: 4 · Public: 0 · Signed-in: 12', $doc);
         $this->assertStringContainsString('href="' . htmlspecialchars(UIR, ENT_QUOTES) . 'ImpPress/edit/k7&amp;item=31"', $doc);
-        $this->assertStringContainsString('data-label="State"', $doc);
+        $this->assertStringContainsString('data-label="Status"', $doc);
 
-        $this->assertStringContainsString('Review due', $this->rowHtml($html, 33));
+        $this->assertStringContainsString('Time to check it', $this->rowHtml($html, 33));
         $photo = $this->rowHtml($html, 34);
         $this->assertStringContainsString('Hidden in the library while a report is reviewed', $photo);
         $this->assertStringContainsString('data-state="blocked"', $photo);
@@ -468,7 +468,7 @@ final class ImpPressTeamTplTest extends TestCase
         $this->assertStringContainsString('Come fight with us.', $doc);
         $this->assertStringContainsString('###', $doc);
         $this->assertStringNotContainsString('contenteditable', $html, 'plain text fields only');
-        foreach (['Show until', 'Review by', 'One-line description'] as $s) {
+        foreach (['Show until', 'Check it by', 'One-line description'] as $s) {
             $this->assertStringContainsString($s, $html);
         }
         $this->assertStringContainsString('flatpickr', $html);
@@ -615,7 +615,7 @@ final class ImpPressTeamTplTest extends TestCase
         $html = $this->impRender('ImpPress_index.tpl', $this->indexData('manager'));
         $this->assertSame(1, substr_count($html, 'class="imppk-kit-cols"'));
         $this->assertStringContainsString('<div class="imp-card imppk-kit" id="imppk-kit">', $html);
-        $this->assertSame(1, preg_match('#<div class="imppk-kit-cols" aria-hidden="true"><span>Title</span><span>Audience</span><span>State</span><span>Review</span><span[^>]*>Downloads</span><span></span></div>#', $html));
+        $this->assertSame(1, preg_match('#<div class="imppk-kit-cols" aria-hidden="true"><span>Title</span><span>Who sees it</span><span>Status</span><span>Check it by</span><span[^>]*>Downloads</span><span></span></div>#', $html));
         $this->assertStringContainsString('Counts are approximate', substr($html, strpos($html, 'imppk-kit-cols'), 700), 'the Downloads tip is on the strip');
         $this->assertStringContainsString('imppk-sec-none', $html, 'an empty group is marked');
         $this->assertStringContainsString('imppk-sec-add', $html);

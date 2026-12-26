@@ -160,7 +160,7 @@ final class ImpBrandSaveTest extends TestCase
     public function testPaletteRules(): void
     {
         $b = $this->y();
-        $this->assertSame('Choose one Primary color.', $b->save($this->K, $this->Y, 'palette', [['name' => 'A', 'hex' => '#112233', 'role' => 'accent']])['Error']);
+        $this->assertSame('Choose one Primary (main) color.', $b->save($this->K, $this->Y, 'palette', [['name' => 'A', 'hex' => '#112233', 'role' => 'accent']])['Error']);
         $this->assertSame("That isn't a color code. Use six letters or numbers, like #5E2D79.", $b->save($this->K, $this->Y, 'palette', [['name' => 'A', 'hex' => 'purple', 'role' => 'primary']])['Error']);
         $this->assertSame(0, $b->save($this->K, $this->Y, 'palette', [['name' => 'Royal', 'hex' => '#5E2D79', 'role' => 'primary']])['Status']);
         $this->assertSame('#5e2d79', $b->resolve($this->K, $this->Y)['Brand']['palette'][0]['hex']);
@@ -170,7 +170,7 @@ final class ImpBrandSaveTest extends TestCase
             $seven[] = ['name' => 'C' . $i, 'hex' => '#11223' . $i, 'role' => $i === 0 ? 'primary' : 'accent'];
         }
         $this->assertSame('A palette can have up to 6 colors.', $this->err('palette', $seven));
-        $this->assertSame('Choose one Primary color.', $this->err('palette', [
+        $this->assertSame('Choose one Primary (main) color.', $this->err('palette', [
             ['name' => 'A', 'hex' => '#112233', 'role' => 'primary'], ['name' => 'B', 'hex' => '#112234', 'role' => 'primary'],
         ]));
         $this->assertSame('Only one color can be Secondary.', $this->err('palette', [
@@ -280,7 +280,7 @@ final class ImpBrandSaveTest extends TestCase
     public function testPrimaryMarkRules(): void
     {
         $this->assertSame('There is no heraldry on the ORK profile yet.', $this->err('primary_mark', ['kind' => 'ork', 'id' => 0]));
-        $this->assertSame('Choose one of your own marks.', $this->err('primary_mark', ['kind' => 'mark', 'id' => 999999999]));
+        $this->assertSame('Choose one of your own logos.', $this->err('primary_mark', ['kind' => 'mark', 'id' => 999999999]));
 
         $logo = $this->brandMark($this->K, $this->Y, ['name' => 'Logo'], [['version' => 'full']]);
         $secret = $this->brandMark($this->K, $this->Y, ['name' => 'Secret', 'internal' => 1], [['version' => 'full']]);
@@ -288,10 +288,10 @@ final class ImpBrandSaveTest extends TestCase
         $gone = $this->brandMark($this->K, $this->Y, ['name' => 'Gone', 'status' => 'removed'], [['version' => 'full']]);
         $theirs = $this->brandMark($this->K, 0, ['name' => 'Kingdom logo'], [['version' => 'full']]);
 
-        $this->assertSame("An internal mark can't be the primary mark.", $this->err('primary_mark', ['kind' => 'mark', 'id' => $secret]));
-        $this->assertSame('Choose one of your own marks.', $this->err('primary_mark', ['kind' => 'mark', 'id' => $noFile]));
-        $this->assertSame('Choose one of your own marks.', $this->err('primary_mark', ['kind' => 'mark', 'id' => $gone]));
-        $this->assertSame('Choose one of your own marks.', $this->err('primary_mark', ['kind' => 'mark', 'id' => $theirs]));
+        $this->assertSame("An internal logo can't be the main logo.", $this->err('primary_mark', ['kind' => 'mark', 'id' => $secret]));
+        $this->assertSame('Choose one of your own logos.', $this->err('primary_mark', ['kind' => 'mark', 'id' => $noFile]));
+        $this->assertSame('Choose one of your own logos.', $this->err('primary_mark', ['kind' => 'mark', 'id' => $gone]));
+        $this->assertSame('Choose one of your own logos.', $this->err('primary_mark', ['kind' => 'mark', 'id' => $theirs]));
         $this->assertSame(1, $this->y()->save($this->K, $this->Y, 'primary_mark', ['kind' => 'nope', 'id' => 0])['Status']);
 
         $this->ok('primary_mark', ['kind' => 'mark', 'id' => (string) $logo]);
@@ -339,7 +339,7 @@ final class ImpBrandSaveTest extends TestCase
 
     public function testHandles(): void
     {
-        $this->assertSame('One account per platform.', $this->err('handles', [
+        $this->assertSame('One account for each site or app.', $this->err('handles', [
             ['platform' => 'instagram', 'handle' => 'a'], ['platform' => 'instagram', 'handle' => 'b'],
         ]));
         $this->assertSame(1, $this->y()->save($this->K, $this->Y, 'handles', [['platform' => 'myspace', 'handle' => 'a']])['Status']);

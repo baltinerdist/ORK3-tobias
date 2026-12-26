@@ -115,7 +115,7 @@
         var colors = section('Colors', 'imp-bq-h-colors');
         var from = brand.palette && brand.palette[0] ? C.sourceChip(brand, brand.palette[0].from) : '';
         if (C.brandIsFloor(brand)) {
-            colors.appendChild(el('p', 'imp-bq-hint', "No brand colors yet. These are the ORK defaults."));
+            colors.appendChild(el('p', 'imp-bq-hint', "No brand colors yet. This is the standard ORK look."));
         } else if (from) {
             colors.appendChild(el('p', 'imp-bq-src', from));
         }
@@ -154,13 +154,13 @@
             var tile = el('div', 'imp-bq-tile');
             var img = el('img');
             img.src = file.thumb || file.url || file.master;
-            img.alt = mark.name || 'Primary mark';
+            img.alt = mark.name || 'Main logo';
             img.loading = 'lazy';
             img.decoding = 'async';
             tile.appendChild(img);
             box.appendChild(tile);
             var side = el('div', 'imp-bq-mark-side');
-            side.appendChild(el('span', 'imp-bq-mark-name', mark.name || 'Primary mark'));
+            side.appendChild(el('span', 'imp-bq-mark-name', mark.name || 'Main logo'));
             var kind = file.ext === 'jpg' ? 'JPEG' : 'PNG';
             var a = el('a', 'imp-btn imp-btn-secondary imp-bq-dl');
             a.href = file.master || file.url;

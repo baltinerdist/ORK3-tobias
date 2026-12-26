@@ -130,7 +130,7 @@
         var marks = list(brand && brand.marks).filter(function (m, i) { return m && (i === 0 || !m.internal) && m.versions && m.versions.full; });
         if (marks.length < 2) return [];
         return marks.map(function (m, i) {
-            return i === 0 ? { value: '', label: String(m.name || 'Primary mark') + ' (primary)' } : { value: String(m.id), label: String(m.name || 'Mark') };
+            return i === 0 ? { value: '', label: String(m.name || 'Main logo') + ' (main)' } : { value: String(m.id), label: String(m.name || 'Logo') };
         });
     }
 

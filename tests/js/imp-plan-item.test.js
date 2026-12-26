@@ -182,9 +182,9 @@ test('dirty compares the saved and current fields, whatever their key order', ()
 
 test('counterText: count against the limit and the fold; just the count where there is no practical limit', () => {
   const caption = 'a'.repeat(143);
-  assert.equal(I.counterText(caption, 'instagram'), 'Instagram 143 / 2,200 · first 125 show');
-  assert.equal(I.counterText(caption, 'x'), 'X 143 / 280');
-  assert.equal(I.counterText(caption, 'facebook_page'), 'Facebook page 143');
+  assert.equal(I.counterText(caption, 'instagram'), 'Instagram: 143 of 2,200 characters (people see the first 125, then “more”)');
+  assert.equal(I.counterText(caption, 'x'), 'X: 143 of 280 characters');
+  assert.equal(I.counterText(caption, 'facebook_page'), 'Facebook page: 143 characters');
   assert.equal(I.counterText(caption, 'no_such_platform'), '');
 });
 
@@ -362,13 +362,13 @@ test('historyText says what happened in plain words', () => {
   assert.equal(t('update', { fields: ['Caption'] }), 'Changed the caption');
   assert.equal(t('update', { fields: ['Caption', 'Channels', 'Private'] }), 'Changed the caption, the channels and who can see it');
   assert.equal(t('status', { from: 'draft', to: 'ready', via: 'item' }), 'Moved it from Draft to Ready');
-  assert.equal(t('status', { from: 'ready', to: 'posted', via: 'kit' }), 'Moved it from Ready to Posted, from the post-now kit');
+  assert.equal(t('status', { from: 'ready', to: 'posted', via: 'kit' }), 'Moved it from Ready to Posted, from Post now');
   assert.equal(t('channel_posted', { channel: 'Park Instagram' }), 'Marked it posted on Park Instagram');
   assert.equal(t('channel_skipped', { channel: 'Park Discord' }), 'Skipped Park Discord');
   assert.equal(t('channel_reset', { channel: 'Park Discord' }), 'Opened Park Discord again');
-  assert.equal(t('assign', { from: 0, to: 42 }), 'Put Sir Reed on it');
-  assert.equal(t('assign', { from: 42, to: 0 }), 'Took Sir Reed off it');
-  assert.equal(t('assign', { from: 0, to: 77 }), 'Changed who is on it');
+  assert.equal(t('assign', { from: 0, to: 42 }), 'Assigned it to Sir Reed');
+  assert.equal(t('assign', { from: 42, to: 0 }), 'Unassigned Sir Reed');
+  assert.equal(t('assign', { from: 0, to: 77 }), 'Changed who it’s assigned to');
   assert.equal(t('move', { from: '2026-12-12 19:00', to: '2026-12-13' }), 'Moved it from Sat, Dec 12 · 7:00 PM to Sun, Dec 13');
   assert.equal(t('attach', { kind: 'image', size_key: 'ig_portrait' }), 'Attached an image (Portrait)');
   assert.equal(t('attach', { kind: 'image', size_key: 'story', replaced: 5 }), 'Replaced an image (Story)');

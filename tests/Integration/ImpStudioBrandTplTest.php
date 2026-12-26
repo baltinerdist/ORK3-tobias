@@ -149,9 +149,9 @@ final class ImpStudioBrandTplTest extends TestCase
         $this->assertMatchesRegularExpression('#<p class="imp-pop-sub" id="imp-brand-h" hidden>Your brand</p>#', $html);
         $this->assertMatchesRegularExpression('#<div class="imp-swatches" id="imp-brand-sw"[^>]*hidden#', $html);
         $this->assertLessThan(strpos($html, 'id="imp-tinct-h"'), strpos($html, 'id="imp-brand-h"'));
-        // "Which mark" in the Shield panel, brand swatches above the Tint color input.
+        // "Which logo" in the Shield panel, brand swatches above the Tint color input.
         $this->assertMatchesRegularExpression('#id="imp-sh-mark-row"[^>]*hidden#', $html);
-        $this->assertStringContainsString('Which mark', $html);
+        $this->assertStringContainsString('Which logo', $html);
         $this->assertMatchesRegularExpression('#id="imp-look-brand"[^>]*hidden#', $html);
         $this->assertLessThan(strpos($html, 'id="imp-tint"'), strpos($html, 'id="imp-look-brand"'));
         // The Font panel's missing-font note, the clear-space note beside the shield note.

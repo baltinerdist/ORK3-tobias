@@ -145,9 +145,9 @@ $cpConfig = [
         <?php if ($cpEdit) : ?>
         <form class="imp-card impla-card impla-head" id="impla-head" novalidate>
             <div class="impla-band" id="impla-band" style="background-color: <?= $cpColor ?>" aria-hidden="true"></div>
-            <label class="rp-sr-only" for="impla-name">Campaign name</label>
+            <label class="imp-label" for="impla-name">Campaign name</label>
             <input type="text" class="impla-title-input" id="impla-name" value="<?= $cpH($cpName) ?>" maxlength="120" autocomplete="off" required>
-            <label class="rp-sr-only" for="impla-goal">Goal</label>
+            <label class="imp-label" for="impla-goal">Goal</label>
             <input type="text" class="impla-goal-input" id="impla-goal" value="<?= $cpH($cpC['Goal'] ?? '') ?>" maxlength="200" autocomplete="off" placeholder="One sentence: what should this campaign achieve?">
 
             <div class="impla-fields impla-head-fields">
@@ -160,17 +160,18 @@ $cpConfig = [
                     <input type="text" class="imp-input" id="impla-end" value="<?= $cpH($cpEnd) ?>" autocomplete="off" required>
                 </div>
                 <div class="imp-field impla-f-target">
-                    <label class="imp-label" for="impla-target">Target <span class="imp-label-opt">(optional)</span></label>
+                    <label class="imp-label" for="impla-target">Aiming for <span class="imp-label-opt">(optional)</span></label>
                     <div class="impla-target-row">
                         <input type="number" class="imp-input" id="impla-target" value="<?= $cpTarget > 0 ? $cpTarget : '' ?>" min="0" step="1" inputmode="numeric" placeholder="15">
-                        <label class="rp-sr-only" for="impla-unit">Target unit</label>
+                        <label class="rp-sr-only" for="impla-unit">Of what</label>
                         <input type="text" class="imp-input" id="impla-unit" value="<?= $cpH($cpUnit) ?>" maxlength="40" autocomplete="off" placeholder="new players">
                     </div>
+                    <p class="imp-hint">A number and what you're counting, like 15 new players.</p>
                 </div>
                 <div class="imp-field impla-f-owner">
-                    <label class="imp-label" for="impla-owner">Owner</label>
+                    <label class="imp-label" for="impla-owner">Led by</label>
                     <select class="imp-input" id="impla-owner">
-                        <option value="0"<?= $cpOwner === 0 ? ' selected' : '' ?>>Nobody yet</option>
+                        <option value="0"<?= $cpOwner === 0 ? ' selected' : '' ?>>No one yet</option>
                         <?php $cpOwnerListed = false;
                         foreach ($cpPeople as $cpP) :
                             $cpSel = $cpP['MundaneId'] === $cpOwner;
@@ -186,7 +187,7 @@ $cpConfig = [
                 <div class="imp-field impla-f-tags">
                     <label class="imp-label" for="impla-hashtags">Hashtags <span class="imp-label-opt">(up to 10)</span></label>
                     <input type="text" class="imp-input" id="impla-hashtags" value="<?= $cpH(implode(' ', array_map(static fn (string $t): string => '#' . $t, $cpTags))) ?>" autocomplete="off" placeholder="#SpringRecruitment #Amtgard">
-                    <p class="imp-hint">Offered in the caption Insert menu of this campaign's posts.</p>
+                    <p class="imp-hint">When you write a post for this campaign, they're under Add details.</p>
                 </div>
                 <div class="imp-field impla-f-color">
                     <span class="imp-label" id="impla-color-label">Color</span>
@@ -202,7 +203,7 @@ $cpConfig = [
             </div>
 
             <fieldset class="impla-events">
-                <legend class="imp-label">Linked events <span class="imp-label-opt">(up to 20)</span></legend>
+                <legend class="imp-label">Events it promotes <span class="imp-label-opt">(up to 20)</span></legend>
                 <?php if ($cpEventRows === []) : ?>
                     <p class="imp-hint">No events within a month of these dates.</p>
                 <?php else : ?>
@@ -233,8 +234,8 @@ $cpConfig = [
             <?php if ((string) ($cpC['Goal'] ?? '') !== '') : ?><p class="impla-goal"><?= $cpH($cpC['Goal']) ?></p><?php endif; ?>
             <dl class="impla-facts">
                 <div><dt>Dates</dt><dd><?= $cpH($cpRange) ?></dd></div>
-                <?php if ($cpTargetText !== '') : ?><div><dt>Target</dt><dd><?= $cpH($cpTargetText) ?></dd></div><?php endif; ?>
-                <div><dt>Owner</dt><dd><?= $cpOwnerPersona !== '' ? $cpH($cpOwnerPersona) : 'Nobody yet' ?></dd></div>
+                <?php if ($cpTargetText !== '') : ?><div><dt>Aiming for</dt><dd><?= $cpH($cpTargetText) ?></dd></div><?php endif; ?>
+                <div><dt>Led by</dt><dd><?= $cpOwnerPersona !== '' ? $cpH($cpOwnerPersona) : 'No one yet' ?></dd></div>
                 <?php if ($cpTags !== []) : ?><div><dt>Hashtags</dt><dd><?= $cpH(implode(' ', array_map(static fn (string $t): string => '#' . $t, $cpTags))) ?></dd></div><?php endif; ?>
                 <?php if ($cpLinked !== []) : ?><div><dt>Events</dt><dd><?= $cpH(implode(', ', array_map(static fn (array $e): string => (string) ($e['Name'] ?? ''), $cpLinked))) ?></dd></div><?php endif; ?>
             </dl>
@@ -268,6 +269,7 @@ $cpConfig = [
                 <div class="impla-tl-track" id="impla-timeline-track"></div>
                 <div class="impla-tl-ends"><span><?= $cpH($cpDate($cpStart, 'M j')) ?></span><span><?= $cpH($cpDate($cpEnd, 'M j, Y')) ?></span></div>
             </div>
+            <p class="imp-hint">Each dot is one item, placed by its date. The list names them all.</p>
             <ol class="impla-items" id="impla-items-list" aria-label="Items in this campaign"></ol>
         </section>
         </div>
@@ -275,9 +277,9 @@ $cpConfig = [
         <aside class="imp-rail">
         <div class="impla-pair">
             <section class="imp-section imp-card impla-card" id="impla-mix" aria-labelledby="impla-mix-title">
-                <h2 id="impla-mix-title">Channel mix</h2>
+                <h2 id="impla-mix-title">Where the posts go</h2>
                 <?php if ($cpMix === []) : ?>
-                    <p class="imp-muted">No channels on these items yet.</p>
+                    <p class="imp-muted">No places picked for these items yet.</p>
                 <?php else : ?>
                     <ul class="impla-mix-list">
                         <?php foreach ($cpMix as $cpM) :
@@ -294,11 +296,11 @@ $cpConfig = [
             </section>
 
             <section class="imp-section imp-card impla-card" id="impla-gaps" aria-labelledby="impla-gaps-title">
-                <h2 id="impla-gaps-title">Gaps</h2>
+                <h2 id="impla-gaps-title">Empty weeks</h2>
                 <?php if ($cpGaps === []) : ?>
-                    <p class="imp-muted">No gaps: something is planned at least once a week.</p>
+                    <p class="imp-muted">None: something is planned at least once a week.</p>
                 <?php else : ?>
-                    <p class="impla-lede">A week or more with nothing planned. Audiences forget quickly.</p>
+                    <p class="impla-lede">A week or more with nothing planned. One post a week helps people remember you.</p>
                     <ul class="impla-gap-list">
                         <?php foreach ($cpGaps as $cpG) :
                             $cpFrom = (string) ($cpG['From'] ?? '');
@@ -321,16 +323,16 @@ $cpConfig = [
             $cpFirstLast = $cpResN($cpRes['FirstTimersLastYear'] ?? null);
             ?>
         <section class="imp-section imp-card impla-card impla-results" id="impla-results" aria-labelledby="impla-results-title">
-            <h2 id="impla-results-title"><i class="fas fa-chart-simple" aria-hidden="true"></i> What the ORK saw</h2>
+            <h2 id="impla-results-title"><i class="fas fa-chart-simple" aria-hidden="true"></i> Who came</h2>
             <?php if (!$cpResStarted) : ?>
                 <p class="impla-lede">The ORK counts attendance once the campaign starts.</p>
             <?php else : ?>
                 <p class="impla-lede">From sign-ins recorded in the ORK, <?= $cpH($cpSpan($cpStart, $cpResThrough !== '' ? $cpResThrough : $cpEnd)) ?><?= $cpResThrough !== '' && $cpResThrough < $cpEnd ? ' (so far)' : '' ?>.</p>
                 <ul class="impla-results-list">
                     <?php if ($cpAtt !== null) : ?>
-                        <li><strong class="impla-results-n"><?= $cpAtt ?></strong><span><?= $cpAtt === 1 ? 'sign-in' : 'sign-ins' ?> at the linked events</span></li>
+                        <li><strong class="impla-results-n"><?= $cpAtt ?></strong><span><?= $cpAtt === 1 ? 'sign-in' : 'sign-ins' ?> at the events it promotes</span></li>
                     <?php elseif ($cpEdit) : ?>
-                        <li class="impla-results-empty">Link an event above to count who came to it.</li>
+                        <li class="impla-results-empty">Tick an event above to count who came to it.</li>
                     <?php endif; ?>
                     <?php if ($cpFirst !== null) : ?>
                         <li>
@@ -367,9 +369,9 @@ $cpConfig = [
                         <textarea class="imp-textarea" id="impla-retro-note" maxlength="2000" rows="4"><?= $cpH($cpRetroNote) ?></textarea>
                     </div>
                     <div class="imp-field impla-f-result">
-                        <label class="imp-label" for="impla-retro-result">Result <span class="imp-label-opt">(optional)</span></label>
+                        <label class="imp-label" for="impla-retro-result">How many did you get? <span class="imp-label-opt">(optional)</span></label>
                         <input type="number" class="imp-input" id="impla-retro-result" value="<?= $cpResult !== null ? $cpResult : '' ?>" min="0" step="1" inputmode="numeric">
-                        <?php if ($cpTargetText !== '') : ?><p class="imp-hint">Target: <?= $cpH($cpTargetText) ?></p><?php endif; ?>
+                        <?php if ($cpTargetText !== '') : ?><p class="imp-hint">You were aiming for <?= $cpH($cpTargetText) ?></p><?php endif; ?>
                     </div>
                     <div class="imp-msg imp-msg-error" role="alert" hidden></div>
                     <div class="imp-form-actions">
@@ -393,7 +395,7 @@ $cpConfig = [
 
             <form class="imp-inline-form impla-copy-form" id="impla-copy-form" novalidate hidden>
                 <h3>Copy campaign</h3>
-                <p class="impla-lede">For next year's edition: every item is copied as a draft and moved by the same number of days. Event links are left off, so link the new dates after.</p>
+                <p class="impla-lede">For next year's edition: every item is copied as a draft and moved by the same number of days. The copies aren't tied to any event, so pick the new events afterwards.</p>
                 <?php if ($cpRetroNote !== '') : ?>
                     <p class="impla-quote">Notes from this campaign: “<?= $cpH($cpRetroNote) ?>”</p>
                 <?php endif; ?>

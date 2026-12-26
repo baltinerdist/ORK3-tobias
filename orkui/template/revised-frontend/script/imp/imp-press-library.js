@@ -29,7 +29,7 @@
 
     var CAPTION_WORDS = 40;
     var CAPTION_CHARS = 600;
-    var NO_CONSENT = 'No press use consent. Ask the uploader.';
+    var NO_CONSENT = 'The person who uploaded this photo hasn’t said news media may use it. Ask them.';
     var PERSONA = 'Use persona names unless the person has agreed to be named.';
     var ALLOW_WHAT = 'News media will be able to download this photo from public press pages, with the credit.';
     var WITHDRAW_WHAT = "This photo will leave every public press page now. Coverage already published can't be recalled.";
@@ -99,9 +99,9 @@
         if (press.CanSet && api) {
             buttons += granted
                 ? '<button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" data-press-act="withdraw" aria-expanded="false">'
-                    + icon('fa-ban') + 'Withdraw press use</button>'
+                    + icon('fa-ban') + 'Stop news media using it</button>'
                 : '<button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" data-press-act="allow" aria-expanded="false">'
-                    + icon('fa-newspaper') + 'Allow press use</button>';
+                    + icon('fa-newspaper') + 'Let news media use it</button>';
         }
         if (canAdd) {
             buttons += '<button type="button" class="imp-btn imp-btn-secondary imp-btn-sm" data-press-act="add" aria-expanded="false">'
@@ -110,9 +110,9 @@
 
         box.innerHTML = '<h3 class="imp-label" id="' + hId + '">' + icon('fa-newspaper') + ' Press</h3>'
             + '<p class="imp-release-line">' + (granted
-                ? 'Press use: allowed (' + esc(press.Version || '') + ')'
-                : 'Press use: not allowed') + '</p>'
-            + '<p class="imp-release-line">In press kits: ' + (parseInt(press.InKits, 10) || 0) + '</p>'
+                ? 'News media may use it: yes'
+                : 'News media may use it: no') + '</p>'
+            + '<p class="imp-release-line">Press kits it’s in: ' + (parseInt(press.InKits, 10) || 0) + '</p>'
             + '<div class="imp-msg imp-msg-ok" data-press-ok role="status" tabindex="-1" hidden></div>'
             + '<div class="imp-msg imp-msg-error" data-press-err role="alert" hidden></div>'
             + (buttons ? '<div class="imp-form-actions">' + buttons + '</div>' : '')
@@ -159,20 +159,20 @@
                 ? '<div class="imp-inline-form" data-press-step>'
                     + '<p>' + esc(ALLOW_WHAT) + '</p>'
                     + '<div class="imp-form-actions"><button type="button" class="imp-btn imp-btn-primary" data-press-act="yes">'
-                    + icon('fa-newspaper') + 'Allow press use</button>'
+                    + icon('fa-newspaper') + 'Let news media use it</button>'
                     + '<button type="button" class="imp-btn imp-btn-secondary" data-press-act="cancel">Cancel</button></div></div>'
                 : '<div class="imp-confirm" data-press-step>'
                     + '<p>' + esc(WITHDRAW_WHAT) + '</p>'
                     + '<div class="imp-form-actions"><button type="button" class="imp-btn imp-btn-danger" data-press-act="yes">'
-                    + icon('fa-ban') + 'Withdraw press use</button>'
-                    + '<button type="button" class="imp-btn imp-btn-secondary" data-press-act="cancel">Keep press use</button></div></div>';
+                    + icon('fa-ban') + 'Stop news media using it</button>'
+                    + '<button type="button" class="imp-btn imp-btn-secondary" data-press-act="cancel">Leave it as it is</button></div></div>';
             btn.setAttribute('aria-expanded', 'true');
             var yes = slot.querySelector('[data-press-act="yes"]');
             yes.addEventListener('click', function () {
                 msg(errEl, 'error', '');
                 busy(yes, true, on ? 'Allowing…' : 'Withdrawing…');
                 api.post('ImpPressAjax/consent', { photo_id: photoId, on: on }).then(function () {
-                    done(esc(on ? 'Press use allowed.' : 'Press use withdrawn. This photo has left the public press pages.'));
+                    done(esc(on ? 'News media may now use it.' : 'News media may no longer use it. This photo has left the public press pages.'));
                 }, function (err) {
                     busy(yes, false);
                     msg(errEl, 'error', esc(err.message));

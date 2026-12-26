@@ -44,7 +44,7 @@ $impBqAsset = static fn (string $rel): string => HTTP_TEMPLATE . 'revised-fronte
 <div class="imp-bq">
     <button type="button" class="imp-btn imp-btn-secondary" id="imp-brand-btn" aria-expanded="false" aria-controls="imp-brand-panel">
         <span class="imp-bq-dot" aria-hidden="true" style="background-color:<?= $impBqHex ?>"></span>
-        <span class="imp-bq-label">Brand</span>
+        <span class="imp-bq-label">Logo &amp; colors</span>
     </button>
     <div class="imp-bq-panel" id="imp-brand-panel" role="dialog" aria-modal="false" aria-labelledby="imp-brand-btn" tabindex="-1" hidden></div>
 </div>

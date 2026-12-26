@@ -63,7 +63,7 @@
 
     var NAVY = '#14285a';
     var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    var PPI_LABELS = { sharp: 'Sharp', fine: 'Fine from a step back', soft: 'Soft up close', small: 'Too small' };
+    var PPI_LABELS = { sharp: 'Sharp', fine: 'Fine from a step back', soft: 'Blurry up close', small: 'Too small' };
 
     function pc() { return PrintCore || (root && root.ImpPrintCore) || null; }
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -164,7 +164,7 @@
     function ppiLine(ppi, band) {
         var v = Math.round(+ppi || 0);
         if (!(v > 0) || !PPI_LABELS[band]) return '';
-        return v + ' ppi at this size · ' + PPI_LABELS[band];
+        return PPI_LABELS[band] + ' at this size (' + v + ' ppi)';
     }
 
     function jobLabel(job) {
@@ -441,7 +441,7 @@
     var BRAND = isObj(root.ImpBrand) ? root.ImpBrand : null;
     var FILE = String(C.uir || '') + 'Imp/file/';
     var JOB_KEYS = PC.JOB_KEYS;
-    var LOOKS = [['none', 'Original'], ['sepia', 'Sepia'], ['bw', 'Black & white'], ['tint', 'Tint'], ['duotone', 'Duotone']];
+    var LOOKS = [['none', 'Original'], ['sepia', 'Sepia'], ['bw', 'Black & white'], ['tint', 'One-color wash'], ['duotone', 'Two-color photo']];
     var ARROW_LABELS = { '': 'No arrow', left: 'Left', right: 'Right', up: 'Up', down: 'Down', up_left: 'Up and left', up_right: 'Up and right' };
     var QR_LABELS = { event: "This event's page", scope: 'Our ORK page', website: 'Our website', url: 'Any web address', vcard: 'Contact card', none: 'No code' };
     var SIZE_LABELS = { S: 'Small', M: 'Medium', L: 'Large' };
@@ -1152,7 +1152,7 @@
 
     // ---- the in-place editor for structured values ----
 
-    var POP_TITLES = { when: 'Date and time', place: 'Place', fee: 'Site fee', schedule: 'Park days', 'text.claims': 'What to promise', arrow: 'Arrow' };
+    var POP_TITLES = { when: 'Date and time', place: 'Place', fee: 'Site fee', schedule: 'Park days', 'text.claims': 'Good news for new players', arrow: 'Arrow' };
     function openPop(key, it) {
         closeEditor(true);
         S.popKey = key;
@@ -1276,7 +1276,7 @@
                 }).join('');
             }
             case 'text.claims':
-                return '<p class="imp-hint">Only what is true for your group.</p>' + Object.keys(PC.CLAIMS).map(function (k) {
+                return '<p class="imp-hint">Each one you tick is printed on the flyer. Tick only what is true for your group.</p>' + Object.keys(PC.CLAIMS).map(function (k) {
                     return checkField('claim.' + k, PC.CLAIMS[k], d.text.claims.indexOf(k) >= 0);
                 }).join('');
             case 'arrow':
@@ -1293,7 +1293,7 @@
             var time = el.getAttribute('data-fp') === 'time';
             var opts = time
                 ? { enableTime: true, noCalendar: true, dateFormat: 'H:i', altInput: true, altFormat: 'h:i K', allowInput: false }
-                : { dateFormat: 'Y-m-d', altInput: true, altFormat: 'l, F j, Y', allowInput: false };
+                : { dateFormat: 'Y-m-d', altInput: true, altFormat: 'D, M j, Y', allowInput: false };
             opts.onChange = function () { setField(el); };
             try { root.flatpickr(el, opts); } catch (e) { /* the plain input still works */ }
             // The visible alt input carries the label's id, so the label still names it.
@@ -1434,7 +1434,7 @@
 
     var TOOLS = ['size', 'layout', 'details', 'photo', 'style', 'qr'];
     // Style holds five parts, one open at a time; openTool() takes a part's name too.
-    var STYLE_PARTS = [['color', 'Color'], ['font', 'Fonts'], ['shield', 'Shield and group name'], ['look', 'Photo look and photocopying'], ['border', 'Border']];
+    var STYLE_PARTS = [['color', 'Color'], ['font', 'Fonts'], ['shield', 'Logo and group name'], ['look', 'Photo look and photocopying'], ['border', 'Border']];
     function panelBody(name) { return $('impp-b-' + name); }
 
     function openTool(name) {
@@ -1624,7 +1624,7 @@
     var PANELS = {
         size: function () {
             var fam = familyOf(S.doc.product);
-            var h = segField('family', 'Paper', [['us', 'US sizes'], ['iso', 'A sizes']], fam);
+            var h = segField('family', 'Paper', [['us', 'US sizes'], ['iso', 'A4 and metric']], fam);
             h += choiceList('product', 'Size', productChoices(), S.doc.product);
             var os = orientChoices();
             if (os.length > 1) h += segField('orient', 'Orientation', os, S.doc.orient);
@@ -1673,19 +1673,19 @@
             } else {
                 h += textField('text.title', job === 'table_sign' ? 'Headline' : 'Title', d.text.title, { max: 120, placeholder: 'Your headline' });
                 var own = S.taglineOwn || (d.text.tagline && PC.TAGLINES.indexOf(d.text.tagline) < 0);
-                h += selectField('tagline.pick', '"What is Amtgard" line', [['', 'None']].concat(PC.TAGLINES.map(function (t) { return [t, t]; })).concat([[TAGLINE_OWN, 'Write my own']]),
+                h += selectField('tagline.pick', 'One line that says what Amtgard is', [['', 'None']].concat(PC.TAGLINES.map(function (t) { return [t, t]; })).concat([[TAGLINE_OWN, 'Write my own']]),
                     own ? TAGLINE_OWN : d.text.tagline);
                 if (own) h += textField('text.tagline', 'Your line', d.text.tagline, { max: 160 });
             }
-            if (job !== 'site_sign' && !onCard) h += '<div class="impp-group"><p class="impp-group-h">What to promise</p>' + editorHtml('text.claims') + '</div>';
+            if (job !== 'site_sign' && !onCard) h += '<div class="impp-group"><p class="impp-group-h">Good news for new players</p>' + editorHtml('text.claims') + '</div>';
             if (evented || job === 'custom') h += '<div class="impp-group"><p class="impp-group-h">Date and time</p>' + editorHtml('when') + '</div>';
             if (evented || job === 'recruit' || job === 'custom') h += '<div class="impp-group"><p class="impp-group-h">Place</p>' + editorHtml('place') + '</div>';
             if (evented) h += '<div class="impp-group"><p class="impp-group-h">Site fee</p>' + editorHtml('fee') + '</div>';
             if (job !== 'site_sign') {
-                h += textField('text.host', 'Host line', d.text.host, { max: 160 });
+                h += textField('text.host', 'Who is hosting', d.text.host, { max: 160 });
                 h += textField('text.extra', 'One more line', d.text.extra, { max: 160 });
             }
-            h += textField('text.footer', 'Footer', d.text.footer, { max: 200 });
+            h += textField('text.footer', 'Small print at the bottom', d.text.footer, { max: 200 });
             return h;
         },
         photo: function () {
@@ -1710,10 +1710,10 @@
         },
         shield: function () {
             var st = S.doc.style.badge;
-            var h = checkField('style.badge.show', 'Show the shield', st.show);
+            var h = checkField('style.badge.show', 'Show the logo', st.show);
             if (st.show) {
                 var marks = markChoices();
-                if (marks.length > 1) h += selectField('style.badge.mark', 'Which mark', marks, st.mark);
+                if (marks.length > 1) h += selectField('style.badge.mark', 'Which logo', marks, st.mark);
                 h += segField('style.badge.size', 'Size', [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']], st.size);
                 h += segField('style.badge.side', 'Side', [['left', 'Left'], ['right', 'Right']], st.side);
             }
@@ -1753,10 +1753,10 @@
                 h += row('Your brand', brandRow);
                 h += row('From your heraldry', herald);
             }
-            h += row('Tinctures', Core.TINCTURES.map(function (t) { return swatch(t.hex, t.label + ' (' + t.hint + ')'); }).join(''));
+            h += row('Heraldry colors', Core.TINCTURES.map(function (t) { return swatch(t.hex, t.label + ' (' + t.hint + ')'); }).join(''));
             var cid = fid('c');
-            h += '<div class="impp-field impp-custom"><label class="imp-label" for="' + cid + '">Custom</label><input type="color" id="' + cid + '" class="impp-color" data-act-color="1" value="' + esc(S.doc.style.fill.stops[0]) + '"></div>';
-            h += segField('style.fill.mode', 'Fill', [['solid', 'Solid'], ['tone', 'Tone on tone'], ['custom', 'Two colors']], S.doc.style.fill.mode);
+            h += '<div class="impp-field impp-custom"><label class="imp-label" for="' + cid + '">Any other color</label><input type="color" id="' + cid + '" class="impp-color" data-act-color="1" value="' + esc(S.doc.style.fill.stops[0]) + '"></div>';
+            h += segField('style.fill.mode', 'Background', [['solid', 'Solid'], ['tone', 'Two shades of one color'], ['custom', 'Two colors']], S.doc.style.fill.mode);
             if (S.doc.style.fill.mode === 'custom') {
                 var c2 = fid('c2');
                 h += '<div class="impp-field"><label class="imp-label" for="' + c2 + '">Second color</label><input type="color" id="' + c2 + '" class="impp-color" data-f="style.fill.c2" value="' + esc(S.doc.style.fill.stops[1] || '#3a6db5') + '"></div>';
@@ -1767,7 +1767,7 @@
             return h;
         },
         border: function () {
-            return choiceList('style.border', 'Border', [['none', 'None'], ['keyline', 'Thin line'], ['mat', 'Mat (a white edge for home printers)']], S.doc.style.border);
+            return choiceList('style.border', 'Border', [['none', 'None'], ['keyline', 'Thin line'], ['mat', 'White edge (best for home printers)']], S.doc.style.border);
         },
         qr: function () {
             var q = S.doc.qr;
@@ -1947,7 +1947,7 @@
     // ---- the photo strip: library photos only, with print-fitness badges (PS-10) ----
 
     var strip = { q: '', page: 0, total: 0, rows: [], loading: false, seq: 0, timer: 0 };
-    var FIT_LABELS = { sharp: 'Sharp', fine: 'Fine', soft: 'Soft', small: 'Too small' };
+    var FIT_LABELS = { sharp: 'Sharp', fine: 'Fine', soft: 'Blurry', small: 'Too small' };
 
     function stripSlot() {
         if (S.L && S.L.photoRect) return { w: S.L.photoRect.w, h: S.L.photoRect.h, cls: S.L.cls };
@@ -2000,7 +2000,7 @@
         var note = '';
         if (strip.loading) note = 'Loading photos…';
         else if (!strip.rows.length) note = strip.q ? 'No photos match.' : 'No photos in the library yet.';
-        else if (!rows.length) note = 'No photo is large enough for this size. Turn off "Print-ready" to see them all.';
+        else if (!rows.length) note = 'No photo is large enough for this size. Turn off “Only photos sharp enough” to see them all.';
         els.stripNote.textContent = note;
         els.stripNote.hidden = !note;
     }
@@ -2869,7 +2869,7 @@
             ? ['This JPEG is ' + (file.width || 1080) + ' pixels wide, for a post, an email or a web page. It is not for printing: use the PDF for that.']
             : PC.instructions(S.doc, { mode: file.mode, nup: file.nup });
         if (file.kind === 'png') lines = ['This PNG is ' + file.dpi + ' dpi at ' + PC.PRODUCTS[file.product].size + '.'].concat(lines);
-        if (file.kind === 'pdf' && file.cropMarks) lines = lines.concat(['The crop marks show the shop where to cut. They sit outside the bleed, so they are trimmed off.']);
+        if (file.kind === 'pdf' && file.cropMarks) lines = lines.concat(['The cutting marks show the shop where to cut. They are cut off with the edge.']);
         dl.steps.innerHTML = lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('');
         dl.caption.hidden = !file.credit;
         dl.captionText.value = file.credit ? Core.captionText(file.credit) : '';

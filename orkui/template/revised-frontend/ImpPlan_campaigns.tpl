@@ -97,7 +97,7 @@ $caConfig = [
             <div class="imp-section-head impla-head-row">
                 <div>
                     <h2 id="impla-ca-title">Campaigns <span class="imp-count-pill"><?= count($caRows) ?></span></h2>
-                    <p>A campaign is one push with a goal, like “Bring 15 new players to park days in April”. Its posts, flyers and outreach sit on the calendar; the campaign shows whether the plan covers the whole stretch.</p>
+                    <p>A campaign groups the posts, flyers and other work that share one goal, like “Bring 15 new players to park days in April”. It shows everything planned for that goal in one place, and any weeks you've left empty.</p>
                 </div>
                 <button type="button" class="imp-btn imp-btn-primary" id="impla-new" data-act="new-campaign" aria-expanded="false" aria-controls="impla-new-form"><i class="fas fa-plus" aria-hidden="true"></i><span>New campaign</span></button>
             </div>
@@ -130,9 +130,9 @@ $caConfig = [
                         </div>
                     </div>
                     <div class="imp-field">
-                        <label class="imp-label" for="impla-new-owner">Owner</label>
+                        <label class="imp-label" for="impla-new-owner">Led by</label>
                         <select class="imp-input" id="impla-new-owner">
-                            <option value="0">Nobody yet</option>
+                            <option value="0">No one yet</option>
                             <?php foreach ($caPeople as $caP) : ?>
                                 <option value="<?= (int) $caP['MundaneId'] ?>"><?= $caH($caP['Persona']) ?></option>
                             <?php endforeach; ?>
@@ -149,7 +149,7 @@ $caConfig = [
             <?php if ($caRows === []) : ?>
                 <div class="imp-empty impla-empty">
                     <i class="fas fa-bullhorn" aria-hidden="true"></i>
-                    <p>No campaigns yet. Start one for your next recruitment push or a big event, then add its posts from the calendar.</p>
+                    <p>No campaigns yet. Start one to bring in new players or for a big event, then add posts and flyers to it.</p>
                     <button type="button" class="imp-btn imp-btn-primary" data-act="new-campaign" aria-expanded="false" aria-controls="impla-new-form"><i class="fas fa-plus" aria-hidden="true"></i><span>New campaign</span></button>
                 </div>
             <?php else : ?>
@@ -160,9 +160,9 @@ $caConfig = [
                                 <th class="imp-col-name">Campaign</th>
                                 <th class="impla-col-dates">Dates</th>
                                 <th class="impla-col-goal">Goal</th>
-                                <th class="impla-col-owner">Owner</th>
+                                <th class="impla-col-owner">Led by</th>
                                 <th class="impla-col-counts">Items</th>
-                                <th class="impla-col-state">State</th>
+                                <th class="impla-col-state">Status</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -179,9 +179,9 @@ $caConfig = [
                                 </td>
                                 <td class="impla-col-dates" data-label="Dates" data-order="<?= $caH($caRow['StartDate'] ?? '') ?>"><?= $caH($caRange($caRow['StartDate'] ?? '', $caRow['EndDate'] ?? '')) ?></td>
                                 <td class="impla-col-goal" data-label="Goal"><?= $caH($caRow['Goal'] ?? '') ?></td>
-                                <td class="impla-col-owner" data-label="Owner"><?= $caOwner !== '' ? $caH($caOwner) : '<span class="imp-muted">Nobody yet</span>' ?></td>
+                                <td class="impla-col-owner" data-label="Led by"><?= $caOwner !== '' ? $caH($caOwner) : '<span class="imp-muted">No one yet</span>' ?></td>
                                 <td class="impla-col-counts" data-label="Items"><?= $caH($caCounts($caRow['Counts'] ?? [])) ?></td>
-                                <td class="impla-col-state" data-label="State">
+                                <td class="impla-col-state" data-label="Status">
                                     <span class="imp-badge <?= $caState[1] ?>"><i class="fas <?= $caState[2] ?>" aria-hidden="true"></i><?= $caState[0] ?></span>
                                     <?php if (!empty($caRow['RetroDue'])) : ?>
                                         <span class="imp-badge imp-badge-req"><i class="fas fa-comment-dots" aria-hidden="true"></i>How did it go?</span>

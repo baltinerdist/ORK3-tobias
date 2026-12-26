@@ -209,7 +209,7 @@ trait ImpSuiteHub
             $channel = 'other';
         }
         $open = $str($r['OpenRoute'] ?? '');
-        $openAction = ['Kind' => 'link', 'Label' => 'Open', 'Route' => $open, 'ItemId' => $id];
+        $openAction = ['Kind' => 'link', 'Label' => 'See what to do', 'Route' => $open, 'ItemId' => $id];
 
         $action = $openAction;
         switch ($str($r['Next'] ?? '')) {

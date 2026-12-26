@@ -38,9 +38,9 @@ if ($qIsAmtgard) {
 if ($qIsAmtgard) {
     $qReportLede = 'Reports on every photo, from every kingdom and park, come here.';
 } elseif ($qIsPark) {
-    $qReportLede = 'Reports on photos that ' . $qName . ' uploaded come here. Reports on photos owned higher up, by your kingdom or by Amtgard, go to that group’s officers.';
+    $qReportLede = 'Reports on photos that ' . $qName . ' uploaded come here. Reports on your kingdom’s or Amtgard’s photos go to their officers.';
 } else {
-    $qReportLede = 'Reports on photos that ' . $qName . ' uploaded or approved a share of come here. A park’s own photos are reported to that park’s queue, and photos owned by Amtgard to Amtgard’s officers.';
+    $qReportLede = 'Reports on photos that ' . $qName . ' uploaded or agreed to share come here. A park’s own photos go to that park’s officers, and photos owned by Amtgard to Amtgard’s officers.';
 }
 
 $impConfig = [
@@ -66,8 +66,8 @@ $impConfig = [
 
     <div class="imp-admin">
         <p class="imp-lede">
-            The queue for <strong><?= $impH($qName) ?></strong>.
-            Decisions are logged against your account.
+            What needs a decision for <strong><?= $impH($qName) ?></strong>.
+            Your name is kept with each decision.
         </p>
         <div class="imp-msg imp-msg-error" id="imp-q-error" role="alert" hidden></div>
 
@@ -84,7 +84,7 @@ $impConfig = [
         <?php if ($qShares !== null): ?>
             <section class="imp-section" aria-labelledby="imp-shares-title">
                 <div class="imp-section-head">
-                    <h2 id="imp-shares-title">Share requests <span class="imp-count-pill" id="imp-shares-n"><?= count($qShares) ?></span></h2>
+                    <h2 id="imp-shares-title">Requests to share a photo with more groups <span class="imp-count-pill" id="imp-shares-n"><?= count($qShares) ?></span></h2>
                     <p><?= $impH($qShareLede) ?> Rejecting sends your reason to the uploader.</p>
                 </div>
                 <div class="imp-msg imp-msg-ok imp-section-msg" id="imp-shares-msg" role="status" hidden></div>
@@ -111,13 +111,13 @@ $impConfig = [
         <?php else: ?>
             <p class="imp-note">
                 <i class="fas fa-circle-info" aria-hidden="true"></i>
-                <span>Share requests from <?= $impH($qName) ?> go to your kingdom’s officers.</span>
+                <span>Requests to share photos from <?= $impH($qName) ?> go to your kingdom’s officers.</span>
             </p>
         <?php endif; ?>
 
         <section class="imp-section" aria-labelledby="imp-reports-title">
             <div class="imp-section-head">
-                <h2 id="imp-reports-title">Takedown requests <span class="imp-count-pill" id="imp-reports-n"><?= count($qTakedowns) ?></span></h2>
+                <h2 id="imp-reports-title">Reported photos <span class="imp-count-pill" id="imp-reports-n"><?= count($qTakedowns) ?></span></h2>
                 <p><?= $impH($qReportLede) ?></p>
             </div>
             <div class="imp-msg imp-msg-ok imp-section-msg" id="imp-reports-msg" role="status" hidden></div>
@@ -128,7 +128,7 @@ $impConfig = [
                             <th class="imp-col-photo">Photo</th>
                             <th class="imp-col-reason">Reason</th>
                             <th class="imp-col-details">Details</th>
-                            <th class="imp-col-when">Filed</th>
+                            <th class="imp-col-when">Reported</th>
                             <th class="imp-col-actions"><span class="rp-sr-only">Decision</span></th>
                         </tr>
                     </thead>

@@ -512,7 +512,7 @@
             + '<span class="imp-selbar-acts">'
             + '<button type="button" class="imp-btn imp-btn-secondary" data-bulk="tags"' + off + '><i class="fas fa-tags" aria-hidden="true"></i>Add tags</button>'
             + '<button type="button" class="imp-btn imp-btn-secondary" data-bulk="album"' + off + '><i class="fas fa-images" aria-hidden="true"></i>Move to album</button>'
-            + (C.scope === 'a' ? '' : '<button type="button" class="imp-btn imp-btn-secondary" data-bulk="share"' + off + '><i class="fas fa-arrow-up" aria-hidden="true"></i>Request share up</button>')
+            + (C.scope === 'a' ? '' : '<button type="button" class="imp-btn imp-btn-secondary" data-bulk="share"' + off + '><i class="fas fa-arrow-up" aria-hidden="true"></i>Ask to share with more groups</button>')
             + '<button type="button" class="imp-btn imp-btn-danger-quiet" data-bulk="remove"' + off + '><i class="fas fa-ban" aria-hidden="true"></i>Take down</button>'
             + '</span></div>'
             + (n > BULK_MAX ? '<p class="imp-hint">Pick ' + BULK_MAX + ' or fewer at a time.</p>' : '')
@@ -823,18 +823,18 @@
             if (pending) {
                 manage += '<span class="imp-pending-note"><i class="fas fa-hourglass-half" aria-hidden="true"></i> Share request waiting at ' + esc(pending.TargetName) + '</span>';
             } else if (p.CanRequestShare) {
-                manage += '<button type="button" class="imp-btn imp-btn-quiet imp-btn-sm" data-act="share"><i class="fas fa-arrow-up" aria-hidden="true"></i>Request share up</button>';
+                manage += '<button type="button" class="imp-btn imp-btn-quiet imp-btn-sm" data-act="share"><i class="fas fa-arrow-up" aria-hidden="true"></i>Ask to share with more groups</button>';
             }
         }
         if (p.CanCorrectCredit) {
-            manage += '<button type="button" class="imp-btn imp-btn-quiet imp-btn-sm" data-act="credit"><i class="fas fa-signature" aria-hidden="true"></i>Correct credit</button>';
+            manage += '<button type="button" class="imp-btn imp-btn-quiet imp-btn-sm" data-act="credit"><i class="fas fa-signature" aria-hidden="true"></i>Fix the photographer’s name</button>';
         }
         if (p.CanPost) {
             manage += '<a class="imp-btn imp-btn-quiet imp-btn-sm" href="' + esc(C.downloadUrl + p.PhotoId) + '" download><i class="fas fa-download" aria-hidden="true"></i>Download'
                 + (p.CreditRequired ? ' with credit' : '') + '</a>';
         }
         // Report is never in a menu: it is the safety control behind the no-minors rule.
-        manage += '<button type="button" class="imp-btn imp-btn-quiet imp-btn-sm" data-act="report"><i class="fas fa-flag" aria-hidden="true"></i>Report</button>';
+        manage += '<button type="button" class="imp-btn imp-btn-quiet imp-btn-sm" data-act="report"><i class="fas fa-flag" aria-hidden="true"></i>Report a problem</button>';
         // The server's rule (ImpPhoto::canTakeDown): managers of a placement and ORK admins.
         if (p.CanTakeDown) {
             manage += '<button type="button" class="imp-btn imp-btn-danger-quiet imp-btn-sm" data-act="takedown"><i class="fas fa-ban" aria-hidden="true"></i>Take down</button>';
@@ -850,7 +850,8 @@
             }).join('') + '</div>'
             : '<span class="imp-muted">No tags yet.</span>';
         var reachHtml = '<ul class="imp-reach">' + (p.Reach || []).map(function (r, i) {
-            return '<li>' + esc(r) + (i === 0 ? ' <span class="imp-muted">(uploaded here)</span>' : '') + '</li>';
+            return '<li>' + (r === 'Amtgard' ? 'Every Amtgard kingdom and park' : esc(r) + (i === 0 ? '' : ' and its parks'))
+                + (i === 0 ? ' <span class="imp-muted">(uploaded by ' + esc(r) + ')</span>' : '') + '</li>';
         }).join('') + '</ul>';
 
         panel.innerHTML = closeBtn()
@@ -861,7 +862,7 @@
                 ? '<a class="imp-link" href="' + esc(p.CreditUrl) + '" target="_blank" rel="noopener">' + esc(p.Credit) + '</a>' : esc(p.Credit)) + '</strong></span>'
             + (p.CreditRequired ? '<span class="imp-badge imp-badge-req">Credit required</span>' : '<span class="imp-badge imp-badge-opt">Credit optional</span>')
             + '</p>'
-            + '<p class="imp-release-line">Amtgard Media Release (' + esc(p.ReleaseVersion) + ') &middot; '
+            + '<p class="imp-release-line">Shared under the Amtgard Media Release &middot; '
             + '<a class="imp-link" href="' + esc(C.releaseUrl) + '" target="_blank" rel="noopener">Read the release</a></p>'
             + (p.Description ? '<p class="imp-desc">' + esc(p.Description) + '</p>' : '')
             + '<div class="imp-msg imp-msg-ok" id="imp-panel-status" role="status" hidden></div>'
@@ -873,7 +874,7 @@
             }).join('') + '</div></dd>' : '')
             + '<dt>Tags</dt><dd>' + tagsHtml + '</dd>'
             + (p.AlbumId ? '<dt>Album</dt><dd><button type="button" class="imp-btn imp-btn-link" data-act="album">' + esc(p.Album) + '</button></dd>' : '')
-            + '<dt>Can be used by</dt><dd>' + reachHtml + '</dd>'
+            + '<dt>Who can use it</dt><dd>' + reachHtml + '</dd>'
             + (p.Width ? '<dt>Size</dt><dd>' + p.Width + ' &times; ' + p.Height + ' px</dd>' : '')
             + planUsesHtml(d.plan_uses)
             + (history.length ? '<dt>Share history</dt><dd><ul class="imp-history">' + history.map(historyItem).join('') + '</ul></dd>' : '')
@@ -971,7 +972,7 @@
             + '<input type="text" id="imp-edit-people" placeholder="Type a player’s persona">'
             + '<p class="imp-hint">Each player is told and can take their name off.</p></div>'
             + '<p class="imp-hint">' + (p.CanCorrectCredit
-                ? 'The release choice is fixed at upload. A wrong photographer name can be fixed with Correct credit.'
+                ? 'The release choice is fixed at upload. A wrong photographer name can be fixed with “Fix the photographer’s name”.'
                 : 'The credit and the release choice are fixed at upload. If the photographer’s name is wrong, ask an officer of the group that owns the photo to correct it.') + '</p>'
             + '<div class="imp-msg imp-msg-error" role="alert" hidden></div>'
             + '<div class="imp-form-actions"><button type="submit" class="imp-btn imp-btn-save">Save changes</button>'
@@ -1065,7 +1066,7 @@
                     dropPhoto(p.PhotoId, 'Thanks. “' + p.Title + '” is hidden everywhere until an officer reviews your report.');
                 } else {
                     closeForm();
-                    panelStatus('Thanks. An officer will review your report. You can follow it under My reports.');
+                    panelStatus('Thanks. An officer will review your report. You can follow it under Photos I reported.');
                     if (!els.reports.hidden) loadReports();
                 }
             }, function (err) {

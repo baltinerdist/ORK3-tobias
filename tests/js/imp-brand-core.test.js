@@ -44,7 +44,7 @@ const brand = {
     ],
     requiredLines: []
   },
-  sources: { p123: 'Barony of Ambient Forest', k12: 'Celestial Kingdom', a: 'Amtgard', default: 'ORK default' }
+  sources: { p123: 'Barony of Ambient Forest', k12: 'Celestial Kingdom', a: 'Amtgard', default: 'Standard ORK look' }
 };
 const noDarkBrand = Object.assign({}, brand, { marks: [Object.assign({}, brand.marks[0], { versions: { full: file(800, 800, true), dark: null, mono: null } })] });
 
@@ -124,7 +124,7 @@ test('brandIsFloor', () => {
 // ---- words ----
 test('sourceChip', () => {
   assert.equal(B.sourceChip(brand, 'p123'), '');
-  assert.equal(B.sourceChip(brand, 'default'), 'ORK default');
+  assert.equal(B.sourceChip(brand, 'default'), 'Standard ORK look');
   assert.equal(B.sourceChip(brand, 'a'), 'From Amtgard');
   assert.equal(B.sourceChip(brand, 'k12'), 'From the Celestial Kingdom');
   const t = Object.assign({}, brand, { sources: { k9: 'The Burning Lands' } });
@@ -274,7 +274,7 @@ test('a null brand: every other brand* answer', () => {
   assert.equal(B.hashtagLine(null), '');
   assert.deepEqual(B.aboutStack(null, 'short'), []);
   assert.deepEqual(B.aboutStack(null, 'long'), []);
-  assert.equal(B.sourceChip(null, 'default'), 'ORK default');
+  assert.equal(B.sourceChip(null, 'default'), 'Standard ORK look');
 });
 
 // An opaque w x h image: white, then painted by at(x, y) -> [r, g, b] or null.

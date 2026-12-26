@@ -158,7 +158,7 @@ final class ImpHomeTplTest extends TestCase
         $tok = $this->tok();
         return [
             'Items' => [
-                ['Kind' => 'takedown', 'Id' => 4, 'What' => 'Takedown report: “Feast”', 'Why' => 'A minor appears', 'Who' => '',
+                ['Kind' => 'takedown', 'Id' => 4, 'What' => 'Reported photo: “Feast”', 'Why' => 'A minor appears', 'Who' => '',
                  'Since' => '2026-12-05 10:00:00', 'Urgent' => true, 'UrgentLabel' => 'Hiding this photo everywhere',
                  'Route' => 'Imp/queues/' . $tok . '&report=4', 'Waited' => '2 days'],
                 ['Kind' => 'share', 'Id' => 9, 'What' => 'Share request: “Battle”', 'Why' => '', 'Who' => 'Dame Sender',
@@ -342,7 +342,7 @@ final class ImpHomeTplTest extends TestCase
     public function testEmptyBlocksAreOmitted(): void
     {
         $html = $this->body($this->impRender('Imp_home.tpl', $this->homeData()));
-        foreach (['Our brand', 'Getting started', 'Recently made', 'Events with nothing planned', 'Your reports',
+        foreach (['Our brand', 'Getting started', 'Recently made', 'Events with nothing planned', 'Photos you reported',
                   'Review who has Marketing access', 'From your kingdom', 'Needs you', 'imp-hub-actions'] as $h) {
             $this->assertStringNotContainsString($h, $html, $h);
         }
@@ -370,7 +370,7 @@ final class ImpHomeTplTest extends TestCase
         $html = $this->impRender('Imp_home.tpl', $data);
         $body = $this->body($html);
         $this->assertStringContainsString('Coming up', $body);
-        $this->assertStringContainsString('Quick actions', $body);
+        $this->assertStringContainsString('What do you want to do?', $body);
         $this->assertStringContainsString('Make a post', $body);
         $this->assertStringContainsString('Upload photos', $body);
         $this->assertStringNotContainsString('id="imp-needs"', $body);
@@ -381,7 +381,7 @@ final class ImpHomeTplTest extends TestCase
     public function testQuickActionsAreLinksWithIcons(): void
     {
         $html = $this->body($this->impRender('Imp_home.tpl', $this->homeData(['Actions' => $this->actions()])));
-        $this->assertStringContainsString('<nav class="imp-hub-actions imp-hub-side" aria-label="Quick actions">', $html);
+        $this->assertStringContainsString('<nav class="imp-hub-actions imp-hub-side" aria-labelledby="imp-hub-make-title">', $html);
         $this->assertSame(2, substr_count($html, 'class="imp-hub-action"'));
         $this->assertStringContainsString('href="' . UIR . 'Imp/upload/' . $this->tok() . '"', $html);
         $this->assertStringContainsString('fas fa-upload', $html);
@@ -430,7 +430,7 @@ final class ImpHomeTplTest extends TestCase
         $this->assertSame(4, substr_count($html, 'imp-hub-side'));
 
         // Report news
-        $this->assertStringContainsString('Your reports', $html);
+        $this->assertStringContainsString('Photos you reported', $html);
         $this->assertStringContainsString('Photo removed', $html);
         $this->assertStringContainsString('Removed at your request.', $html);
         $this->assertStringContainsString('data-hub-dismiss="reports"', $html);

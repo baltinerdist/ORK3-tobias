@@ -334,8 +334,7 @@ final class ImpPlanIndexTplTest extends TestCase
         $this->assertLessThan(strpos($m[1], 'id="imp-plan-csv"'), strpos($m[1], 'id="imp-plan-print"'));
         $this->assertLessThan(strpos($m[1], 'id="imp-plan-add"'), strpos($m[1], 'id="imp-plan-csv"'), 'Add an item is last');
         $this->assertSame(1, substr_count($m[1], 'imp-btn-primary'), 'one filled control');
-        $this->assertSame(2, substr_count($m[1], 'imp-btn-icon'), 'Print and CSV are icon-only');
-        $this->assertSame(2, substr_count($m[1], 'class="imp-btn-label"'), 'their words stay for screen readers');
+        $this->assertSame(2, substr_count($m[1], 'class="imp-btn-label"'), 'Print and Spreadsheet say what they do');
 
         $aside = substr($html, (int) strpos($html, '<aside class="imp-section impl-upnext"'));
         $aside = substr($aside, 0, (int) strpos($aside, '</aside>'));

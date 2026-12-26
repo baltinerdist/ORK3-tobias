@@ -269,9 +269,11 @@ a.impla-item-title:hover, a.impla-item-title:focus-visible { text-decoration: un
     }
     form.impla-head > * { grid-column: 1 / -1; }
     form.impla-head > .impla-band { grid-row: 1; }
-    form.impla-head > .impla-title-input { grid-column: 1; grid-row: 2; }
-    form.impla-head > .impla-save-row { grid-column: 2; grid-row: 2; margin: 0; align-self: center; }
-    form.impla-head > .impla-goal-input { grid-column: 1; grid-row: 3; }
+    form.impla-head > label[for="impla-name"] { grid-column: 1; grid-row: 2; }
+    form.impla-head > .impla-title-input { grid-column: 1; grid-row: 3; }
+    form.impla-head > .impla-save-row { grid-column: 2; grid-row: 3; margin: 0; align-self: center; }
+    form.impla-head > label[for="impla-goal"] { grid-column: 1; grid-row: 4; }
+    form.impla-head > .impla-goal-input { grid-column: 1; grid-row: 5; }
 }
 
 @media (min-width: 900px) {
@@ -295,8 +297,8 @@ a.impla-item-title:hover, a.impla-item-title:focus-visible { text-decoration: un
 @media (min-width: 769px) {
     .impla-item { min-height: 34px; padding: 4px 0; flex-wrap: nowrap; }
     .impla-item-when { flex: 0 0 150px; }
-    .impla-item .impl-status { flex: 0 0 104px; }
-    .impla-item-title { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .impla-item .impl-status { flex: 0 0 auto; }
+    .impla-item-title { flex: 1 1 200px; overflow-wrap: anywhere; }
     .impla-item-meta { flex: 0 1 200px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
@@ -376,11 +378,9 @@ a.impla-mine-title:hover, a.impla-mine-title:focus-visible { text-decoration: un
 .impla-results-n { font-size: 26px; line-height: 1; font-weight: 700; color: var(--ork-text); }
 .impla-results-empty { font-size: 13px; color: var(--ork-text-secondary); }
 
-/* Channels: name and link share a line from 1100px (the table has the room). */
-@media (min-width: 1100px) {
-    .impla-chlink { display: inline; margin: 0 0 0 8px; padding: 0; }
-}
-
+/* The tables on the channels page sit one under the other: air between them. */
+#impla-series { margin-top: 28px; }
+.impla-chlink { overflow-wrap: anywhere; }
 @media (min-width: 768px) {
     .impla-mine-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
     .impla-mine-actions { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; }

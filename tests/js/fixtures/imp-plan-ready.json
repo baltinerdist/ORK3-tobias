@@ -17,7 +17,7 @@
   {
     "name": "Instagram needs an image",
     "input": { "caption": "Park day Saturday!", "platforms": ["instagram"], "usableImages": 0, "imageElsewhere": false },
-    "expected": ["Add the image, or tick \"Image ready elsewhere\"."]
+    "expected": ["Add the image, or tick \"Our image is somewhere else\"."]
   },
   {
     "name": "Instagram with one usable image is ready",
@@ -37,17 +37,17 @@
   {
     "name": "one channel that needs an image is enough to need one",
     "input": { "caption": "Park day Saturday!", "platforms": ["discord", "x"], "usableImages": 0, "imageElsewhere": false },
-    "expected": ["Add the image, or tick \"Image ready elsewhere\"."]
+    "expected": ["Add the image, or tick \"Our image is somewhere else\"."]
   },
   {
     "name": "a Facebook group needs an image",
     "input": { "caption": "Park day Saturday!", "platforms": ["facebook_group"], "usableImages": 0, "imageElsewhere": false },
-    "expected": ["Add the image, or tick \"Image ready elsewhere\"."]
+    "expected": ["Add the image, or tick \"Our image is somewhere else\"."]
   },
   {
     "name": "both problems, caption first",
     "input": { "caption": "   ", "platforms": ["tiktok"], "usableImages": 0, "imageElsewhere": false },
-    "expected": ["Add a caption first.", "Add the image, or tick \"Image ready elsewhere\"."]
+    "expected": ["Add a caption first.", "Add the image, or tick \"Our image is somewhere else\"."]
   },
   {
     "name": "a blank caption with the image ready elsewhere",

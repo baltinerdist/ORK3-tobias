@@ -127,7 +127,7 @@ $chFields = static function (string $idp) use ($chH, $chPlatforms, $chSizes, $ch
     $out .= '<div class="imp-field impla-f-name">' . $label('name', 'Name')
         . '<input type="text" class="imp-input" data-field="name"' . $id('name') . ' maxlength="80" autocomplete="off" required placeholder="Park Facebook group">'
         . '</div>';
-    $out .= '<div class="imp-field impla-f-platform">' . $label('platform', 'Platform')
+    $out .= '<div class="imp-field impla-f-platform">' . $label('platform', 'Which site or app')
         . '<select class="imp-input" data-field="platform"' . $id('platform') . ' required><option value="">Choose…</option>';
     foreach ($chPlatforms as $key => $meta) {
         $out .= '<option value="' . $chH($key) . '">' . $chH($meta['label'] ?? $key) . '</option>';
@@ -135,16 +135,16 @@ $chFields = static function (string $idp) use ($chH, $chPlatforms, $chSizes, $ch
     $out .= '</select></div>';
     $out .= '<div class="imp-field impla-f-link">' . $label('link', 'Link or handle', '(optional)')
         . '<input type="text" class="imp-input" data-field="link"' . $id('link') . ' maxlength="255" autocomplete="off" inputmode="url" placeholder="https://… or @handle">'
-        . '<p class="imp-hint">The post-now kit opens it for you.</p></div>';
-    $out .= '<div class="imp-field impla-f-size">' . $label('size', 'Image size')
+        . '<p class="imp-hint">When it’s time to post, the Planner opens this for you.</p></div>';
+    $out .= '<div class="imp-field impla-f-size">' . $label('size', 'Usual image shape')
         . '<select class="imp-input" data-field="size"' . $id('size') . '><option value="">None</option>';
     foreach ($chSizes as $key) {
         $out .= '<option value="' . $chH($key) . '" data-size>' . $chH($chSizeWords($key)) . '</option>';
     }
     $out .= '</select></div>';
-    $out .= '<div class="imp-field impla-f-cadence">' . $label('cadence', 'Posts a week', '(optional)')
+    $out .= '<div class="imp-field impla-f-cadence">' . $label('cadence', 'How many posts a week you want', '(optional)')
         . '<input type="number" class="imp-input" data-field="cadence"' . $id('cadence') . ' min="0" max="21" step="1" inputmode="numeric" placeholder="0">'
-        . '<p class="imp-hint">A quiet week shows a hint on the calendar.</p></div>';
+        . '<p class="imp-hint">The calendar tells you when a week has fewer.</p></div>';
     return $out . '</div>';
 };
 
@@ -180,7 +180,7 @@ $chConfig = [
         <section class="imp-section" aria-labelledby="impla-ch-title">
             <div class="imp-section-head">
                 <h2 id="impla-ch-title">Channels <span class="imp-count-pill"><?= $chActive ?></span></h2>
-                <p>The accounts <?= $chH($chScope['name'] ?? '') ?> posts to: a Facebook page and a Facebook group are two channels. Posts are planned per channel, and the post-now kit opens each one for you. The ORK never posts for you and never needs your account password.</p>
+                <p>The accounts <?= $chH($chScope['name'] ?? '') ?> posts to. Each page, group or account is one channel, so a Facebook page and a Facebook group are two. When it's time to post, the Planner opens each one for you. The ORK never posts for you and never needs your account password.</p>
                 <button type="button" class="imp-btn imp-btn-primary" id="impla-ch-new" aria-expanded="<?= $chChannels === [] ? 'true' : 'false' ?>" aria-controls="impla-chform"><i class="fas fa-plus" aria-hidden="true"></i><span>Add channel</span></button>
             </div>
 
@@ -214,9 +214,9 @@ $chConfig = [
                         <thead>
                             <tr>
                                 <th class="imp-col-name">Channel</th>
-                                <th class="impla-col-platform">Platform</th>
-                                <th class="impla-col-size">Image size</th>
-                                <th class="impla-col-cadence">Posts a week</th>
+                                <th class="impla-col-platform">Site or app</th>
+                                <th class="impla-col-size">Image shape</th>
+                                <th class="impla-col-cadence">Posts wanted a week</th>
                                 <th class="impla-col-state">Status</th>
                                 <th class="imp-col-actions"><span class="rp-sr-only">Actions</span></th>
                             </tr>
@@ -240,9 +240,9 @@ $chConfig = [
                                         <span class="impla-chlink"><?= $chH($chLink) ?></span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="impla-col-platform" data-label="Platform"><?= $chH($chRow['PlatformLabel'] ?? $chPlatformLabel($chPlatform)) ?></td>
-                                <td class="impla-col-size" data-label="Image size"><span data-size-cell="<?= $chH($chSize) ?>"><?= $chH($chSizeWords($chSize)) ?></span></td>
-                                <td class="impla-col-cadence" data-label="Posts a week" data-order="<?= $chCad ?>"><?= $chCad > 0 ? $chCad : '<span class="imp-muted">Any</span>' ?></td>
+                                <td class="impla-col-platform" data-label="Site or app"><?= $chH($chRow['PlatformLabel'] ?? $chPlatformLabel($chPlatform)) ?></td>
+                                <td class="impla-col-size" data-label="Image shape"><span data-size-cell="<?= $chH($chSize) ?>"><?= $chH($chSizeWords($chSize)) ?></span></td>
+                                <td class="impla-col-cadence" data-label="Posts wanted a week" data-order="<?= $chCad ?>"><?= $chCad > 0 ? $chCad : '<span class="imp-muted">Not set</span>' ?></td>
                                 <td class="impla-col-state" data-label="Status">
                                     <?php if ($chOn) : ?>
                                         <span class="imp-badge imp-badge-ok"><i class="fas fa-circle-check" aria-hidden="true"></i>Active</span>
@@ -283,11 +283,11 @@ $chConfig = [
 
         <section class="imp-section" id="impla-series" aria-labelledby="impla-series-title">
             <div class="imp-section-head">
-                <h2 id="impla-series-title">Recurring items <span class="imp-count-pill"><?= count(array_filter($chSeries, static fn (array $r): bool => !empty($r['Active']))) ?></span></h2>
-                <p>Items that repeat on their own. The plan makes each one about a month ahead; stopping a repeat leaves the items already made.</p>
+                <h2 id="impla-series-title">Items that repeat <span class="imp-count-pill"><?= count(array_filter($chSeries, static fn (array $r): bool => !empty($r['Active']))) ?></span></h2>
+                <p>The Planner adds the next ones by itself, about a month ahead. If you stop one, the items already on the plan stay.</p>
             </div>
             <?php if ($chSeries === []) : ?>
-                <p class="impla-empty-line">No recurring items yet. Set one up with <strong>Repeat…</strong> on an item, or from a park day on the calendar.</p>
+                <p class="impla-empty-line">None yet. To set one up, open an item and choose <strong>More options</strong>, then <strong>Repeat this item</strong>, or from a park day on the calendar.</p>
             <?php else : ?>
                 <div class="rp-table-area imp-table-area">
                     <table class="imp-dt impla-dt" id="impla-series-table">
@@ -313,7 +313,7 @@ $chConfig = [
                             ?>
                             <tr data-series="<?= $chSid ?>"<?= $chOnS ? '' : ' class="impla-archived"' ?>>
                                 <td class="imp-col-name" data-label="Item" data-order="<?= $chH($chS['Title'] ?? '') ?>">
-                                    <span class="impla-chname"><i class="fas fa-repeat" aria-hidden="true"></i><?= $chH($chS['Title'] ?? '') ?></span>
+                                    <span class="impla-chname"><i class="fas fa-repeat" aria-hidden="true"></i><?= $chH(preg_replace('/\{(\w+)\}/', '($1)', (string) ($chS['Title'] ?? ''))) ?></span>
                                     <span class="impla-chlink">
                                         <?php if ((int) ($chS['ParkdayId'] ?? 0) > 0) : ?>Park day · <?php endif; ?>
                                         Set up by <?= $chH(($chS['CreatedByPersona'] ?? '') !== '' ? $chS['CreatedByPersona'] : 'someone') ?>
@@ -337,7 +337,7 @@ $chConfig = [
                                 <td class="imp-col-actions">
                                     <?php if ($chOnS && !empty($chS['CanStop'])) : ?>
                                         <div class="imp-row-actions">
-                                            <button type="button" class="imp-btn imp-btn-secondary imp-btn-icon-desk" data-act="stop" aria-expanded="false" data-tip="No new items are made; the ones already on the plan stay"><i class="fas fa-circle-stop" aria-hidden="true"></i><span class="imp-btn-label">Stop</span></button>
+                                            <button type="button" class="imp-btn imp-btn-secondary " data-act="stop" aria-expanded="false" data-tip="No new items are made; the ones already on the plan stay"><i class="fas fa-circle-stop" aria-hidden="true"></i><span class="imp-btn-label">Stop</span></button>
                                         </div>
                                     <?php endif; ?>
                                 </td>
@@ -357,16 +357,16 @@ $chConfig = [
             </div>
             <form class="imp-card impla-card impla-settings" id="impla-settings-form" novalidate>
                 <div class="imp-field">
-                    <label class="imp-label" for="impla-posttime">Default post time</label>
+                    <label class="imp-label" for="impla-posttime">Usual posting time</label>
                     <input type="text" class="imp-input impla-time" id="impla-posttime" value="<?= $chH($chTime) ?>" autocomplete="off" aria-describedby="impla-posttime-hint">
-                    <p class="imp-hint" id="impla-posttime-hint">Now <?= $chH($chTimeText) ?>. New items and suggested promotion posts start at this time; anyone can change an item's time.</p>
+                    <p class="imp-hint" id="impla-posttime-hint">Now <?= $chH($chTimeText) ?>. New items start with this time. Anyone can change it on an item.</p>
                 </div>
                 <div class="imp-field">
                     <label class="imp-check impla-needsok" for="impla-needsok">
                         <input type="checkbox" id="impla-needsok" value="1" aria-describedby="impla-needsok-hint"<?= $chNeedsOk ? ' checked' : '' ?>>
-                        <span>Posts need an officer's OK before Ready</span>
+                        <span>An officer must OK each post before it goes out</span>
                     </label>
-                    <p class="imp-hint" id="impla-needsok-hint">When a team member marks a post Ready, it waits in your Needs you list until an officer says OK or sends it back with a note. Officers' own posts don't wait.</p>
+                    <p class="imp-hint" id="impla-needsok-hint">When a team member finishes a post, it waits under “Needs your decision” on Marketing home until an officer says OK or sends it back with a note. Officers' own posts don't wait.</p>
                 </div>
                 <div class="imp-msg imp-msg-error" role="alert" hidden></div>
                 <div class="imp-form-actions">
@@ -377,13 +377,13 @@ $chConfig = [
 
         <section class="imp-section" aria-labelledby="impla-handover-title">
             <div class="imp-section-head">
-                <h2 id="impla-handover-title">Hand over someone's items</h2>
+                <h2 id="impla-handover-title">Give someone's items to someone else</h2>
                 <p>When someone steps down or takes a break, move all of their open items to someone else in one step. Posted and done items keep their name.</p>
             </div>
             <form class="imp-card impla-card impla-handover" id="impla-handover" novalidate>
                 <div class="impla-fields">
                     <div class="imp-field">
-                        <label class="imp-label" for="impla-handover-from">Reassign all of</label>
+                        <label class="imp-label" for="impla-handover-from">Now assigned to</label>
                         <select class="imp-input" id="impla-handover-from" required>
                             <option value="">Choose a person…</option>
                             <?php foreach ($chPeople as $chP) : ?>
@@ -393,10 +393,10 @@ $chConfig = [
                         <p class="imp-hint">Their open items in <?= $chH($chScope['name'] ?? '') ?>.</p>
                     </div>
                     <div class="imp-field">
-                        <label class="imp-label" for="impla-handover-to">To</label>
+                        <label class="imp-label" for="impla-handover-to">Give them to</label>
                         <select class="imp-input" id="impla-handover-to" required>
                             <option value="">Choose…</option>
-                            <option value="0">Nobody yet (anyone can pick them up)</option>
+                            <option value="0">No one yet (anyone can take them)</option>
                             <?php foreach ($chPeople as $chP) : ?>
                                 <option value="<?= $chP['MundaneId'] ?>"><?= $chH($chP['Persona']) ?></option>
                             <?php endforeach; ?>
@@ -406,7 +406,7 @@ $chConfig = [
                 <div class="imp-msg imp-msg-error" role="alert" hidden></div>
                 <p class="impla-handover-none" id="impla-handover-none" role="status" aria-live="polite" hidden></p>
                 <div class="imp-form-actions">
-                    <button type="submit" class="imp-btn imp-btn-secondary" id="impla-handover-count"><i class="fas fa-list-check" aria-hidden="true"></i><span>Count their items</span></button>
+                    <button type="submit" class="imp-btn imp-btn-secondary" id="impla-handover-count"><i class="fas fa-list-check" aria-hidden="true"></i><span>Next: check how many</span></button>
                 </div>
                 <div class="imp-confirm impla-handover-confirm" id="impla-handover-confirm" hidden>
                     <p data-fill="question">Hand over these items?</p>

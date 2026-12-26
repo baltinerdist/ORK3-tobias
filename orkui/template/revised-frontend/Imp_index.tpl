@@ -33,7 +33,7 @@ $impConfig = [
 ];
 ?>
     <section class="imp-myreports" id="imp-myreports" aria-labelledby="imp-myreports-title" hidden>
-        <h2 id="imp-myreports-title">My reports</h2>
+        <h2 id="imp-myreports-title">Photos I reported</h2>
         <div id="imp-myreports-body"><p class="imp-muted">Loading your reports&hellip;</p></div>
     </section>
 
@@ -68,11 +68,11 @@ $impConfig = [
                         </fieldset>
                     </div>
                     <div class="imp-filter-group">
-                        <div class="imp-label" aria-hidden="true">Credit</div>
+                        <div class="imp-label" aria-hidden="true">Photographer’s credit</div>
                         <fieldset class="imp-segment imp-segment-3">
-                            <legend class="rp-sr-only">Credit</legend>
+                            <legend class="rp-sr-only">Photographer’s credit</legend>
                             <label class="imp-seg"><input type="radio" name="imp-credit" value="" checked><span>Any</span></label>
-                            <label class="imp-seg"><input type="radio" name="imp-credit" value="required"><span>Required</span></label>
+                            <label class="imp-seg"><input type="radio" name="imp-credit" value="required"><span>Must be shown</span></label>
                             <label class="imp-seg"><input type="radio" name="imp-credit" value="optional"><span>Optional</span></label>
                         </fieldset>
                     </div>
@@ -91,16 +91,16 @@ $impConfig = [
                         </label>
                     </div>
                     <div class="imp-filter-group">
-                        <div class="imp-label" aria-hidden="true">Press</div>
+                        <div class="imp-label" aria-hidden="true">News media</div>
                         <label class="imp-check imp-check-mine">
                             <input type="checkbox" id="imp-filter-press">
-                            <span>Press use allowed</span>
+                            <span>News media may use it</span>
                         </label>
-                        <p class="imp-hint">The uploader agreed that news media may use the photo.</p>
+                        <p class="imp-hint">Newspapers, TV and websites. The person who uploaded the photo agreed.</p>
                     </div>
                 </div>
             </div>
-            <a class="imp-link imp-reports-link" data-imp-page="reports" href="<?= $impH(UIR . 'Imp/index/' . $ImpScope['token'] . '&reports=1') ?>">My reports</a>
+            <a class="imp-link imp-reports-link" data-imp-page="reports" href="<?= $impH(UIR . 'Imp/index/' . $ImpScope['token'] . '&reports=1') ?>">Photos I reported</a>
         </aside>
 
         <section class="rp-table-area" aria-label="Photos">

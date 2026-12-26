@@ -64,7 +64,7 @@ test('starterRows: only ticked rows are sent, trimmed, in the shape channelstart
 
 test('channelError: the lib\'s own words, checked before a request', () => {
     assert.equal(C.channelError({Name: ' ', Platform: 'instagram'}), 'Give the channel a name.');
-    assert.equal(C.channelError({Name: 'Park group', Platform: ''}), 'Choose a platform.');
+    assert.equal(C.channelError({Name: 'Park group', Platform: ''}), 'Choose a site or app.');
     assert.equal(C.channelError({Name: 'Park group', Platform: 'instagram', CadencePerWeek: '22'}), 'Choose 0 to 21 posts a week.');
     assert.equal(C.channelError({Name: 'Park group', Platform: 'instagram', CadencePerWeek: '2.5'}), 'Choose 0 to 21 posts a week.');
     assert.equal(C.channelError({Name: 'Park group', Platform: 'instagram', CadencePerWeek: ''}), '');

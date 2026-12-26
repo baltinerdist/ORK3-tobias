@@ -46,11 +46,11 @@ class ImpPlanFeed
     /** Type labels (planner design §4.1). */
     private const TYPE_LABELS = [
         'social' => 'Social post',
-        'print' => 'Print run',
-        'press' => 'Press outreach',
-        'listing' => 'Event listing',
+        'print' => 'Flyers or posters',
+        'press' => 'Contact the press',
+        'listing' => 'Event page or listing',
         'newsletter' => 'Newsletter / announcement',
-        'in_person' => 'In person',
+        'in_person' => 'In-person demo or visit',
         'other' => 'Other',
     ];
 
@@ -103,7 +103,7 @@ class ImpPlanFeed
         // Read back by the owner key: a second tab may have won the insert.
         $row = $this->feedRow($kind, $k, $p);
         if (!$ok || $row === null) {
-            return $this->fail("The calendar feed couldn't be turned on. Please try again.");
+            return $this->fail("The calendar link couldn't be turned on. Please try again.");
         }
         return $this->ok(['Kind' => $kind, 'On' => true, 'Url' => self::feedUrl((string) $row['token'])]);
     }
@@ -125,7 +125,7 @@ class ImpPlanFeed
               WHERE imp_plan_feed_id = :id',
             ['token' => $token, 'at' => gmdate('Y-m-d H:i:s'), 'id' => (int) $row['imp_plan_feed_id']]
         )) {
-            return $this->fail("The calendar feed couldn't be reset. Please try again.");
+            return $this->fail("The calendar link couldn't be reset. Please try again.");
         }
         return $this->ok(['Kind' => $kind, 'On' => true, 'Url' => self::feedUrl($token)]);
     }
@@ -143,7 +143,7 @@ class ImpPlanFeed
               WHERE mundane_id = :uid AND kind = :kind AND kingdom_id = :k AND park_id = :p',
             ['uid' => $this->actor, 'kind' => $kind, 'k' => $fk, 'p' => $fp]
         )) {
-            return $this->fail("The calendar feed couldn't be turned off. Please try again.");
+            return $this->fail("The calendar link couldn't be turned off. Please try again.");
         }
         return $this->ok(['Kind' => $kind, 'On' => false]);
     }
@@ -314,7 +314,7 @@ class ImpPlanFeed
     private function gate(string $kind, int $k, int $p): ?array
     {
         if (!in_array($kind, self::KINDS, true)) {
-            return $this->fail('Choose which calendar feed.');
+            return $this->fail('Choose which calendar link.');
         }
         $gate = $this->need($k, $p);
         return (int) $gate['Status'] !== 0 ? $gate : null;

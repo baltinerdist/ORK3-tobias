@@ -50,7 +50,7 @@ const fullBrand = {
     words: [], notes: [],
     rules: [rule('do', 'Use the device on a light ground.'), rule('dont', 'Stretch or recolor the device.')]
   },
-  sources: { p123: 'Barony of Ambient Forest', k12: 'Kingdom of the Celestial Kingdom', a: 'Amtgard', default: 'ORK default' },
+  sources: { p123: 'Barony of Ambient Forest', k12: 'Kingdom of the Celestial Kingdom', a: 'Amtgard', default: 'Standard ORK look' },
   public: { on: true, listed: false, url: 'https://ork.amtgard.com/x' },
   lastChange: null
 };
@@ -132,7 +132,7 @@ test('a full required-lines ladder keeps every required line; hashtags, accounts
   assert.deepEqual(after, ['tagline:3', 'rgb', 'about', 'hashtags', 'accounts', 'taglines', 'wide']);
   const t = texts(r);
   b.words.requiredLines.forEach((l) => assert.ok(flat(r).indexOf(l.text) >= 0, 'required line kept whole: ' + l.text));
-  assert.ok(t.includes('Required lines'));
+  assert.ok(t.includes('Words every post must carry'));
   // Whole sections went, not single lines of them.
   assert.ok(!t.some((s) => /^(Hashtags|Accounts|Taglines)$/.test(s) || /^Always use:|^Also:|^Instagram:|^Website:/.test(s)));
   assert.ok(!t.includes('Fight. Craft. Belong.'));
@@ -361,7 +361,7 @@ test('packManifest: colors.txt and USAGE.txt contents', () => {
   assert.ok(colors.text.indexOf('Field Green') >= 0);
   const usage = m.find((f) => f.name === 'USAGE.txt').text;
   assert.ok(usage.indexOf('Royal Device') >= 0);
-  assert.ok(usage.indexOf('Clear space: keep 10% of the mark\'s height clear on every side.') >= 0);
+  assert.ok(usage.indexOf('Leave empty space around the logo: 10% of its height on every side.') >= 0);
   assert.ok(usage.indexOf('Smallest size: 0.75 in in print, 64 px on screen.') >= 0);
   assert.ok(usage.indexOf('Never stretch the device.') >= 0);
   assert.ok(usage.indexOf('Never share the herald seal.') < 0, 'internal Don\'t rules stay out');

@@ -16,7 +16,7 @@ function brand(over) {
     fonts: { title: { key: 'cinzel', label: 'Cinzel', from: 'k3' }, body: { key: 'open-sans', label: 'Open Sans', from: 'default' } },
     marks: [],
     words: { hashtags: [] },
-    sources: { p7: 'Barony of Ambient Forest', k3: 'Kingdom of the Celestial Kingdom', a: 'Amtgard', default: 'ORK default' }
+    sources: { p7: 'Barony of Ambient Forest', k3: 'Kingdom of the Celestial Kingdom', a: 'Amtgard', default: 'Standard ORK look' }
   }, over || {});
 }
 
@@ -97,17 +97,17 @@ test('dirty ignores key order but not list order, and treats a missing value as 
 test('setupHeadline names the level and where the brand comes from today', () => {
   assert.equal(E.setupHeadline(brand()), "Your park uses the Kingdom of the Celestial Kingdom's brand. Make it your own in three steps.");
   const floor = brand({ palette: [{ key: 'default', name: 'Navy', hex: '#14285a', role: 'primary', from: 'default' }] });
-  assert.equal(E.setupHeadline(floor), 'Your park uses the ORK default brand. Make it your own in three steps.');
+  assert.equal(E.setupHeadline(floor), 'Your park uses the standard ORK look. Make it your own in three steps.');
   const k = brand({ scope: { token: 'k3', level: 'kingdom', name: 'Celestial Kingdom' }, palette: [{ hex: '#14285a', from: 'a' }] });
   assert.equal(E.setupHeadline(k), "Your kingdom uses Amtgard's brand. Make it your own in three steps.");
 });
 
 test('parentSource is the next rung up the ladder', () => {
   assert.equal(E.parentSource(brand()), 'k3');
-  assert.equal(E.parentSource({ scope: { token: 'a' }, sources: { a: 'Amtgard', default: 'ORK default' } }), 'default');
+  assert.equal(E.parentSource({ scope: { token: 'a' }, sources: { a: 'Amtgard', default: 'Standard ORK look' } }), 'default');
   assert.equal(E.sourceName(brand(), 'k3'), 'the Kingdom of the Celestial Kingdom');
   assert.equal(E.sourceName(brand(), 'a'), 'Amtgard');
-  assert.equal(E.sourceName(brand(), 'default'), 'the ORK default');
+  assert.equal(E.sourceName(brand(), 'default'), 'the standard ORK look');
 });
 
 test('resetText says what is lost and what shows instead', () => {
@@ -120,9 +120,9 @@ test('resetText says what is lost and what shows instead', () => {
   });
   assert.equal(E.resetText('taglines', own, b).text, "Your 1 tagline will be removed and the Kingdom of the Celestial Kingdom's taglines will show here.");
   assert.equal(E.resetText('font_title', own, b).text, "Your title font will be removed and the Kingdom of the Celestial Kingdom's title font will show here.");
-  assert.equal(E.resetText('primary_mark', own, b).text, 'Your choice of primary mark will be removed and the primary mark will be picked automatically.');
-  const top = { scope: { token: 'a' }, sources: { a: 'Amtgard', default: 'ORK default' } };
-  assert.equal(E.resetText('palette', { palette: [{}] }, top).button, 'Use the ORK default again');
+  assert.equal(E.resetText('primary_mark', own, b).text, 'Your choice of main logo will be removed, and one will be picked automatically.');
+  const top = { scope: { token: 'a' }, sources: { a: 'Amtgard', default: 'Standard ORK look' } };
+  assert.equal(E.resetText('palette', { palette: [{}] }, top).button, 'Use the standard ORK look again');
   assert.equal(E.resetText('voice', own, b), null);
 });
 

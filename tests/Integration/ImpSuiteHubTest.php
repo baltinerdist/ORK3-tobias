@@ -341,7 +341,7 @@ final class ImpSuiteHubTest extends TestCase
         $this->assertSame('Make the image', $rows[0]['Action']['Label']);
         $this->assertStringStartsWith('Imp/studio/p' . $this->Y . '&plan=', $rows[0]['Action']['Route']);
         $this->assertSame('Imp/studio/p' . $this->Y . '&plan=100&size=ig_square&event=77', $rows[0]['Action']['Route']);
-        $this->assertSame('Open', $rows[1]['Action']['Label']);                    // Print Studio not shipped
+        $this->assertSame('See what to do', $rows[1]['Action']['Label']);                    // Print Studio not shipped
         $this->assertSame($rows[1]['OpenRoute'], $rows[1]['Action']['Route']);
         $this->assertSame('Add the press letter', $rows[2]['Action']['Label']);
         $this->assertStringStartsWith('ImpPress/edit/p' . $this->Y . '&new=release&date=', $rows[2]['Action']['Route']);   // the hidden edit page, never ImpPress/index
@@ -349,7 +349,7 @@ final class ImpSuiteHubTest extends TestCase
         $this->assertStringContainsString('&date=' . $rows[2]['Date'], $rows[2]['Action']['Route']);
         $this->assertSame(['link', 'Post now'], [$rows[3]['Action']['Kind'], $rows[3]['Action']['Label']]);
         $this->assertStringEndsWith('&kit=1', $rows[3]['Action']['Route']);        // the provider's own KitRoute
-        $this->assertSame('Open', $rows[4]['Action']['Label']);
+        $this->assertSame('See what to do', $rows[4]['Action']['Label']);
         foreach ($rows as $r) {
             $this->assertNull($r['Secondary']);                                   // Mark posted is never offered outside Overdue
             $this->assertSame('link', $r['Action']['Kind']);
@@ -431,7 +431,7 @@ final class ImpSuiteHubTest extends TestCase
         $this->assertNull($o[1]['Secondary']);
         $this->assertSame('Post now', $o[1]['Action']['Label']);
         // No kit route: the row falls to Open; the record-after-posting control stays.
-        $this->assertSame(['Open', $overdue[2]['OpenRoute']], [$o[2]['Action']['Label'], $o[2]['Action']['Route']]);
+        $this->assertSame(['See what to do', $overdue[2]['OpenRoute']], [$o[2]['Action']['Label'], $o[2]['Action']['Route']]);
         $this->assertSame('Did this go out? Mark posted', $o[2]['Secondary']['Label']);
         $this->assertFalse($o[0]['IsToday']);
     }

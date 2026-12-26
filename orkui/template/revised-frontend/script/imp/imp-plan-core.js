@@ -43,12 +43,12 @@
 
     // Item types (ImpPlanItem::TYPES, same order). family picks the status set.
     var TYPES = {
-        social: { label: 'Social post', family: 'post', icon: 'fas fa-hashtag' },
-        print: { label: 'Print run', family: 'task', icon: 'fas fa-print' },
-        press: { label: 'Press outreach', family: 'task', icon: 'fas fa-newspaper' },
-        listing: { label: 'Event listing', family: 'task', icon: 'fas fa-calendar-plus' },
+        social: { label: 'Social post', family: 'post', icon: 'fas fa-comment-dots' },
+        print: { label: 'Flyers or posters', family: 'task', icon: 'fas fa-print' },
+        press: { label: 'Contact the press', family: 'task', icon: 'fas fa-newspaper' },
+        listing: { label: 'Event page or listing', family: 'task', icon: 'fas fa-calendar-plus' },
         newsletter: { label: 'Newsletter / announcement', family: 'task', icon: 'fas fa-envelope-open-text' },
-        in_person: { label: 'In person', family: 'task', icon: 'fas fa-people-group' },
+        in_person: { label: 'In-person demo or visit', family: 'task', icon: 'fas fa-people-group' },
         other: { label: 'Other', family: 'task', icon: 'fas fa-thumbtack' }
     };
 
@@ -87,6 +87,18 @@
         }
     };
     var LOCKED = { posted: true, done: true };
+    // What each status means, in the words the status menu and the calendar's key use.
+    var STATUS_HINT = {
+        draft: 'Still being worked on.',
+        awaiting_ok: 'Finished. An officer needs to say OK.',
+        ready: 'Finished. You get a reminder when it’s time to post.',
+        scheduled: 'Already set to go out by itself, in Meta Business Suite for example.',
+        posted: 'It went out.',
+        todo: 'Not started yet.',
+        in_progress: 'Someone is working on it.',
+        done: 'Finished.',
+        skipped: 'We decided not to do it. It stays on the calendar.'
+    };
 
     var WEEK_START = 0;          // Sunday
     var DAY_CHIPS = 3;           // chips shown in a month cell before "+N more"
@@ -94,7 +106,7 @@
     var X_LINK = 23;             // X counts every link as 23 characters
 
     var MSG_CAPTION = 'Add a caption first.';
-    var MSG_IMAGE = 'Add the image, or tick "Image ready elsewhere".';
+    var MSG_IMAGE = 'Add the image, or tick "Our image is somewhere else".';
     var MSG_LINK = "Links aren't clickable in Instagram captions — say 'link in bio'.";
 
     var DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -736,6 +748,7 @@
         readyProblems: readyProblems,
         nextStep: nextStep,
         nextStatuses: nextStatuses,
+        STATUS_HINT: STATUS_HINT,
         offsetLabel: offsetLabel,
         gaps: gaps,
         occurrences: occurrences,

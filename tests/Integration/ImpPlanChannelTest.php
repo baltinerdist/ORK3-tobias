@@ -113,8 +113,8 @@ final class ImpPlanChannelTest extends TestCase
     {
         $c = $this->channelAs($this->yOfficer);
         $this->assertSame('Give the channel a name.', $c->save($this->K, $this->Y, ['Platform' => 'x', 'Name' => '  '])['Error']);
-        $this->assertSame('Choose a platform.', $c->save($this->K, $this->Y, ['Platform' => 'myspace', 'Name' => 'Old'])['Error']);
-        $this->assertSame('Choose a platform.', $c->save($this->K, $this->Y, ['Name' => 'No platform'])['Error']);
+        $this->assertSame('Choose a site or app.', $c->save($this->K, $this->Y, ['Platform' => 'myspace', 'Name' => 'Old'])['Error']);
+        $this->assertSame('Choose a site or app.', $c->save($this->K, $this->Y, ['Name' => 'No platform'])['Error']);
         $this->assertSame('Unknown image size.', $c->save($this->K, $this->Y, ['Platform' => 'x', 'Name' => 'X', 'DefaultSize' => 'huge'])['Error']);
         $r = $c->save($this->K, $this->Y, ['Platform' => 'x', 'Name' => 'X', 'CadencePerWeek' => 22]);
         $this->assertSame(1, $r['Status']);

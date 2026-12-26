@@ -30,7 +30,7 @@
  *    in-page rows; no native dialogs.
  *    Second wave (Task 86): the recurring items DataTable with Stop behind
  *    an inline confirm row (ImpPlanAjax/seriesstop, then reload), and
- *    hand-over (ImpPlanAjax/reassign): Count their items asks for the
+ *    hand-over (ImpPlanAjax/reassign): Next: check how many asks for the
  *    dry-run count; only the inline confirm's "Hand over {person}'s items"
  *    applies it.
  */
@@ -81,7 +81,7 @@
     function channelError(c) {
         c = isObj(c) ? c : {};
         if (!str(c.Name).trim()) return 'Give the channel a name.';
-        if (!str(c.Platform).trim()) return 'Choose a platform.';
+        if (!str(c.Platform).trim()) return 'Choose a site or app.';
         var cad = str(c.CadencePerWeek).trim();
         if (cad !== '' && (!/^[0-9]{1,2}$/.test(cad) || +cad > CADENCE_MAX)) return 'Choose 0 to ' + CADENCE_MAX + ' posts a week.';
         return '';
@@ -589,7 +589,7 @@
             hoReset();
             var from = hoFrom ? String(hoFrom.value) : '', to = hoTo ? String(hoTo.value) : '';
             if (!/^[1-9][0-9]*$/.test(from)) { formError(hoForm, 'Choose whose items to hand over.'); return; }
-            if (!/^[0-9]+$/.test(to)) { formError(hoForm, 'Choose who takes them, or Nobody yet.'); return; }
+            if (!/^[0-9]+$/.test(to)) { formError(hoForm, 'Choose who takes them, or No one yet.'); return; }
             if (to === from) { formError(hoForm, 'Choose someone else to take the items.'); return; }
             var who = personaOf(hoFrom), whom = to === '0' ? '' : personaOf(hoTo);
             busy(hoCount, true, 'Counting…');

@@ -5,7 +5,7 @@ const ready = require('./fixtures/imp-plan-ready.json');
 
 const keys = (t, s) => P.nextStatuses(t, s).map(x => x.key);
 const CAPTION = 'Add a caption first.';
-const IMAGE = 'Add the image, or tick "Image ready elsewhere".';
+const IMAGE = 'Add the image, or tick "Our image is somewhere else".';
 
 test('TYPES and STATUS mirror planner-design §4.1', () => {
   assert.deepEqual(Object.keys(P.TYPES), ['social', 'print', 'press', 'listing', 'newsletter', 'in_person', 'other']);

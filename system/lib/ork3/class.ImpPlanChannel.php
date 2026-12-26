@@ -203,11 +203,11 @@ class ImpPlanChannel
         $clean = [];
         foreach ($rows as $row) {
             if (!is_array($row)) {
-                return $this->fail('Choose a platform.');
+                return $this->fail('Choose a site or app.');
             }
             $platform = $this->str($row['Platform'] ?? '');
             if (!in_array($platform, self::STARTERS, true)) {
-                return $this->fail('Choose a platform.');
+                return $this->fail('Choose a site or app.');
             }
             $name = $this->str($row['Name'] ?? '');
             $in = [
@@ -531,7 +531,7 @@ class ImpPlanChannel
         }
         $platform = array_key_exists('Platform', $in) ? trim($this->str($in['Platform'])) : (string) ($old['platform'] ?? '');
         if (!isset(self::PLATFORMS[$platform])) {
-            return ['Error' => 'Choose a platform.'];
+            return ['Error' => 'Choose a site or app.'];
         }
         $link = array_key_exists('Link', $in) ? $this->clip($this->text($in['Link']), self::LINK_MAX) : (string) ($old['link'] ?? '');
         if (array_key_exists('DefaultSize', $in)) {

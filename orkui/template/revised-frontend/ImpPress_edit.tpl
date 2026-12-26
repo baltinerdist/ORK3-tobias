@@ -385,7 +385,7 @@ $peRo = !$peCanEdit;
                             <?php else : ?>
                                 <p class="imppk-appendix-contact">No media contact yet.<?php if ($peManager) : ?> <a href="<?= $peH($peKitUrl) ?>" data-imp-guard>Add one on the Press page</a><?php endif; ?></p>
                             <?php endif; ?>
-                            <p class="imppk-appendix-end">###</p>
+                            <p class="imppk-appendix-end">### <span class="imp-hint">(tells the reporter this is the end)</span></p>
                         </div>
                     <?php elseif ($peType === 'statement') : ?>
                         <label class="rp-sr-only" for="imppk-f-title">Title</label>
@@ -451,7 +451,7 @@ $peRo = !$peCanEdit;
                                 <?php if ($peStr($pePhoto['Credit'] ?? '') !== '') : ?>
                                     <p class="imppk-credit">Photo: <?= $peH($pePhoto['Credit']) ?><?= !empty($pePhoto['CreditRequired']) ? ' <span class="imp-badge imp-badge-req">Credit required</span>' : '' ?></p>
                                 <?php endif; ?>
-                                <p class="imp-hint"><?= !empty($pePhoto['PressGranted']) ? 'The uploader gave press use consent (' . $peH($PressUseVersion ?? '') . ').' : 'No press use consent. Ask the uploader.' ?></p>
+                                <p class="imp-hint"><?= !empty($pePhoto['PressGranted']) ? 'The person who uploaded it said news media may use it.' : 'The person who uploaded it hasn’t said news media may use it. Ask them.' ?></p>
                             </div>
                         </div>
                         <label class="imp-label" for="imppk-f-caption">Press caption</label>
@@ -463,6 +463,7 @@ $peRo = !$peCanEdit;
                 <div class="imppk-settings imppk-summary">
                     <label class="imp-label" for="imppk-s-summary">One-line description<?= $peType === 'factsheet' ? ' <span class="imp-label-opt">(optional)</span>' : '' ?></label>
                     <input type="text" class="imp-input" id="imppk-s-summary" data-field="summary" maxlength="240" value="<?= $peH($peSummary) ?>"<?= $peRo ? ' readonly' : '' ?>>
+                    <p class="imp-hint">Shown under the title in lists, and when someone shares the link.</p>
                     <p class="imp-hint" id="imppk-summary-auto" hidden>From your first sentence. Change anything.</p>
                     <p class="imppk-wc" data-wc-for="summary" data-soft="<?= (int) $peSoft['summary'] ?>"></p>
                 </div>
@@ -585,7 +586,7 @@ $peRo = !$peCanEdit;
                             <p class="imp-hint">Leave it empty and it stays up. After this day it comes down.</p>
                         </div>
                         <div class="imppk-setting">
-                            <label class="imp-label" for="imppk-s-review">Review by <span class="imp-label-opt">(optional)</span></label>
+                            <label class="imp-label" for="imppk-s-review">Check it by <span class="imp-label-opt">(optional)</span></label>
                             <input type="text" class="imp-input" id="imppk-s-review" data-field="review_by" data-date value="<?= $peH($peItem['ReviewBy'] ?? '') ?>" autocomplete="off"<?= $peRo ? ' readonly' : '' ?>>
                             <p class="imp-hint">It stays up, and the kit flags it as due for a check.</p>
                         </div>

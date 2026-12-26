@@ -189,7 +189,7 @@
 
     /** 'the Kingdom of …' | 'Amtgard' | 'the ORK default' | 'the {name}'. */
     function sourceName(brand, from) {
-        if (from === 'default' || !from) return 'the ORK default';
+        if (from === 'default' || !from) return 'the standard ORK look';
         var name = str(((brand && brand.sources) || {})[from]).trim();
         if (from === 'a') return name || 'Amtgard';
         if (!name) return 'the group above';
@@ -213,7 +213,7 @@
         var b = brand || {};
         var from = list(b.palette)[0] ? str(b.palette[0].from) : 'default';
         var lv = levelWord(b);
-        var whose = from === 'default' || !from ? 'the ORK default brand' : sourceName(b, from) + "'s brand";
+        var whose = from === 'default' || !from ? 'the standard ORK look' : sourceName(b, from) + "'s brand";
         return 'Your ' + lv + ' uses ' + whose + '. Make it your own in three steps.';
     }
 
@@ -226,7 +226,7 @@
         var o = own || {};
         var src = parentSource(brand);
         var theirs = possessive(brand, src);
-        var button = src === 'default' ? 'Use the ORK default again' : 'Use ' + theirs + ' again';
+        var button = src === 'default' ? 'Use the standard ORK look again' : 'Use ' + theirs + ' again';
         var r = { button: button, text: '', yes: 'Use theirs', no: 'Keep mine' };
         switch (element) {
             case 'palette':
@@ -242,14 +242,14 @@
                 r.text = 'Your body font will be removed and ' + theirs + ' body font will show here.';
                 break;
             case 'fill':
-                r.button = 'Use the Primary color, solid';
-                r.text = 'Your fill will be removed and banners will start from your Primary color, solid.';
-                r.yes = 'Use solid Primary';
+                r.button = 'Use the main color, solid';
+                r.text = 'Your fill will be removed and banners will start from your main color, solid.';
+                r.yes = 'Use the main color';
                 r.no = 'Keep my fill';
                 break;
             case 'primary_mark':
-                r.button = 'Pick the primary mark automatically';
-                r.text = 'Your choice of primary mark will be removed and the primary mark will be picked automatically.';
+                r.button = 'Pick the main logo automatically';
+                r.text = 'Your choice of main logo will be removed, and one will be picked automatically.';
                 r.yes = 'Pick automatically';
                 r.no = 'Keep my choice';
                 break;
@@ -259,7 +259,7 @@
 
     function markRemoveText(mark, version) {
         var m = mark || {};
-        var name = str(m.name).trim() || 'this mark';
+        var name = str(m.name).trim() || 'this logo';
         if (version && version !== 'full') {
             return 'Remove the "' + (VERSION_NAMES[version] || version) + '" version of ' + name
                 + '? That file stops being served. The full-color version stays.';
@@ -375,10 +375,10 @@
 
     var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     var ELEMENT_NAMES = {
-        short_name: 'Short name', palette: 'Colors', fill: 'Default fill', font_title: 'Title font', font_body: 'Body font',
-        font_note: 'Font note', primary_mark: 'Primary mark', taglines: 'Taglines', hashtags: 'Hashtags', handles: 'Accounts',
-        website: 'Website', about: 'About', required_lines: 'Required lines', voice: 'Voice', rules: 'Do and don’t',
-        mark: 'Marks', public: 'Public page'
+        short_name: 'Short name', palette: 'Colors', fill: 'Background color', font_title: 'Title font', font_body: 'Body font',
+        font_note: 'Note about our fonts', primary_mark: 'Main logo', taglines: 'Taglines', hashtags: 'Hashtags', handles: 'Accounts',
+        website: 'Website', about: 'About', required_lines: 'Words every post must carry', voice: 'How we write', rules: 'Do and don’t',
+        mark: 'Logos', public: 'Public page'
     };
     var LOG_TEXT_MAX = 300;
 
@@ -578,14 +578,14 @@
     var SETUP_LATER = 'imp.brand.setup.later.';
     var PLATFORM_KEYS = ['facebook', 'instagram', 'tiktok', 'x', 'youtube', 'discord', 'bluesky', 'threads'];
     var ROLE_NAMES = { primary: 'Primary', secondary: 'Secondary', accent: 'Accent' };
-    var KIND_NAMES = { logo: 'Logo', wordmark: 'Wordmark', icon: 'Icon', heraldry: 'Heraldry' };
-    var CLEAR_SPACE = [['none', 'None'], ['small', 'Small (10% of the mark’s height)'], ['medium', 'Medium (20%)'], ['large', 'Large (33%)']];
+    var KIND_NAMES = { logo: 'Logo', wordmark: 'Name only (no picture)', icon: 'Icon', heraldry: 'Heraldry' };
+    var CLEAR_SPACE = [['none', 'None'], ['small', 'Small (10% of the logo’s height)'], ['medium', 'Medium (20%)'], ['large', 'Large (33%)']];
     var MIN_PX = [32, 48, 64, 96, 128];
     var MIN_IN = [0.5, 0.75, 1, 1.5, 2];
     var TITLES = {
-        short_name: 'Short name', palette: 'Colors', fill: 'Default fill', font_title: 'Title font', font_body: 'Body font',
-        font_note: 'Font note', primary_mark: 'Marks', taglines: 'Taglines', hashtags: 'Hashtags', handles: 'Accounts',
-        website: 'Website', about: 'About', required_lines: 'Required lines', voice: 'Voice', rules: 'Do and don’t'
+        short_name: 'Short name', palette: 'Colors', fill: 'Background color', font_title: 'Title font', font_body: 'Body font',
+        font_note: 'Note about our fonts', primary_mark: 'Logos', taglines: 'Taglines', hashtags: 'Hashtags', handles: 'Accounts',
+        website: 'Website', about: 'About', required_lines: 'Words every post must carry', voice: 'How we write', rules: 'Do and don’t'
     };
 
     var S = { brand: root.ImpBrand || null, own: P.own || {}, open: null, rootEl: null, status: null, seq: 0, starter: null, starterErr: null };
@@ -978,7 +978,7 @@
             case 'font_note':
                 return frame(element, function (body) {
                     var t = textarea(start, 200, 2);
-                    body.appendChild(field('Font note', t, 'For your real font when it isn’t listed, like “We use Trajan on banners; Cinzel is the closest here.”'));
+                    body.appendChild(field('Note about our fonts', t, 'For your real font when it isn’t listed, like “We use Trajan on banners; Cinzel is the closest here.”'));
                     return { read: function () { return t.value.trim(); }, focus: function () { t.focus(); } };
                 });
             case 'font_title':
@@ -1033,7 +1033,7 @@
     // Colors -----------------------------------------------------------------
 
     function paletteEditor(body, start) {
-        body.appendChild(el('p', 'imp-hint', 'One to 6 colors. Exactly one is Primary; banners and posts start from it.'));
+        body.appendChild(el('p', 'imp-hint', 'One to 6 colors. Make one of them Primary, your main color; banners and posts start from it.'));
         var roleSelects = [];
         var rl = rowList(body, start.length ? start : [{ name: 'Navy', hex: '#14285a', role: 'primary', print: '' }], 6, 'Add color', function (c) {
             var box = el('div', 'imp-brand-row-fields imp-brand-color-row');
@@ -1050,16 +1050,16 @@
             var role = select([['primary', 'Primary'], ['secondary', 'Secondary'], ['accent', 'Accent']], c.role || 'accent');
             role.setAttribute('aria-label', 'Role');
             var print = input('text', c.print, 60);
-            print.setAttribute('aria-label', 'Print match');
-            print.placeholder = 'Print match, like Pantone 268 C';
+            print.setAttribute('aria-label', 'Pantone number, for a print shop (optional)');
+            print.placeholder = 'Pantone (optional)';
             var facts = el('p', 'imp-brand-color-facts');
             function readout() {
                 var h = hexOk(hex.value) || hexOk('#' + hex.value.replace(/^#/, ''));
                 var core = root.ImpBrandCore;
                 if (!h || !core) { facts.textContent = h ? '' : 'Use six letters or numbers, like #5E2D79.'; return; }
                 var f = core.colorFacts(h);
-                facts.textContent = 'Text on it: ' + (f.text === '#ffffff' ? 'white' : 'black') + ' (' + (+f.contrast).toFixed(1) + ':1)'
-                    + (f.hard ? '. Hard to read text on this color. Use it for accents, not banners.' : '');
+                facts.textContent = 'Words on it: ' + (f.text === '#ffffff' ? 'white' : 'black') + '.'
+                    + (f.hard ? ' Hard to read words on this color. Use it for accents, not banners.' : '');
             }
             picker.addEventListener('input', function () { hex.value = picker.value.toUpperCase(); readout(); });
             hex.addEventListener('input', function () {
@@ -1103,7 +1103,7 @@
             validate: function (v) {
                 if (!v.length) return 'Add at least one color, or use the inherited colors again.';
                 if (v.length > 6) return 'A palette can have up to 6 colors.';
-                if (v.filter(function (c) { return c.role === 'primary'; }).length !== 1) return 'Choose one Primary color.';
+                if (v.filter(function (c) { return c.role === 'primary'; }).length !== 1) return 'Choose one Primary (main) color.';
                 if (v.filter(function (c) { return c.role === 'secondary'; }).length > 1) return 'Only one color can be Secondary.';
                 for (var i = 0; i < v.length; i++) {
                     if (!hexOk(v[i].hex)) return 'That isn’t a color code. Use six letters or numbers, like #5E2D79.';
@@ -1325,7 +1325,7 @@
     }
 
     function handlesEditor(body, start) {
-        body.appendChild(el('p', 'imp-hint', 'One account per platform. Leave the link empty and the usual one is used.'));
+        body.appendChild(el('p', 'imp-hint', 'One account for each site or app. Leave the link empty and the usual one is used.'));
         var rl = rowList(body, start, PLATFORM_KEYS.length, 'Add an account', function (h) {
             var box = el('div', 'imp-brand-row-fields');
             var pl = select(platformOptions(), h.platform || 'instagram');
@@ -1352,7 +1352,7 @@
             validate: function (v) {
                 var seen = {};
                 for (var i = 0; i < v.length; i++) {
-                    if (seen[v[i].platform]) return 'One account per platform.';
+                    if (seen[v[i].platform]) return 'One account for each site or app.';
                     seen[v[i].platform] = true;
                     if (v[i].url && !/^https:\/\/\S+$/i.test(v[i].url)) return 'Links must start with https://';
                 }
@@ -1399,7 +1399,7 @@
 
     function voiceEditor(body, start) {
         var words = el('fieldset', 'imp-brand-voice-ed');
-        words.appendChild(el('legend', 'imp-label', 'Voice words (up to 5)'));
+        words.appendChild(el('legend', 'imp-label', 'Words that describe it, like friendly or bold (up to 5)'));
         var inputs = [];
         for (var i = 0; i < 5; i++) {
             var w = input('text', start.words[i] || '', 20);
@@ -1409,7 +1409,7 @@
         }
         body.appendChild(words);
         var note = textarea(start.note, 600, 4);
-        body.appendChild(field('How we sound', note, 'A short paragraph. Up to 600 characters.'));
+        body.appendChild(field('In a sentence or two', note, 'A short paragraph. Up to 600 characters.'));
         var internal = check('Internal: hidden from the public page and the brand sheet', start.internal);
         body.appendChild(internal.node);
         var ap = isPark() ? null : appliesSelect(start.below);
@@ -1495,7 +1495,7 @@
     function marksEditor() {
         var node = el('div', 'imp-brand-ed imp-brand-marks-ed');
         node.setAttribute('role', 'group');
-        node.setAttribute('aria-label', 'Edit marks');
+        node.setAttribute('aria-label', 'Edit logos');
         var err = el('p', 'imp-brand-ed-error');
         err.setAttribute('role', 'alert');
         var openPart = null;   // the settings form or upload frame that is open, with its own dirty probe
@@ -1514,17 +1514,18 @@
         var lead = el('p', 'imp-hint');
         if (p.kind === 'auto' || !p.kind) {
             var first = list(S.brand && S.brand.marks)[0];
-            lead.textContent = 'The primary mark is picked automatically' + (first ? ': ' + str(first.name) + ' is used now.' : '.')
-                + ' Make one of yours primary to choose it.';
+            lead.textContent = 'The main logo is picked automatically' + (first ? ': ' + str(first.name) + ' is used now.' : '.')
+                // The choice needs a logo of your own; the empty list below says to add one.
+                + (list(S.own && S.own.marks).length ? ' To choose it yourself, tap “Make it the main logo”.' : '');
         } else {
-            lead.textContent = 'Use the primary mark unless a layout needs another.';
+            lead.textContent = 'Use the main logo unless a layout needs another.';
         }
         node.appendChild(lead);
 
         var rowsBox = el('div', 'imp-brand-mark-rows');
         node.appendChild(rowsBox);
         var rows = markRows();
-        if (!rows.length) rowsBox.appendChild(el('p', 'imp-brand-ed-note', 'No marks of your own yet. Add your logo or heraldry below.'));
+        if (!rows.length) rowsBox.appendChild(el('p', 'imp-brand-ed-note', 'No logos of your own yet. Add your logo or heraldry below.'));
 
         function busyAll(on) {
             Array.prototype.forEach.call(node.querySelectorAll('button'), function (b) { b.disabled = on; });
@@ -1557,7 +1558,7 @@
             var meta = el('div', 'imp-brand-mark-ed-meta');
             meta.appendChild(el('p', 'imp-brand-mark-ed-name', m.name || 'Mark'));
             var tags = [KIND_NAMES[m.kind] || 'Mark'];
-            if (isPrimary(m)) tags.unshift('Primary');
+            if (isPrimary(m)) tags.unshift('Main logo');
             if (m.internal) tags.push('Internal');
             meta.appendChild(el('p', 'imp-brand-mark-ed-tags', tags.join(' · ')));
             var vers = ['full', 'dark', 'mono'].filter(function (v) { return m.versions[v]; }).map(function (v) { return E.VERSION_NAMES[v]; });
@@ -1567,10 +1568,10 @@
 
             var acts = el('div', 'imp-brand-ed-actions');
             if (!isPrimary(m) && !m.internal) {
-                var mk = btn('Make primary', 'imp-btn-secondary', 'fa-star');
+                var mk = btn('Make it the main logo', 'imp-btn-secondary', 'fa-star');
                 mk.addEventListener('click', function () {
                     act(post('save', { element: 'primary_mark', value: m.ork ? { kind: 'ork', id: 0 } : { kind: 'mark', id: m.id } }),
-                        m.name + ' is now the primary mark.');
+                        m.name + ' is now the main logo.');
                 });
                 acts.appendChild(mk);
             }
@@ -1600,10 +1601,10 @@
                 }
             });
             if (!m.ork) {
-                var rm = btn('Remove mark', 'imp-btn-danger-quiet', 'fa-trash');
+                var rm = btn('Remove logo', 'imp-btn-danger-quiet', 'fa-trash');
                 rm.addEventListener('click', function () {
                     confirmRow(card, acts, E.markRemoveText(m, ''), 'Remove ' + (m.name || 'mark'), 'Keep it', function (done) {
-                        act(post('markremove', { mark_id: m.id }), 'Removed ' + (m.name || 'the mark') + '.').then(null, done);
+                        act(post('markremove', { mark_id: m.id }), 'Removed ' + (m.name || 'the logo') + '.').then(null, done);
                     }, rm);
                 });
                 acts.appendChild(rm);
@@ -1638,7 +1639,7 @@
             var form = el('form', 'imp-brand-mark-set');
             form.noValidate = true;
             var name = input('text', m.name, 40);
-            var kind = select([['logo', 'Logo'], ['wordmark', 'Wordmark'], ['icon', 'Icon'], ['heraldry', 'Heraldry']], m.kind);
+            var kind = select([['logo', 'Logo'], ['wordmark', 'Name only (no picture)'], ['icon', 'Icon'], ['heraldry', 'Heraldry']], m.kind);
             var cs = select(CLEAR_SPACE, m.clearSpace || 'small');
             var px = select(MIN_PX.map(function (v) { return [v, v + ' px']; }), m.minPx || 64);
             var inch = select(MIN_IN.map(function (v) { return [v, v + ' in']; }), m.minIn || 0.75);
@@ -1648,7 +1649,7 @@
                 form.appendChild(field('Name', name));
                 form.appendChild(field('Kind', kind));
             }
-            form.appendChild(field('Clear space', cs, 'Room to keep clear around the mark.'));
+            form.appendChild(field('Empty space around it', cs, 'How much room to leave around the logo, so nothing crowds it.'));
             var sizes = el('div', 'imp-brand-mark-sizes');
             sizes.appendChild(field('Smallest on screen', px));
             sizes.appendChild(field('Smallest in print', inch));
@@ -1680,7 +1681,7 @@
                 e.preventDefault();
                 ferr.textContent = '';
                 var v = read();
-                if (!m.ork && !v.Name) { ferr.textContent = 'Give the mark a name (40 characters or fewer).'; name.focus(); return; }
+                if (!m.ork && !v.Name) { ferr.textContent = 'Give the logo a name (40 characters or fewer).'; name.focus(); return; }
                 root.ImpSave.saving(save, true);
                 post('marksave', { mark_id: m.id, fields: v }).then(function (r) {
                     return root.ImpSave.done(save).then(function () {
@@ -1730,11 +1731,11 @@
         // New mark
         var addBox = el('div', 'imp-brand-mark-add');
         if (uploads().length < MAX_MARKS) {
-            var add = btn('Add a mark', 'imp-btn-primary', 'fa-plus');
+            var add = btn('Add a logo', 'imp-btn-primary', 'fa-plus');
             add.addEventListener('click', function () { openUpload(addBox, add, 0, 'full', ''); });
             addBox.appendChild(add);
         } else {
-            addBox.appendChild(el('p', 'imp-brand-ed-note', 'A group can have up to 6 marks. Remove one to add another.'));
+            addBox.appendChild(el('p', 'imp-brand-ed-note', 'A group can have up to 6 logos. Remove one to add another.'));
         }
         node.appendChild(addBox);
         node.appendChild(err);
@@ -1824,8 +1825,8 @@
         var err = q('error'), upload = q('upload'), cancel = q('cancel');
         var isNew = markId === 0;
         fields.hidden = !isNew;
-        var head = el('p', 'imp-brand-markup-h', isNew ? 'Add a mark'
-            : 'Upload the “' + E.VERSION_NAMES[version] + '” version of ' + (markName || 'this mark'));
+        var head = el('p', 'imp-brand-markup-h', isNew ? 'Add a logo'
+            : 'Upload the “' + E.VERSION_NAMES[version] + '” version of ' + (markName || 'this logo'));
         node.insertBefore(head, node.firstChild);
 
         var prep = null;      // {blob, keyed, w, h, ext, keyable}
@@ -1846,7 +1847,7 @@
             var u = root.URL.createObjectURL(b);
             urls.push(u);
             var primary = hexOk(list(S.brand && S.brand.palette)[0] && S.brand.palette[0].hex) || '#14285a';
-            [[primary, 'On your primary color'], ['#111111', 'On black'], ['#ffffff', 'On white']].forEach(function (g) {
+            [[primary, 'On your main color'], ['#111111', 'On black'], ['#ffffff', 'On white']].forEach(function (g) {
                 var fig = el('figure', 'imp-brand-markup-ground');
                 var box = el('div', 'imp-brand-markup-tile');
                 box.style.backgroundColor = g[0];
@@ -1940,7 +1941,7 @@
         upload.addEventListener('click', function () {
             var b = chosen();
             if (!b || !attest.checked) { sync(); return; }
-            if (isNew && !name.value.trim()) { err.textContent = 'Give the mark a name (40 characters or fewer).'; name.focus(); return; }
+            if (isNew && !name.value.trim()) { err.textContent = 'Give the logo a name (40 characters or fewer).'; name.focus(); return; }
             var ext = b.type === 'image/png' ? 'png' : (b.type === 'image/webp' ? 'webp' : 'jpg');
             var fd = new root.FormData();
             fd.append('scope', P.scope);
@@ -1994,12 +1995,12 @@
     function monoFrame(m, onDone, onCancel) {
         var core = root.ImpBrandCore;
         if (!core || typeof core.monoThreshold !== 'function' || !E.canMakeMono(m)) return null;
-        var name = m.name || 'this mark';
+        var name = m.name || 'this logo';
         var node = el('div', 'imp-brand-markup imp-brand-mono');
         node.setAttribute('role', 'group');
         node.setAttribute('aria-label', 'Make a one-color version of ' + name);
         node.appendChild(el('p', 'imp-brand-markup-h', 'Make a one-color version of ' + name));
-        node.appendChild(el('p', 'imp-hint', 'Black only, for photocopies and one-ink printing. Move the slider until the mark reads clearly.'));
+        node.appendChild(el('p', 'imp-hint', 'Black only, for photocopies and one-ink printing. Move the slider until the logo is easy to make out.'));
 
         var fig = el('figure', 'imp-brand-markup-ground imp-brand-mono-ground');
         var tile = el('div', 'imp-brand-markup-tile imp-brand-mono-tile');
@@ -2021,7 +2022,7 @@
         range.step = '1';
         range.value = String(E.MONO_DETAIL);
         range.disabled = true;
-        node.appendChild(field('Detail', range, 'More detail keeps the lighter parts of the mark.'));
+        node.appendChild(field('Detail', range, 'More detail keeps the lighter parts of the logo.'));
 
         var warn = el('p', 'imp-brand-ed-warn', 'Nothing would print at this detail. Move the slider to the right.');
         warn.hidden = true;
@@ -2087,7 +2088,7 @@
         img.onerror = function () {
             if (gone) return;
             save.removeAttribute('aria-busy');
-            err.textContent = 'The mark’s picture couldn’t be loaded. Please reload the page and try again.';
+            err.textContent = 'The logo’s picture couldn’t be loaded. Please reload the page and try again.';
             sync();
         };
         img.src = E.monoSource(m);
@@ -2407,7 +2408,7 @@
                 var fromHeraldry = hexes.length > 0;
                 if (!fromHeraldry) hexes = core ? list(core.TINCTURES).map(function (t) { return t.hex; }) : ['#14285a'];
                 fr.content.appendChild(el('p', 'imp-brand-setup-q', fromHeraldry
-                    ? 'These are the main colors in your heraldry. The first one picked is your Primary. Tap a color to remove or add it.'
+                    ? 'These are the main colors in your heraldry. The first one picked is your main color. Tap a color to remove or add it.'
                     : 'There is no heraldry on your ORK profile yet, so here are the heraldic colors. Tap your main color first; tap more to add them.'));
                 var chosen = fromHeraldry ? hexes.slice(0, 3) : [hexes[0]];
                 var grid = el('div', 'imp-brand-setup-sws');

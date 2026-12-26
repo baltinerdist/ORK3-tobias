@@ -250,10 +250,10 @@ class ImpPressKit
 
         $lines = [
             self::line('on', 'Turn on Marketing', $enabled, true, true, ImpSuite::route('team', $token, [], 'team')),
-            self::line('contact', 'Confirm the media contact', $exists && $this->publicContact($k, $p) !== null, true, true, $pressRoute),
+            self::line('contact', 'Say who reporters should contact', $exists && $this->publicContact($k, $p) !== null, true, true, $pressRoute),
             self::line('about', 'Write your About text', $facts['HasAbout'], true, true, $brandRoute),
             self::line('mark', 'Add a logo or heraldry of your own', $facts['HasMark'], true, false, $brandRoute),
-            self::line('handout', 'Add something to hand out', $exists && $this->hasHandout($k, $p), false, false, $pressRoute),
+            self::line('handout', 'Add a flyer, fact sheet or press release', $exists && $this->hasHandout($k, $p), false, false, $pressRoute),
         ];
         $live = true;
         foreach ($lines as $l) {

@@ -47,7 +47,7 @@
     var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     var IDENTITY = { palette: 1, fill: 1, font_title: 1, font_body: 1, taglines: 1, primary_mark: 1 };
     var VERSION_LABELS = { full: 'Full color', dark: 'For dark grounds', mono: 'One color' };
-    var KIND_LABELS = { heraldry: 'Heraldry', logo: 'Logo', wordmark: 'Wordmark', icon: 'Icon' };
+    var KIND_LABELS = { heraldry: 'Heraldry', logo: 'Logo', wordmark: 'Name only', icon: 'Icon' };
     var ROLE_LABELS = { primary: 'Primary', secondary: 'Secondary', accent: 'Accent' };
     var CLEAR_LABELS = [[0, 'None'], [0.10, 'Small'], [0.20, 'Medium'], [0.33, 'Large']];
     var INTERNAL_TIP = 'Internal: hidden from the public page and the brand sheet';
@@ -59,7 +59,7 @@
         ['marks', 'Logos and heraldry', 'fa-shield-halved'],
         ['fonts', 'Fonts', 'fa-font'],
         ['words', 'Words', 'fa-quote-left'],
-        ['voice', 'Voice', 'fa-comment-dots'],
+        ['voice', 'How we write', 'fa-comment-dots'],
         ['share', 'Share', 'fa-share-nodes']
     ];
 
@@ -124,7 +124,7 @@
     function clearSpaceText(cs) {
         var v = +cs || 0, best = CLEAR_LABELS[0];
         CLEAR_LABELS.forEach(function (c) { if (Math.abs(c[0] - v) < Math.abs(best[0] - v)) best = c; });
-        return best[0] === 0 ? 'None' : best[1] + ' (' + Math.round(best[0] * 100) + '% of the mark’s height)';
+        return best[0] === 0 ? 'None' : best[1] + ' (' + Math.round(best[0] * 100) + '% of the logo’s height)';
     }
 
     function minSizeText(mark) {
@@ -183,7 +183,7 @@
     function chipText(brand, from) {
         var c = C();
         if (c) return c.sourceChip(brand, from);
-        return from === 'default' ? 'ORK default' : '';
+        return from === 'default' ? 'Standard ORK look' : '';
     }
 
     /** The source chip for an inherited value; null for the scope's own. */
@@ -298,7 +298,7 @@
             dl.appendChild(el('dt', '', label));
             dl.appendChild(el('dd', '', value));
         }
-        fact('HEX', HEX);
+        fact('Color code', HEX);
         var rgb = list(c.rgb).length === 3 ? c.rgb : (facts.rgb || []);
         fact('RGB', list(rgb).length === 3 ? rgb.join(', ') : '');
         fact('Print', str(c.print));
@@ -312,9 +312,7 @@
             sample.style.color = textHex;
             sample.setAttribute('aria-hidden', 'true');
             on.appendChild(sample);
-            var ratio = +facts.contrast;
-            on.appendChild(el('span', '', 'Text on it: ' + (textHex === '#ffffff' ? 'white' : 'black')
-                + (ratio > 0 ? ' (' + ratio.toFixed(1) + ':1)' : '')));
+            on.appendChild(el('span', '', 'Words on it: ' + (textHex === '#ffffff' ? 'white' : 'black')));
             info.appendChild(on);
         }
         if (facts.hard) {
@@ -332,7 +330,7 @@
     function renderColors(ctx, body) {
         var b = ctx.brand;
         var palette = list(b.palette);
-        var pe = element(ctx, 'palette', 'Palette', palette[0] ? palette[0].from : 'default');
+        var pe = element(ctx, 'palette', 'Our colors', palette[0] ? palette[0].from : 'default');
         var ul = el('ul', 'imp-brand-colors');
         palette.forEach(function (c) { if (c) ul.appendChild(colorCard(ctx, c)); });
         pe.body.appendChild(ul);
@@ -340,7 +338,7 @@
         body.appendChild(pe.box);
 
         var fill = b.fill || {};
-        var fe = element(ctx, 'fill', 'Default fill', fill.from || 'default');
+        var fe = element(ctx, 'fill', 'Background color', fill.from || 'default');
         var bg = fillBackground(fill, root.ImpCore);
         if (bg) {
             var row = el('div', 'imp-brand-fill');
@@ -356,7 +354,7 @@
                 : (fill.mode === 'custom' && c2 ? c1 + ' to ' + c2 + (fill.dir === 'diagonal' ? ', diagonal' : ', across') : 'Solid ' + c1);
             var txt = el('div', 'imp-brand-fill-text');
             txt.appendChild(el('p', 'imp-brand-fill-what', what));
-            txt.appendChild(el('p', 'imp-brand-hint', 'Banners and posts start from this fill.'));
+            txt.appendChild(el('p', 'imp-brand-hint', 'Banners and posts start with this behind the words.'));
             row.appendChild(txt);
             fe.body.appendChild(row);
 
@@ -366,17 +364,17 @@
                 adv.type = 'button';
                 adv.setAttribute('aria-pressed', heraldryAdvice ? 'true' : 'false');
                 adv.appendChild(icon('fas fa-shield-halved'));
-                adv.appendChild(el('span', '', heraldryAdvice ? 'Hide heraldry advice' : 'Show heraldry advice'));
+                adv.appendChild(el('span', '', heraldryAdvice ? 'Hide heraldry color tips' : 'Show heraldry color tips'));
                 var note = el('p', 'imp-brand-advice');
                 note.hidden = !heraldryAdvice;
                 var clash = core.tinctureClash(bg.stops);
                 note.textContent = clash && clash.clash
-                    ? (clash.textMetal ? 'Metal on metal' : 'Color on color') + ': heralds avoid this. Text on this fill breaks the rule of tincture.'
-                    : 'Text on this fill keeps the rule of tincture: metal on color, or color on metal.';
+                    ? (clash.textMetal ? 'Metal on metal' : 'Color on color') + ': heralds avoid this. In heraldry, words in a metal (gold, white) belong on a color, and words in a color belong on a metal. This is only a tip.'
+                    : 'The words follow the rule heralds use: a metal (gold, white) on a color, or a color on a metal.';
                 adv.addEventListener('click', function () {
                     heraldryAdvice = !heraldryAdvice;
                     adv.setAttribute('aria-pressed', heraldryAdvice ? 'true' : 'false');
-                    adv.lastChild.textContent = heraldryAdvice ? 'Hide heraldry advice' : 'Show heraldry advice';
+                    adv.lastChild.textContent = heraldryAdvice ? 'Hide heraldry color tips' : 'Show heraldry color tips';
                     note.hidden = !heraldryAdvice;
                 });
                 fe.body.appendChild(adv);
@@ -419,7 +417,7 @@
         var head = el('div', 'imp-brand-mark-head');
         head.appendChild(el('h4', 'imp-brand-mark-name', str(m.name) || 'Mark'));
         var tags = el('div', 'imp-brand-mark-tags');
-        if (m.primary) tags.appendChild(badge('Primary', 'is-primary'));
+        if (m.primary) tags.appendChild(badge('Main logo', 'is-primary'));
         if (KIND_LABELS[m.kind]) tags.appendChild(badge(KIND_LABELS[m.kind], 'is-kind'));
         if (m.internal) tags.appendChild(internalBadge());
         var c = chip(b, m.from);
@@ -428,7 +426,7 @@
         tile.appendChild(head);
 
         var versions = m.versions || {};
-        var primaryName = (list(b.palette)[0] && str(b.palette[0].name)) || 'the primary color';
+        var primaryName = (list(b.palette)[0] && str(b.palette[0].name)) || 'the main color';
         // The version rows and the facts that follow them are two columns of the tile (B5).
         var vers = el('div', 'imp-brand-mark-vers');
         var meta = el('div', 'imp-brand-mark-meta');
@@ -462,7 +460,7 @@
             img.style.height = H + 'px';
             zone.appendChild(img);
             fig.appendChild(zone);
-            fig.appendChild(el('figcaption', '', 'Clear space: ' + clearSpaceText(m.clearSpace)));
+            fig.appendChild(el('figcaption', '', 'Empty space to leave around it: ' + clearSpaceText(m.clearSpace)));
             meta.appendChild(fig);
         }
         var min = minSizeText(m);
@@ -497,13 +495,13 @@
     function renderMarks(ctx, body) {
         var b = ctx.brand;
         var marks = list(b.marks).filter(Boolean);
-        var e = element(ctx, 'primary_mark', 'Marks', marks[0] ? marks[0].from : 'default');
-        e.body.appendChild(el('p', 'imp-brand-hint', 'The first is the primary mark: use it unless a layout needs another.'));
+        var e = element(ctx, 'primary_mark', 'Logos', marks[0] ? marks[0].from : 'default');
+        e.body.appendChild(el('p', 'imp-brand-hint', 'The first is your main logo. Use it unless it doesn’t fit.'));
         var grid = el('div', 'imp-brand-marks');
         var primaryHex = hexOk(list(b.palette)[0] && b.palette[0].hex);
         marks.forEach(function (m) { grid.appendChild(markTile(ctx, m, primaryHex)); });
         e.body.appendChild(grid);
-        if (!marks.length) e.body.appendChild(empty('No marks yet.'));
+        if (!marks.length) e.body.appendChild(empty('No logos yet.'));
         body.appendChild(e.box);
     }
 
@@ -552,7 +550,7 @@
         if (bf.missing) body.appendChild(el('p', 'imp-brand-hint', 'A font set for this brand is not available here, so Open Sans is shown in its place.'));
 
         var note = str(fonts.note).trim();
-        var ne = element(ctx, 'font_note', 'Font note', note ? fonts.noteFrom || null : null);
+        var ne = element(ctx, 'font_note', 'Note about our fonts', note ? fonts.noteFrom || null : null);
         if (note) ne.body.appendChild(el('p', 'imp-brand-text', note));
         hideIfEmpty(ctx, ne, !note, 'No font note.');
         body.appendChild(ne.box);
@@ -599,7 +597,7 @@
             });
             te.body.appendChild(ul);
         }
-        hideIfEmpty(ctx, te, !tags.length, 'No taglines yet.');
+        hideIfEmpty(ctx, te, !tags.length, 'None yet. A tagline is a short line that goes with your name.');
 
         // Hashtags (guidance)
         var hashtags = list(words.hashtags).filter(function (h) { return h && h.tag; });
@@ -621,7 +619,7 @@
                 he.body.appendChild(grp);
             });
         }
-        hideIfEmpty(ctx, he, !hashtags.length, 'No hashtags yet.');
+        hideIfEmpty(ctx, he, !hashtags.length, 'None yet. Add the ones you put on every post, and captions will include them.');
 
         // Accounts (own only) and "Also tag" (ancestors')
         var handles = list(words.handles).filter(function (h) { return h && (h.handle || h.url); });
@@ -667,7 +665,7 @@
             });
             ae.body.appendChild(ab);
         }
-        hideIfEmpty(ctx, ae, !handles.length && !also.length, 'No accounts yet.');
+        hideIfEmpty(ctx, ae, !handles.length && !also.length, 'None yet. Add your Facebook, Instagram, Discord and the rest.');
 
         // Website (own, else the ORK profile's)
         var site = safeHref(words.website);
@@ -721,7 +719,7 @@
 
         // Required lines (guidance)
         var lines = list(words.requiredLines).filter(function (l) { return l && str(l.text).trim(); });
-        var re = element(ctx, 'required_lines', 'Required lines');
+        var re = element(ctx, 'required_lines', 'Words every post must carry');
         if (lines.length) {
             re.body.appendChild(el('p', 'imp-brand-hint', 'Lines to carry where they fit, such as on flyers and event posts.'));
             groupBySource(b, lines).forEach(function (g) {
@@ -738,7 +736,7 @@
                 re.body.appendChild(grp);
             });
         }
-        hideIfEmpty(ctx, re, !lines.length, 'No required lines yet.');
+        hideIfEmpty(ctx, re, !lines.length, 'None yet. Most groups don’t need any. Add a line here only if every post must carry it.');
 
         // DOM order is reading order and tab order: the short facts first, the About text last (B7).
         [ne, we, te, he, ae, re, be].forEach(function (e) { body.appendChild(e.box); });
@@ -751,7 +749,7 @@
         var voice = b.voice || {};
         var vw = list(voice.words).filter(function (w) { return w && str(w.text).trim(); });
         var notes = list(voice.notes).filter(function (n) { return n && str(n.text).trim(); });
-        var ve = element(ctx, 'voice', 'How we sound');
+        var ve = element(ctx, 'voice', 'Tone');
         groupBySource(b, vw.concat(notes)).forEach(function (g) {
             var grp = el('div', 'imp-brand-group');
             grp.appendChild(groupHead(b, g));
@@ -768,7 +766,7 @@
             });
             ve.body.appendChild(grp);
         });
-        hideIfEmpty(ctx, ve, !vw.length && !notes.length, 'No voice words yet.');
+        hideIfEmpty(ctx, ve, !vw.length && !notes.length, 'Nothing here yet.');
         body.appendChild(ve.box);
 
         var rules = list(voice.rules).filter(function (r) { return r && str(r.text).trim(); });
@@ -803,7 +801,7 @@
             });
             re.body.appendChild(cols);
         }
-        hideIfEmpty(ctx, re, !rules.length, 'No rules yet.');
+        hideIfEmpty(ctx, re, !rules.length, 'None yet. For example: do use persona names; don’t post a photo without its credit.');
         body.appendChild(re.box);
     }
 

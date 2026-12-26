@@ -14,17 +14,17 @@ It feeds two pages:
 ## Getting your press page ready
 
 The kit opens with **Get your press page ready**. The public press page opens only once every
-required line is done; until then its address shows nothing. An officer can fill in the missing
+step marked Required is done; until then nobody outside your team can see it. An officer can fill in the missing
 contact and About text right there, in one form, and save them together. A park's About starts
 from its ORK page.
 
 - **Turn on Marketing** (an officer).
-- **Confirm the media contact** (an officer).
+- **Say who reporters should contact** (an officer).
 - **Write your About text** (an officer, in Brand).
 - **Add a logo or heraldry of your own** (in Brand).
-- **Add something to hand out** (recommended).
+- **Add a flyer, fact sheet or press release** (recommended).
 
-A line only an officer can finish reads "An officer needs to: …" for everyone else.
+A step only an officer can finish reads "An officer needs to: …" for everyone else.
 
 Once it is live, **Your press page is live** shows its address. **Copy link** and send it to
 reporters.
@@ -66,16 +66,16 @@ seeing them half done (**Unpublished changes**). **Upload new version** replaces
 keeps its link: the link always serves the newest version. **Copy as email** copies a release
 ready to paste into an email.
 
-## Audiences: who sees what
+## Who sees what
 
-Each item has one audience, chosen under **Who can see it** (**Who can download it** for a
+You choose who gets each item under **Who sees it** (**Who can download it** for a
 file):
 
 - **Marketing team — nobody else sees it**.
 - **Players — anyone signed in to the ORK**. These appear on **Downloads for players**.
 - **Public — on your press page, for anyone**.
 
-A draft stays with the Marketing team whatever its audience says; nothing leaves until someone
+A draft stays with the Marketing team whoever it is meant for; nothing leaves until someone
 publishes it. For an officer, a new release or fact sheet starts at **Public**, and the button says
 where it goes: **Publish to our public press page**. If your press page isn't open yet, the item
 can be opened by anyone who has its link.
@@ -105,7 +105,7 @@ counted) and never say who downloaded anything.
 ## What officers can do that members cannot
 
 Every member of the team can draft text items, upload documents and graphics, add press photos,
-and publish at the **Players** or **Marketing team** audience. They can archive or delete only the
+and publish for **Players** or the **Marketing team**. They can archive or delete only the
 items they created. A member who wants an item public taps
 **Ask an officer to make this public**; it waits in Team & approvals. Officers (and ORK admins)
 also can:
@@ -117,7 +117,7 @@ also can:
 
 ORK admins (Amtgard-wide officers) can also change a kit's storage limit.
 
-## Photos, credit and takedowns
+## Photos, credit and removed photos
 
 **Photos may never show anyone under 18.**
 
@@ -125,7 +125,7 @@ ORK admins (Amtgard-wide officers) can also change a kit's storage limit.
 only when its uploader has given **Press Use** for it: a separate permission, on top of the
 Amtgard Media Release, that lets news media run the photo in coverage of Amtgard. Only the
 person who uploaded a photo can give or withdraw Press Use, from the photo's panel in the
-library (**Allow press use** / **Withdraw press use**), and it can also be ticked when the photo is
+library (**Let news media use it** / **Stop news media using it**), and it can also be ticked when the photo is
 uploaded. Withdrawing takes the photo off every public press page at once; coverage already
 published can't be recalled. Read the terms on the **Press use terms** page linked from the press
 page.
@@ -136,9 +136,9 @@ download button. **Download with credit on it** draws the credit onto a large co
 run; **Download full size** is the photo as it is. A photo that needs credit is never used as the
 picture on a shared link, because the credit couldn't go with it.
 
-**Takedowns.** A press photo that is hidden or removed in the library disappears from the kit
+**Removed photos.** A press photo that is hidden or removed in the library disappears from the kit
 and the press page at once. A PDF published from a Flyers design that contained a removed
 photo is deleted, and the item asks for a new one. Every public press page ends with how to ask
 for a photo to be removed.
 
-How Marketing works: roles, scopes, turning it on — tap the link at the bottom of this sheet.
+For who can do what and how to turn Marketing on, tap the link at the bottom of this sheet.

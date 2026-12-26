@@ -255,6 +255,10 @@
     background: var(--impl-band, var(--ork-text-muted));
     box-shadow: 0 0 0 1px var(--ork-border-dark);
 }
+.impl-band:has(.impl-band-name) { height: auto; }
+/* A named bar keeps one height across the days it covers. */
+@media (min-width: 768px) { .impl-week .impl-band, .impl-week .impl-band-gap { height: 16px; } }
+.impl-band-name { display: block; padding: 0 6px; overflow: hidden; background: rgba(0, 0, 0, 0.45); border-radius: inherit; color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .impl-band.is-first { margin-left: 0; border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
 .impl-band.is-last { margin-right: 0; border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
 .impl-wday .impl-band { margin: 0; border-radius: 3px; }
@@ -304,6 +308,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
+button.impl-parkday > span { overflow: hidden; text-overflow: ellipsis; }
 button.impl-parkday { background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
 button.impl-parkday:hover { background: var(--ork-surface-hover); }
 button.impl-parkday:focus-visible { outline: 2px solid var(--imp-focus); outline-offset: 1px; }
@@ -357,8 +362,17 @@ button.impl-parkday:focus-visible { outline: 2px solid var(--imp-focus); outline
 .impl-chip-type { flex: 0 0 auto; color: var(--ork-text-secondary); }
 .impl-chip-time { flex: 0 0 auto; font-weight: 600; color: var(--ork-text-secondary); white-space: nowrap; }
 .impl-chip-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.impl-chip:not(.is-full):not(.impl-chip-private) .impl-chip-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.impl-chpicks-label { flex-basis: 100%; font-size: 13px; font-weight: 600; }
+.impl-key { margin: 10px 0 0; font-size: 14px; }
+.impl-key > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--ork-link); cursor: pointer; }
+.impl-key-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px 20px; margin: 6px 0 14px; padding: 0; list-style: none; }
+.impl-key-list > li { display: flex; align-items: center; gap: 10px; }
+.impl-key-mark { flex: 0 0 auto; min-width: 26px; text-align: center; }
+.impl-key-mark > .impl-band { width: 26px; margin: 0; height: 6px; }
+@media print { .impl-key { display: none; } }
 .impl-chip-meta { flex-wrap: wrap; gap: 3px 6px; }
-.impl-chip:not(.is-full) .impl-chip-meta { flex-wrap: nowrap; overflow: hidden; }
+.impl-chip:not(.is-full) .impl-chip-meta { gap: 1px 4px; }
 .impl-chip-who { display: inline-flex; align-items: center; gap: 4px; color: var(--ork-text-secondary); }
 .impl-chip-menu-btn {
     flex: 0 0 auto;
@@ -672,6 +686,8 @@ button.impl-parkday:focus-visible { outline: 2px solid var(--imp-focus); outline
     #imp-plan-add { grid-column: 2 / -1; justify-self: stretch; grid-row: 2; white-space: nowrap; }
     .impl-rollup-row { grid-column: 1 / 3; grid-row: 3; }
     #imp-plan-print { grid-column: 3; grid-row: 3; }
+    #imp-plan-print, #imp-plan-csv { padding: 0; justify-content: center; }
+    #imp-plan-print .imp-btn-label, #imp-plan-csv .imp-btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     #imp-plan-csv { grid-column: 4; grid-row: 3; }
     .impl-toolbar-actions > .imp-btn-icon { width: auto; justify-self: stretch; }
     .impl-dow-cell { padding: 4px 2px; text-align: center; font-size: 12px; }

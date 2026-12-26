@@ -77,7 +77,7 @@ final class ImpPlanStatusTest extends TestCase
         // The image rule: an image-needing channel, no image, no "elsewhere".
         $noImage = $this->newPost('Needs an image', 'Caption here', [$this->ig], 0);
         $r = $s->setStatus($noImage, 'ready');
-        $this->assertSame([1, 'Add the image, or tick "Image ready elsewhere".'], [$r['Status'], $r['Error']]);
+        $this->assertSame([1, 'Add the image, or tick "Our image is somewhere else".'], [$r['Status'], $r['Error']]);
 
         // Rule 5: Posted on an item with channels marks every pending channel by the actor.
         $this->assertSame('posted', $s->setStatus($this->post, 'posted')['ItemStatus']);

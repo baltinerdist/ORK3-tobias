@@ -51,8 +51,8 @@ test('droppedText counts the photos taken down', () => {
 });
 
 test('ppiLine reads the live meter', () => {
-  assert.equal(C.ppiLine(243.6, 'sharp'), '244 ppi at this size · Sharp');
-  assert.equal(C.ppiLine(120, 'soft'), '120 ppi at this size · Soft up close');
+  assert.equal(C.ppiLine(243.6, 'sharp'), 'Sharp at this size (244 ppi)');
+  assert.equal(C.ppiLine(120, 'soft'), 'Blurry up close at this size (120 ppi)');
   assert.equal(C.ppiLine(0, ''), '');
 });
 

@@ -98,7 +98,7 @@
         return 'A copy of “' + String(name == null ? '' : name) + '” is saved. Reload the page to see it in the list.';
     }
 
-    function templateLabel(on) { return on ? 'Stop sharing as a template' : 'Publish as a template'; }
+    function templateLabel(on) { return on ? 'Stop sharing as a template' : 'Share as a template'; }
     function templateTip(on) {
         return on ? 'Groups below this one stop seeing it. Copies they made stay theirs.'
             : 'Groups below this one can start from a copy. Only officers here can change it.';

@@ -369,7 +369,7 @@ test('pocket card instructions: the sheet paper, cut lines and ten cards per she
   assert.ok(lines.includes('Paper: Letter (8.5 x 11 in).'), lines.join(' | '));
   assert.ok(lines.includes('Cut along the gray lines.'));
   assert.ok(lines.includes('Saves paper and ink: 10 cards per sheet.'), lines.join(' | '));
-  assert.ok(P.instructions(doc, { mode: 'shop' }).includes('Tell the shop: full bleed, trim to 3.5 x 2 in.'));
+  assert.ok(P.instructions(doc, { mode: 'shop' }).includes('Tell the shop: “Full bleed, trim to 3.5 x 2 in.” They will know what it means.'));
 });
 
 // A pocket card carries its QR code at the 1 in floor beside the photo; a

@@ -76,11 +76,11 @@ class ImpPlanReminder
     /** Type labels (planner design §4.1): a week row's ChannelLabel for work that is not a social post. */
     private const TYPE_LABELS = [
         'social' => 'Social post',
-        'print' => 'Print run',
-        'press' => 'Press outreach',
-        'listing' => 'Event listing',
+        'print' => 'Flyers or posters',
+        'press' => 'Contact the press',
+        'listing' => 'Event page or listing',
         'newsletter' => 'Newsletter / announcement',
-        'in_person' => 'In person',
+        'in_person' => 'In-person demo or visit',
         'other' => 'Other',
     ];
 

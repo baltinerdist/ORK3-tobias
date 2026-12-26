@@ -224,9 +224,9 @@
         var p = PlanCore && PlanCore.PLATFORMS && hasOwn.call(PlanCore.PLATFORMS, platformKey) ? PlanCore.PLATFORMS[platformKey] : null;
         if (!p) return '';
         var c = PlanCore.captionCount(text, platformKey);
-        var out = p.label + ' ' + thousands(c.count);
-        if (c.limit > 0) out += ' / ' + thousands(c.limit);
-        if (c.foldAt > 0) out += ' · first ' + c.foldAt + ' show';
+        var out = p.label + ': ' + thousands(c.count) + (c.limit > 0 ? ' of ' + thousands(c.limit) : '')
+            + (c.limit <= 0 && c.count === 1 ? ' character' : ' characters');
+        if (c.foldAt > 0) out += ' (people see the first ' + c.foldAt + ', then “more”)';
         return out;
     }
 
@@ -416,7 +416,7 @@
 
     var FIELD_WORDS = {
         Type: 'the type', Title: 'the title', Caption: 'the caption', Notes: 'the notes', Details: 'the details',
-        ImageElsewhere: '“Image ready elsewhere”', AssigneeId: 'who is on it', CampaignId: 'the campaign',
+        ImageElsewhere: '“Our image is somewhere else”', AssigneeId: 'who it’s assigned to', CampaignId: 'the campaign',
         EventDetailId: 'the event', FollowupDate: 'the follow-up date', Private: 'who can see it',
         AskShare: 'the ask to share', AskShareNote: 'the note for parks', TemplateKey: 'the template',
         SeriesId: 'the repeat', Tz: 'the time zone', Channels: 'the channels', Status: 'the status',
@@ -454,17 +454,17 @@
                 return fields.length ? 'Changed ' + joinWords(fields) : 'Changed it';
             }
             case 'status':
-                return 'Moved it from ' + statusWord(d.from) + ' to ' + statusWord(d.to) + (d.via === 'kit' ? ', from the post-now kit' : '');
+                return 'Moved it from ' + statusWord(d.from) + ' to ' + statusWord(d.to) + (d.via === 'kit' ? ', from Post now' : '');
             case 'channel_posted': return 'Marked it posted on ' + str(d.channel);
             case 'channel_skipped': return 'Skipped ' + str(d.channel);
             case 'channel_reset': return 'Opened ' + str(d.channel) + ' again';
             case 'assign': {
                 if (num(d.to) === 0) {
                     var was = personaOf(people, d.from);
-                    return was ? 'Took ' + was + ' off it' : 'Took everyone off it';
+                    return was ? 'Unassigned ' + was : 'Unassigned it';
                 }
                 var who = personaOf(people, d.to);
-                return who ? 'Put ' + who + ' on it' : 'Changed who is on it';
+                return who ? 'Assigned it to ' + who : 'Changed who it’s assigned to';
             }
             case 'move': return 'Moved it from ' + whenWord(d.from) + ' to ' + whenWord(d.to);
             case 'attach': {
@@ -684,7 +684,13 @@
         var t = field('Type');
         return t ? String(t.value || 'social') : String((item && item.Type) || (P.newDefaults && P.newDefaults.Type) || 'social');
     }
+    // Where to post it is only asked of work that gets posted somewhere. An item that
+    // already names a place keeps showing it, so nothing is dropped unseen.
+    var NO_CHANNELS = { print: 1, press: 1, in_person: 1 };
+    var hadChannels = !!(item && (item.Channels || []).length);
+    function usesChannels() { return hadChannels || !NO_CHANNELS[type()]; }
     function chosenChannels() {
+        if (!usesChannels()) return [];
         return qa('[data-channel]', rootEl).filter(function (c) { return c.checked; }).map(function (c) { return Number(c.value) || 0; });
     }
     // Detail keys the card does not edit (the suggested size, template hints,
@@ -776,7 +782,12 @@
         if (!timeEl || !anyEl) return;
         var off = anyEl.checked || anyEl.disabled;
         timeEl.disabled = off;
-        if (timeEl._flatpickr && timeEl._flatpickr.altInput) timeEl._flatpickr.altInput.disabled = off;
+        var fp = timeEl._flatpickr;
+        if (fp && fp.altInput) {
+            fp.altInput.disabled = off;
+            // No clock time on show while "Any time" is ticked; unticking brings it back.
+            fp.altInput.value = anyEl.checked || !fp.selectedDates.length ? '' : fp.formatDate(fp.selectedDates[0], fp.config.altFormat);
+        }
     }
     if (anyEl) anyEl.addEventListener('change', function () { syncAnyTime(); zone(); refreshDirty(); });
     // Flatpickr's visible input follows the real one (a locked item starts disabled).
@@ -801,6 +812,8 @@
         var t = type();
         qa('[data-type-body]', rootEl).forEach(function (b) { b.hidden = b.getAttribute('data-type-body') !== t; });
         qa('[data-social-only]', rootEl).forEach(function (b) { b.hidden = t !== 'social'; });
+        var chans = rootEl.querySelector('.impl-item-chans');
+        if (chans) chans.hidden = !usesChannels();
         // Work that is not a post is mostly its notes.
         if (t !== 'social' && $('imp-plan-notesbox')) $('imp-plan-notesbox').open = true;
         counters();
@@ -887,7 +900,7 @@
     function overridePlaceholders() {
         var shared = captionEl ? String(captionEl.value || '') : '';
         qa('[data-override]', rootEl).forEach(function (t) {
-            t.placeholder = shared.trim() !== '' ? shared : 'Leave empty to use the shared caption';
+            t.placeholder = shared.trim() !== '' ? shared : 'Leave empty to use the main caption';
         });
     }
     /** The tab opens the box, or closes it again; closing keeps whatever is typed in it. */
@@ -913,7 +926,7 @@
         if (tab) { tab.setAttribute('aria-expanded', 'false'); tab.focus(); }
         counters();
         refreshDirty();
-        announce('Uses the shared caption');
+        announce('Uses the main caption');
     }
 
     // ---- Brand words: the required-hashtag offers (offered, never forced) ----
@@ -995,7 +1008,7 @@
         var choices = Plan.insertChoices(P.eventFacts || null, root.ImpBrand || null, campaignNow());
         insertMenu.textContent = '';
         if (!choices.length) {
-            insertMenu.appendChild(el('p', 'impl-item-menu-empty', 'Link an event, or add hashtags in Brand, to insert them here.'));
+            insertMenu.appendChild(el('p', 'impl-item-menu-empty', 'Choose an event, or add hashtags on the Brand page, and they show up here to add.'));
         }
         choices.forEach(function (ch) {
             var b = el('button', 'impl-item-menu-item');
@@ -1285,9 +1298,12 @@
         statusNext.textContent = '';
         var next = isNew ? [] : Plan.nextStatuses(item.Type, key);
         next.forEach(function (n) {
-            var b = btn('imp-btn imp-btn-secondary imp-btn-sm impl-item-next', n.icon, n.key === 'posted' && item.Type === 'social' ? 'Mark posted' : n.label);
+            var b = btn('imp-btn imp-btn-secondary imp-btn-sm impl-item-next', n.icon, n.key === 'posted' && item.Type === 'social' ? 'Mark posted' : n.key === 'skipped' ? 'Not doing it' : 'Mark as ' + n.label);
             b.setAttribute('data-to', n.key);
-            statusNext.appendChild(b);
+            var line = el('div', 'impl-item-next-row');
+            line.appendChild(b);
+            if (Plan.STATUS_HINT[n.key]) line.appendChild(el('span', 'imp-hint', Plan.STATUS_HINT[n.key]));
+            statusNext.appendChild(line);
         });
         if (statusMore) statusMore.hidden = !next.length;
         paintStep();
@@ -1314,7 +1330,7 @@
             ready: ['Mark it ready', 'fas fa-circle-check', P.needsOk ? 'All set. An officer gives the OK before it goes out.' : 'All set. Mark it ready and we’ll remind you when it’s time.'],
             ok: P.isManager ? ['Give the OK', 'fas fa-circle-check', 'This post is waiting for an officer’s OK.'] : ['', '', 'Waiting for an officer’s OK. You’ll get a reminder when it’s time to post.'],
             post: ['Post now', 'fas fa-paper-plane', Plan.fmtWhen(item.Date, item.Time) ? 'Ready to go out ' + Plan.fmtWhen(item.Date, item.Time) + '.' : 'Ready to go out.'],
-            'do': ['Mark it done', 'fas fa-check-double', '']
+            'do': ['Mark it done', 'fas fa-check-double', 'Next: get it done, then mark it done here.']
         };
         var step = Plan.nextStep(liveItem()), d = S[step];
         if (step === 'image' && !P.studioUrl) d = null;
@@ -1841,8 +1857,8 @@
                 extra.appendChild(copyBtn);
                 extra.appendChild(shareButton(r, asset));
                 if (String(asset.AltText || '').trim() !== '') {
-                    var altBtn = btn('imp-btn imp-btn-secondary impl-kit-btn', 'fas fa-universal-access', 'Copy alt text');
-                    altBtn.addEventListener('click', function () { copied(altBtn, asset.AltText, 'Alt text copied'); });
+                    var altBtn = btn('imp-btn imp-btn-secondary impl-kit-btn', 'fas fa-universal-access', 'Copy picture description');
+                    altBtn.addEventListener('click', function () { copied(altBtn, asset.AltText, 'Picture description copied. Paste it where the site asks for alt text.'); });
                     extra.appendChild(altBtn);
                 }
             } else {
@@ -1890,7 +1906,7 @@
                 markBtn.addEventListener('click', function () { markRow(r, 'posted', url.value, markBtn); });
                 row2.appendChild(markBtn);
                 if (r.channelId) {
-                    var skip = btn('imp-btn imp-btn-secondary impl-kit-btn', 'fas fa-forward', 'Skip this channel');
+                    var skip = btn('imp-btn imp-btn-secondary impl-kit-btn', 'fas fa-forward', 'We’re not posting it here');
                     skip.addEventListener('click', function () { markRow(r, 'skipped', '', skip); });
                     extra.appendChild(skip);
                 }
@@ -1983,7 +1999,7 @@
             var now = String(res.item_status || '');
             var where = r.channelId ? ' on ' + r.name : '';
             say(state === 'posted' ? 'Marked posted' + where + '.' : 'Skipped' + where + '.');
-            announce(now === 'posted' ? 'Every channel is done. The post is Posted.' : 'Saved');
+            announce(now === 'posted' ? 'That was the last one. This post is now marked Posted.' : 'Saved');
             return reloadQuiet();
         }, function (e) { busy(b, false); fail(errText(e)); });
     }
@@ -2095,7 +2111,7 @@
             root.location.href = itemUrl(itemId, !!r.ready_ok);
         }, function (e) {
             busy(b, false);
-            setLabel(b, 'fas fa-paperclip', 'Attach image');
+            setLabel(b, 'fas fa-paperclip', 'Upload image');
             fail(errText(e));
         });
     }

@@ -142,7 +142,7 @@
         return new Promise(function (resolve, reject) {
             var img = new G.Image();
             img.onload = function () { resolve(img); };
-            img.onerror = function () { reject(new Error('Couldn\'t load a mark image.')); };
+            img.onerror = function () { reject(new Error('Couldn\'t load a logo image.')); };
             img.src = url;
         });
     }

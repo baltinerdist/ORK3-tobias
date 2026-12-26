@@ -57,7 +57,7 @@ final class ImpSuiteDocsTest extends TestCase
     public function testImageGuideCarriesTheSuiteAdditions(): void
     {
         $md = (string) file_get_contents(DIR_BASENAME . 'docs/imp-image-studio-guide.md');
-        foreach (['Attach to plan', 'Make a flyer from this', 'Back to brand color', 'Which mark', 'Photo: '] as $s) {
+        foreach (['Attach to plan', 'Make a flyer from this', 'Add to the plan', 'Back to brand color', 'Which logo', 'Photo: '] as $s) {
             $this->assertStringContainsString($s, $md, $s);
         }
         $this->assertStringNotContainsString('<script', $md);

@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
  * (ImpPlan_campaigns.tpl), one campaign (ImpPlan_campaign.tpl) and the
  * manager's channels page (ImpPlan_channels.tpl); and (Task 86) My items
  * (ImpPlan_mine.tpl), the channels page's sign-off setting, recurring items
- * and hand-over, and the campaign page's "What the ORK saw". Rendered from
+ * and hand-over, and the campaign page's "Who came". Rendered from
  * fixture data shaped as Controller_ImpPlan::campaigns / campaign / channels
  * / mine set it; no database.
  */
@@ -252,7 +252,7 @@ final class ImpPlanAdminTplTest extends TestCase
         $html = $this->impRender('ImpPlan_channels.tpl', $this->channelsData());
         $this->assertSame(1, preg_match('#<table[^>]*id="impla-channels"[^>]*>#', $html, $t));
         $this->assertStringContainsString('imp-dt', $t[0]);
-        foreach (['Channel', 'Platform', 'Image size', 'Posts a week', 'Status'] as $h) {
+        foreach (['Channel', 'Site or app', 'Image shape', 'Posts wanted a week', 'Status'] as $h) {
             $this->assertMatchesRegularExpression('#<th[^>]*>' . preg_quote($h, '#') . '</th>#', $html, $h);
         }
         $this->assertSame(1, preg_match('#<tr[^>]*data-id="1"[^>]*>.*?</tr>#s', $html, $used));
@@ -333,7 +333,7 @@ final class ImpPlanAdminTplTest extends TestCase
         ]));
         $this->assertSame(1, preg_match('#<table[^>]*id="impla-campaigns"[^>]*>#', $html, $t));
         $this->assertStringContainsString('imp-dt', $t[0]);
-        foreach (['Campaign', 'Dates', 'Goal', 'Owner', 'Items', 'State'] as $h) {
+        foreach (['Campaign', 'Dates', 'Goal', 'Led by', 'Items', 'Status'] as $h) {
             $this->assertMatchesRegularExpression('#<th[^>]*>' . preg_quote($h, '#') . '</th>#', $html, $h);
         }
         $this->assertSame(1, preg_match('#<tr[^>]*data-id="21"[^>]*>.*?</tr>#s', $html, $row));
@@ -384,7 +384,7 @@ final class ImpPlanAdminTplTest extends TestCase
         $due = $this->impRender('ImpPlan_campaign.tpl', $this->campaignData('member', $this->campaign(['RetroDue' => true, 'EndDate' => '2020-04-30'])));
         $this->assertStringContainsString('id="impla-retro-form"', $due);
         $this->assertStringContainsString('How did it go?', $due);
-        $this->assertStringContainsString('Target: 15 new players', $due);
+        $this->assertStringContainsString('You were aiming for 15 new players', $due);
         $this->assertStringContainsString('Copy campaign', $due);
     }
 
@@ -491,13 +491,13 @@ final class ImpPlanAdminTplTest extends TestCase
         $this->assertLessThan(strpos($html, 'Coronation flyers'), strpos($html, 'Save the date'), 'groups keep the lib order');
         $this->assertStringContainsString('ImpPlan/index/k3', $html, "each group links to its own plan");
         $this->assertStringContainsString('id="impla-feed"', $html);
-        $this->assertStringContainsString('Turn on', $html);
+        $this->assertStringContainsString('Get my calendar link', $html);
         $this->assertStringNotContainsString('Copy link', $html, 'no link to copy while the feed is off');
 
         $url = 'https://ork.example/orkui/index.php?Route=ImpPlan/feed/' . str_repeat('a', 40) . '.ics';
         $on = $this->impRender('ImpPlan_mine.tpl', $this->mineData(null, ['On' => true, 'Url' => $url]));
         $this->assertStringContainsString('Copy link', $on);
-        $this->assertStringContainsString('Reset link', $on);
+        $this->assertStringContainsString('Make a new link', $on);
         $this->assertStringContainsString('Turn off', $on);
         $this->assertMatchesRegularExpression('#<input[^>]*id="impla-feed-url"[^>]*readonly#', $on);
         $this->assertStringContainsString(htmlspecialchars($url, ENT_QUOTES), $on);
@@ -574,7 +574,7 @@ final class ImpPlanAdminTplTest extends TestCase
     {
         $html = $this->impRender('ImpPlan_channels.tpl', $this->channelsData());
         $this->assertMatchesRegularExpression('#<input[^>]*type="checkbox"[^>]*id="impla-needsok"#', $html);
-        $this->assertStringContainsString("Posts need an officer's OK before Ready", $html);
+        $this->assertStringContainsString("An officer must OK each post before it goes out", $html);
         $this->assertDoesNotMatchRegularExpression('#<input[^>]*id="impla-needsok"[^>]*checked#', $html);
         $on = $this->channelsData();
         $on['Settings']['NeedsOk'] = true;
@@ -611,7 +611,7 @@ final class ImpPlanAdminTplTest extends TestCase
 
         $none = $this->impRender('ImpPlan_channels.tpl', $this->channelsData());
         $this->assertStringNotContainsString('id="impla-series-table"', $none, 'no empty table');
-        $this->assertStringContainsString('No recurring items', $none);
+        $this->assertStringContainsString('None yet. To set one up', $none);
     }
 
     public function testHandOverConfirmsWithACountBeforeItMovesAnything(): void
@@ -621,8 +621,8 @@ final class ImpPlanAdminTplTest extends TestCase
         $this->assertMatchesRegularExpression('#<select[^>]*id="impla-handover-from"#', $f[0]);
         $this->assertMatchesRegularExpression('#<select[^>]*id="impla-handover-to"#', $f[0]);
         $this->assertStringContainsString('<option value="12">Lady Ann</option>', $f[0]);
-        $this->assertStringContainsString('Nobody yet', $f[0], 'items can be left for someone to pick up');
-        $this->assertStringContainsString('Count their items', $f[0], 'the first step only counts');
+        $this->assertStringContainsString('No one yet', $f[0], 'items can be left for someone to pick up');
+        $this->assertStringContainsString('Next: check how many', $f[0], 'the first step only counts');
         $this->assertSame(1, preg_match('#<div[^>]*id="impla-handover-confirm"[^>]*>.*?</div>\s*</div>#s', $f[0], $confirm));
         $this->assertStringContainsString('hidden', $confirm[0]);
         $this->assertStringContainsString('data-act="apply"', $confirm[0]);
@@ -642,7 +642,7 @@ final class ImpPlanAdminTplTest extends TestCase
     }
 
     // -----------------------------------------------------------------------
-    // Campaign page, second wave (Task 86): What the ORK saw (PL-S9)
+    // Campaign page, second wave (Task 86): Who came (PL-S9)
     // -----------------------------------------------------------------------
 
     public function testCampaignShowsWhatTheOrkSaw(): void
@@ -650,9 +650,9 @@ final class ImpPlanAdminTplTest extends TestCase
         $results = ['Started' => true, 'Attendance' => 42, 'FirstTimers' => 6, 'FirstTimersLastYear' => 4, 'Through' => '2027-04-20'];
         $html = $this->impRender('ImpPlan_campaign.tpl', $this->campaignData('member', $this->campaign(), 'edit', $results));
         $this->assertSame(1, preg_match('#<section[^>]*id="impla-results".*?</section>#s', $html, $r));
-        $this->assertStringContainsString('What the ORK saw', $r[0]);
+        $this->assertStringContainsString('Who came', $r[0]);
         $this->assertStringContainsString('42', $r[0]);
-        $this->assertStringContainsString('sign-ins at the linked events', $r[0]);
+        $this->assertStringContainsString('at the events it promotes', $r[0]);
         $this->assertStringContainsString('6', $r[0]);
         $this->assertStringContainsString('first-time players', $r[0]);
         $this->assertStringContainsString('Same dates last year: 4', $r[0]);
@@ -667,7 +667,7 @@ final class ImpPlanAdminTplTest extends TestCase
         ));
         $this->assertSame(1, preg_match('#<section[^>]*id="impla-results".*?</section>#s', $amtgard, $a));
         $this->assertStringNotContainsString('first-time players', $a[0]);
-        $this->assertStringContainsString('Link an event', $a[0]);
+        $this->assertStringContainsString('Tick an event above', $a[0]);
 
         $early = $this->impRender('ImpPlan_campaign.tpl', $this->campaignData(
             'member',

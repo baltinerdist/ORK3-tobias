@@ -841,13 +841,13 @@ class ImpAccess
                   WHERE p.park_id = " . $p
             );
             if ($r === null) {
-                return $this->fail('Unknown scope.');
+                return $this->fail('That group couldn’t be found.');
             }
             return $this->ok(self::wordmarkLines((string) $r['name'], (string) $r['title'], ''));
         }
         $r = $this->row("SELECT name, parent_kingdom_id FROM {$px}kingdom WHERE kingdom_id = " . $k);
         if ($r === null) {
-            return $this->fail('Unknown scope.');
+            return $this->fail('That group couldn’t be found.');
         }
         $fallback = (int) $r['parent_kingdom_id'] > 0 ? 'Principality' : 'Kingdom';
         return $this->ok(self::wordmarkLines((string) $r['name'], '', $fallback));
@@ -900,7 +900,7 @@ class ImpAccess
         }
         $r = $this->resolveScope(self::scopeToken($k, $p));
         if ($r === null || $r['kingdom_id'] !== $k) {
-            return $this->fail('Unknown scope.');
+            return $this->fail('That group couldn’t be found.');
         }
         return true;
     }

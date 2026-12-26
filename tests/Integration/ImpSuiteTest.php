@@ -319,9 +319,9 @@ final class ImpSuiteTest extends TestCase
         $this->assertSame('takedown', $first['Kind']);
         $this->assertSame($minorId, $first['Id']);
         $this->assertTrue($first['Urgent']);
-        $this->assertSame('Hiding this photo everywhere', $first['UrgentLabel']);
+        $this->assertSame('Hidden from everyone until you decide', $first['UrgentLabel']);
         $this->assertSame('Someone in it is under 18', $first['Why']);
-        $this->assertSame('Takedown report: “Minor ' . $this->marker . '”', $first['What']);
+        $this->assertSame('Reported photo: “Minor ' . $this->marker . '”', $first['What']);
         $this->assertSame('Imp/queues/k' . $this->K . '&report=' . $minorId, $first['Route']);
         $this->assertNotSame('', $first['Who']);
 

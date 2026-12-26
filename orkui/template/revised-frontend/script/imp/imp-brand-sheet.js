@@ -206,7 +206,7 @@
         y += 12;
 
         // -- top left: the primary mark on light and on dark, then fonts --
-        var ly = W.heading('Primary mark', COL_L, y);
+        var ly = W.heading('Main logo', COL_L, y);
         var usageShown = false;
         var onLight = core.brandMarkFor(brand, WHITE, {});
         if (onLight.mark && onLight.file) {
@@ -341,7 +341,7 @@
         var allRequired = list(words.requiredLines).map(function (r) { return str(r && r.text); }).filter(Boolean);
         var required = allRequired.slice(0, st.required);
         if (required.length) {
-            ry2 = W.heading('Required lines', reqCol, ry2);
+            ry2 = W.heading('Words every post must carry', reqCol, ry2);
             required.forEach(function (t) { ry2 = W.block({ text: t, x: reqCol.x, y: ry2, w: reqCol.w, pt: 9 }).y + 2; });
         }
         if (qr) qy = qrBlock(W, brand, qrCol, qy);
@@ -477,7 +477,7 @@
         var out = [];
         var usage = [];
         if (o.includeInternal) usage.push(INTERNAL_HEADING, '');
-        usage.push(names.full + ': how to use our marks', '');
+        usage.push(names.full + ': how to use our logos', '');
 
         list(brand && brand.marks).forEach(function (mk) {
             if (!mk || !mk.versions || (mk.internal && !o.includeInternal)) return;
@@ -508,7 +508,7 @@
             if (!files.length) return;
             usage.push(str(mk.name) || b);
             var cs = Math.round((+mk.clearSpace || 0) * 100);
-            if (cs > 0) usage.push('Clear space: keep ' + cs + '% of the mark\'s height clear on every side.');
+            if (cs > 0) usage.push('Leave empty space around the logo: ' + cs + '% of its height on every side.');
             var small = [];
             if (+mk.minIn > 0) small.push(mk.minIn + ' in in print');
             if (+mk.minPx > 0) small.push(mk.minPx + ' px on screen');

@@ -323,6 +323,7 @@ class Controller_Imp extends Controller
     private function studioPlan(int $k, int $p, array $eventIds): void
     {
         $this->data['PlanHandoff'] = null;
+        $this->data['PlanNew'] = null;
         $this->data['PlannedCounts'] = [];
         if (!$this->Imp->suite_shipped('planner')) {
             return;
@@ -335,12 +336,17 @@ class Controller_Imp extends Controller
             if ($planId > 0) {
                 $replace = is_scalar($_GET['replace'] ?? null) ? max(0, (int) $_GET['replace']) : 0;
                 $this->data['PlanHandoff'] = $this->ImpPlan->item_handoff($planId, $k, $p, $replace);
+            } else {
+                // A post made on its own can still be put on the plan ("Add to the plan").
+                $new = $this->ImpPlan->item_new_defaults($k, $p);
+                $this->data['PlanNew'] = ['ChannelIds' => $new['ChannelIds'], 'AssigneeId' => $new['AssigneeId']];
             }
             if ($eventIds !== []) {
                 $this->data['PlannedCounts'] = $this->ImpPlan->anchor_planned_counts($k, $p, $eventIds);
             }
         } catch (\Throwable $e) {
             $this->data['PlanHandoff'] = null;
+            $this->data['PlanNew'] = null;
             $this->data['PlannedCounts'] = [];
         }
     }

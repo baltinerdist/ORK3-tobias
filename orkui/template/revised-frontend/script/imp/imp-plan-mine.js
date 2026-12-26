@@ -116,11 +116,11 @@
     var pendingOp = '', opener = null;
     var CONFIRM = {
         reset: {
-            question: 'Reset the link? The old link stops working at once, so add the new one to your calendar.',
-            button: 'Reset link', busy: 'Resetting…'
+            question: 'Make a new link? The old one stops working at once, so add the new one to your calendar.',
+            button: 'Make a new link', busy: 'Making it…'
         },
         disable: {
-            question: 'Turn off the feed? Calendars using this link stop getting your items. You can turn it on again later with a new link.',
+            question: 'Turn off the link? Calendars using this link stop getting your items. You can turn it on again later with a new link.',
             button: 'Turn off', busy: 'Turning off…'
         }
     };

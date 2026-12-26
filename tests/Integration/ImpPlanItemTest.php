@@ -537,7 +537,7 @@ final class ImpPlanItemTest extends TestCase
         $this->assertStringContainsString('itmY', $item['ScopeName']);
         $this->assertSame(['social', 'Shape', 'draft', false, '2026-12-10', false, ''], [$item['Type'], $item['Title'], $item['Status'], $item['Locked'], $item['Date'], $item['HasTime'], $item['Time']]);
         $this->assertSame('secret plan', $item['Notes']);
-        $this->assertSame(['Add a caption first.', 'Add the image, or tick "Image ready elsewhere".'], $item['ReadyProblems']);
+        $this->assertSame(['Add a caption first.', 'Add the image, or tick "Our image is somewhere else".'], $item['ReadyProblems']);
         $this->assertSame([$this->member2Y, false], [$item['AssigneeId'], $item['AssigneeLost']]);
         $this->assertStringContainsString('itmYMem2', $item['AssigneePersona']);
         $this->assertSame(['Winter', ['amtgard', 'foam']], [$item['CampaignName'], $item['CampaignHashtags']]);

@@ -94,7 +94,7 @@
     z-index: 20;
     display: flex;
     flex-direction: column;
-    min-width: 230px;
+    min-width: min(320px, 90vw);
     padding: 6px;
     border: 1px solid var(--rp-border);
     border-radius: 8px;
@@ -118,7 +118,10 @@
     cursor: pointer;
 }
 .imppk-add-item:hover, .imppk-add-item:focus-visible { background: var(--ork-surface-hover); }
-.imppk-add-item i { width: 18px; text-align: center; color: var(--ork-text-secondary); }
+.imppk-add-item { padding: 6px 12px; }
+.imppk-add-item > span { color: var(--ork-text); }
+.imppk-add-item small { display: block; font-size: 12px; color: var(--ork-text-secondary); }
+.imppk-add-item i { flex: none; width: 18px; text-align: center; color: var(--ork-text-secondary); }
 
 .imppk-panel { max-width: 760px; margin: 12px 0; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
 .imppk-panel .imp-label { margin-top: 6px; }

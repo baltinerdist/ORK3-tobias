@@ -1387,7 +1387,7 @@
         var c = photoCrop(photo, ref, slot);
         return c ? PX * c.w / slot.w : 0;
     }
-    var PPI_LABELS = { sharp: 'Sharp', fine: 'Fine from a step back', soft: 'Soft up close', small: 'Too small' };
+    var PPI_LABELS = { sharp: 'Sharp', fine: 'Fine from a step back', soft: 'Blurry up close', small: 'Too small' };
     /** 'sharp' | 'fine' | 'soft' | 'small'; posters are seen from further away. */
     function ppiBand(ppi, cls) {
         var t = cls === 'poster' ? [150, 100, 75] : [200, 150, 100];
@@ -2701,7 +2701,7 @@
             lines.push('Cut along the gray lines.');
             lines.push('Saves paper and ink: ' + sheet.count + (p.cls === 'card' ? ' cards' : ' flyers') + ' per sheet.');
         }
-        if (shop) lines.push('Tell the shop: full bleed, trim to ' + p.size + '.');
+        if (shop) lines.push('Tell the shop: “Full bleed, trim to ' + p.size + '.” They will know what it means.');
         if (d.qr.kind !== 'none') lines.push('Print one copy and scan it with your phone before you print the rest.');
         if (p.cls === 'poster') lines.push('Paper tip: matte 80 lb / 120 gsm cover; gloss glares under store lights.');
         if (p.cls === 'handbill') lines.push('Paper tip: regular copy paper is fine.');

@@ -121,7 +121,7 @@ test('fontNote: says so when the brand font is not in the studio', () => {
 });
 test('markOptions: only with more than one public mark; the primary is automatic', () => {
   assert.deepEqual(SB.markOptions(brand), [
-    { value: '', label: 'Royal Device (primary)' },
+    { value: '', label: 'Royal Device (main)' },
     { value: 'orkh-k12', label: 'Heraldry (from the ORK)' }
   ]);
   assert.deepEqual(SB.markOptions(floor), []);

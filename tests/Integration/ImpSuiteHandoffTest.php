@@ -98,7 +98,7 @@ final class ImpSuiteHandoffTest extends TestCase
 
         $s = $this->itemAs($this->memberY)->setStatus($item, 'ready');
         $this->assertSame(0, $s['Status'], (string) ($s['Error'] ?? ''));
-        $this->assertSame('Open', $this->hubRow($this->suiteAs($this->memberY)->hub($this->K, $this->Y), $item)['Action']['Label']);   // ready, due in three days
+        $this->assertSame('See what to do', $this->hubRow($this->suiteAs($this->memberY)->hub($this->K, $this->Y), $item)['Action']['Label']);   // ready, due in three days
 
         $this->moveItemToToday($item);
         $row = $this->hubRow($this->suiteAs($this->memberY)->hub($this->K, $this->Y), $item);

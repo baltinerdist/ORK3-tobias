@@ -214,14 +214,14 @@ $plPrintHead = ($plScopeName !== '' ? $plScopeName . ' · ' : '') . 'Marketing p
                 </div>
             <?php endif; ?>
             <div class="impl-actions impl-toolbar-actions">
-                <button type="button" class="imp-btn imp-btn-secondary imp-btn-icon impl-btn" id="imp-plan-print" data-tip="Print this view"><i class="fas fa-print" aria-hidden="true"></i><span class="imp-btn-label">Print</span></button>
-                <a class="imp-btn imp-btn-secondary imp-btn-icon impl-btn" id="imp-plan-csv" href="<?= $plH($plCsvUrl) ?>" download data-tip="Download this period as a spreadsheet (CSV)"><i class="fas fa-file-csv" aria-hidden="true"></i><span class="imp-btn-label">CSV</span></a>
+                <button type="button" class="imp-btn imp-btn-secondary impl-btn" id="imp-plan-print" data-tip="Print this view"><i class="fas fa-print" aria-hidden="true"></i><span class="imp-btn-label">Print</span></button>
+                <a class="imp-btn imp-btn-secondary impl-btn" id="imp-plan-csv" href="<?= $plH($plCsvUrl) ?>" download data-tip="Download this period as a spreadsheet (CSV)"><i class="fas fa-file-csv" aria-hidden="true"></i><span class="imp-btn-label">Spreadsheet</span></a>
                 <a class="imp-btn imp-btn-primary impl-btn" id="imp-plan-add" href="<?= $plH($plItemUrl . '&new=1') ?>"><i class="fas fa-plus" aria-hidden="true"></i><span>Add an item</span></a>
             </div>
         </div>
 
         <div class="impl-filters" id="imp-plan-filters" hidden>
-            <label class="impl-field impl-f-search"><span class="rp-sr-only">Filter this list</span><input type="search" class="imp-input" id="imp-plan-f-search" placeholder="Filter…"></label>
+            <label class="impl-field impl-f-search"><span class="rp-sr-only">Filter this list</span><input type="search" class="imp-input" id="imp-plan-f-search" placeholder="Search this list…"></label>
             <button type="button" class="imp-btn imp-btn-secondary impl-btn impl-f-toggle" id="imp-plan-f-toggle" aria-expanded="false" aria-controls="imp-plan-filters"><i class="fas fa-filter" aria-hidden="true"></i><span>Filters</span></button>
             <label class="impl-field"><span class="rp-sr-only">Status</span><select class="imp-input" id="imp-plan-f-status"></select></label>
             <label class="impl-field"><span class="rp-sr-only">Type</span><select class="imp-input" id="imp-plan-f-type"></select></label>
@@ -240,10 +240,10 @@ $plPrintHead = ($plScopeName !== '' ? $plScopeName . ' · ' : '') . 'Marketing p
             <section class="imp-section impl-card impl-onboarding" id="imp-plan-onboarding" aria-labelledby="imp-plan-onboarding-title">
                 <div class="impl-card-head">
                     <h2 id="imp-plan-onboarding-title"><i class="fas fa-seedling" aria-hidden="true"></i> Getting started</h2>
-                    <button type="button" class="imp-btn imp-btn-secondary impl-btn" data-act="onboarding-dismiss" data-tip="Hide this card. The Planner works the same without it."><i class="fas fa-xmark" aria-hidden="true"></i><span>Put this away</span></button>
+                    <button type="button" class="imp-btn imp-btn-secondary impl-btn" data-act="onboarding-dismiss" data-tip="Hide this card. The Planner works the same without it."><i class="fas fa-xmark" aria-hidden="true"></i><span>Hide this</span></button>
                 </div>
                 <p class="impl-lede"><?= $plH('You have ' . $plPlural($plOnN, 'event', 'events') . ' coming up. Plan promotion for ' . ($plOnN === 1 ? 'it' : 'them') . '?') ?></p>
-                <p class="impl-note">Pick an event and the Planner suggests a promotion timeline you can tick through. Nothing is added until you choose.</p>
+                <p class="impl-note">Pick an event and the Planner suggests what to post and when. Tick the ones you want; nothing is added until you choose.</p>
                 <ul class="impl-onboarding-list">
                     <?php foreach (array_slice($plOnboarding, 0, 5) as $plEv) : ?>
                         <?php if (!is_array($plEv)) {
@@ -271,7 +271,7 @@ $plPrintHead = ($plScopeName !== '' ? $plScopeName . ' · ' : '') . 'Marketing p
 
         <section class="imp-section impl-card impl-asks" id="imp-plan-asks" aria-labelledby="imp-plan-asks-title"<?= $plAsks === [] ? ' hidden' : '' ?>>
             <h2 id="imp-plan-asks-title"><i class="fas fa-share-from-square" aria-hidden="true"></i> <span id="imp-plan-asks-from"><?= $plH($plAskHeading) ?></span></h2>
-            <p class="impl-note">Asked to share. Add one to your plan as a draft you can change, or dismiss it.</p>
+            <p class="impl-note">They'd like you to post these too. Add one to your plan as a draft you can change, or dismiss it.</p>
             <ul class="impl-asks-list" id="imp-plan-asks-list">
                 <?php foreach ($plAsks as $plAsk) : ?>
                     <li class="impl-ask" data-source="<?= (int) ($plAsk['SourceItemId'] ?? 0) ?>">
@@ -300,7 +300,7 @@ $plPrintHead = ($plScopeName !== '' ? $plScopeName . ' · ' : '') . 'Marketing p
             $plNotUsing = (int) ($plQuiet['NotUsing'] ?? 0);
             ?>
             <section class="imp-section impl-card impl-quiet" id="imp-plan-quiet" aria-labelledby="imp-plan-quiet-title"<?= $plRollup ? '' : ' hidden' ?>>
-                <h2 id="imp-plan-quiet-title"><i class="fas fa-bell-slash" aria-hidden="true"></i> Quiet groups</h2>
+                <h2 id="imp-plan-quiet-title"><i class="fas fa-bell-slash" aria-hidden="true"></i> Groups that may need a hand</h2>
                 <?php if ($plQuietList === [] && $plNoPlan === [] && $plNotUsing === 0) : ?>
                     <p class="impl-note">Every group using the Planner has something planned for the next two weeks.</p>
                 <?php endif; ?>
@@ -335,6 +335,10 @@ $plPrintHead = ($plScopeName !== '' ? $plScopeName . ' · ' : '') . 'Marketing p
                 <div class="impl-cal" id="imp-plan-cal" aria-busy="true">
                     <p class="impl-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading the plan…</p>
                 </div>
+                <details class="impl-key" id="imp-plan-key">
+                    <summary><i class="fas fa-circle-question" aria-hidden="true"></i> What the colors and icons mean</summary>
+                    <div id="imp-plan-key-body"></div>
+                </details>
                 <section class="impl-agenda" id="imp-plan-agenda" aria-live="polite" aria-label="The selected day"></section>
             </div>
 
@@ -351,18 +355,18 @@ $plPrintHead = ($plScopeName !== '' ? $plScopeName . ' · ' : '') . 'Marketing p
                     <?php endif; ?>
                     <div class="impl-cadence" id="imp-plan-cadence" hidden></div>
                     <details class="impl-feed" id="imp-plan-feed">
-                        <summary><i class="fas fa-rss" aria-hidden="true"></i> Calendar feed</summary>
-                        <p class="impl-note">See this group’s plan in Google Calendar, Apple Calendar or Outlook. Anyone with the link can read the titles and times, so keep it to the team.</p>
+                        <summary><i class="fas fa-rss" aria-hidden="true"></i> See this plan in your calendar app</summary>
+                        <p class="impl-note">Get a link to add to Google Calendar, Apple Calendar or Outlook. New items show up there by themselves. Anyone with the link can read the titles and times, so keep it to the team.</p>
                         <div id="imp-plan-feed-body">
                             <?php if ($plFeed['On']) : ?>
-                                <label class="impl-field"><span>Feed link</span><input type="text" class="imp-input" id="imp-plan-feed-url" readonly value="<?= $plH($plFeed['Url']) ?>"></label>
+                                <label class="impl-field"><span>Calendar link</span><input type="text" class="imp-input" id="imp-plan-feed-url" readonly value="<?= $plH($plFeed['Url']) ?>"></label>
                                 <div class="impl-actions">
                                     <button type="button" class="imp-btn imp-btn-primary impl-btn" data-feed="copy"><i class="fas fa-copy" aria-hidden="true"></i><span>Copy link</span></button>
-                                    <button type="button" class="imp-btn imp-btn-secondary impl-btn" data-feed="reset">Reset link</button>
+                                    <button type="button" class="imp-btn imp-btn-secondary impl-btn" data-feed="reset">Make a new link</button>
                                     <button type="button" class="imp-btn imp-btn-secondary impl-btn" data-feed="disable">Turn off</button>
                                 </div>
                             <?php else : ?>
-                                <button type="button" class="imp-btn imp-btn-secondary impl-btn" data-feed="enable"><i class="fas fa-rss" aria-hidden="true"></i><span>Turn on the feed</span></button>
+                                <button type="button" class="imp-btn imp-btn-secondary impl-btn" data-feed="enable"><i class="fas fa-rss" aria-hidden="true"></i><span>Get the calendar link</span></button>
                             <?php endif; ?>
                         </div>
                     </details>

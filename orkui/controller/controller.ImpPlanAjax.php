@@ -404,7 +404,7 @@ class Controller_ImpPlanAjax extends Controller
         [$k, $p] = $this->kp($uid);
         $op = $this->strPost('op');
         if (!in_array($op, self::FEED_OPS, true)) {
-            $this->jsonOut(['status' => 1, 'error' => 'Choose what to do with the calendar feed.']);
+            $this->jsonOut(['status' => 1, 'error' => 'Choose what to do with the calendar link.']);
         }
         $kind = $this->strPost('kind');
         if ($op === 'enable') {

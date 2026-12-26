@@ -374,16 +374,16 @@
         { key: 'poster_event', label: 'Event', poster: true, fields: ['title', 'when', 'place'] },
         { key: 'poster_headline', label: 'Headline', poster: true, fields: ['title', 'subtitle'] },
         { key: 'poster_award', label: 'Award', poster: true, fields: ['eyebrow', 'title', 'award'] },
-        { key: 'lower_third', label: 'Lower-third banner', band: true, fields: ['title'] },
+        { key: 'lower_third', label: 'Banner along the bottom', band: true, fields: ['title'] },
         { key: 'top_banner', label: 'Top banner', band: true, retired: true, fields: ['title'] },
         { key: 'side_panel', label: 'Side panel', retired: true, fields: ['title', 'subtitle'] },
         { key: 'crest_card', label: 'Crest title card', retired: true, fields: ['title', 'subtitle'] },
         { key: 'event_card', label: 'Event card', band: true, retired: true, fields: ['title', 'date', 'place'] },
         { key: 'award_card', label: 'Award card', retired: true, fields: ['rank', 'title', 'award'] },
         { key: 'corner_tag', label: 'Corner tag', retired: true, fields: [] },
-        { key: 'split', label: 'Split photo / color', fields: ['title', 'subtitle'] },
-        { key: 'watermark', label: 'Badge watermark', retired: true, fields: [] },
-        { key: 'none', label: 'No frame', fields: [] }
+        { key: 'split', label: 'Photo beside color', fields: ['title', 'subtitle'] },
+        { key: 'watermark', label: 'Small logo in the corner', retired: true, fields: [] },
+        { key: 'none', label: 'Just the photo', fields: [] }
     ];
     var LAYOUT_BY_KEY = {};
     LAYOUTS.forEach(function (l) { LAYOUT_BY_KEY[l.key] = l; });

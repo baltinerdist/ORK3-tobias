@@ -5,7 +5,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 /**
- * Print Studio's "Publish to Downloads" seam (Task 83; spec §5.5, §7.6):
+ * Print Studio's "Share on our Downloads page" seam (Task 83; spec §5.5, §7.6):
  * ImpPrint_index.tpl loads imp-press-publish.js only when the Press Kit is
  * shipped and open in this scope (the shell's Urls has 'press', as
  * ImpSuite::page() builds it from the registry), and imp-print-studio.js
@@ -75,7 +75,7 @@ final class ImpPrintPublishTplTest extends TestCase
         $html = $this->impRender('ImpPrint_index.tpl', $this->printPageData('member'));
         $this->assertStringContainsString('imp-press-publish.js', $html);
         $this->assertStringContainsString('id="impp-publish"', $html);
-        $this->assertStringContainsString('Publish to Downloads', $html);
+        $this->assertStringContainsString('Share on our Downloads page', $html);
         $this->assertStringContainsString('Save the design first.', $html);
         // Loaded after the API it needs and before the studio that calls it.
         $this->assertLessThan(strpos($html, 'imp-press-publish.js'), strpos($html, 'imp/imp-api.js'));

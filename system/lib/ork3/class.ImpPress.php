@@ -35,8 +35,8 @@ class ImpPress
      */
     public const SUITE_MODULE = 'press';
     public const SUITE_PAGES = [
-        'kit' => ['label' => 'Kit', 'icon' => 'fa-newspaper', 'route' => 'ImpPress/index'],
-        'downloads' => ['label' => 'Downloads', 'icon' => 'fa-download', 'route' => 'ImpPress/downloads'],
+        'kit' => ['label' => 'Press kit', 'icon' => 'fa-newspaper', 'route' => 'ImpPress/index'],
+        'downloads' => ['label' => 'Downloads for players', 'icon' => 'fa-download', 'route' => 'ImpPress/downloads'],
         'edit' => ['label' => 'Edit', 'icon' => 'fa-pen', 'route' => 'ImpPress/edit', 'nav' => false],
     ];
 

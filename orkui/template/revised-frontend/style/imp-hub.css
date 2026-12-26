@@ -385,6 +385,7 @@ html[data-theme="dark"] .imp-hub-posted-done { color: var(--ork-badge-green-text
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
+.imp-root .imp-hub-actions-h { grid-column: 1 / -1; margin: 0; font-size: 16px; font-weight: 700; color: var(--ork-text); }
 .imp-hub-action {
     display: flex;
     align-items: center;

@@ -130,7 +130,7 @@
         wrap.setAttribute('aria-labelledby', 'imppk-pub-title');
         var box = el('div', 'imp-help-box');
         var head = el('div', 'imp-help-head');
-        var h = el('h2', '', 'Publish to Downloads');
+        var h = el('h2', '', 'Share on our Downloads page');
         h.id = 'imppk-pub-title';
         var x = el('button', 'imp-help-close');
         x.type = 'button';

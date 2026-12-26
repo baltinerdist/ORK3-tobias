@@ -271,7 +271,7 @@ final class ImpPlanSuiteTest extends TestCase
 
         $print = $this->planAs($this->memberY)->suiteContext($this->printItem, $this->K, $this->Y);
         $this->assertSame('print', $print['Channel']);
-        $this->assertSame('Print run', $print['ChannelLabel']);
+        $this->assertSame('Flyers or posters', $print['ChannelLabel']);
     }
 
     public function testSuiteContextIsNullOutsideTheScope(): void
@@ -488,7 +488,7 @@ final class ImpPlanSuiteTest extends TestCase
             'plan' => ['label' => 'Plan', 'icon' => 'fa-calendar-days', 'route' => 'ImpPlan/index'],
             'campaigns' => ['label' => 'Campaigns', 'icon' => 'fa-bullhorn', 'route' => 'ImpPlan/campaigns'],
             'mine' => ['label' => 'My items', 'icon' => 'fa-user-check', 'route' => 'ImpPlan/mine'],
-            'channels' => ['label' => 'Channels', 'icon' => 'fa-share-nodes', 'route' => 'ImpPlan/channels', 'manager' => true],
+            'channels' => ['label' => 'Channels & settings', 'icon' => 'fa-share-nodes', 'route' => 'ImpPlan/channels', 'manager' => true],
         ], ImpPlan::SUITE_PAGES);
         $this->assertSame('ImpPlan/index/p7&event=5', ImpSuite::route('planner', 'p7', ['event' => 5]));
 

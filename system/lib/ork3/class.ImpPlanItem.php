@@ -2231,7 +2231,7 @@ class ImpPlanItem
             }
         }
         if ($needsImage && $usableImages < 1 && !$imageElsewhere) {
-            $out[] = 'Add the image, or tick "Image ready elsewhere".';
+            $out[] = 'Add the image, or tick "Our image is somewhere else".';
         }
         return $out;
     }

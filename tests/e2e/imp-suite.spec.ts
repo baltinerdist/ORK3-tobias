@@ -292,6 +292,41 @@ test('Attach to plan → Back to the plan → the thumbnail is on the item', asy
   await expect(page.locator(`img[src*="ImpPlan/file/"][src$=".thumb"]`).first()).toBeVisible();
 });
 
+test('a post made on its own: Add to the plan makes one draft; a new post makes another', async () => {
+  const page = officer.page;
+  const items = () => sql(`SELECT GROUP_CONCAT(imp_plan_item_id ORDER BY imp_plan_item_id) FROM ork_imp_plan_item WHERE park_id = ${P} AND created_by = ${run.uid} AND imp_plan_item_id > ${run.itemId}`)
+    .split(',').filter((s) => /^\d+$/.test(s));
+  const start = async () => {
+    await page.locator('#imp-start-grid .imp-start-opt[data-purpose]').filter({ hasText: 'Come try it' }).click();
+    const day = page.locator('#imp-event-list .imp-event-opt').first();
+    if (await day.isVisible()) await day.click();
+    await page.locator('#imp-plan-add').click();
+    await expect(page.locator('#imp-plan-done')).toContainText('On the plan as a draft for today', { timeout: 60_000 });
+    await expect(page.locator('#imp-plan-add')).toBeHidden();
+  };
+  try {
+    await page.goto(`./index.php?Route=Imp/studio/p${P}`);
+    await start();
+    expect(items()).toHaveLength(1);
+    const [first] = items();
+    expect(sql(`SELECT COUNT(*) FROM ork_imp_plan_asset WHERE imp_plan_item_id = ${first} AND kind = 'image'`)).toBe('1');
+    expect(sql(`SELECT assignee_id FROM ork_imp_plan_item WHERE imp_plan_item_id = ${first}`)).toBe(String(run.uid));
+
+    await page.locator('#imp-new-post').click();
+    await start();
+    expect(items()).toHaveLength(2);
+    expect(sql(`SELECT COUNT(*) FROM ork_imp_plan_asset WHERE imp_plan_item_id = ${first}`)).toBe('1');
+
+    await page.locator('#imp-plan-done a').click();
+    await expect(page).toHaveURL(new RegExp(`ImpPlan/item/p${P}&id=${items()[1]}`));
+  } finally {
+    // Deleting through the app removes the files too.
+    for (const id of items()) {
+      await page.evaluate((n) => (window as any).ImpApi.post('ImpPlanAjax/itemdelete', { item_id: n }), Number(id));
+    }
+  }
+});
+
 test('due today and Ready: Post now opens the kit, and Mark posted closes the item', async () => {
   const page = officer.page;
   const today = day(0);

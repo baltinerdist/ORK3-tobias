@@ -573,7 +573,7 @@
                 html: function (r) { return r.Details ? '<span class="imp-q-details">' + esc(r.Details) + '</span>' : '<span class="imp-muted">No details given</span>'; }
             },
             {
-                cls: 'imp-col-when', label: 'Filed',
+                cls: 'imp-col-when', label: 'Reported',
                 html: function (r) {
                     if (!r.FiledByHidden) return who(r.FiledBy, r.FiledAt);
                     return '<span class="imp-q-who imp-muted">Reporter hidden</span>'
@@ -587,7 +587,7 @@
                 cls: 'imp-col-actions', sortable: false,
                 html: function () {
                     return '<div class="imp-row-actions">'
-                        + '<button type="button" class="imp-btn imp-btn-secondary" data-act="reinstate" aria-expanded="false"><i class="fas fa-rotate-left" aria-hidden="true"></i>Reinstate</button>'
+                        + '<button type="button" class="imp-btn imp-btn-secondary" data-act="reinstate" aria-expanded="false"><i class="fas fa-rotate-left" aria-hidden="true"></i>Put it back</button>'
                         + '<button type="button" class="imp-btn imp-btn-danger-quiet" data-act="remove" aria-expanded="false"><i class="fas fa-trash-can" aria-hidden="true"></i>Remove</button>'
                         + '</div>';
                 }
@@ -599,7 +599,7 @@
             empty: C.isPark
                 ? 'No reports are waiting. Reports on photos owned by your kingdom or by Amtgard go to their officers.'
                 : 'No reports are waiting.',
-            filterLabel: 'Filter takedown requests'
+            filterLabel: 'Search reported photos'
         });
         var reportRows = childRows(reports);
         escapeCloses(reportsEl, reportRows, '[data-act="remove"]');
@@ -716,7 +716,7 @@
             var fid = 'imp-note-' + r.TakedownId;
             var lead = remove
                 ? 'Remove ' + quote(r.Title) + ' for every group? Downloads already made can’t be recalled, and this can’t be undone.'
-                : 'Reinstate ' + quote(r.Title) + ' and close this report?'
+                : 'Put ' + quote(r.Title) + ' back in the library and close this report?'
                     + (r.PhotoStatus === 'hidden' ? ' The photo becomes visible again, unless another report is still holding it.' : ' The photo stays in the library.');
             var child = reportRows.open(tr,
                 '<form class="imp-inline-form imp-child-form" data-form="decide" novalidate>'
@@ -727,14 +727,14 @@
                 + '<textarea class="imp-textarea" id="' + fid + '" maxlength="500"' + (needsNote ? ' required aria-describedby="' + fid + '-hint"' : '') + '></textarea>'
                 + '<p class="imp-hint"' + (needsNote ? ' id="' + fid + '-hint"' : '') + '>'
                 + (needsNote
-                    ? 'This report says ' + esc(String(REASONS[r.Reason] || r.Reason).toLowerCase()) + '. Say how you checked. The person who reported it sees your note under My reports in the library.'
-                    : 'They see it under My reports in the library.')
+                    ? 'This report says ' + esc(String(REASONS[r.Reason] || r.Reason).toLowerCase()) + '. Say how you checked. The person who reported it sees your note under Photos I reported in the library.'
+                    : 'They see it under Photos I reported in the library.')
                 + '</p>'
                 + '<div class="imp-msg imp-msg-error" role="alert" hidden></div>'
                 + '<div class="imp-form-actions">'
                 + (remove
                     ? '<button type="submit" class="imp-btn imp-btn-danger">Remove the photo</button>'
-                    : '<button type="submit" class="imp-btn imp-btn-primary">Reinstate the photo</button>')
+                    : '<button type="submit" class="imp-btn imp-btn-primary">Put the photo back</button>')
                 + '<button type="button" class="imp-btn imp-btn-secondary" data-act="cancel">Cancel</button>'
                 + '</div></form>');
             btn.setAttribute('aria-expanded', 'true');
@@ -795,7 +795,7 @@
         var wantReport = +C.focusReport > 0 ? +C.focusReport : 0;
         var wantShare = +C.focusShare > 0 ? +C.focusShare : 0;
         if (wantReport > 0 && !focusRow(reports, wantReport)) {
-            say(reportsMsg, 'That takedown request has already been decided.', 'fa-circle-info');
+            say(reportsMsg, 'Someone already decided on that report.', 'fa-circle-info');
         } else if (wantReport === 0 && wantShare > 0 && !focusRow(shares, wantShare)) {
             say(sharesEl ? sharesMsg : reportsMsg, 'That share request has already been decided.', 'fa-circle-info');
         }
@@ -893,7 +893,7 @@
             rows: members,
             id: function (r) { return r.mundane_id; },
             order: [[0, 'asc']],
-            empty: 'No members yet. Add players who help with photos but don’t hold an office here.',
+            empty: 'Nobody yet. Add players who help with posts, photos or flyers but don’t hold an office here.',
             filterLabel: 'Filter members'
         });
         var rows = childRows(dt);
