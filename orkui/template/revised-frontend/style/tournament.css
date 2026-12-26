@@ -2524,6 +2524,7 @@ html[data-theme="dark"] .tn-rr-mx-key { color:#cbd5e0; }
 .tn-reg-chip .tn-chip-team { min-width:0; overflow-wrap:anywhere; }
 .tn-im-history-row > span:has(.tn-im-history-winner) { min-width:0; }
 .tn-sidebar, .tn-bv-section-hdr > span { overflow-wrap:anywhere; min-width:0; }
+#tn-tab-brackets span:has(.tn-alias-text), #tn-tab-brackets li:has(> .tn-remove-participant) > span:not([class]), .tn-alias-text, .tn-im-king-badge-name, .tn-gf-confirm-text, .tn-roster-member { overflow-wrap:anywhere; min-width:0; }
 .tn-toast > span, .tn-bv-podium-card, .tn-bv-podium-card > :not(.tn-bv-podium-num) { min-width:0; overflow-wrap:anywhere; }
 .tn-rr-matrix td { font-size:12px; }
 .tn-rr-mx-pending.tn-rr-mx-cell-clickable { box-shadow:inset 0 0 0 1px #9ae6b4; }
