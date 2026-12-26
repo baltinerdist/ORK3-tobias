@@ -234,7 +234,7 @@ trait TournamentWithdrawals
         $label = function (array $m): string {
             $a = $m['p1'] > 0 ? $this->participantName($m['p1']) : 'empty';
             $b = $m['p2'] > 0 ? $this->participantName($m['p2']) : 'empty';
-            $where = $m['side'] === 'losers' ? 'losers round ' . $m['round'] : ($m['side'] === 'grand-final' ? ($m['round'] > 1 ? 'Grand Final rematch' : 'Grand Final') : 'round ' . $m['round']);
+            $where = $m['side'] === 'losers' ? 'Second Chance round ' . $m['round'] : ($m['side'] === 'grand-final' ? ($m['round'] > 1 ? 'Grand Final rematch' : 'Grand Final') : 'round ' . $m['round']);
             return "$a v $b ($where)";
         };
         $fought = [];

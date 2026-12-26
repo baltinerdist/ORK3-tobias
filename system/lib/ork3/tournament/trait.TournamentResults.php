@@ -282,7 +282,7 @@ trait TournamentResults
                     $also['auto'] = 'undoes the automatic result after it';
                     continue;
                 }
-                $dWhere = $dm['BracketSide'] === 'losers' ? 'losers round ' . (int)$dm['Round']
+                $dWhere = $dm['BracketSide'] === 'losers' ? 'Second Chance round ' . (int)$dm['Round']
                     : ($dm['BracketSide'] === 'grand-final' ? ((int)$dm['Round'] > 1 ? 'Grand Final rematch' : 'Grand Final') : 'round ' . (int)$dm['Round']);
                 return ['A later match (' . $pairLabel($dm) . ', ' . $dWhere . ') already has a result. Reset that match first (latest first).', []];
             }
@@ -1053,13 +1053,13 @@ trait TournamentResults
                 [$dSide, $dRound, $dMatch, $dSlot] = $dest;
                 $slot_chk = $this->q("SELECT match_id, result FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND round = $dRound AND `match` = $dMatch AND bracket_side = 'losers'");
                 if (!$slot_chk || !$slot_chk->next()) {
-                    return "Double-elimination routing error: no losers bracket slot found for round $dRound match $dMatch";
+                    return "Double-elimination routing error: no Second Chance slot found for round $dRound match $dMatch";
                 }
                 // Never overwrite an already-resolved LB match: re-recording a reset winners
                 // match would otherwise change a played LB match's entrant and dangle its prior
                 // occupant. Block with an explicit routing-conflict error instead.
                 if ($slot_chk->result !== null && $slot_chk->result !== '') {
-                    return "Double-elimination routing conflict: losers bracket round $dRound match $dMatch already has a recorded result. Reset that match before re-recording this one.";
+                    return "Double-elimination routing conflict: Second Chance round $dRound match $dMatch already has a recorded result. Reset that match before re-recording this one.";
                 }
                 $this->q("UPDATE " . DB_PREFIX . "match SET participant_{$dSlot}_id = $loser_id
 					WHERE bracket_id = $bracket_id AND round = $dRound AND `match` = $dMatch AND bracket_side = 'losers' AND (result IS NULL OR result = '')");
@@ -1433,7 +1433,7 @@ trait TournamentResults
                 $lr = $this->q("SELECT result FROM " . DB_PREFIX . "match WHERE bracket_id = $bracket_id AND bracket_side = 'losers'
 					AND round = {$ld[1]} AND `match` = {$ld[2]} AND participant_{$ld[3]}_id = $loser_id");
                 if ($lr && $lr->next() && (string)$lr->result !== '') {
-                    return InvalidParameter("Cannot reset: the loser already fought in losers round {$ld[1]}. Reset that match first.");
+                    return InvalidParameter("Cannot reset: the loser already fought in Second Chance round {$ld[1]}. Reset that match first.");
                 }
             }
         }

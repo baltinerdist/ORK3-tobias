@@ -2509,6 +2509,10 @@ html[data-theme="dark"] .tn-rr-mx-key { color:#cbd5e0; }
 .tn-rr-matrix thead th:first-child, .tn-rr-mx-player-col { width:180px; }
 /* A long name wraps in its own column; it used to run on over the results. */
 .tn-rr-mx-player-col { white-space:normal; overflow-wrap:anywhere; }
+/* One long word in a name pushed the row's button off a small phone. */
+.tn-placement-num + span { min-width:0; overflow-wrap:anywhere; }
+.tn-bv-podium-num { flex:none; }
+.tn-toast > span, .tn-bv-podium-card, .tn-bv-podium-card > :not(.tn-bv-podium-num) { min-width:0; overflow-wrap:anywhere; }
 .tn-rr-matrix td { font-size:12px; }
 .tn-rr-mx-pending.tn-rr-mx-cell-clickable { box-shadow:inset 0 0 0 1px #9ae6b4; }
 html[data-theme="dark"] .tn-rr-mx-pending.tn-rr-mx-cell-clickable { box-shadow:inset 0 0 0 1px #2f855a; }
