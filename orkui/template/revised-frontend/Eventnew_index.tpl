@@ -829,7 +829,7 @@ html[data-theme="dark"] .ev-ds-action-btn:hover{background:rgba(72,187,120,.2)}
 			</form>
 			<?php endif; ?>
 			<?php if ($loggedIn && $detailId > 0 && EventMode::IsRunning($cd['EventStart'] ?? null, $cd['EventEnd'] ?? null, date('Y-m-d H:i'))): ?>
-			<a class="ev-btn ev-btn-white" href="<?= UIR ?>EventMode/index/<?= (int)$eventId ?>/<?= $detailId ?>"><i class="fas fa-mobile-screen"></i> Enter Event Mode</a>
+			<span style="display:inline-flex;align-items:center;gap:6px"><a class="ev-btn ev-btn-white" href="<?= UIR ?>EventMode/index/<?= (int)$eventId ?>/<?= $detailId ?>"><i class="fas fa-mobile-screen"></i> Enter Event Mode</a> <button type="button" class="orkdoc-help-btn" data-tip="Learn more about Event Mode in the ORK help library." aria-label="Learn more about Event Mode in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('event-mode')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button></span>
 			<?php endif; ?>
 
 		</div>

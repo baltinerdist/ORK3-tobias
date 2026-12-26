@@ -429,6 +429,7 @@ window.ORKDOC_DATA = {
 		        '<li><strong>Light (sun):</strong> Always shows the bright theme.</li>' +
 		        '</ul>' +
 		        '<p>So the cycle is <strong>Auto &raquo; Dark &raquo; Light &raquo; Auto</strong>. Just keep clicking until you reach the look you want. Hover over the button to see a label confirming the current mode.</p>' +
+		        '<p><a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a> has the same setting in its menu, where the choices are called <strong>Day</strong>, <strong>Night</strong>, and <strong>Auto</strong>. Changing it in one place changes both.</p>' +
 		        '<h3>Does my choice stick?</h3>' +
 		        '<p>Yes. Once you pick Dark or Light, the ORK remembers it in your browser and keeps using it on this device every time you come back. Choosing Auto clears that saved choice and hands control back to your device\'s setting.</p>' +
 		        '<blockquote class="orkdoc-callout orkdoc-callout--note"><strong>Note:</strong> Your theme choice is saved per browser and device, not to your account. If you use the ORK on your phone and your laptop, you can set each one independently &mdash; and you may need to pick your preference again on a new device or after clearing your browser data. If your browser blocks site storage (some private-browsing modes do), the ORK cannot remember your choice and it may reset the next time you visit.</blockquote>' +
@@ -2442,7 +2443,7 @@ window.ORKDOC_DATA = {
 		      id: 'events-overview',
 		      title: 'Events Overview',
 		      audience: 'player',
-		      related: ['running-first-event', 'rsvp-attendance', 'event-schedule-board', 'kingdom-events', 'park-events-players'],
+		      related: ['event-mode', 'running-first-event', 'rsvp-attendance', 'event-schedule-board', 'kingdom-events', 'park-events-players'],
 		      body:'<h2>Events Overview</h2>' +
 		        '<p>Events are organized gatherings in Amtgard, ranging from local park activities to large kingdom-wide campouts and wars. The ORK serves as the central calendar and record for all events.</p>' +
 		        '<h3>Event Types</h3>' +
@@ -2478,6 +2479,8 @@ window.ORKDOC_DATA = {
 		        '<li><strong>Map</strong> &mdash; an embedded map of the venue with an <strong>Open in Maps</strong> button (when the event has a location)</li>' +
 		        '<li><strong>Admin Tasks</strong> &mdash; only visible to people who can manage the event</li>' +
 		        '</ul>' +
+		        '<h3>At the Event</h3>' +
+		        '<p>While an event is running, logged-in players can tap <strong>Enter Event Mode</strong> on its page for a phone-friendly view of the schedule, feast, people, and site information. See <a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a>.</p>' +
 		        '<h3>Finding Events</h3>' +
 		        '<p>You can find events listed on kingdom and park profile pages under the <strong>Events</strong> tab, as a list, a calendar, or a map. Clicking an event on the calendar opens a quick-look popup with its dates, host park, description, and RSVP buttons; click <strong>See Full Details</strong> to open the full event page. On the kingdom Events tab, a crown icon shows when the Kingdom Monarch or Regent has RSVP\'d to an event.</p>' +
 		        '<h3>Showing a Schedule on Another Website</h3>' +
@@ -2485,6 +2488,61 @@ window.ORKDOC_DATA = {
 		        '<h3>Sharing an Event</h3>' +
 		        '<p>On an event\'s detail page, click the <strong>Share</strong> button to copy a direct link to the event to your clipboard. You can then paste it into a message, email, or social media post so others can find the event quickly.</p>' +
 		        '<blockquote class="orkdoc-callout orkdoc-callout--tip"><strong>Tip:</strong> Check your kingdom\'s event listings regularly to stay up to date on upcoming gatherings in your area.</blockquote>'
+		    },
+		    {
+		      id: 'event-mode',
+		      title: 'Event Mode',
+		      audience: 'player',
+		      since: '3.5.9',
+		      related: ['rsvp-attendance', 'event-schedule-board', 'events-overview', 'event-signin-links', 'dark-mode'],
+		      body: '<h2>Event Mode</h2>' +
+		        '<p>Event Mode is a phone-friendly view of an event that is happening now: what is on, what is next, the feast, who is here, and how to find the site. It runs in your phone&rsquo;s web browser, so there is nothing to install.</p>' +
+		        '<h3>Opening Event Mode</h3>' +
+		        '<p>You must be logged in. There are three ways in:</p>' +
+		        '<ul>' +
+		        '<li><strong>The banner</strong> &mdash; if you RSVP&rsquo;d <strong>Going</strong> or <strong>Interested</strong>, or have signed in, a banner reading &ldquo;It&rsquo;s time for [event]&rdquo; appears at the top of ORK pages while the event is running. Tap it to go in. The <strong>&times;</strong> hides it for the rest of that day.</li>' +
+		        '<li><strong>The event page</strong> &mdash; any logged-in player can tap <strong>Enter Event Mode</strong> at the top of the event page, with or without an RSVP.</li>' +
+		        '<li><strong>The sign-in QR code</strong> &mdash; after you scan an event&rsquo;s code and pick your class, you land in Event Mode.</li>' +
+		        '</ul>' +
+		        '<p>The banner and the button show from the first day of the event until 5:00 am on the morning after the last day. If you open a saved Event Mode page at another time it still works, and says when the event starts or that it has ended. If you are logged out, the page shows the event&rsquo;s name, dates, and place with a <strong>Log in to enter Event Mode</strong> button.</p>' +
+		        '<h3>The Five Tabs</h3>' +
+		        '<ul>' +
+		        '<li><strong>Today</strong> &mdash; <strong>Happening now</strong> and <strong>Up next</strong>, your sign-in status and RSVP, a reminder if no waiver is on file, items you lead, your pins, the next meal, and how many people are signed in and going.</li>' +
+		        '<li><strong>Agenda</strong> &mdash; the full schedule, one day at a time. Search by title, place, or person, or filter by category. On the current day a line marks the time, and a <strong>Now</strong> button jumps back to it.</li>' +
+		        '<li><strong>Feast</strong> &mdash; each meal with its time, place, cost, menu, dietary options, and allergens. Your own dietary needs from your profile are at the top. Allergen notes come from the feast staff, so if in doubt, ask them before you eat.</li>' +
+		        '<li><strong>People</strong> &mdash; <strong>On site</strong> lists who has signed in, and <strong>Staff</strong> lists the event staff and their roles. Tap a name to open that profile.</li>' +
+		        '<li><strong>Info</strong> &mdash; the description, dates, address with <strong>Open in Maps</strong>, admission, links, and the hosts.</li>' +
+		        '</ul>' +
+		        '<p>Tap any schedule item for its details, then <strong>Pin</strong>, <strong>Add to calendar</strong> (downloads a calendar file), or <strong>Share</strong> (shares the link to the event page). On a tablet, an unfolded folding phone, or a computer, the tabs move to the left side and most tabs show two columns.</p>' +
+		        '<h3>RSVP and Pins</h3>' +
+		        '<p>On <strong>Today</strong>, choose <strong>Going</strong>, <strong>Interested</strong>, or <strong>Not going</strong>. This is the same RSVP as on the event page. The choice disappears once you are signed in for today, or when the event is over.</p>' +
+		        '<p>Tap the star on an item to pin it. Pinned items appear on <strong>Today</strong>, and the <strong>Pinned</strong> button on <strong>Agenda</strong> shows only those. Pins are saved on that phone only, so they do not follow you to another device.</p>' +
+		        '<h3>If You Are Leading Something</h3>' +
+		        '<p>When you are listed as a lead on a schedule item, <strong>Today</strong> shows a <strong>You&rsquo;re leading</strong> list with the times and places, and <strong>Agenda</strong> gains a <strong>Mine</strong> filter. Event staff also see their role. Staff with <strong>Can manage event details</strong> get a <strong>Manage this event</strong> link to the event page, because Event Mode itself cannot edit the event.</p>' +
+		        '<h3>Who Can See Who Is Here</h3>' +
+		        '<p>The list of signed-in players can be seen by anyone with an ORK login who:</p>' +
+		        '<ul>' +
+		        '<li>has RSVP&rsquo;d <strong>Going</strong> or <strong>Interested</strong>, <strong>or</strong></li>' +
+		        '<li>is signed in to the event, <strong>or</strong></li>' +
+		        '<li>is listed on the event&rsquo;s staff.</li>' +
+		        '</ul>' +
+		        '<p>Anyone else who is logged in sees the number of people signed in and the staff list, but not the names of signed-in players. The list shows persona, park, kingdom, and class. There is no setting to leave yourself off it.</p>' +
+		        '<h3>When the Signal Drops</h3>' +
+		        '<p>Event Mode updates about once a minute while it is on your screen. Without a signal, an open page keeps working: the schedule, feast, and info stay readable, and a line at the top shows when it was last updated. RSVP needs a connection. After six hours without an update, the counts and the list of people are hidden.</p>' +
+		        '<blockquote class="orkdoc-callout orkdoc-callout--note"><strong>Note:</strong> Open Event Mode before you lose signal and leave the tab open. Reloading or reopening the page needs a connection.</blockquote>' +
+		        '<h3>The Menu</h3>' +
+		        '<p>The three-dot button at the top right opens the menu:</p>' +
+		        '<ul>' +
+		        '<li><strong>Share event</strong>, <strong>Add event to calendar</strong>, and <strong>Refresh</strong></li>' +
+		        '<li><strong>Switch event</strong> &mdash; only shown when another event you RSVP&rsquo;d or signed in to is also running</li>' +
+		        '<li><strong>Appearance</strong> &mdash; <strong>Day</strong>, <strong>Night</strong>, or <strong>Auto</strong> (follows your phone). This is the same setting as the ORK&rsquo;s <a href="#help/dark-mode" class="orkdoc-xref" data-doc="dark-mode">theme button</a>, so it changes the rest of the ORK on this phone too.</li>' +
+		        '<li><strong>Clear saved event data</strong> &mdash; removes your pins, filters, and the saved copy of events from this phone, and lets a hidden banner show again. It does not change your RSVP or sign-in.</li>' +
+		        '<li><strong>Exit Event Mode</strong> &mdash; returns to the event page</li>' +
+		        '</ul>' +
+		        '<blockquote class="orkdoc-callout orkdoc-callout--warning"><strong>On a shared or borrowed phone:</strong> Event Mode saves a copy of the event in the browser, including the names of signed-in players if you can see them. Logging out does not always remove it. Before you hand the phone back, open the menu, tap <strong>Clear saved event data</strong>, then exit Event Mode and log out. Your dietary needs are never part of the saved copy.</blockquote>' +
+		        '<h3>Why Does It Say I Am Not Signed In Today?</h3>' +
+		        '<p>At an event of several days, a QR code sign-in is dated to the event&rsquo;s first day. On later days <strong>Today</strong> may say &ldquo;Signed in earlier&rdquo; and &ldquo;not counted today&rdquo;. Your sign-in is still recorded, and scanning the same code again only changes your class. If you think a day is missing, ask the event staff. See <a href="#help/event-signin-links" class="orkdoc-xref" data-doc="event-signin-links">Event Sign-In Links &amp; QR Codes</a>.</p>' +
+		        '<p>Running the event? <a href="#help/event-planning" class="orkdoc-xref" data-doc="event-planning">Event Planning</a> lists what to fill in so that each tab is useful.</p>'
 		    },
 		    {
 		      id: 'creating-events',
@@ -2548,7 +2606,7 @@ window.ORKDOC_DATA = {
 		      id: 'rsvp-attendance',
 		      title: 'RSVP & Event Attendance',
 		      audience: 'player',
-		      related: ['events-overview', 'event-signin-links', 'how-attendance-works', 'event-planning'],
+		      related: ['event-mode', 'events-overview', 'event-signin-links', 'how-attendance-works', 'event-planning'],
 		      body:'<h2>RSVP & Event Attendance</h2>' +
 		        '<p>The ORK allows players to indicate their plans for upcoming events and tracks actual attendance for events that have occurred.</p>' +
 		        '<h3>RSVPing to Events</h3>' +
@@ -2564,6 +2622,7 @@ window.ORKDOC_DATA = {
 		        '<p>You can change or remove your RSVP at any time by clicking the button again &mdash; it toggles on and off. You can also RSVP straight from the Events list on a kingdom or park page, or from the quick-look popup that opens when you click an event on the calendar.</p>' +
 		        '<h3>Your RSVPs</h3>' +
 		        '<p>Events you have RSVP\'d to are listed on your <strong>My Amtgard</strong> dashboard and in the <strong>Event RSVPs</strong> card on your profile. An event stays on that list until its last day is over, not just until it starts, so on the day you can use it to jump straight to the event you are standing at.</p>' +
+		        '<p>While an event you RSVP&rsquo;d or signed in to is running, a banner at the top of the ORK takes you into <a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a>, where you can also change your RSVP until you are signed in for the day. An RSVP of <strong>Going</strong> or <strong>Interested</strong> also lets you see there who has signed in.</p>' +
 		        '<h3>RSVP Counts</h3>' +
 		        '<p>Each event displays a count of how many players are Going or Interested. This helps the community gauge interest and helps event organizers plan accordingly.</p>' +
 		        '<h3>RSVP List (Event Managers)</h3>' +
@@ -2591,7 +2650,7 @@ window.ORKDOC_DATA = {
 		      title: 'Event Planning: Schedule, Staff & Feast',
 		      audience: 'officer',
 		      since: '3.5.3',
-		      related: ['event-schedule-board', 'creating-events', 'event-signin-links', 'profile-sections'],
+		      related: ['event-mode', 'event-schedule-board', 'creating-events', 'event-signin-links', 'profile-sections'],
 		      body:'<h2>Event Planning: Schedule, Staff &amp; Feast</h2>' +
 		        '<p>Every event page doubles as a planning workspace. Organizers can build the schedule, appoint staff with exactly the powers they need, and plan the feast, all on the event itself.</p>' +
 		        '<h3>Building the Schedule</h3>' +
@@ -2636,13 +2695,23 @@ window.ORKDOC_DATA = {
 		        '<h3>Dietary Summary</h3>' +
 		        '<p><strong>Who is counted:</strong> everyone who RSVP&rsquo;d <strong>Going</strong> plus everyone who has been signed in to that date. <strong>Interested</strong> RSVPs are not counted. People in the list who have never filled in their dietary profile are included, in the count of players with no preferences set.</p>' +
 		        '<p>People who can manage the feast see a <strong>Dietary Summary</strong> card on the Feast tab. It totals the dietary preferences that checked-in and RSVP\'d players have set on their profiles &mdash; <strong>Diet</strong> (such as Vegetarian, Vegan, Halal, or Kosher), <strong>Won\'t Eat</strong> (such as No Pork or No Shellfish), and <strong>Allergens</strong> split into Severe and Mild &mdash; and shows how many players have no restrictions or have not set preferences. Players who opted in to sharing their name are listed under <strong>Named Attendees (opted in)</strong>. Print the summary or download it as CSV for the kitchen.</p>' +
+		        '<h3>What Attendees See in Event Mode</h3>' +
+		        '<p>While the event is running, players use <a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a> on their phones. It has no setup of its own: it shows what you entered on the event page, and an empty section stays empty. Check these before the first day:</p>' +
+		        '<ul>' +
+		        '<li><strong>Schedule</strong> &mdash; fills <strong>Today</strong> and <strong>Agenda</strong>. Give items a location, a category, and leads: leads get their own <strong>You&rsquo;re leading</strong> list.</li>' +
+		        '<li><strong>Feast items</strong> &mdash; fill the <strong>Feast</strong> tab. Add the menu, dietary options, and allergens. Until you add a menu, attendees see &ldquo;Menu not posted yet&rdquo;.</li>' +
+		        '<li><strong>Staff</strong> &mdash; everyone on the staff list is shown by role under <strong>People</strong>. Someone whose role includes the word Autocrat is named as the person to ask for help, and staff set as <strong>Category lead for</strong> Feast and Food are named as running the feast.</li>' +
+		        '<li><strong>Event details</strong> &mdash; the description, address, <strong>Map URL</strong> (a site map, for example), fees, and links fill the <strong>Info</strong> tab.</li>' +
+		        '<li><strong>Sign-ins</strong> &mdash; the <strong>People</strong> list fills as players sign in.</li>' +
+		        '</ul>' +
+		        '<p>Schedule changes reach open phones within a minute or two if they have a signal.</p>' +
 		        '<blockquote class="orkdoc-callout orkdoc-callout--tip"><strong>Tip:</strong> Encourage attendees to fill in the Dietary Preferences card on their profile before the event. Their answers carry to every feast they RSVP to or sign in at.</blockquote>'
 		    },
 		    {
 		      id: 'event-schedule-board',
 		      title: 'The Event Schedule Board',
 		      audience: 'player',
-		      related: ['event-planning', 'events-overview', 'creating-events'],
+		      related: ['event-mode', 'event-planning', 'events-overview', 'creating-events'],
 		      body:'<h2>The Event Schedule Board</h2>' +
 		        '<p>The <strong>Schedule</strong> tab on every event page can be shown two ways. Use the <strong>Board</strong> and <strong>List</strong> buttons at the top to switch.</p>' +
 		        '<h3>Reading the Board</h3>' +
@@ -2677,7 +2746,7 @@ window.ORKDOC_DATA = {
 		        '</ul>' +
 		        '<p>When a schedule is empty, organizers see <strong>Build the schedule</strong> and <strong>Start from a past event</strong> buttons to get going.</p>' +
 		        '<h3>Planning on a Laptop, Using It on a Phone</h3>' +
-		        '<p>Everything lives on the event page, so you can build the schedule, staff, and feast at a laptop and your staff and guests open the same page in a phone browser on the day. <strong>Share as image</strong> makes a single-day picture laid out wider so it reads well on a phone. On a phone-width screen the schedule opens on <strong>List</strong> by default (the list becomes stacked cards), and if you switch to <strong>Board</strong> it shows one day at a time rather than all days. These behaviours are built into the page; how comfortable they feel on your particular phone has not been tested for every device, so try the page on your own phone before the event. For the gate, see <a href="#help/running-first-event" class="orkdoc-xref" data-doc="running-first-event">Running Your First Event</a>.</p>' +
+		        '<p>Everything lives on the event page, so you can build the schedule, staff, and feast at a laptop and your staff and guests open the same page in a phone browser on the day. <strong>Share as image</strong> makes a single-day picture laid out wider so it reads well on a phone. On a phone-width screen the schedule opens on <strong>List</strong> by default (the list becomes stacked cards), and if you switch to <strong>Board</strong> it shows one day at a time rather than all days. These behaviours are built into the page; how comfortable they feel on your particular phone has not been tested for every device, so try the page on your own phone before the event. While the event is running, attendees can also follow the schedule and pin items in <a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a>. For the gate, see <a href="#help/running-first-event" class="orkdoc-xref" data-doc="running-first-event">Running Your First Event</a>.</p>' +
 		        '<h3>Working Together</h3>' +
 		        '<p>Several organizers can edit at once. If someone else changed or deleted an item since you loaded it, the board tells you instead of overwriting their work. Overlapping items get conflict badges so clashes are easy to spot.</p>' +
 		        '<blockquote class="orkdoc-callout orkdoc-callout--tip"><strong>Tip:</strong> Category leads set on the Staff tab are filled in automatically when you add an item in that category. See <a href="#help/event-planning" class="orkdoc-xref" data-doc="event-planning">Event Planning: Schedule, Staff &amp; Feast</a>.</blockquote>'
@@ -2688,9 +2757,9 @@ window.ORKDOC_DATA = {
 		      title: 'Event Sign-In Links & QR Codes',
 		      audience: 'officer',
 		      since: '3.5.3',
-		      related: ['rsvp-attendance', 'park-attendance', 'how-attendance-works', 'amtgard-classes'],
+		      related: ['event-mode', 'rsvp-attendance', 'park-attendance', 'how-attendance-works', 'amtgard-classes'],
 		      body:'<h2>Event Sign-In Links &amp; QR Codes</h2>' +
-		        '<p>Instead of typing in every player, you can let players sign themselves in by scanning a QR code. Players scan, log in, pick their class, and their credits are recorded automatically.</p>' +
+		        '<p>Instead of typing in every player, you can let players sign themselves in by scanning a QR code. Players scan, log in, pick their class, and their credits are recorded automatically. After signing in to an event they land in <a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a>.</p>' +
 		        '<blockquote class="orkdoc-callout orkdoc-callout--warning"><strong>No signal at the site?</strong> Scanning needs a phone connection for both you and the player. At a no-signal campsite, plan on a paper sign-in sheet and type it in afterward with <strong>Add Attendance</strong> on the Attendance tab. Entries typed in later are still credited to the event.</blockquote>' +
 		        '<h3>Making an Event Sign-In Link</h3>' +
 		        '<ol>' +
@@ -2711,6 +2780,7 @@ window.ORKDOC_DATA = {
 		        '<h3>What Players See</h3>' +
 		        '<ul>' +
 		        '<li>A logged-in player who opens the link picks the class to sign in as. Each class shows their current level and how many credits until the next one (for example, "Warrior &middot; L4 &middot; 5 to L5").</li>' +
+		        '<li>After signing in through an <strong>event</strong> link, the player lands in <a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a> for that event. After a <strong>park</strong> link, they land on their own profile.</li>' +
 		        '<li>Someone who is not logged in sees a card naming the park or event, its kingdom, the credits, and roughly how long the link is good for, with a <strong>Log in</strong> button that brings them back to the link afterwards.</li>' +
 		        '<li>Posted in Discord or another chat app, the link unfurls as that same card. An expired or invalid link says it is unavailable.</li>' +
 		        '<li>A player who has already signed in through the link can come back and change their class without earning a second credit.</li>' +
@@ -2741,7 +2811,7 @@ window.ORKDOC_DATA = {
 		        '<li><strong>If there is no signal</strong> &mdash; the QR code and the player&rsquo;s sign-in both need a connection, so a dead spot defeats self sign-in. Fall back to typing names: on the <strong>Attendance</strong> tab use <strong>Add Attendance</strong> (Player, Class, Credits), or use the check-in buttons on the <strong>RSVPs</strong> tab. Both need a connection for you too, so you can also keep a paper list and enter it when you are back in range; entries are still credited to the event&rsquo;s dates (see <a href="#help/rsvp-attendance" class="orkdoc-xref" data-doc="rsvp-attendance">RSVP &amp; Event Attendance</a>). Download the QR image and the RSVP list (CSV or print) beforehand so you have them offline.</li>' +
 		        '</ol>' +
 		        '<h3>Multi-Day Events and Credits</h3>' +
-		        '<p>A sign-in link belongs to the event date (occurrence) you made it from, and a player can sign in <strong>once</strong> per occurrence; a second scan only lets them change their class. A link also lasts until 24 hours after the event ends. The credits you enter (up to 10) are what each sign-in earns, so for a two-day campout set the number you want the whole weekend to be worth, for example 2 for two days, or make one occurrence per day if you want separate daily credits. <strong>How sign-ins are dated:</strong> a QR or link sign-in is dated to the start date of the occurrence the link was made from, whatever day the player actually scans. A check-in typed by staff (Add Attendance or the RSVP check-in buttons) is dated to today while the event is running, otherwise to the event&rsquo;s first day (see <a href="#help/rsvp-attendance" class="orkdoc-xref" data-doc="rsvp-attendance">RSVP &amp; Event Attendance</a>). For a one-occurrence two-day campout the two rules can put the same person on different dates, but each person is still credited once per occurrence and the credit amount is the same. If you want each day to stand on its own date, make one occurrence per day. Credits are counted toward class levels like any other attendance (see <a href="#help/amtgard-classes" class="orkdoc-xref" data-doc="amtgard-classes">Amtgard Classes</a>). Check your kingdom&rsquo;s rules for how many credits an event day is worth.</p>' +
+		        '<p>A sign-in link belongs to the event date (occurrence) you made it from, and a player can sign in <strong>once</strong> per occurrence; a second scan only lets them change their class. A link also lasts until 24 hours after the event ends. The credits you enter (up to 10) are what each sign-in earns, so for a two-day campout set the number you want the whole weekend to be worth, for example 2 for two days, or make one occurrence per day if you want separate daily credits. <strong>How sign-ins are dated:</strong> a QR or link sign-in is dated to the start date of the occurrence the link was made from, whatever day the player actually scans. A check-in typed by staff (Add Attendance or the RSVP check-in buttons) is dated to today while the event is running, otherwise to the event&rsquo;s first day (see <a href="#help/rsvp-attendance" class="orkdoc-xref" data-doc="rsvp-attendance">RSVP &amp; Event Attendance</a>). On later days, <a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a> may tell someone who scanned that they are &ldquo;Signed in earlier&rdquo; and &ldquo;not counted today&rdquo;, and suggest scanning again. Their sign-in is safe, and a second scan only changes their class. For a one-occurrence two-day campout the two rules can put the same person on different dates, but each person is still credited once per occurrence and the credit amount is the same. If you want each day to stand on its own date, make one occurrence per day. Credits are counted toward class levels like any other attendance (see <a href="#help/amtgard-classes" class="orkdoc-xref" data-doc="amtgard-classes">Amtgard Classes</a>). Check your kingdom&rsquo;s rules for how many credits an event day is worth.</p>' +
 		        '<h3>Gate Staff and Phones</h3>' +
 		        '<p>The sign-in page and event page are web pages that open in a phone browser. Gate staff need their own ORK accounts, and you add them under <strong>Staff</strong> with <strong>Can manage attendance</strong> ticked (see <a href="#help/event-planning" class="orkdoc-xref" data-doc="event-planning">Event Planning: Schedule, Staff &amp; Feast</a>). With that power they can generate sign-in links, add attendance, use the RSVP check-in buttons, and see the RSVPs tab. Staff without it see the event like any player.</p>' +
 		        '<h3>Reviewing and Fixing Sign-Ins</h3>' +
@@ -2751,7 +2821,7 @@ window.ORKDOC_DATA = {
 		      id: 'running-first-event',
 		      title: 'Running Your First Event: Start to Finish',
 		      audience: 'player',
-		      related: ['creating-events', 'event-planning', 'event-schedule-board', 'rsvp-attendance', 'event-signin-links', 'events-overview', 'kingdom-events', 'weather', 'creating-tournament'],
+		      related: ['event-mode', 'creating-events', 'event-planning', 'event-schedule-board', 'rsvp-attendance', 'event-signin-links', 'events-overview', 'kingdom-events', 'weather', 'creating-tournament'],
 		      body:'<h2>Running Your First Event: Start to Finish</h2>' +
 		        '<p>This is the whole job in the order you will do it. Each step links to the article with the details. You can build everything at a laptop; the event page also opens in a phone browser, so your gate staff can use it on the day. This guide is written for the person running the event (the autocrat), who may not be an officer. Each step says whether you can do it yourself with staff powers or need an officer.</p>' +
 		        '<h3>1. Get Set Up</h3>' +
@@ -2763,11 +2833,11 @@ window.ORKDOC_DATA = {
 		        '<h3>4. Staff</h3>' +
 		        '<p>On the <strong>Staff</strong> tab add your helpers and tick only the powers they need (see <a href="#help/event-planning" class="orkdoc-xref" data-doc="event-planning">Event Planning</a>). <strong>Do it yourself</strong> if you hold the staff powers; otherwise ask your officer.</p>' +
 		        '<h3>5. Schedule and Feast</h3>' +
-		        '<p>Build the day on the <strong>Schedule</strong> tab (the <a href="#help/event-schedule-board" class="orkdoc-xref" data-doc="event-schedule-board">Board</a> lets you type items quickly) and add meals on the <strong>Feast</strong> tab. <strong>Do it yourself</strong> with the schedule and feast powers.</p>' +
+		        '<p>Build the day on the <strong>Schedule</strong> tab (the <a href="#help/event-schedule-board" class="orkdoc-xref" data-doc="event-schedule-board">Board</a> lets you type items quickly) and add meals on the <strong>Feast</strong> tab. <strong>Do it yourself</strong> with the schedule and feast powers. Attendees see all of this on their phones in <a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a> while the event is running, so fill in locations, leads, and menus (see <a href="#help/event-planning" class="orkdoc-xref" data-doc="event-planning">Event Planning</a>).</p>' +
 		        '<h3>6. RSVPs and Headcount</h3>' +
 		        '<p>Share the event link (<strong>Share</strong> button) and ask people to RSVP. Use the <strong>RSVPs</strong> tab and the feast <strong>Dietary Summary</strong> for numbers (see <a href="#help/rsvp-attendance" class="orkdoc-xref" data-doc="rsvp-attendance">RSVP &amp; Event Attendance</a>).</p>' +
 		        '<h3>7. The Gate</h3>' +
-		        '<p>Within 24 hours of the start, make the sign-in link and QR code, and check waivers per your local policy (see <a href="#help/event-signin-links" class="orkdoc-xref" data-doc="event-signin-links">Event Sign-In Links &amp; QR Codes</a>).</p>' +
+		        '<p>Within 24 hours of the start, make the sign-in link and QR code, and check waivers per your local policy. After signing in, players land in <a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a> on their phones (see <a href="#help/event-signin-links" class="orkdoc-xref" data-doc="event-signin-links">Event Sign-In Links &amp; QR Codes</a>).</p>' +
 		        '<p>Gate staff need their own ORK accounts and the <strong>Can manage attendance</strong> power. <strong>Do it yourself</strong> with that power.</p>' +
 		        '<h3>8. The Day After: Close-Out Checklist</h3>' +
 		        '<ol>' +
@@ -3343,7 +3413,7 @@ window.ORKDOC_DATA = {
 		        '<p>Amtgard, a kingdom, or a park can ask its players questions with a survey built right in the ORK. Surveys work on a phone, and you answer them while logged in, so you are never asked to type your kingdom or how long you have played.</p>' +
 		        '<h3>Finding Your Surveys</h3>' +
 		        '<ul>' +
-		        '<li><strong>Site banner</strong> &mdash; A new survey can promote itself with a banner across the top of the site. Click <strong>Take survey</strong> (or <strong>Continue</strong> if you have started it), or close the banner with the &times; button.</li>' +
+		        '<li><strong>Site banner</strong> &mdash; A new survey can promote itself with a banner across the top of the site. Click <strong>Take survey</strong> (or <strong>Continue</strong> if you have started it), or close the banner with the &times; button. While an event you RSVP&rsquo;d or signed in to is running, the <a href="#help/event-mode" class="orkdoc-xref" data-doc="event-mode">Event Mode</a> banner shows instead.</li>' +
 		        '<li><strong>My Amtgard</strong> &mdash; When a survey is open to you, an alert on your My Amtgard tab invites you to take it, and the <strong>Available Surveys</strong> card at the foot of the sidebar lists every open survey you can answer.</li>' +
 		        '<li><strong>Kingdom and park pages</strong> &mdash; The same <strong>Available Surveys</strong> card appears on your kingdom and park pages for that kingdom&rsquo;s or park&rsquo;s surveys.</li>' +
 		        '<li><strong>Share links</strong> &mdash; Officers can post a survey&rsquo;s link in Discord, Facebook, or anywhere else. If you open it while logged out, you see the survey&rsquo;s title, who it is for, any bonus credit, and the closing date, with a button to log in.</li>' +
@@ -4641,6 +4711,8 @@ window.ORKDOC_TASKS = [
 	{label: 'Recommend someone for an award', article: 'award-recommendations', audience: 'player'},
 	{label: 'Print my scrolls', article: 'print-my-scrolls', audience: 'player'},
 	{label: 'RSVP to an event', article: 'rsvp-attendance', audience: 'player'},
+	{label: 'See what is happening now at an event', article: 'event-mode', audience: 'player'},
+	{label: 'Clear event data from a shared phone', article: 'event-mode', audience: 'player'},
 	{label: 'Take a survey', article: 'surveys-answering', audience: 'player'},
 	{label: 'Take the Reeve\'s or Corpora test', article: 'qualtests-taking', audience: 'player'},
 	{label: 'Check the park day weather', article: 'weather', audience: 'player'},
@@ -4670,6 +4742,7 @@ window.ORKDOC_TASKS = [
 	{label: 'Print scrolls for a court or event', article: 'officer-scroll-printing', audience: 'officer'},
 	{label: 'Create an event', article: 'creating-events', audience: 'officer'},
 	{label: 'Build an event schedule', article: 'event-schedule-board', audience: 'officer'},
+	{label: 'Get an event ready for Event Mode', article: 'event-planning', audience: 'officer'},
 	{label: 'Run a tournament', article: 'creating-tournament', audience: 'officer'},
 	{label: 'Build a survey', article: 'surveys-building', audience: 'officer'},
 	{label: 'Set up qualification tests', article: 'qualtests-setup', audience: 'officer'},
