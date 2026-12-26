@@ -336,15 +336,15 @@ test('shield size S < M < L and backings enlarge the outer box', () => {
 
 test('regionCrop shows the crop at the same scale, centred, inside the crop', () => {
   const crop = { x: 100, y: 50, w: 1200, h: 630 };
-  const r = C.regionCrop(crop, 1200, 630, { x: 456, y: 0, w: 744, h: 630 });
+  const r = C.regionCrop(crop, 1200, { x: 456, y: 0, w: 744, h: 630 });
   assert.equal(r.w, 744);
   assert.equal(r.h, 630);
   assert.equal(r.x + r.w / 2, 700);
   assert.ok(r.x >= crop.x && r.x + r.w <= crop.x + crop.w);
   // With a focal point: at its relative place in the crop, still inside it.
-  const f = C.regionCrop({ x: 0, y: 0, w: 1080, h: 1920 }, 1080, 1920, { x: 0, y: 0, w: 1080, h: 1000 }, { x: 540, y: 480 });
+  const f = C.regionCrop({ x: 0, y: 0, w: 1080, h: 1920 }, 1080, { x: 0, y: 0, w: 1080, h: 1000 }, { x: 540, y: 480 });
   assert.equal(f.y, 0.25 * (1920 - 1000));
-  const edge = C.regionCrop(crop, 1200, 630, { x: 0, y: 0, w: 600, h: 630 }, { x: 99999, y: 0 });
+  const edge = C.regionCrop(crop, 1200, { x: 0, y: 0, w: 600, h: 630 }, { x: 99999, y: 0 });
   assert.equal(edge.x + edge.w, crop.x + crop.w);
 });
 

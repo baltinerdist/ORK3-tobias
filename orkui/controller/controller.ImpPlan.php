@@ -478,27 +478,6 @@ class Controller_ImpPlan extends Controller
     // Responses (protected: a test probe replaces them; never a route)
     // -----------------------------------------------------------------------
 
-    /** Every refusal of the byte route: a bare 404 that says nothing. */
-    protected function notFound(): void
-    {
-        $this->releaseOutput();
-        http_response_code(404);
-        header('Cache-Control: no-store');
-        header('Content-Length: 0');
-        exit;
-    }
-
-    /** Release the session lock, clear buffers, send $headers and the file at $path. */
-    protected function sendFile(array $headers, string $path): void
-    {
-        $this->releaseOutput();
-        foreach ($headers as $h) {
-            header((string) $h);
-        }
-        readfile($path);
-        exit;
-    }
-
     /** Release the session lock, clear buffers, send $headers and $body. */
     protected function sendText(array $headers, string $body): void
     {
@@ -625,34 +604,6 @@ class Controller_ImpPlan extends Controller
     private static function addDays(string $ymd, int $days): string
     {
         return (new DateTimeImmutable($ymd))->modify(($days >= 0 ? '+' : '') . $days . ' days')->format('Y-m-d');
-    }
-
-    /** $value when it is one of $allowed, else ''. */
-    private static function member(string $value, array $allowed): string
-    {
-        return in_array($value, $allowed, true) ? $value : '';
-    }
-
-    /** A quoted-filename-safe name: printable ASCII without quotes or backslashes. */
-    private static function safeName(string $name): string
-    {
-        $clean = (string) preg_replace('/[^A-Za-z0-9._-]/', '_', $name);
-        return $clean === '' ? 'download' : $clean;
-    }
-
-    private function queryInt(string $key): int
-    {
-        $v = $_GET[$key] ?? null;
-        if (!is_scalar($v) || !preg_match('/^[0-9]{1,10}$/', trim((string) $v))) {
-            return 0;
-        }
-        return max(0, (int) $v);
-    }
-
-    private function queryStr(string $key): string
-    {
-        $v = $_GET[$key] ?? null;
-        return is_scalar($v) ? trim((string) $v) : '';
     }
 
     /** The comma-separated values of &$key that are in $allowed. @return list<string> */

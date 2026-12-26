@@ -9,7 +9,8 @@ declare(strict_types=1);
  * tearDownFixture(); it ends with impCleanup(). Press tasks add their own
  * helpers here.
  *
- * Helpers: pressMember() grants an IMP role; pressPhoto() uploads a real
+ * Helpers: pressShip() makes the Press Kit (and the Planner) shipped;
+ * pressLiveRelease() a live public release; pressPhoto() uploads a real
  * library photo through ImpPhoto::create (files under the test DIR_IMP,
  * deleted by pressCleanup); pressKitRow(), pressItem() and pressVersion()
  * insert rows directly; pressPdf(), pressPng() and pressZip() write temp
@@ -29,14 +30,6 @@ trait ImpPressFixture
     private array $pressTempFiles = [];
 
     private int $pressPhotoSeq = 0;
-
-    /** Give $uid an IMP role at [k,p] ('member' unless $role says 'manager'). */
-    private function pressMember(int $k, int $p, int $uid, string $role = 'member'): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . 'imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, ?, 0, NOW())'
-        )->execute([$k, $p, $uid, $role]);
-    }
 
     /**
      * A real library photo at [k,p] uploaded by $uploader through ImpPhoto::create.
@@ -250,7 +243,7 @@ startxref
         );
         $this->pdo->exec("DELETE FROM {$p}danger_audit WHERE method_call LIKE 'Imp::press%' AND by_whom_id IN ({$m})");
 
-        // Library files of photos pressPhoto() uploaded (impCleanup removes their rows only).
+        // Library files of photos pressPhoto() uploaded.
         if ($this->pressPhotoIds) {
             $media = new ImpMedia();
             $fileKeys = $this->pdo->query(
@@ -268,5 +261,32 @@ startxref
         $this->pressTempFiles = [];
 
         $this->impCleanup();
+    }
+
+    /** Ship the Press Kit (kit and hidden edit page) and, when $planner, the Planner; undo with ImpSuite::setProviders(null). */
+    private function pressShip(bool $planner): void
+    {
+        $press = new class () extends ImpPress {
+            public const SUITE_PAGES = [
+                'kit'  => ['label' => 'Kit', 'icon' => 'fa-newspaper', 'route' => 'ImpPress/index'],
+                'edit' => ['label' => 'Edit', 'icon' => 'fa-pen', 'route' => 'ImpPress/edit', 'nav' => false],
+            ];
+        };
+        $plan = $planner ? new class () extends ImpPlan {
+            public const SUITE_PAGES = [
+                'plan' => ['label' => 'Plan', 'icon' => 'fa-calendar-days', 'route' => 'ImpPlan/index'],
+            ];
+        } : null;
+        ImpSuite::setProviders(['planner' => $plan, 'press' => $press, 'print' => null, 'brand' => null]);
+    }
+
+    /** A live public press release at kingdom $k. */
+    private function pressLiveRelease(int $k): int
+    {
+        return $this->pressItem($k, 0, [
+            'type' => 'release', 'title' => 'Spring war', 'summary' => 'Spring war is coming', 'audience' => 'public',
+            'status' => 'live', 'body' => json_encode(['headline' => 'Spring war', 'body' => 'We fought in the park.']),
+            'published_at' => date('Y-m-d H:i:s'),
+        ]);
     }
 }

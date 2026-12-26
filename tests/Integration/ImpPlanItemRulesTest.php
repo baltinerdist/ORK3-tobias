@@ -106,7 +106,9 @@ final class ImpPlanItemRulesTest extends TestCase
         $log = $this->statusLog();
         $last = $log[count($log) - 1];
         $this->assertSame(['ready', 'awaiting_ok', 'edited'], [$last['from'], $last['to'], $last['reason']]);
-        $this->assertSame([$this->post], array_column($this->itemAs($this->yOfficer)->awaitingOk($this->K, $this->Y)['Items'], 'ItemId'));
+        $reminders = new ImpPlanReminder();
+        $reminders->setActor($this->yOfficer);
+        $this->assertSame([$this->post], array_column($reminders->needsYou($this->K, $this->Y), 'ItemId'));
 
         // Scheduled too, and a channel caption counts as content.
         $this->approvedReady();

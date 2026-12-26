@@ -149,13 +149,13 @@ class Model_Imp extends Model
         return Ork3::$Lib->impmedia->path($fileKey, $size);
     }
 
-    /** The upload size-limit message, for refusals made before the lib sees the file. */
     /** The master with its credit drawn on it (JPEG bytes), or null when it can't be drawn. */
     public function media_credited(string $fileKey, string $credit): ?string
     {
         return Ork3::$Lib->impmedia->credited($fileKey, $credit);
     }
 
+    /** The upload size-limit message, for refusals made before the lib sees the file. */
     public function media_size_error(): string
     {
         return ImpMedia::sizeError();
@@ -189,16 +189,6 @@ class Model_Imp extends Model
     public function photo_get(int $photoId, int $viewerK, int $viewerP): ?array
     {
         return $this->photos()->get($photoId, $viewerK, $viewerP);
-    }
-
-    public function photo_placements(int $photoId): array
-    {
-        return $this->photos()->placements($photoId);
-    }
-
-    public function photo_is_visible(int $photoId, int $k, int $p, bool $includeHidden = false): bool
-    {
-        return $this->photos()->isVisible($photoId, $k, $p, $includeHidden);
     }
 
     public function photo_can_serve(int $uid, int $photoId): bool
@@ -691,24 +681,10 @@ class Model_Imp extends Model
         return $this->posts()->duplicate($designId, $k, $p);
     }
 
-    /**
-     * The next published events for a kingdom ($p = 0) or a park, soonest first
-     * (SearchService::Event in date order from today): rows with Name, EventId, NextDate.
-     */
-    public function events_upcoming(int $k, int $p, int $limit = 10): array
+    /** The next published events for a kingdom ($p = 0) or a park, soonest first (ImpSuite::upcomingEvents): rows of id, name, date, place. */
+    public function events_upcoming(int $k, int $p, int $limit): array
     {
-        $r = Ork3::$Lib->searchservice->Event(
-            null,
-            $p > 0 ? null : $k,
-            $p > 0 ? $p : null,
-            null,
-            null,
-            $limit,
-            null,
-            true,
-            date('Y-m-d')
-        );
-        return is_array($r) ? $r : [];
+        return $this->suite()->upcomingEvents($k, $p, $limit);
     }
 
     // -----------------------------------------------------------------------

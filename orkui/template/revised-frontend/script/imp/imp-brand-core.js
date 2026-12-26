@@ -292,29 +292,7 @@
         return out;
     }
 
-    // ---- print size and clear space ----
-
-    function longEdge(file) { return file ? Math.max(+file.w || 0, +file.h || 0) : 0; }
-
-    /** The largest print at 150 dpi, in inches, 1 decimal (M5 AC4). */
-    function markPrintInches(file) { return Math.round(longEdge(file) / 150 * 10) / 10; }
-
-    /** -> {dpi, level}: under 150 'warn', under 100 'strong', else 'ok' (S3). */
-    function markDpi(file, placedLongEdgeInches) {
-        var inches = +placedLongEdgeInches;
-        if (!(inches > 0)) return { dpi: 0, level: 'ok' };
-        var dpi = Math.round(longEdge(file) / inches);
-        return { dpi: dpi, level: dpi < 100 ? 'strong' : (dpi < 150 ? 'warn' : 'ok') };
-    }
-
-    /** size {px} or {inches}; true when under the mark's minPx / minIn. */
-    function markTooSmall(mark, size) {
-        var s = size || {};
-        if (!mark) return false;
-        if (s.px !== undefined && s.px !== null) return +mark.minPx > 0 && +s.px < +mark.minPx;
-        if (s.inches !== undefined && s.inches !== null) return +mark.minIn > 0 && +s.inches < +mark.minIn;
-        return false;
-    }
+    // ---- clear space ----
 
     function boxGap(a, b) {
         var dx = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), 0);
@@ -456,6 +434,7 @@
         brandIsFloor: brandIsFloor,
         brandSwatches: brandSwatches,
         dropNear: dropNear,
+        findMark: findMark,
         brandMarkFor: brandMarkFor,
         downloadFile: downloadFile,
         colorFacts: colorFacts,
@@ -469,9 +448,6 @@
         missingRequired: missingRequired,
         alsoTagLine: alsoTagLine,
         aboutStack: aboutStack,
-        markPrintInches: markPrintInches,
-        markDpi: markDpi,
-        markTooSmall: markTooSmall,
         clearSpaceIssue: clearSpaceIssue,
         squareBox: squareBox,
         keyWhite: keyWhite,

@@ -630,4 +630,5 @@ $impConfig = [
 <script src="<?= $impJs('imp/imp-plan-link.js') ?>"></script>
 <?php endif; ?>
 <script src="<?= $impJs('imp/imp-phone.js') ?>"></script>
+<script src="<?= $impJs('imp/imp-file.js') ?>"></script>
 <script src="<?= $impJs('imp/imp-studio.js') ?>"></script>

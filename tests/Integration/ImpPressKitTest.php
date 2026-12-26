@@ -54,7 +54,7 @@ final class ImpPressKitTest extends TestCase
         $this->yOfficer = $this->player('impPkYO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->memberK = $this->player('impPkM', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->admin = $this->player('impPkA', $this->Y, $this->K);
         $this->officer($this->admin, AUTH_ADMIN, 0, AUTH_ADMIN);
         $this->impEnable($this->K);
@@ -655,7 +655,7 @@ final class ImpPressKitTest extends TestCase
     public function testHideOnlyAncestorsItemsAndOnlyManagers(): void
     {
         $memberY = $this->player('impPkMY', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $memberY);
+        $this->impMember($this->K, $this->Y, $memberY);
         $sibling = $this->park($this->K, 'impPkS');
         $kItem = $this->pressItem($this->K, 0, ['status' => 'live', 'audience' => 'public', 'show_below' => 1, 'created_by' => $this->kOfficer]);
         $aItem = $this->pressItem(0, 0, ['status' => 'live', 'audience' => 'public', 'show_below' => 1, 'created_by' => $this->kOfficer]);

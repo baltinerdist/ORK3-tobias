@@ -111,10 +111,7 @@
     }
     var TZ = viewerTz();
 
-    function todayStr() {
-        var d = new Date();
-        return Core.fmtDate({ y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() });
-    }
+    function todayStr() { return Core.localDate(new Date()); }
     function monthEnd(s) { return Core.addDays(Core.monthStart(Core.addDays(Core.monthStart(s), 32)), -1); }
     function dayLabel(s) { return Core.fmtWhen(s, ''); }
     function longDay(s) {
@@ -1630,10 +1627,6 @@
         }, function (e) {
             box.innerHTML = '<p class="imp-msg imp-msg-error" role="alert">' + esc(errText(e)) + '</p>';
         });
-    }
-    function channelName(id) {
-        for (var i = 0; i < channels.length; i++) if (+channels[i].ChannelId === +id) return channels[i];
-        return null;
     }
     function renderSuggest() {
         var box = $('imp-plan-promo'), r = anchor.suggest;

@@ -47,9 +47,9 @@ final class ImpStudioPlanTest extends TestCase
         $this->Z = $this->park($this->K, 'stPlZ');
         $this->impEnable($this->K);
         $this->memberY = $this->player('stPlMY', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->memberZ = $this->player('stPlMZ', $this->Z, $this->K);
-        $this->member($this->K, $this->Z, $this->memberZ);
+        $this->impMember($this->K, $this->Z, $this->memberZ);
 
         $insta = $this->planChannel($this->K, $this->Y, 'instagram', 'Instagram @stpl');
         $x = $this->planChannel($this->K, $this->Y, 'x', 'X @stpl');
@@ -230,13 +230,6 @@ final class ImpStudioPlanTest extends TestCase
         $r = $i->create($k, $p, $in + ['Date' => gmdate('Y-m-d', time() + 7 * 86400)]);
         $this->assertSame(0, $r['Status'], (string) $r['Error']);
         return (int) $r['ItemId'];
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     private function controllerAs(int $uid, array $get): Controller_Imp

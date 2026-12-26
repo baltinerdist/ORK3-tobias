@@ -54,14 +54,39 @@ require_once __DIR__ . '/imp_plan_base.php';
  * ask_share set is offered to every descendant scope (asks). Someone with a
  * role there opens it as a 'suggestion' and either adopts it — a Draft copy
  * in their own scope that links back (source_item_id), with the images their
- * scope may use — or dismisses it for their whole scope. shareStats counts
- * the direct child scopes whose copy is Posted.
+ * scope may use — or dismisses it for their whole scope. get()'s ShareStats
+ * counts the direct child scopes whose copy is Posted.
  */
 class ImpPlanItem
 {
     use ImpPlanBase;
 
     public const TYPES = ['social', 'print', 'press', 'listing', 'newsletter', 'in_person', 'other'];
+
+    /** Type labels (planner design §4.1). */
+    public const TYPE_LABELS = [
+        'social' => 'Social post',
+        'print' => 'Flyers or posters',
+        'press' => 'Contact the press',
+        'listing' => 'Event page or listing',
+        'newsletter' => 'Newsletter / announcement',
+        'in_person' => 'In-person demo or visit',
+        'other' => 'Other',
+    ];
+
+    /** Status labels (planner design §4.1). */
+    public const STATUS_LABELS = [
+        'draft' => 'Draft',
+        'awaiting_ok' => 'Waiting for OK',
+        'ready' => 'Ready',
+        'scheduled' => 'Scheduled',
+        'posted' => 'Posted',
+        'todo' => 'To do',
+        'in_progress' => 'In progress',
+        'done' => 'Done',
+        'skipped' => 'Skipped',
+    ];
+
     public const POST_STATUSES = ['draft', 'awaiting_ok', 'ready', 'scheduled', 'posted', 'skipped'];
     public const TASK_STATUSES = ['todo', 'in_progress', 'done', 'skipped'];
     public const OPEN = ['draft', 'awaiting_ok', 'ready', 'scheduled', 'todo', 'in_progress'];
@@ -104,13 +129,12 @@ class ImpPlanItem
 
     private const ASK_NOTE_MAX = 200;
 
-    /** Most asks asks() returns; most names shareStats() lists as Missing. */
+    /** Most asks asks() returns; most names ShareStats lists as Missing. */
     private const ASKS_MAX = 200;
     private const MISSING_MAX = 60;
     private const ANCHOR_NAME_MAX = 100;
     private const NO_DATE = '1000-01-01';
     private const NO_DATETIME = '1000-01-01 00:00:00';
-    private const DEFAULT_TIME = '18:00';
 
     /** Statuses a social item leaves for Draft when it is no longer ready. */
     private const READY_FAMILY = ['ready', 'scheduled', 'awaiting_ok'];
@@ -170,19 +194,10 @@ class ImpPlanItem
         'SeriesId' => ['imp_plan_series_id'],
     ];
 
-    /** Per-call caches. @var array<string, bool> */
-    private array $exactTeam = [];
-
     public function __construct()
     {
         global $DB;
         $this->db = $DB;
-    }
-
-    public function setActor(int $uid): void
-    {
-        $this->actor = $uid;
-        $this->exactTeam = [];
     }
 
     // -----------------------------------------------------------------------
@@ -682,7 +697,7 @@ class ImpPlanItem
         );
         $changed = 0;
         foreach ($rows as $r) {
-            if (!$this->canSeePrivate($r, $k, $p)) {
+            if (!$this->canSeeItem($r, $k, $p)) {
                 continue;
             }
             $id = (int) $r['imp_plan_item_id'];
@@ -748,7 +763,7 @@ class ImpPlanItem
         }
         $rows = array_values(array_filter(
             $this->openRowsOf($k, $p, $fromId),
-            fn (array $r): bool => $this->canSeePrivate($r, $k, $p)
+            fn (array $r): bool => $this->canSeeItem($r, $k, $p)
         ));
         if ($dryRun || $rows === []) {
             return $this->ok(['Count' => count($rows), 'DryRun' => $dryRun]);
@@ -1228,17 +1243,7 @@ class ImpPlanItem
     /** The label of a status key (§4.1); '' for an unknown key. */
     public static function statusLabel(string $status): string
     {
-        return [
-            'draft' => 'Draft',
-            'awaiting_ok' => 'Waiting for OK',
-            'ready' => 'Ready',
-            'scheduled' => 'Scheduled',
-            'posted' => 'Posted',
-            'todo' => 'To do',
-            'in_progress' => 'In progress',
-            'done' => 'Done',
-            'skipped' => 'Skipped',
-        ][$status] ?? '';
+        return self::STATUS_LABELS[$status] ?? '';
     }
 
     /** Why $from -> $to is refused for the row (rules 1–4, 6); null when allowed. */
@@ -1504,28 +1509,6 @@ class ImpPlanItem
     }
 
     /**
-     * For an ask to share at a kingdom-level or Amtgard scope, with edit
-     * access: how many of its direct child scopes have Posted their copy.
-     * → Shared, Of, Missing (names of the rest, at most 60). Status 1 when
-     * the item does not ask; Status 3 without edit access.
-     */
-    public function shareStats(int $itemId): array
-    {
-        $row = $itemId > 0 ? $this->loadRow($itemId) : null;
-        if ($row === null) {
-            return $this->fail('That item could not be found.');
-        }
-        if ($this->accessOf($row, $this->actor) !== 'edit') {
-            $gate = $this->need((int) $row['kingdom_id'], (int) $row['park_id']);
-            return (int) $gate['Status'] !== 0 ? $gate : $this->denied('This item is private to its team.');
-        }
-        if ((int) $row['ask_share'] !== 1 || (int) $row['park_id'] !== 0) {
-            return $this->fail("This item doesn't ask anyone to share it.");
-        }
-        return $this->ok($this->shareStatsOf($row));
-    }
-
-    /**
      * Need view. The scope's items dated in [$from, $to] (at most 62 days),
      * soonest first, as chips; a private item the actor can't open is the
      * reduced chip {Private, Date, Token, ScopeName}. $opt: now (UTC
@@ -1567,7 +1550,7 @@ class ImpPlanItem
             $truncated = $truncated || $cut;
         }
         return $this->ok([
-            'Items' => $this->chips($rows, $k, $p, $now, false),
+            'Items' => $this->chips($rows, $k, $p, $now),
             'Rollup' => $rollup,
             'Truncated' => $truncated,
         ]);
@@ -1704,44 +1687,6 @@ class ImpPlanItem
     }
 
     /**
-     * Need view at [k,p]; managers only (anyone else is refused, Status 3).
-     * The scope's items waiting for an OK, soonest due first, as chips with
-     * OkRequestedBy and OkRequestedByPersona; private items the actor can't
-     * open are left out (they can't approve them). → Items.
-     */
-    public function awaitingOk(int $k, int $p): array
-    {
-        $gate = $this->need($k, $p);
-        if ((int) $gate['Status'] !== 0) {
-            return $gate;
-        }
-        if (!$this->isManagerHere($k, $p)) {
-            return $this->denied('Only an officer can give the OK.');
-        }
-        $rows = $this->rows(
-            'SELECT * FROM ' . DB_PREFIX . "imp_plan_item
-              WHERE kingdom_id = :k AND park_id = :p AND status = 'awaiting_ok'
-              ORDER BY due_utc, imp_plan_item_id
-              LIMIT " . self::LIST_MAX,
-            ['k' => $k, 'p' => $p]
-        );
-        $askers = [];
-        foreach ($rows as $r) {
-            $askers[(int) $r['imp_plan_item_id']] = (int) $r['ok_requested_by'];
-        }
-        $personas = [];
-        $items = [];
-        foreach ($this->chips($rows, $k, $p, $this->nowUtc(), false, true) as $chip) {
-            $uid = $askers[(int) $chip['ItemId']] ?? 0;
-            if ($uid > 0 && !isset($personas[$uid])) {
-                $personas[$uid] = $this->personaOf($uid);
-            }
-            $items[] = $chip + ['OkRequestedBy' => $uid, 'OkRequestedByPersona' => $uid > 0 ? $personas[$uid] : ''];
-        }
-        return $this->ok(['Items' => $items]);
-    }
-
-    /**
      * The actor's items in every group (spec PL-S5): assigned to them, open
      * or closed in the 7 days before $nowUtc, in each scope where IMP is on
      * and they still hold a role (their own scopes and the scopes of the
@@ -1790,7 +1735,7 @@ class ImpPlanItem
             $groups[] = [
                 'Token' => (string) $token,
                 'ScopeName' => $this->scopeName($k, $p),
-                'Items' => $this->chips($scopeRows, $k, $p, $now, false),
+                'Items' => $this->chips($scopeRows, $k, $p, $now),
                 'Sort' => [isset($order[$token]) ? 0 : 1, $order[$token] ?? 0, $k > 0, $p > 0],
             ];
         }
@@ -2172,7 +2117,7 @@ class ImpPlanItem
         $zoneName = self::zoneName($tz);
         $zone = new DateTimeZone($zoneName);
         $utc = new DateTimeZone('UTC');
-        $default = self::hhmm($defaultTime) ?? self::DEFAULT_TIME;
+        $default = self::hhmm($defaultTime) ?? ImpPlanChannel::DEFAULT_POST_TIME;
         $at = $hasTime ? (self::hhmm($time) ?? $default) : $default;
         $local = DateTimeImmutable::createFromFormat('!Y-m-d H:i', $date . ' ' . $at, $zone);
         $day = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $zone);
@@ -2287,12 +2232,12 @@ class ImpPlanItem
                     }
                     break;
                 case 'url':
-                    if ($s === '' || self::isHttpUrl($s, $rule[1])) {
+                    if ($s === '' || self::httpUrl($s, $rule[1]) !== '') {
                         $out[$key] = $s;
                     }
                     break;
                 case 'date':
-                    if ($s === '' || self::isDate($s)) {
+                    if ($s === '' || self::validDate($s)) {
                         $out[$key] = $s;
                     }
                     break;
@@ -2604,33 +2549,10 @@ class ImpPlanItem
         if ((int) Ork3::$Lib->impaccess->checkScopeAt($uid, $k, $p, ImpAccess::NEED_VIEW)['Status'] !== 0) {
             return '';
         }
-        if ((int) $row['is_private'] === 1 && !$this->privateOpensFor($row, $uid)) {
+        if ((int) $row['is_private'] === 1 && !$this->privateOpensFor($row, $uid, $k, $p)) {
             return '';
         }
         return 'edit';
-    }
-
-    /** A private item opens for the exact-scope team, its creator and its assignee (Ruling A11). */
-    private function privateOpensFor(array $row, int $uid): bool
-    {
-        if ($uid <= 0) {
-            return false;
-        }
-        if ((int) $row['created_by'] === $uid || (int) $row['assignee_id'] === $uid) {
-            return true;
-        }
-        $key = $uid . ':' . (int) $row['kingdom_id'] . ':' . (int) $row['park_id'];
-        if (!isset($this->exactTeam[$key])) {
-            $this->exactTeam[$key] = $this->isExactTeam($uid, (int) $row['kingdom_id'], (int) $row['park_id']);
-        }
-        return $this->exactTeam[$key];
-    }
-
-    /** The actor sees this row in full (it is not private, or opens for them). */
-    private function canSeePrivate(array $row, int $k, int $p): bool
-    {
-        return (int) $row['is_private'] !== 1
-            || $this->privateOpensFor(['kingdom_id' => $k, 'park_id' => $p] + $row, $this->actor);
     }
 
     private function canDelete(array $row): bool
@@ -2838,36 +2760,6 @@ class ImpPlanItem
         return (int) ($r['has_time'] ?? 0) === 1 ? $date . ' ' . substr((string) ($r['plan_time'] ?? ''), 0, 5) : $date;
     }
 
-    /** Status 1 with Conflict, By, At (UTC) and the current Version. */
-    private function conflict(array $row): array
-    {
-        $by = $this->personaOf((int) $row['updated_by']);
-        $by = $by !== '' ? $by : 'Someone';
-        $at = (string) $row['updated_at'];
-        $ts = strtotime($at . ' UTC');
-        $secs = $ts === false ? 0 : max(0, time() - $ts);
-        if ($secs < 60) {
-            $ago = 'a moment';
-        } elseif ($secs < 3600) {
-            $n = intdiv($secs, 60);
-            $ago = $n . ' minute' . ($n === 1 ? '' : 's');
-        } elseif ($secs < 86400) {
-            $n = intdiv($secs, 3600);
-            $ago = $n . ' hour' . ($n === 1 ? '' : 's');
-        } else {
-            $n = intdiv($secs, 86400);
-            $ago = $n . ' day' . ($n === 1 ? '' : 's');
-        }
-        return [
-            'Status' => 1,
-            'Error' => $by . ' changed this ' . $ago . ' ago.',
-            'Conflict' => true,
-            'By' => $by,
-            'At' => $at,
-            'Version' => (int) $row['version'],
-        ];
-    }
-
     // -----------------------------------------------------------------------
     // Shapes
     // -----------------------------------------------------------------------
@@ -3018,11 +2910,12 @@ class ImpPlanItem
     /**
      * Chips for item rows of [k,p] (§5.3 chip). With $list, the list extras
      * (CampaignName, EventName). A private row the actor can't open becomes
-     * the reduced chip, or is left out when $filtered.
+     * the reduced chip {Private, Date, Token, ScopeName}, or is left out when
+     * $filtered. No scope check: the caller has already checked view at [k,p].
      *
      * @return list<array<string, mixed>>
      */
-    private function chips(array $rows, int $k, int $p, string $now, bool $list, bool $filtered = false): array
+    public function chips(array $rows, int $k, int $p, string $now, bool $list = false, bool $filtered = false): array
     {
         if ($rows === []) {
             return [];
@@ -3039,6 +2932,8 @@ class ImpPlanItem
         ) as $c) {
             $channels[(int) $c['imp_plan_item_id']][] = [(string) $c['platform'], (string) $c['name']];
         }
+        // An image counts when it is not gone and every library photo it
+        // places is still active (a removed or hidden photo is not usable).
         $images = [];
         foreach ($this->rows(
             "SELECT a.imp_plan_item_id, a.imp_plan_asset_id FROM {$px}imp_plan_asset a
@@ -3057,7 +2952,7 @@ class ImpPlanItem
         foreach ($rows as $r) {
             $id = (int) $r['imp_plan_item_id'];
             $private = (int) $r['is_private'] === 1;
-            if ($private && !$this->canSeePrivate($r, $k, $p)) {
+            if (!$this->canSeeItem($r, $k, $p)) {
                 if (!$filtered) {
                     $out[] = ['Private' => true, 'Date' => (string) $r['plan_date'], 'Token' => $token, 'ScopeName' => $scopeName];
                 }
@@ -3279,7 +3174,7 @@ class ImpPlanItem
         $out = [];
         foreach ($groups as $key => $group) {
             [$gk, $gp] = array_map('intval', explode(':', (string) $key));
-            $chips = $this->chips(array_values($group), $gk, $gp, $now, false);
+            $chips = $this->chips(array_values($group), $gk, $gp, $now);
             foreach (array_keys($group) as $n => $i) {
                 $out[$i] = $chips[$n];
             }
@@ -3366,16 +3261,6 @@ class ImpPlanItem
         return $r;
     }
 
-    /** The scope's default post time ('H:i'); '18:00' when unset or unreadable. */
-    private function defaultTime(int $k, int $p): string
-    {
-        $ch = new ImpPlanChannel();
-        $ch->setActor($this->actor);
-        $s = $ch->settings($k, $p);
-        $t = (string) ($s['Settings']['DefaultPostTime'] ?? '');
-        return self::hhmm($t) ?? self::DEFAULT_TIME;
-    }
-
     /** @return array<int, array{Platform:string, Active:bool}> the scope's channels, archived included */
     private function scopeChannels(int $k, int $p): array
     {
@@ -3449,39 +3334,6 @@ class ImpPlanItem
     private static function hhmm(string $t): ?string
     {
         return preg_match('/^((?:[01]\d|2[0-3]):[0-5]\d)(?::[0-5]\d)?$/', trim($t), $m) === 1 ? $m[1] : null;
-    }
-
-    private static function isDate(string $s): bool
-    {
-        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) !== 1) {
-            return false;
-        }
-        $y = (int) $m[1];
-        return $y >= 2000 && $y <= 2100 && checkdate((int) $m[2], (int) $m[3], $y);
-    }
-
-    private static function isHttpUrl(string $s, int $max): bool
-    {
-        if ($s === '' || mb_strlen($s) > $max || preg_match('/[\s<>"]/', $s) === 1) {
-            return false;
-        }
-        $parts = parse_url($s);
-        return is_array($parts)
-            && in_array(strtolower((string) ($parts['scheme'] ?? '')), ['http', 'https'], true)
-            && (string) ($parts['host'] ?? '') !== '';
-    }
-
-    private static function daysBetween(string $a, string $b): int
-    {
-        $da = new DateTimeImmutable($a . ' 00:00:00', new DateTimeZone('UTC'));
-        $db = new DateTimeImmutable($b . ' 00:00:00', new DateTimeZone('UTC'));
-        return (int) $da->diff($db)->format('%r%a');
-    }
-
-    private static function addDays(string $date, int $days): string
-    {
-        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('UTC'));
-        return $d === false ? '' : $d->modify(($days >= 0 ? '+' : '') . $days . ' days')->format('Y-m-d');
     }
 
     private static function decodeDetails(string $json): array

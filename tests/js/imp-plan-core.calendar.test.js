@@ -13,10 +13,10 @@ function fiveChipsOn(date) {
 }
 
 test('module surface: every export of planner-design §8.2', () => {
-  for (const k of ['PLATFORMS', 'TYPES', 'STATUS', 'WEEK_START', 'parseDate', 'fmtDate', 'addDays', 'diffDays', 'weekdayOf',
+  for (const k of ['PLATFORMS', 'TYPES', 'STATUS', 'WEEK_START', 'parseDate', 'fmtDate', 'addDays', 'weekdayOf',
     'weekStart', 'monthStart', 'monthGrid', 'weekDays', 'placeChips', 'sortChips', 'chipLabel', 'fmtWhen', 'zoneNote',
-    'isPastDue', 'captionCount', 'captionWarnings', 'insertAt', 'insertChoices', 'hashtagLine', 'readyProblems',
-    'nextStatuses', 'offsetLabel', 'gaps', 'occurrences', 'resolveChannels', 'sizesNeeded', 'moveTarget', 'csvSafe']) {
+    'captionCount', 'captionWarnings', 'insertAt', 'insertChoices', 'hashtagLine', 'readyProblems',
+    'nextStatuses', 'occurrences', 'sizesNeeded', 'moveTarget']) {
     assert.ok(k in P, k);
   }
   assert.equal(P.WEEK_START, 0);
@@ -74,15 +74,6 @@ test('addDays crosses a leap day and a year end without zone drift', () => {
   assert.equal(P.addDays('2026-12-07', 0), '2026-12-07');
   assert.equal(P.addDays('2026-12-07', 366), '2027-12-08');
   assert.equal(P.addDays('nope', 1), '');
-});
-
-test('diffDays is b minus a, in whole days', () => {
-  assert.equal(P.diffDays('2026-12-07', '2026-12-14'), 7);
-  assert.equal(P.diffDays('2026-12-14', '2026-12-07'), -7);
-  assert.equal(P.diffDays('2028-02-28', '2028-03-01'), 2);
-  assert.equal(P.diffDays('2026-12-31', '2027-01-01'), 1);
-  assert.equal(P.diffDays('2026-03-01', '2026-04-01'), 31);
-  assert.ok(Number.isNaN(P.diffDays('bad', '2026-01-01')));
 });
 
 test('weekdayOf (0 = Sunday), weekStart and monthStart', () => {

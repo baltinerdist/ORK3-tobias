@@ -41,7 +41,6 @@
     if (!rootEl) return;
 
     var C = root.ImpConfig || {};
-    var P = C.press || {};
     var Api = root.ImpApi;
     var Core = root.ImpPressCore;
     var Shell = root.ImpShell;
@@ -101,7 +100,7 @@
 
     var dirty = { upload: false, photo: false, contact: false, setup: false };
     function isDirty() { return dirty.upload || dirty.photo || dirty.contact || dirty.setup; }
-    if (Shell && typeof Shell.registerDirty === 'function') Shell.registerDirty('press item', isDirty);
+    Shell.registerDirty('press item', isDirty);
 
     function reloadWith(text) {
         dirty.upload = dirty.photo = dirty.contact = dirty.setup = false;
@@ -247,36 +246,19 @@
     var brandStatus = rootEl.querySelector('.imppk-brand-status');
     function brandSay(text) { if (brandStatus) brandStatus.textContent = text; }
 
-    function saveBytes(bytes, name, type) {
-        var blob = new root.Blob([bytes], { type: type });
-        var url = root.URL.createObjectURL(blob);
-        var a = doc.createElement('a');
-        a.href = url;
-        a.download = name;
-        a.className = 'rp-sr-only';
-        doc.body.appendChild(a);
-        a.click();
-        doc.body.removeChild(a);
-        setTimeout(function () { root.URL.revokeObjectURL(url); }, 30000);
-    }
-
     function onBrand(btn, kind) {
         var K = root.ImpBrandKit, brand = root.ImpBrand;
-        var fn = K && (kind === 'sheet' ? K.sheetPdf : K.logoZip);
-        if (!brand || typeof fn !== 'function') {
+        if (!brand || !K) {
             brandSay('Downloads aren’t ready. Reload the page and try again.');
             return;
         }
         if (btn.getAttribute('aria-busy') === 'true') return;
-        var names = typeof K.fileNames === 'function' ? K.fileNames(brand) : { sheet: 'brand-sheet.pdf', logos: 'logos.zip' };
-        var name = kind === 'sheet' ? names.sheet : names.logos;
         var opts = kind === 'sheet'
             ? { includeInternal: false, qr: null, fontsUrl: C.fontsUrl || '' }
             : { includeInternal: false };
         busy(btn, true);
         brandSay(kind === 'sheet' ? 'Making your brand sheet…' : 'Gathering your logos…');
-        Promise.resolve().then(function () { return fn.call(K, brand, opts); }).then(function (bytes) {
-            saveBytes(bytes, name, kind === 'sheet' ? 'application/pdf' : 'application/zip');
+        Promise.resolve().then(function () { return K.save(kind, brand, opts); }).then(function (name) {
             brandSay('Downloaded ' + name + '.');
             busy(btn, false);
         }, function () {

@@ -2,8 +2,8 @@
  * ImpShellCore: pure helpers for the IMP suite shell (imp-shell.js).
  *
  * URL building, the unsaved-work registry and leave-bar copy, the click and
- * link tests behind the leave guard, a small event bus, the screen-reader
- * waiting suffix and PHP-key-to-camelCase conversion. No DOM, no network:
+ * link tests behind the leave guard, a small event bus and the
+ * screen-reader waiting suffix. No DOM, no network:
  * callers pass plain objects (an event's button/modifier fields, a link's
  * href/target/download/current).
  */
@@ -134,17 +134,6 @@
         return ', ' + n + ' waiting';
     }
 
-    // Shallow copy with the first letter of each key lowercased
-    // (BackRoute -> backRoute). Values are not converted.
-    function toCamel(obj) {
-        var out = {};
-        if (!obj || typeof obj !== 'object') return out;
-        Object.keys(obj).forEach(function (k) {
-            out[k.charAt(0).toLowerCase() + k.slice(1)] = obj[k];
-        });
-        return out;
-    }
-
     return {
         buildUrl: buildUrl,
         createDirty: createDirty,
@@ -152,7 +141,6 @@
         isPlainClick: isPlainClick,
         shouldGuard: shouldGuard,
         createBus: createBus,
-        waitingText: waitingText,
-        toCamel: toCamel
+        waitingText: waitingText
     };
 });

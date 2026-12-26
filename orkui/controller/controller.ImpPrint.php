@@ -109,23 +109,8 @@ class Controller_ImpPrint extends Controller
     }
 
     // -----------------------------------------------------------------------
-    // Query parameter shapes (private: never a route)
+    // Helpers (private: never a route)
     // -----------------------------------------------------------------------
-
-    private function queryInt(string $key): int
-    {
-        $v = $_GET[$key] ?? null;
-        if (!is_scalar($v) || !preg_match('/^[0-9]{1,10}$/', trim((string) $v))) {
-            return 0;
-        }
-        return max(0, (int) $v);
-    }
-
-    private function queryStr(string $key): string
-    {
-        $v = $_GET[$key] ?? null;
-        return is_scalar($v) ? trim((string) $v) : '';
-    }
 
     /** The Templates of a design_templates() reply, without the docs (the pages show names only); [] on a refusal. */
     private static function templates(array $r): array
@@ -137,11 +122,5 @@ class Controller_ImpPrint extends Controller
             unset($t['Doc']);
             return $t;
         }, array_values(array_filter($r['Templates'], 'is_array')));
-    }
-
-    /** $value when it is one of $allowed, else ''. */
-    private static function member(string $value, array $allowed): string
-    {
-        return in_array($value, $allowed, true) ? $value : '';
     }
 }

@@ -42,9 +42,6 @@ final class ImpPhotoTest extends TestCase
 
     private string $marker = '';
 
-    /** @var list<string> */
-    private array $tmp = [];
-
     protected function setUp(): void
     {
         $this->setUpFixture();
@@ -74,35 +71,13 @@ final class ImpPhotoTest extends TestCase
     protected function tearDown(): void
     {
         if (isset($this->pdo)) {
-            $keys = $this->pdo->query(
-                'SELECT file_key FROM ' . DB_PREFIX . 'imp_photo WHERE uploader_id IN ('
-                . implode(',', array_map('intval', $this->fx['mundane'] ?: [0])) . ')'
-            )->fetchAll(PDO::FETCH_COLUMN);
-            $media = new ImpMedia();
-            foreach ($keys as $key) {
-                $media->delete((string) $key);
-            }
             $this->pdo->exec(
                 'DELETE FROM ' . DB_PREFIX . "danger_audit WHERE method_call LIKE 'Imp::%'
                    AND by_whom_id IN (" . implode(',', array_map('intval', $this->fx['mundane'] ?: [0])) . ')'
             );
         }
-        foreach ($this->tmp as $f) {
-            @unlink($f);
-        }
         $this->impCleanup();
         $this->tearDownFixture();
-    }
-
-    private function jpeg(): string
-    {
-        $gd = imagecreatetruecolor(24, 16);
-        imagefill($gd, 0, 0, imagecolorallocate($gd, 40, 90, 160));
-        $f = tempnam(sys_get_temp_dir(), 'impp');
-        imagejpeg($gd, $f, 85);
-        imagedestroy($gd);
-        $this->tmp[] = $f;
-        return $f;
     }
 
     /** @return array<string, mixed> valid upload input, overridden by $over */
@@ -124,7 +99,7 @@ final class ImpPhotoTest extends TestCase
     private function create(int $actor, int $k, int $p, array $over = []): array
     {
         $this->photos->setActor($actor);
-        return $this->photos->create($k, $p, $this->input($over), $this->jpeg(), 'image/jpeg');
+        return $this->photos->create($k, $p, $this->input($over), $this->impJpeg(), 'image/jpeg');
     }
 
     private function createOk(int $actor, int $k, int $p, array $over = []): int
@@ -198,7 +173,7 @@ final class ImpPhotoTest extends TestCase
         $name = 'dflt-' . $this->marker . '.jpg';
         $load = function (int $uid, array $over = []) use ($name): array {
             $this->photos->setActor($uid);
-            return $this->photos->addDefault($name, $this->input($over), $this->jpeg());
+            return $this->photos->addDefault($name, $this->input($over), $this->impJpeg());
         };
         $this->assertSame(3, $load($this->kOfficer)['Status'], 'ORK admins only');
         $this->assertSame(1, $load($admin, ['Attest' => []])['Status'], 'the statements are still needed');
@@ -263,7 +238,7 @@ final class ImpPhotoTest extends TestCase
         $in = $this->input();
         unset($in['CreditRequired']);
         $this->photos->setActor($this->yOfficer);
-        $r = $this->photos->create($this->k, $this->y, $in, $this->jpeg(), 'image/jpeg');
+        $r = $this->photos->create($this->k, $this->y, $in, $this->impJpeg(), 'image/jpeg');
         $this->assertSame(1, $r['Status']);
         $this->assertSame('Choose whether credit is required.', $r['Error']);
         $this->assertSame(0, $this->photoCount());
@@ -302,7 +277,7 @@ final class ImpPhotoTest extends TestCase
     {
         $f = tempnam(sys_get_temp_dir(), 'impp');
         file_put_contents($f, 'not an image');
-        $this->tmp[] = $f;
+        $this->impTmp[] = $f;
         $this->photos->setActor($this->yOfficer);
         $r = $this->photos->create($this->k, $this->y, $this->input(), $f, 'image/jpeg');
         $this->assertSame(1, $r['Status']);
@@ -725,8 +700,8 @@ final class ImpPhotoTest extends TestCase
         $media->delete($goneKey);
 
         // An orphan: files with no row, one fresh, one a day old.
-        $fresh = $media->process($this->jpeg(), 'image/jpeg')['FileKey'];
-        $old = $media->process($this->jpeg(), 'image/jpeg')['FileKey'];
+        $fresh = $media->process($this->impJpeg(), 'image/jpeg')['FileKey'];
+        $old = $media->process($this->impJpeg(), 'image/jpeg')['FileKey'];
         foreach (glob(DIR_IMP . '*/' . $old . '*') as $f) {
             touch($f, time() - 25 * 3600);
         }

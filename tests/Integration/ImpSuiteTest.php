@@ -38,9 +38,6 @@ final class ImpSuiteTest extends TestCase
 
     private string $marker = '';
 
-    /** @var list<string> */
-    private array $tmp = [];
-
     private const NOT_SHIPPED = ['planner' => null, 'print' => null, 'press' => null, 'brand' => null];
 
     protected function setUp(): void
@@ -71,15 +68,7 @@ final class ImpSuiteTest extends TestCase
         ImpSuite::setProviders(null);
         if (isset($this->pdo)) {
             $m = implode(',', array_map('intval', $this->fx['mundane'] ?: [0]));
-            $keys = $this->pdo->query('SELECT file_key FROM ' . DB_PREFIX . "imp_photo WHERE uploader_id IN ({$m})")->fetchAll(PDO::FETCH_COLUMN);
-            $media = new ImpMedia();
-            foreach ($keys as $key) {
-                $media->delete((string) $key);
-            }
             $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE method_call LIKE 'Imp::%' AND by_whom_id IN ({$m})");
-        }
-        foreach ($this->tmp as $f) {
-            @unlink($f);
         }
         $this->impCleanup();
         $this->tearDownFixture();
@@ -114,34 +103,6 @@ final class ImpSuiteTest extends TestCase
         $st = $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at)
                                    VALUES (?, ?, ?, 'member', ?, " . ($at === '' ? 'NOW()' : '?') . ')');
         $st->execute($at === '' ? [$k, $p, $uid, $by] : [$k, $p, $uid, $by, $at]);
-    }
-
-    private function jpeg(): string
-    {
-        $gd = imagecreatetruecolor(24, 16);
-        imagefill($gd, 0, 0, imagecolorallocate($gd, 60, 90, 140));
-        $f = tempnam(sys_get_temp_dir(), 'impsu');
-        imagejpeg($gd, $f, 85);
-        imagedestroy($gd);
-        $this->tmp[] = $f;
-        return $f;
-    }
-
-    private function photoAt(int $k, int $p, int $uploader, string $title = ''): int
-    {
-        $photos = new ImpPhoto();
-        $photos->setActor($uploader);
-        $r = $photos->create($k, $p, [
-            'Title' => $title !== '' ? $title : 'Suite ' . $this->marker,
-            'Description' => '',
-            'CreditRequired' => false,
-            'PhotographerIsUploader' => false,
-            'PhotographerCredit' => 'Lens of ' . $this->marker,
-            'Attest' => ['permission' => true, 'consent' => true, 'no_minors' => true, 'release' => true],
-            'Tags' => [],
-        ], $this->jpeg(), 'image/jpeg');
-        $this->assertSame(0, $r['Status'], (string) ($r['Error'] ?? ''));
-        return (int) $r['PhotoId'];
     }
 
     private function report(int $actor, int $photoId, string $reason): int
@@ -220,9 +181,9 @@ final class ImpSuiteTest extends TestCase
 
     public function testPendingCountsEqualTheShareAndTakedownCounts(): void
     {
-        $shared = $this->photoAt($this->K, $this->Y, $this->memberY);
+        $shared = $this->impPhoto($this->K, $this->Y, $this->memberY);
         $this->shareUp($this->memberY, $shared);
-        $reported = $this->photoAt($this->K, 0, $this->memberK);
+        $reported = $this->impPhoto($this->K, 0, $this->memberK);
         $this->report($this->memberK, $reported, 'inappropriate');
 
         $c = $this->suiteAs($this->kOfficer)->pendingCounts($this->K, 0);
@@ -299,12 +260,12 @@ final class ImpSuiteTest extends TestCase
 
     public function testNeedsYouTotalEqualsPendingTotalAndUrgentSortsFirst(): void
     {
-        $older = $this->photoAt($this->K, 0, $this->memberK, 'Older ' . $this->marker);
+        $older = $this->impPhoto($this->K, 0, $this->memberK, 'Older ' . $this->marker);
         $oldId = $this->report($this->memberK, $older, 'inappropriate');
         $this->pdo->exec('UPDATE ' . DB_PREFIX . 'imp_takedown SET filed_at = DATE_SUB(NOW(), INTERVAL 2 DAY) WHERE imp_takedown_id = ' . $oldId);
-        $hidden = $this->photoAt($this->K, 0, $this->memberK, 'Minor ' . $this->marker);
+        $hidden = $this->impPhoto($this->K, 0, $this->memberK, 'Minor ' . $this->marker);
         $minorId = $this->report($this->memberK, $hidden, 'minor');
-        $shared = $this->photoAt($this->K, $this->Y, $this->memberY, 'Shared ' . $this->marker);
+        $shared = $this->impPhoto($this->K, $this->Y, $this->memberY, 'Shared ' . $this->marker);
         $shareId = $this->shareUp($this->memberY, $shared);
 
         $s = $this->suiteAs($this->kOfficer);
@@ -343,7 +304,7 @@ final class ImpSuiteTest extends TestCase
 
     public function testNeedsYouHidesAReporterTheViewerMayNotSee(): void
     {
-        $own = $this->photoAt($this->K, 0, $this->kOfficer);
+        $own = $this->impPhoto($this->K, 0, $this->kOfficer);
         $this->report($this->memberK, $own, 'inappropriate');
         $n = $this->suiteAs($this->kOfficer)->needsYou($this->K, 0);
         $this->assertSame('', $n['Items'][0]['Who']);
@@ -511,7 +472,7 @@ final class ImpSuiteTest extends TestCase
         $k2 = $this->kingdom('impSuK2');
         $this->impEnable($k2);
         $this->grant($k2, 0, $this->kOfficer, 0);
-        $reported = $this->photoAt($this->K, 0, $this->memberK);
+        $reported = $this->impPhoto($this->K, 0, $this->memberK);
         $this->report($this->memberK, $reported, 'inappropriate');
 
         $pg = $this->suiteAs($this->kOfficer)->page($this->scope($this->K, 0), 'manager', false, 'library', 'browse');

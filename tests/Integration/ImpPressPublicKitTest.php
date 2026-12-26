@@ -64,9 +64,9 @@ final class ImpPressPublicKitTest extends TestCase
         $this->kOfficer = $this->player('prsPkKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberK = $this->player('prsPkMK', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->memberY = $this->player('prsPkMY', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->stranger = $this->player('prsPkS', $this->Y, $this->K);
         $this->impEnable($this->K);
         ImpSuite::setProviders(['press' => new ImpPress(), 'brand' => null, 'planner' => null, 'print' => null]);

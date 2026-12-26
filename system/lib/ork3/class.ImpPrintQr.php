@@ -30,7 +30,7 @@ class ImpPrintQr
     /** 'Controller/action' pairs that are public although their controller is on the list above. */
     public const PUBLIC_ROUTES = [
         'Imp/release', 'ImpBrand/public', 'ImpBrand/file', 'ImpPress/kit', 'ImpPress/read', 'ImpPress/file',
-        'ImpPress/photo', 'ImpPress/logo', 'ImpPress/pdf', 'ImpPress/pressuse',
+        'ImpPress/photo', 'ImpPress/logo', 'ImpPress/pressuse',
     ];
 
     private const URL_MAX = 300;

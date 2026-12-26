@@ -14,7 +14,6 @@
 .imppk h2 { font-size: 16px; }
 .imppk h3 { font-size: 16px; }
 .imppk h4 { font-size: 15px; }
-.imppk-lede { margin: 0 0 10px; font-size: 14px; }
 .imppk-sub { display: block; font-size: 12px; }
 
 /* ── Go-live checklist ───────────────────────────────────── */
@@ -233,8 +232,6 @@
     white-space: nowrap;
 }
 
-.imppk-inherited-list { margin: 0; padding-left: 18px; font-size: 14px; }
-
 /* ── Second wave: reign change, events, From {scope} ──────── */
 
 .imppk-reign { display: flex; flex-direction: column; gap: 6px; margin: 0; }
@@ -434,7 +431,7 @@
 
 /* ── Colour (light) ──────────────────────────────────────── */
 
-.imppk-lede, .imppk-sub { color: var(--ork-text-secondary); }
+.imppk-sub { color: var(--ork-text-secondary); }
 .imppk-live-icon { color: var(--ork-badge-green-text); }
 .imppk-check-icon { color: var(--ork-text-muted); }
 .imppk-check-line[data-done="1"] .imppk-check-icon { color: var(--ork-badge-green-text); }
@@ -474,7 +471,6 @@
 
 /* ── Dark mode partners ──────────────────────────────────── */
 
-html[data-theme="dark"] .imppk-lede,
 html[data-theme="dark"] .imppk-sub,
 html[data-theme="dark"] .imppk-kicker,
 html[data-theme="dark"] .imppk-appendix,

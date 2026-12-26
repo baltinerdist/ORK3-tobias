@@ -52,7 +52,7 @@ final class ImpPressDesignTest extends TestCase
         $this->kOfficer = $this->player('impPdKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberK = $this->player('impPdMem', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->outsider = $this->player('impPdOut', $this->Y, $this->K);
         $this->impEnable($this->K);
         $this->impEnable($this->K2);
@@ -329,7 +329,7 @@ final class ImpPressDesignTest extends TestCase
     private function pressMemberPhotoElsewhere(): int
     {
         $u = $this->player('impPdK2M', $this->Y, $this->K);
-        $this->pressMember($this->K2, 0, $u);
+        $this->impMember($this->K2, 0, $u);
         return $this->pressPhoto($this->K2, 0, $u);
     }
 }

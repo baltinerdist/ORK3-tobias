@@ -43,7 +43,7 @@ final class ImpPlanSeriesTest extends TestCase
         $this->memberY2 = $this->player('plsermem2', $this->Y, $this->K);
         $this->outsider = $this->player('plserout', $this->Z, $this->K);
         foreach ([$this->memberY, $this->memberY2] as $m) {
-            $this->member($this->K, $this->Y, $m);
+            $this->impMember($this->K, $this->Y, $m);
         }
         $this->group = $this->planChannel($this->K, $this->Y, 'facebook_group', 'PLSER group');
         $this->today = gmdate('Y-m-d');
@@ -205,7 +205,7 @@ final class ImpPlanSeriesTest extends TestCase
         $item = $this->createItem($this->memberY, $this->addDays($this->today, 1));
         $seriesId = (int) $this->seriesAs($this->memberY)->createFromItem($item, ['Rule' => 'weekly'])['SeriesId'];
         $this->assertSame(3, $this->seriesAs($this->outsider)->materialize($this->K, $this->Y)['Status']);
-        $this->member($this->K, $this->Z, $this->outsider);
+        $this->impMember($this->K, $this->Z, $this->outsider);
         $this->assertSame(0, $this->seriesAs($this->outsider)->materialize($this->K, $this->Z, $this->addDays($this->today, 14) . ' 00:00:00')['Created']);
         $this->assertGreaterThan(0, count($this->occurrences($seriesId)));
     }
@@ -420,12 +420,6 @@ final class ImpPlanSeriesTest extends TestCase
         $s = new ImpPlanSeries();
         $s->setActor($uid);
         return $s;
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare('INSERT IGNORE INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at)
-                              VALUES (?, ?, ?, 'member', 0, NOW())")->execute([$k, $p, $uid]);
     }
 
     /** A real item through ImpPlanItem::create at Y with the group channel. */

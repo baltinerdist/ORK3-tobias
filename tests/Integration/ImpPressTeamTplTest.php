@@ -110,6 +110,7 @@ final class ImpPressTeamTplTest extends TestCase
     private function indexData(string $role, array $over = []): array
     {
         return $over + $this->shellData($role) + [
+            'Attestation' => ['graphic' => ImpPress::attestationText('graphic'), 'document' => ImpPress::attestationText('document')],
             'Kit' => [
                 'Contact' => ['Name' => 'Wetlands Communications', 'Email' => 'press@wetlands.example', 'Phone' => '', 'Reply' => 'Usually within two days',
                     'Confirmed' => true, 'ConfirmedAt' => '2026-10-01 12:00:00', 'ConfirmedByPersona' => 'Sir Reed', 'Stale' => false, 'StaleReason' => ''],
@@ -172,6 +173,7 @@ final class ImpPressTeamTplTest extends TestCase
         $shell = $this->shellData($role);
         $shell['ImpShell']['Page'] = 'kit';
         return $over + $shell + [
+            'Attestation' => ['graphic' => ImpPress::attestationText('graphic'), 'document' => ImpPress::attestationText('document')],
             'Item' => $item,
             'Type' => $item !== null ? (string) $item['Type'] : $type,
             'IsNew' => $item === null,
@@ -180,13 +182,6 @@ final class ImpPressTeamTplTest extends TestCase
             'IsManager' => $role === 'manager',
             'PressUseVersion' => 'press-1.0',
         ];
-    }
-
-    /** window.ImpConfig, decoded; fails when it is missing or not valid JSON. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
-        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
     }
 
     /** The HTML of the element with id $id (a <section> or <div> holding no element of the same tag name). */
@@ -429,7 +424,7 @@ final class ImpPressTeamTplTest extends TestCase
         $data['Items'][0]['Title'] = self::SCRIPT_BREAK;
         $html = $this->impRender('ImpPress_index.tpl', $data);
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertSame(['kit', 'checklist', 'items', 'assets', 'publicUrl', 'downloadsUrl', 'pressUseVersion', 'isManager'], array_keys($c['press']));
         $this->assertStringContainsString('</script><b>X', $c['press']['items'][0]['Title']);
         $this->assertNull($c['plan']);
@@ -523,13 +518,13 @@ final class ImpPressTeamTplTest extends TestCase
         $item['Title'] = self::SCRIPT_BREAK;
         $html = $this->impRender('ImpPress_edit.tpl', $this->editData('member', $item, '', ['Date' => '2026-12-10']));
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertSame(['item', 'type', 'isNew', 'date', 'isManager', 'live', 'publishWords'], array_keys($c['press']));
         $this->assertStringContainsString('</script><b>X', $c['press']['item']['DraftBody']['headline']);
         $this->assertSame(['release', false, '2026-12-10', false], [$c['press']['type'], $c['press']['isNew'], $c['press']['date'], $c['press']['isManager']]);
         $this->assertNull($c['plan']);
 
-        $new = $this->config($this->impRender('ImpPress_edit.tpl', $this->editData('manager', null, 'release', ['Date' => '2026-12-10'])));
+        $new = $this->impConfig($this->impRender('ImpPress_edit.tpl', $this->editData('manager', null, 'release', ['Date' => '2026-12-10'])));
         $this->assertSame([null, 'release', true, true], [$new['press']['item'], $new['press']['type'], $new['press']['isNew'], $new['press']['isManager']]);
     }
 

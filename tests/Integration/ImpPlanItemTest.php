@@ -50,11 +50,11 @@ final class ImpPlanItemTest extends TestCase
         $this->yOfficer = $this->player('itmYOff', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y);
         $this->memberK = $this->player('itmKMem', $this->Y, $this->K);
-        $this->member($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->memberY = $this->player('itmYMem', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->member2Y = $this->player('itmYMem2', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->member2Y);
+        $this->impMember($this->K, $this->Y, $this->member2Y);
         $this->admin = $this->player('itmAdm', $this->Y, $this->K);
         $this->officer($this->admin, AUTH_ADMIN, 0, AUTH_ADMIN);
         $this->outsider = $this->player('itmOut', $this->Z, $this->K);
@@ -559,7 +559,7 @@ final class ImpPlanItemTest extends TestCase
         // The assignee lost access.
         $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "imp_member WHERE mundane_id = {$this->member2Y}");
         $this->assertTrue($this->itemAs($this->memberY)->get($id)['Item']['AssigneeLost']);
-        $this->member($this->K, $this->Y, $this->member2Y);
+        $this->impMember($this->K, $this->Y, $this->member2Y);
 
         // A private item: the exact team, creator and assignee only; climbed authority does not open it.
         $priv = $this->itemAs($this->memberY)->create($this->K, $this->Y, ['Private' => true] + $this->postIn('Surprise award', '2026-12-10'))['ItemId'];
@@ -662,13 +662,6 @@ final class ImpPlanItemTest extends TestCase
     private function postIn(string $title, string $date): array
     {
         return ['Type' => 'social', 'Title' => $title, 'Date' => $date];
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     private function campaign(int $k, int $p, string $name): int

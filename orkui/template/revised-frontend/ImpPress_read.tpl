@@ -24,13 +24,7 @@ $rdJs = static function (string $rel): string {
     return HTTP_TEMPLATE . 'revised-frontend/script/' . $rel . '?v=' . (is_file($file) ? filemtime($file) : 0);
 };
 $rdStr = static fn ($v): string => is_scalar($v) ? trim((string) $v) : '';
-$rdDate = static function ($ymd): string {
-    $s = is_scalar($ymd) ? substr((string) $ymd, 0, 10) : '';
-    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $s, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
-        return '';
-    }
-    return date('F j, Y', (int) mktime(12, 0, 0, (int) $m[2], (int) $m[3], (int) $m[1]));
-};
+include __DIR__ . '/_imp_press_format.tpl';
 
 $rd = is_array($Read ?? null) ? $Read : [];
 $rdItem = is_array($rd['Item'] ?? null) ? $rd['Item'] : [];
@@ -42,7 +36,7 @@ $rdType = $rdStr($rdItem['Type'] ?? '');
 $rdId = (int) ($rdItem['ItemId'] ?? 0);
 $rdTitle = $rdStr($rdItem['Title'] ?? '');
 $rdParas = array_values(array_filter(array_map($rdStr, is_array($rd['Paragraphs'] ?? null) ? $rd['Paragraphs'] : []), static fn ($p) => $p !== ''));
-$rdDateHuman = $rdDate($rdItem['Date'] ?? '');
+$rdDateHuman = $impLongDate($rdItem['Date'] ?? '');
 $rdKit = $rdStr($rd['KitUrl'] ?? '');
 $rdContact = is_array($rd['Contact'] ?? null) ? $rd['Contact'] : null;
 $rdAbout = $rdStr($rd['AboutShort'] ?? '');
@@ -97,7 +91,7 @@ include __DIR__ . '/Imp_public_head.tpl';
                 <?php endif; ?>
                 <?php
                 $rdCity = $rdStr($rdBody['city'] ?? '');
-                $rdLead = implode(' — ', array_filter([mb_strtoupper($rdCity, 'UTF-8'), $rdDate($rdBody['date'] ?? '')], static fn ($s) => $s !== ''));
+                $rdLead = implode(' — ', array_filter([mb_strtoupper($rdCity, 'UTF-8'), $impLongDate($rdBody['date'] ?? '')], static fn ($s) => $s !== ''));
                 ?>
                 <div class="impp-prose">
                     <?php foreach ($rdParas as $rdI => $rdPara): ?>
@@ -157,8 +151,8 @@ include __DIR__ . '/Imp_public_head.tpl';
                     <ul class="impp-fact-lines">
                         <?php foreach ($rdFLines as $rdL): ?><li><?= $rdH($rdL) ?></li><?php endforeach; ?>
                     </ul>
-                    <?php if ($rdDate($rdFacts['as_of'] ?? '') !== ''): ?>
-                        <p class="impp-muted">From the ORK, as of <?= $rdH($rdDate($rdFacts['as_of'])) ?>.</p>
+                    <?php if ($impLongDate($rdFacts['as_of'] ?? '') !== ''): ?>
+                        <p class="impp-muted">From the ORK, as of <?= $rdH($impLongDate($rdFacts['as_of'])) ?>.</p>
                     <?php endif; ?>
                 <?php endif; ?>
                 <div class="impp-prose">

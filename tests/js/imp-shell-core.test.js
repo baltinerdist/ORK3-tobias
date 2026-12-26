@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('../../orkui/template/revised-frontend/script/imp/imp-shell-core.js');
 
-test('exports exactly the eight helpers', () => {
+test('exports exactly the seven helpers', () => {
   assert.deepEqual(Object.keys(S).sort(),
-    ['buildUrl', 'createBus', 'createDirty', 'isPlainClick', 'leaveText', 'shouldGuard', 'toCamel', 'waitingText']);
+    ['buildUrl', 'createBus', 'createDirty', 'isPlainClick', 'leaveText', 'shouldGuard', 'waitingText']);
 });
 
 test('buildUrl never adds ? and skips empties', () => {
@@ -126,18 +126,4 @@ test('bus: off during emit does not skip the next listener', () => {
 test('waitingText is the screen-reader suffix', () => {
   assert.equal(S.waitingText(3), ', 3 waiting');
   assert.equal(S.waitingText(0), ', 0 waiting');
-});
-
-test('toCamel lowercases the first letter of each key', () => {
-  assert.deepEqual(S.toCamel({BackRoute: 'x', CanAttach: true}), {backRoute: 'x', canAttach: true});
-});
-
-test('toCamel is shallow and does not mutate its input', () => {
-  const inner = {Deep: 1};
-  const src = {Nested: inner, already: 2, '': 3};
-  const out = S.toCamel(src);
-  assert.deepEqual(out, {nested: {Deep: 1}, already: 2, '': 3});
-  assert.equal(out.nested, inner);
-  assert.deepEqual(src, {Nested: inner, already: 2, '': 3});
-  assert.deepEqual(S.toCamel(null), {});
 });

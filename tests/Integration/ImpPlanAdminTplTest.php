@@ -211,13 +211,6 @@ final class ImpPlanAdminTplTest extends TestCase
         ];
     }
 
-    /** window.ImpConfig, decoded; fails when it is missing or not valid JSON. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
-        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
-    }
-
     /** The text a person reads: no <script> bodies, no tags. */
     private function visibleText(string $html): string
     {
@@ -287,7 +280,7 @@ final class ImpPlanAdminTplTest extends TestCase
             $this->assertMatchesRegularExpression('#<li[^>]*data-platform="' . $key . '"#', $html, $key);
         }
         $this->assertStringNotContainsString('id="impla-channels"', $html, 'no empty table');
-        $this->assertSame(['facebook_group', 'facebook_page', 'instagram', 'discord', 'x', 'tiktok'], $this->config($html)['planner']['starters']);
+        $this->assertSame(['facebook_group', 'facebook_page', 'instagram', 'discord', 'x', 'tiktok'], $this->impConfig($html)['planner']['starters']);
         $this->assertStringContainsString(self::NEVER, $html);
     }
 
@@ -314,7 +307,7 @@ final class ImpPlanAdminTplTest extends TestCase
         $data = $this->channelsData([$this->channel(['Name' => "</script><b>X \xC3\x28 group"])]);
         $html = $this->impRender('ImpPlan_channels.tpl', $data);
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertStringContainsString('</script><b>X', $c['planner']['channels'][0]['Name']);
         $this->assertSame('p7', $c['scope']);
         $this->assertSame('csrf-x', $c['csrf']);
@@ -364,7 +357,7 @@ final class ImpPlanAdminTplTest extends TestCase
     {
         $html = $this->impRender('ImpPlan_campaigns.tpl', $this->campaignsData('member', [$this->listRow(['Name' => "</script><b>X \xC3\x28"])]));
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertStringContainsString('</script><b>X', $c['planner']['campaigns'][0]['Name']);
         $this->assertSame('campaigns', $c['planner']['page']);
     }
@@ -471,7 +464,7 @@ final class ImpPlanAdminTplTest extends TestCase
         $html = $this->impRender('ImpPlan_campaign.tpl', $this->campaignData('manager', $this->campaign()));
         $this->assertScriptsInOrder($html, ['revised.js', 'imp/imp-core.js', 'imp/imp-api.js', 'imp/imp-plan-core.js', 'imp/imp-plan-campaign.js']);
         $this->assertSame(1, substr_count($html, 'imp-brand-core.js'), 'the swatches read the brand through ImpBrandCore');
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertSame('campaign', $c['planner']['page']);
         $this->assertSame(21, $c['planner']['campaign']['CampaignId']);
         $this->assertSame('edit', $c['planner']['access']);
@@ -484,7 +477,7 @@ final class ImpPlanAdminTplTest extends TestCase
     {
         $html = $this->impRender('ImpPlan_campaign.tpl', $this->campaignData('member', $this->campaign(['Name' => "</script><b>X \xC3\x28"])));
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertStringContainsString('</script><b>X', $c['planner']['campaign']['Name']);
     }
 
@@ -562,7 +555,7 @@ final class ImpPlanAdminTplTest extends TestCase
         $this->assertScriptsInOrder($html, ['revised.js', 'imp/imp-core.js', 'imp/imp-api.js', 'imp/imp-plan-core.js', 'imp/imp-plan-mine.js']);
         $this->assertStringContainsString('style/imp-plan.css', $html);
         $this->assertStringContainsString('style/imp-plan-admin.css', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertSame('mine', $c['planner']['page']);
         $this->assertSame(['On' => false, 'Url' => ''], $c['planner']['feed']);
         $this->assertSame('p7', $c['scope']);
@@ -573,7 +566,7 @@ final class ImpPlanAdminTplTest extends TestCase
         $groups = [['Token' => 'p7', 'ScopeName' => 'Ambient Forest', 'Items' => [$this->mineChip(['Title' => "</script><b>X \xC3\x28 post"])]]];
         $html = $this->impRender('ImpPlan_mine.tpl', $this->mineData($groups));
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertStringContainsString('</script><b>X', $c['planner']['groups'][0]['Items'][0]['Title']);
     }
 
@@ -640,7 +633,7 @@ final class ImpPlanAdminTplTest extends TestCase
         $this->assertStringContainsString('data-act="cancel"', $confirm[0]);
         $this->assertStringContainsString('data-fill="question"', $confirm[0]);
         $this->assertStringNotContainsString('confirm(', $html);
-        $this->assertSame('Sir Bob', $this->config($html)['planner']['people'][0]['Persona']);
+        $this->assertSame('Sir Bob', $this->impConfig($html)['planner']['people'][0]['Persona']);
     }
 
     public function testTheSeriesListIsScriptSafe(): void
@@ -649,7 +642,7 @@ final class ImpPlanAdminTplTest extends TestCase
         $data['Series'] = [$this->series(['Title' => "</script><b>X \xC3\x28 repeat"])];
         $html = $this->impRender('ImpPlan_channels.tpl', $data);
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $this->assertStringContainsString('</script><b>X', $this->config($html)['planner']['series'][0]['Title']);
+        $this->assertStringContainsString('</script><b>X', $this->impConfig($html)['planner']['series'][0]['Title']);
     }
 
     // -----------------------------------------------------------------------

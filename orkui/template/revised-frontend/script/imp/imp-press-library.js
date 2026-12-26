@@ -22,7 +22,7 @@
  *
  * photo: the ImpAjax/photo `photo` payload (PhotoId, CanPost, ...).
  * press: {Granted, Version, ChangedAt, CanSet, InKits} (Model_ImpPress::consent_state).
- * Needs ImpApi (configured by the page); ImpPressCore.wordCount when loaded.
+ * Needs ImpApi (configured by the page), ImpPressCore, ImpShell and ImpUi.
  */
 (function (root) {
     'use strict';
@@ -37,23 +37,9 @@
     // The last success line, kept across the panel redraw that onChange causes.
     var flash = null; // {photoId, html}
 
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
+    var esc = root.ImpUi.esc;
 
-    // Same rule as ImpPressText::wordCount (ImpPressCore.wordCount when loaded).
-    function wordCount(text) {
-        if (root.ImpPressCore && typeof root.ImpPressCore.wordCount === 'function') return root.ImpPressCore.wordCount(text);
-        var t = String(text == null ? '' : text).trim();
-        return t ? t.split(/\s+/).filter(Boolean).length : 0;
-    }
-
-    function pressKitUrl() {
-        var shell = root.ImpShell;
-        return (shell && typeof shell.url === 'function') ? shell.url('press') : '';
-    }
+    function pressKitUrl() { return root.ImpShell.url('press'); }
 
     function icon(name) { return '<i class="fas ' + name + '" aria-hidden="true"></i>'; }
 
@@ -207,7 +193,7 @@
             var count = form.querySelector('[data-press-count]');
             var ferr = form.querySelector('.imp-msg-error');
             function sync() {
-                var n = wordCount(cap.value);
+                var n = root.ImpPressCore.wordCount(cap.value);
                 count.textContent = n + ' / ' + CAPTION_WORDS + ' words';
                 count.setAttribute('data-over', n > CAPTION_WORDS ? '1' : '0');
             }
@@ -215,7 +201,7 @@
             form.addEventListener('submit', function (e) {
                 e.preventDefault();
                 var caption = cap.value.trim();
-                var n = wordCount(caption);
+                var n = root.ImpPressCore.wordCount(caption);
                 if (!caption) { msg(ferr, 'error', 'Add a caption.'); cap.focus(); return; }
                 if (n > CAPTION_WORDS) { msg(ferr, 'error', 'Keep the caption to ' + CAPTION_WORDS + ' words or fewer.'); cap.focus(); return; }
                 var aud = form.querySelector('input[type="radio"]:checked');

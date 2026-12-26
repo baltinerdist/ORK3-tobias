@@ -39,17 +39,6 @@ class Model_ImpBrand extends Model
         return $this->brands()->own($k, $p);
     }
 
-    public function brand_has_own(int $k, int $p): bool
-    {
-        return $this->brands()->hasOwn($k, $p);
-    }
-
-    /** @return array{On:bool, Listed:bool, Url:string} */
-    public function brand_public_state(int $k, int $p): array
-    {
-        return $this->brands()->publicState($k, $p);
-    }
-
     public function brand_log(int $k, int $p, int $limit = 50): array
     {
         return $this->brands()->log($k, $p, $limit);

@@ -62,7 +62,7 @@ final class ImpPressFactsTest extends TestCase
         $this->yOfficer = $this->player('impPfYO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->memberK = $this->player('impPfM', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->admin = $this->player('impPfA', $this->Y, $this->K);
         $this->officer($this->admin, AUTH_ADMIN, 0, AUTH_ADMIN);
         $this->impEnable($this->K);

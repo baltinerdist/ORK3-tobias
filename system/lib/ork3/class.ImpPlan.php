@@ -11,20 +11,20 @@ require_once __DIR__ . '/imp_db.php';
  * suite* shapes. Every call checks the actor's access to [k, p] through
  * those classes; routes are returned without UIR.
  *
- * Two reads have no home in the Planner classes yet and run here, each one
- * indexed query: suiteRecent() (the actor's latest saved items) and the
- * context's PhotoId (an active library photo behind the item's attachments).
+ * Two reads run here, each one indexed query: suiteRecent() (the actor's
+ * latest saved items) and the context's PhotoId (an active library photo
+ * behind the item's attachments).
  *
  * The provider constants (SUITE_MODULE, SUITE_PAGES) ship the Planner: the
  * shell finds this class through ImpSuite::shipped('planner') and draws its
  * nav entry and sub-nav (Plan, Campaigns, My items, and Channels for
  * managers).
  *
- * Second wave: sign-off reaches the one pending count and Needs you
- * (suitePendingCount / suitePendingItems, from ImpPlanReminder::needsYou),
- * a parent scope's asks to share reach the hub (suiteSharedDown, from
- * ImpPlanItem::asks) and a studio's context chip (suiteContext answers
- * Origin 'shared'), and csv() writes the plan export for the CSV route.
+ * Sign-off reaches the one pending count and Needs you (suitePendingCount /
+ * suitePendingItems, from ImpPlanReminder::needsYou), a parent scope's asks
+ * to share reach the hub (suiteSharedDown, from ImpPlanItem::asks) and a
+ * studio's context chip (suiteContext answers Origin 'shared'), and csv()
+ * writes the plan export for the CSV route.
  */
 class ImpPlan
 {
@@ -64,17 +64,6 @@ class ImpPlan
         'facebook_page' => 'facebook',
         'facebook_group' => 'facebook',
         'instagram' => 'instagram',
-    ];
-
-    /** Work-type labels (planner design §4.1): a context's ChannelLabel for work that is not a social post. */
-    private const TYPE_LABELS = [
-        'social' => 'Social post',
-        'print' => 'Flyers or posters',
-        'press' => 'Contact the press',
-        'listing' => 'Event page or listing',
-        'newsletter' => 'Newsletter / announcement',
-        'in_person' => 'In-person demo or visit',
-        'other' => 'Other',
     ];
 
     public function __construct()
@@ -291,7 +280,7 @@ class ImpPlan
             'Title' => (string) $it['Title'],
             'Date' => (string) $it['Date'],
             'Channel' => self::hubChannel($type, $platform),
-            'ChannelLabel' => $type === 'social' ? implode(', ', $names) : (self::TYPE_LABELS[$type] ?? ''),
+            'ChannelLabel' => $type === 'social' ? implode(', ', $names) : (ImpPlanItem::TYPE_LABELS[$type] ?? ''),
             'Origin' => $shared ? 'shared' : 'own',
             'SourceName' => $shared ? (string) $it['ScopeName'] : '',
             'EventId' => (int) $it['EventId'],
@@ -407,7 +396,7 @@ class ImpPlan
                 (string) $c['Date'],
                 (string) $c['Time'],
                 (string) $c['Title'],
-                self::TYPE_LABELS[$type] ?? $type,
+                ImpPlanItem::TYPE_LABELS[$type] ?? $type,
                 implode(', ', array_map('strval', $c['ChannelNames'] ?? [])),
                 ImpPlanItem::statusLabel((string) $c['Status']),
                 (string) $c['AssigneePersona'],

@@ -98,7 +98,7 @@ final class ImpAccessTest extends TestCase
 
     public function test_officer_is_manager_member_is_not(): void
     {
-        $this->impGrantMember($this->k, 0, $this->u);
+        $this->impMember($this->k, 0, $this->u);
 
         $this->assertSame('manager', $this->access->roleFor($this->u, $this->k, $this->y));
         $this->assertSame('member', $this->access->roleFor($this->u, $this->k, 0));
@@ -116,7 +116,7 @@ final class ImpAccessTest extends TestCase
 
     public function test_disabled_kingdom_hides_scopes(): void
     {
-        $this->impGrantMember($this->k, 0, $this->u);
+        $this->impMember($this->k, 0, $this->u);
         $kTree = static fn (array $scopes, array $ks): array => array_values(array_filter(
             $scopes,
             static fn (array $s): bool => in_array($s['kingdom_id'], $ks, true)
@@ -233,7 +233,7 @@ final class ImpAccessTest extends TestCase
         $dPark = $this->park($d, 'impDP');
         $this->impEnable($d);
         $member = $this->nobody;
-        $this->impGrantMember($this->k, 0, $member);
+        $this->impMember($this->k, 0, $member);
         $admin = $this->player('impAdm2', $this->y, $this->k);
         $this->officer($admin, AUTH_ADMIN, 0, AUTH_ADMIN);
         $st = fn (int $uid, string $token, string $need): int => (int) $this->access->checkScope($uid, $token, $need)['Status'];
@@ -324,7 +324,7 @@ final class ImpAccessTest extends TestCase
         $d = $this->kingdom('impTrD');
         $this->impEnable($this->k);
         $this->impEnable($d);
-        $this->impGrantMember($this->k, $this->y, $this->nobody);
+        $this->impMember($this->k, $this->y, $this->nobody);
         $photo = $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "imp_photo
             (owner_kingdom_id, owner_park_id, uploader_id, title, description, release_version, credit_required,
              photographer_is_uploader, photographer_credit, attested_at, width, height, file_key, status, created_at, updated_at)
@@ -409,7 +409,7 @@ final class ImpAccessTest extends TestCase
 
     public function test_revoke_requires_manager(): void
     {
-        $this->impGrantMember($this->k, 0, $this->u);
+        $this->impMember($this->k, 0, $this->u);
         $this->access->setActor($this->nobody);
         $this->assertSame(3, $this->access->revoke($this->k, 0, $this->u)['Status']);
         $this->assertSame(1, (int) $this->scalar(
@@ -488,7 +488,7 @@ final class ImpAccessTest extends TestCase
         $d = $this->kingdom($suffix . 'D');
         $this->impEnable($this->k);
         $this->impEnable($d);
-        $this->impGrantMember($this->k, $this->y, $this->nobody);
+        $this->impMember($this->k, $this->y, $this->nobody);
         $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "imp_photo
             (owner_kingdom_id, owner_park_id, uploader_id, title, description, release_version, credit_required,
              photographer_is_uploader, photographer_credit, attested_at, width, height, file_key, status, created_at, updated_at)
@@ -503,11 +503,5 @@ final class ImpAccessTest extends TestCase
         $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE (method_call LIKE 'Park::%' OR method_call LIKE 'Imp::%') AND (by_whom_id = {$admin} OR entity_id = {$this->y})");
         $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "imp_share WHERE imp_photo_id = {$photoId}");
         $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "imp_photo WHERE imp_photo_id = {$photoId}");
-    }
-
-    private function impGrantMember(int $k, int $p, int $uid): void
-    {
-        $st = $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . 'imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, \'member\', 0, NOW())');
-        $st->execute([$k, $p, $uid]);
     }
 }

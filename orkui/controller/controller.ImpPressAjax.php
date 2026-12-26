@@ -74,7 +74,6 @@ class Controller_ImpPressAjax extends Controller
 
     private const E_GONE = 'This item is no longer available.';
     private const E_NO_FILE = 'Choose a file to upload.';
-    private const E_UPLOAD = 'The upload failed. Please try again.';
     private const E_DESIGN_SAVE = 'Save the design first.';
 
     public function __construct($call = null, $id = null)
@@ -100,35 +99,6 @@ class Controller_ImpPressAjax extends Controller
     {
         unset($r['Status'], $r['Error']);
         return $r;
-    }
-
-    /**
-     * The uploaded `file` of a multipart action, after ImpAjax::upload's
-     * guards in the same order; answers status 1 and exits on any of them.
-     */
-    private function uploadedFile(): array
-    {
-        $this->bodyNotDropped();
-        $file = $_FILES['file'] ?? null;
-        $err = is_array($file) ? (int) ($file['error'] ?? UPLOAD_ERR_OK) : UPLOAD_ERR_NO_FILE;
-        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
-            $this->jsonOut(['status' => 1, 'error' => $this->ImpPress->media_size_error()]);
-        }
-        if ($err !== UPLOAD_ERR_OK && $err !== UPLOAD_ERR_NO_FILE) {
-            $this->jsonOut(['status' => 1, 'error' => self::E_UPLOAD]);
-        }
-        if ($err === UPLOAD_ERR_NO_FILE || !is_array($file) || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
-            $this->jsonOut(['status' => 1, 'error' => self::E_NO_FILE]);
-        }
-        return ['tmp' => (string) $file['tmp_name'], 'name' => is_string($file['name'] ?? null) ? $file['name'] : ''];
-    }
-
-    /** Over post_max_size PHP drops the whole body: say why before reading any field. */
-    private function bodyNotDropped(): void
-    {
-        if (!is_array($_FILES['file'] ?? null) && empty($_POST) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
-            $this->jsonOut(['status' => 1, 'error' => $this->ImpPress->media_size_error()]);
-        }
     }
 
     /** {item} from a lifecycle envelope. */
@@ -252,22 +222,16 @@ class Controller_ImpPressAjax extends Controller
     // -----------------------------------------------------------------------
     /**
      * publish_at ('Y-m-d H:i'): a manager's release or statement goes live then; '' publishes now.
-     * tz: the browser's zone for that wall-clock time. It rides after the time
-     * ('Y-m-d H:i Zone/Name'), the form ImpPress::publish reads it in through
-     * the model's three arguments; the lib validates it and converts to UTC.
+     * tz: the browser's zone for that wall-clock time; the lib validates it and converts to UTC.
      */
     public function publish($p = null)
     {
         $this->requireLogin();
-        $at = trim($this->strPost('publish_at'));
-        $tz = trim($this->strPost('tz'));
-        if ($at !== '' && $tz !== '' && preg_match('#^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$#', $tz) === 1) {
-            $at .= ' ' . $tz;
-        }
         $this->itemOut($this->ImpPress->item_publish(
             $this->intPost('item_id'),
             $this->strPost('audience'),
-            $at
+            $this->strPost('publish_at'),
+            $this->strPost('tz')
         ));
     }
 
@@ -332,7 +296,7 @@ class Controller_ImpPressAjax extends Controller
     public function upload($p = null)
     {
         $uid = $this->requireLogin();
-        $file = $this->uploadedFile();
+        $file = $this->uploadedFile('file', $this->ImpPress->media_size_error(), self::E_NO_FILE);
         [$k, $pk] = $this->kp($this->requireScope($uid));
         $in = [
             'Title'    => $this->strPost('title'),
@@ -356,7 +320,7 @@ class Controller_ImpPressAjax extends Controller
     public function replace($p = null)
     {
         $this->requireLogin();
-        $file = $this->uploadedFile();
+        $file = $this->uploadedFile('file', $this->ImpPress->media_size_error(), self::E_NO_FILE);
         $r = $this->ok($this->ImpPress->item_add_version(
             $this->intPost('item_id'),
             $this->strPost('note'),
@@ -460,29 +424,14 @@ class Controller_ImpPressAjax extends Controller
     }
 
     // -----------------------------------------------------------------------
-    // events — "Press release for an event" (shaped as Controller_Imp::studio)
+    // events — "Press release for an event"
     // -----------------------------------------------------------------------
     public function events($p = null)
     {
         $uid = $this->requireLogin();
         $scope = $this->requireScope($uid);
         [$k, $pk] = $this->kp($scope);
-        $events = [];
-        // Amtgard has no calendar of its own.
-        if ($k > 0 || $pk > 0) {
-            foreach ($this->Imp->events_upcoming($k, $pk, self::EVENTS_MAX) as $e) {
-                $date = substr((string) ($e['NextDate'] ?? ''), 0, 10);
-                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-                    continue;
-                }
-                $place = trim((string) ($e['AtParkName'] ?? ''));
-                if ($place === '') {
-                    $place = implode(', ', array_filter([trim((string) ($e['City'] ?? '')), trim((string) ($e['Province'] ?? ''))], 'strlen'));
-                }
-                $events[] = ['id' => (int) $e['EventId'], 'name' => (string) $e['Name'], 'date' => $date, 'place' => $place];
-            }
-        }
-        $this->jsonOut(['status' => 0, 'events' => $events]);
+        $this->jsonOut(['status' => 0, 'events' => $this->Imp->events_upcoming($k, $pk, self::EVENTS_MAX)]);
     }
 
     // -----------------------------------------------------------------------
@@ -497,7 +446,7 @@ class Controller_ImpPressAjax extends Controller
     public function publishdesign($p = null)
     {
         $uid = $this->requireLogin();
-        $this->bodyNotDropped();
+        $this->bodyNotDropped('file', $this->ImpPress->media_size_error());
         $scope = $this->requireScope($uid);
         [$k, $pk] = $this->kp($scope);
         $designId = $this->intPost('design_id');
@@ -505,7 +454,7 @@ class Controller_ImpPressAjax extends Controller
         if ($designId <= 0 || $rev <= 0) {
             $this->jsonOut(['status' => 1, 'error' => self::E_DESIGN_SAVE]);
         }
-        $file = $this->uploadedFile();
+        $file = $this->uploadedFile('file', $this->ImpPress->media_size_error(), self::E_NO_FILE);
         $in = [
             'ItemId'   => $this->intPost('item_id'),
             'Title'    => $this->strPost('title'),

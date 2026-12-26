@@ -43,9 +43,6 @@ final class ImpTakedownTest extends TestCase
 
     private string $marker = '';
 
-    /** @var list<string> */
-    private array $tmp = [];
-
     protected function setUp(): void
     {
         $this->setUpFixture();
@@ -77,52 +74,16 @@ final class ImpTakedownTest extends TestCase
     {
         if (isset($this->pdo)) {
             $m = implode(',', array_map('intval', $this->fx['mundane'] ?: [0]));
-            $keys = $this->pdo->query('SELECT file_key FROM ' . DB_PREFIX . "imp_photo WHERE uploader_id IN ({$m})")->fetchAll(PDO::FETCH_COLUMN);
-            $media = new ImpMedia();
-            foreach ($keys as $key) {
-                $media->delete((string) $key);
-            }
             $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE method_call LIKE 'Imp::%' AND by_whom_id IN ({$m})");
-        }
-        foreach ($this->tmp as $f) {
-            @unlink($f);
         }
         $this->impCleanup();
         $this->tearDownFixture();
     }
 
-    private function jpeg(): string
-    {
-        $gd = imagecreatetruecolor(24, 16);
-        imagefill($gd, 0, 0, imagecolorallocate($gd, 160, 60, 40));
-        $f = tempnam(sys_get_temp_dir(), 'imptd');
-        imagejpeg($gd, $f, 85);
-        imagedestroy($gd);
-        $this->tmp[] = $f;
-        return $f;
-    }
-
     /** A photo owned by kingdom K, uploaded by a member (not by the reviewing officer). */
     private function photo(): int
     {
-        return $this->photoAt($this->k, 0, $this->uploader);
-    }
-
-    /** A photo owned by scope [k,p], uploaded by $uploader (who needs a role there). */
-    private function photoAt(int $k, int $p, int $uploader): int
-    {
-        $this->photos->setActor($uploader);
-        $r = $this->photos->create($k, $p, [
-            'Title' => 'Takedown ' . $this->marker,
-            'Description' => '',
-            'CreditRequired' => false,
-            'PhotographerIsUploader' => false,
-            'PhotographerCredit' => 'Lens of ' . $this->marker,
-            'Attest' => ['permission' => true, 'consent' => true, 'no_minors' => true, 'release' => true],
-            'Tags' => [],
-        ], $this->jpeg(), 'image/jpeg');
-        $this->assertSame(0, $r['Status'], (string) ($r['Error'] ?? ''));
-        return (int) $r['PhotoId'];
+        return $this->impPhoto($this->k, 0, $this->uploader, 'Takedown ' . $this->marker);
     }
 
     private function request(int $actor, int $photoId, string $reason, string $details = ''): array
@@ -299,7 +260,7 @@ final class ImpTakedownTest extends TestCase
         $parkMember = $this->player('impTdPM', $this->y, $this->k);
         $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())")
             ->execute([$this->k, $this->y, $parkMember]);
-        $id = $this->photoAt($this->k, $this->y, $this->yOfficer);
+        $id = $this->impPhoto($this->k, $this->y, $this->yOfficer, 'Takedown ' . $this->marker);
         $t = $this->requestOk($parkMember, $id, 'minor', 'Looks about 15.');
 
         // The uploader manages the placement, but can't undo a report about their own photo.
@@ -355,7 +316,7 @@ final class ImpTakedownTest extends TestCase
         // An ORK admin may reinstate even a report on their own upload, with a note.
         $admin = $this->player('impTdA', $this->y, $this->k);
         $this->officer($admin, AUTH_ADMIN, 0, AUTH_ADMIN);
-        $id3 = $this->photoAt($this->k, 0, $admin);
+        $id3 = $this->impPhoto($this->k, 0, $admin, 'Takedown ' . $this->marker);
         $t4 = $this->requestOk($this->member, $id3, 'photographer');
         $this->assertSame(1, $this->decide($admin, $t4, 'reinstate')['Status'], 'note still required');
         $this->assertSame(0, $this->decide($admin, $t4, 'reinstate', 'Photographer confirmed by email.')['Status']);
@@ -499,7 +460,7 @@ final class ImpTakedownTest extends TestCase
         $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())")
             ->execute([$this->k, $z, $zMember]);
 
-        $id = $this->photoAt($this->k, $this->y, $this->yOfficer);
+        $id = $this->impPhoto($this->k, $this->y, $this->yOfficer, 'Takedown ' . $this->marker);
         $this->assertSame(3, $this->request($zMember, $id, 'inappropriate')['Status'], 'sibling-park member');
         $this->takedowns->setActor($zMember);
         $this->assertSame(3, $this->takedowns->direct($id, 'inappropriate', '')['Status']);
@@ -519,7 +480,7 @@ final class ImpTakedownTest extends TestCase
         $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, 0, ?, 'member', 0, NOW())")
             ->execute([$pr, $prMember]);
         $this->impEnable($pr);
-        $id = $this->photoAt($pr, 0, $prMember);
+        $id = $this->impPhoto($pr, 0, $prMember, 'Takedown ' . $this->marker);
 
         $this->assertSame(3, $this->request($this->member, $id, 'inappropriate')['Status'], 'parent-kingdom member');
         $this->takedowns->setActor($this->kOfficer);

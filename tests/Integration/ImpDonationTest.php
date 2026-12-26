@@ -25,9 +25,6 @@ final class ImpDonationTest extends TestCase
     private int $donor = 0;
     private int $friend = 0;
 
-    /** @var list<string> */
-    private array $tmp = [];
-
     protected function setUp(): void
     {
         $this->setUpFixture();
@@ -62,9 +59,6 @@ final class ImpDonationTest extends TestCase
             $this->pdo->exec('DELETE ap FROM ' . DB_PREFIX . 'imp_album_photo ap JOIN ' . DB_PREFIX . "imp_album a ON a.imp_album_id = ap.imp_album_id WHERE a.kingdom_id IN ({$k})");
             $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "imp_album WHERE kingdom_id IN ({$k})");
         }
-        foreach ($this->tmp as $f) {
-            @unlink($f);
-        }
         $this->impCleanup();
         $this->tearDownFixture();
     }
@@ -90,18 +84,9 @@ final class ImpDonationTest extends TestCase
         ];
     }
 
-    private function jpeg(): string
-    {
-        $gd = imagecreatetruecolor(24, 16);
-        $f = tempnam(sys_get_temp_dir(), 'impd');
-        imagejpeg($gd, $f, 85);
-        $this->tmp[] = $f;
-        return $f;
-    }
-
     private function donate(array $over = [], ?int $actor = null, ?int $k = null, ?int $p = null): array
     {
-        return $this->lib('impphoto', $actor ?? $this->donor)->donate($k ?? $this->k, $p ?? $this->y, $this->input($over), $this->jpeg(), 'image/jpeg');
+        return $this->lib('impphoto', $actor ?? $this->donor)->donate($k ?? $this->k, $p ?? $this->y, $this->input($over), $this->impJpeg(), 'image/jpeg');
     }
 
     private function donateOk(array $over = []): int
@@ -113,7 +98,7 @@ final class ImpDonationTest extends TestCase
 
     private function upload(array $over = []): int
     {
-        $r = $this->lib('impphoto', $this->member)->create($this->k, $this->y, $this->input($over), $this->jpeg(), 'image/jpeg');
+        $r = $this->lib('impphoto', $this->member)->create($this->k, $this->y, $this->input($over), $this->impJpeg(), 'image/jpeg');
         $this->assertSame(0, $r['Status'], (string) ($r['Error'] ?? ''));
         return (int) $r['PhotoId'];
     }
@@ -167,7 +152,7 @@ final class ImpDonationTest extends TestCase
         $this->assertSame(1, $this->donate(['Attest' => []])['Status'], 'the statements are needed');
         $this->pdo->exec('UPDATE ' . DB_PREFIX . 'mundane SET suspended = 1 WHERE mundane_id = ' . $this->donor);
         $this->assertSame(3, $this->donate()['Status'], 'suspended');
-        $this->assertSame(3, $this->lib('impphoto', $this->donor)->create($this->k, $this->y, $this->input(), $this->jpeg(), 'image/jpeg')['Status'], 'donating is not uploading');
+        $this->assertSame(3, $this->lib('impphoto', $this->donor)->create($this->k, $this->y, $this->input(), $this->impJpeg(), 'image/jpeg')['Status'], 'donating is not uploading');
         $groups = array_column(Ork3::$Lib->impdonation->groupsFor($this->friend), 'ParkId');
         $this->assertSame([$this->y, 0], array_slice($groups, 0, 2), 'own park, then the kingdom');
     }

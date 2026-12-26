@@ -9,14 +9,23 @@ require_once __DIR__ . '/imp_db.php';
  * instantiated.
  *
  * Using classes set `global $DB; $this->db = $DB;` in a no-arg constructor and
- * name the actor through setActor() (from ImpDb). Every helper is private, as
- * the planner design §5.0 lays out; nothing here is a service entry point.
+ * name the actor through setActor(). Every helper is private, as the planner
+ * design §5.0 lays out; nothing here is a service entry point.
  *
  * No constants in this trait: production runs PHP 8.1.
  */
 trait ImpPlanBase
 {
     use ImpDb;
+
+    /** Per-actor cache of exact-team answers. @var array<string, bool> */
+    private array $exactTeam = [];
+
+    public function setActor(int $uid): void
+    {
+        $this->actor = $uid;
+        $this->exactTeam = [];
+    }
 
     /** ImpAccess::checkScopeAt for the actor. $need: ImpAccess::NEED_VIEW | NEED_MANAGE. */
     private function need(int $k, int $p, string $need = ImpAccess::NEED_VIEW): array
@@ -89,6 +98,28 @@ trait ImpPlanBase
         return Ork3::$Lib->impaccess->isOrkAdmin($uid);
     }
 
+    /** A private item of [k,p] opens for the exact-scope team, its creator and its assignee (Ruling A11). */
+    private function privateOpensFor(array $row, int $uid, int $k, int $p): bool
+    {
+        if ($uid <= 0) {
+            return false;
+        }
+        if ((int) $row['created_by'] === $uid || (int) $row['assignee_id'] === $uid) {
+            return true;
+        }
+        $key = $uid . ':' . $k . ':' . $p;
+        if (!isset($this->exactTeam[$key])) {
+            $this->exactTeam[$key] = $this->isExactTeam($uid, $k, $p);
+        }
+        return $this->exactTeam[$key];
+    }
+
+    /** The actor sees this item row of [k,p] in full (it is not private, or opens for them). */
+    private function canSeeItem(array $row, int $k, int $p): bool
+    {
+        return (int) $row['is_private'] !== 1 || $this->privateOpensFor($row, $this->actor, $k, $p);
+    }
+
     /** One ork_imp_plan_log row; logged_at is UTC, detail a JSON object. */
     private function planLog(string $entity, int $id, string $action, array $detail, int $k, int $p): void
     {
@@ -120,6 +151,44 @@ trait ImpPlanBase
         return $r === null ? '' : trim((string) $r['persona']);
     }
 
+    /** The scope's default post time ('H:i'); the built-in default when the actor can't read its settings. */
+    private function defaultTime(int $k, int $p): string
+    {
+        $ch = new ImpPlanChannel();
+        $ch->setActor($this->actor);
+        return (string) ($ch->settings($k, $p)['Settings']['DefaultPostTime'] ?? ImpPlanChannel::DEFAULT_POST_TIME);
+    }
+
+    /** Status 1 with Conflict, By, At (UTC) and the current Version; $what names the thing that changed. */
+    private function conflict(array $row, string $what = 'this'): array
+    {
+        $by = $this->personaOf((int) $row['updated_by']);
+        $by = $by !== '' ? $by : 'Someone';
+        $at = (string) $row['updated_at'];
+        $ts = strtotime($at . ' UTC');
+        $secs = $ts === false ? 0 : max(0, time() - $ts);
+        if ($secs < 60) {
+            $ago = 'a moment';
+        } elseif ($secs < 3600) {
+            $n = intdiv($secs, 60);
+            $ago = $n . ' minute' . ($n === 1 ? '' : 's');
+        } elseif ($secs < 86400) {
+            $n = intdiv($secs, 3600);
+            $ago = $n . ' hour' . ($n === 1 ? '' : 's');
+        } else {
+            $n = intdiv($secs, 86400);
+            $ago = $n . ' day' . ($n === 1 ? '' : 's');
+        }
+        return [
+            'Status' => 1,
+            'Error' => $by . ' changed ' . $what . ' ' . $ago . ' ago.',
+            'Conflict' => true,
+            'By' => $by,
+            'At' => $at,
+            'Version' => (int) $row['version'],
+        ];
+    }
+
     /** The display name of [k,p] ('Amtgard', the kingdom's or the park's name); '' when it does not resolve. */
     private function scopeName(int $k, int $p): string
     {
@@ -137,7 +206,7 @@ trait ImpPlanBase
     }
 
     /** Strict Y-m-d, a real calendar date, year 2000..2100. */
-    private function validDate(string $s): bool
+    private static function validDate(string $s): bool
     {
         if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) !== 1) {
             return false;
@@ -159,7 +228,7 @@ trait ImpPlanBase
     }
 
     /** The trimmed URL when it parses as http(s) with a host and fits $max; '' otherwise. */
-    private function httpUrl(string $s, int $max): string
+    private static function httpUrl(string $s, int $max): string
     {
         $s = trim($s);
         if ($s === '' || mb_strlen($s) > $max || preg_match('/[\s<>"]/', $s) === 1) {
@@ -171,5 +240,20 @@ trait ImpPlanBase
             return '';
         }
         return $s;
+    }
+
+    /** Whole days from $a to $b (both Y-m-d); negative when $b is earlier. */
+    private static function daysBetween(string $a, string $b): int
+    {
+        $da = new DateTimeImmutable($a . ' 00:00:00', new DateTimeZone('UTC'));
+        $db = new DateTimeImmutable($b . ' 00:00:00', new DateTimeZone('UTC'));
+        return (int) $da->diff($db)->format('%r%a');
+    }
+
+    /** $date (Y-m-d) plus $days whole days; '' when $date is not a date. */
+    private static function addDays(string $date, int $days): string
+    {
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('UTC'));
+        return $d === false ? '' : $d->modify(($days >= 0 ? '+' : '') . $days . ' days')->format('Y-m-d');
     }
 }

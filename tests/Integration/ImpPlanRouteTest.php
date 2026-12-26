@@ -145,9 +145,9 @@ final class ImpPlanRouteTest extends TestCase
         $this->yOfficer = $this->player('plRtYO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->memberY = $this->player('plRtMY', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->memberK = $this->player('plRtMK', $this->Y, $this->K);
-        $this->member($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->stranger = $this->player('plRtS', $this->Y, $this->K);
 
         $this->insta = $this->planChannel($this->K, $this->Y, 'instagram', 'Instagram @plrt');
@@ -647,7 +647,7 @@ final class ImpPlanRouteTest extends TestCase
     {
         // Whitespace-blind: the commit hook's formatter splits the one-line try over several lines.
         $src = (string) preg_replace('/\s+/', '', (string) file_get_contents(DIR_UI . 'controller/controller.Player.php'));
-        $hook = "try{\$this->load_model('ImpPlan');\$this->ImpPlan->sweep();}catch(\\Throwable\$e){}";
+        $hook = "try{\$this->load_model('ImpPlan');\$this->ImpPlan->sweep();}catch(\\Throwable\$e){";
         $at = strpos($src, $hook);
         $this->assertNotFalse($at);
         $this->assertLessThan(strpos($src, '$this->Notification->get_for_user($uid,20)'), $at);
@@ -694,13 +694,6 @@ final class ImpPlanRouteTest extends TestCase
         $r = $i->create($this->K, $this->Y, $in + ['Date' => gmdate('Y-m-d', time() + 7 * 86400)]);
         $this->assertSame(0, $r['Status'], (string) $r['Error']);
         return (int) $r['ItemId'];
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     private function impModelAs(int $uid): Model_Imp

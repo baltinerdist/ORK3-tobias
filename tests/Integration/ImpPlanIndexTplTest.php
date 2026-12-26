@@ -92,13 +92,6 @@ final class ImpPlanIndexTplTest extends TestCase
         ];
     }
 
-    /** window.ImpConfig, decoded; fails when it is missing or not valid JSON. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
-        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
-    }
-
     // -----------------------------------------------------------------------
 
     public function testCalendarPageHasNoNoMinorsLineAndLoadsCoreBeforeCalendar(): void
@@ -149,12 +142,12 @@ final class ImpPlanIndexTplTest extends TestCase
     {
         $park = $this->impRender('ImpPlan_index.tpl', $this->planIndexData('manager'));
         $this->assertStringNotContainsString('id="imp-plan-rollup"', $park);
-        $this->assertFalse($this->config($park)['planner']['canRollup']);
+        $this->assertFalse($this->impConfig($park)['planner']['canRollup']);
 
         $kingdom = $this->impRender('ImpPlan_index.tpl', $this->planIndexData('manager', ['kingdom_id' => 3, 'park_id' => 0, 'token' => 'k3']));
         $this->assertStringContainsString('id="imp-plan-rollup"', $kingdom);
         $this->assertStringContainsString('Include our parks', $kingdom);
-        $this->assertTrue($this->config($kingdom)['planner']['canRollup']);
+        $this->assertTrue($this->impConfig($kingdom)['planner']['canRollup']);
 
         $amtgard = $this->impRender('ImpPlan_index.tpl', $this->planIndexData('manager', ['kingdom_id' => 0, 'park_id' => 0, 'token' => 'a']));
         $this->assertStringContainsString('Include kingdoms', $amtgard);
@@ -167,7 +160,7 @@ final class ImpPlanIndexTplTest extends TestCase
         $data['PlanBoot']['Anchor'] = 77;
         $data['PlanBoot']['Promote'] = true;
         $data['PlanBoot']['OpenItem'] = 41;
-        $c = $this->config($this->impRender('ImpPlan_index.tpl', $data));
+        $c = $this->impConfig($this->impRender('ImpPlan_index.tpl', $data));
         $this->assertSame(UIR, $c['uir']);
         $this->assertSame('csrf-token-x', $c['csrf']);
         $this->assertSame('p7', $c['scope']);
@@ -191,7 +184,7 @@ final class ImpPlanIndexTplTest extends TestCase
 
     public function testAnUnknownViewIsLeftToTheScript(): void
     {
-        $c = $this->config($this->impRender('ImpPlan_index.tpl', $this->planIndexData('member')));
+        $c = $this->impConfig($this->impRender('ImpPlan_index.tpl', $this->planIndexData('member')));
         $this->assertSame('', $c['planner']['view'], 'the script picks list under 768px, month otherwise');
         $this->assertFalse($c['planner']['isManager']);
     }
@@ -202,7 +195,7 @@ final class ImpPlanIndexTplTest extends TestCase
         $data['PlanBoot']['Channels'][0]['Name'] = self::SCRIPT_BREAK;
         $html = $this->impRender('ImpPlan_index.tpl', $data);
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertStringContainsString('</script><b>X', $c['planner']['channels'][0]['Name']);
     }
 
@@ -267,7 +260,7 @@ final class ImpPlanIndexTplTest extends TestCase
         foreach (['From Kingdom of the Wetlands', 'Midwinter recruiting post', 'Share by Friday', 'Add to our plan', 'Dismiss', 'data-source="55"'] as $s) {
             $this->assertStringContainsString($s, $m[1], $s);
         }
-        $this->assertSame('Midwinter recruiting post', $this->config($html)['planner']['calendar']['Asks'][0]['Title']);
+        $this->assertSame('Midwinter recruiting post', $this->impConfig($html)['planner']['calendar']['Asks'][0]['Title']);
 
         $none = $this->impRender('ImpPlan_index.tpl', $this->planIndexData('member'));
         $this->assertSame(1, preg_match('#<section [^>]*id="imp-plan-asks"[^>]*>#', $none, $n));
@@ -308,11 +301,11 @@ final class ImpPlanIndexTplTest extends TestCase
             'EventNoPlan' => [], 'NotUsing' => 4];
         $html = $this->impRender('ImpPlan_index.tpl', $data);
         $this->assertStringContainsString('id="imp-plan-quiet"', $html);
-        $this->assertSame(4, $this->config($html)['planner']['quiet']['NotUsing']);
+        $this->assertSame(4, $this->impConfig($html)['planner']['quiet']['NotUsing']);
 
         $park = $this->impRender('ImpPlan_index.tpl', $this->planIndexData('manager'));
         $this->assertStringNotContainsString('id="imp-plan-quiet"', $park);
-        $this->assertNull($this->config($park)['planner']['quiet']);
+        $this->assertNull($this->impConfig($park)['planner']['quiet']);
     }
 
     public function testTheCadenceStripAndTheGroupFilterAreDrawnByTheScript(): void
@@ -321,7 +314,7 @@ final class ImpPlanIndexTplTest extends TestCase
         $data['PlanBoot']['Calendar']['Cadence'] = [['WeekStart' => '2026-12-06', 'ChannelId' => 5, 'Name' => 'Y Insta', 'Platform' => 'instagram', 'Planned' => 1, 'Target' => 2]];
         $html = $this->impRender('ImpPlan_index.tpl', $data);
         $this->assertStringContainsString('id="imp-plan-cadence"', $html);
-        $this->assertSame(2, $this->config($html)['planner']['calendar']['Cadence'][0]['Target']);
+        $this->assertSame(2, $this->impConfig($html)['planner']['calendar']['Cadence'][0]['Target']);
         $js = file_get_contents(DIR_TEMPLATE . 'revised-frontend/script/imp/imp-plan-calendar.js');
         $this->assertStringContainsString('.Cadence', $js, 'the strip reads the server\'s cadence weeks');
         $this->assertStringContainsString(' this week', $js);
@@ -363,13 +356,13 @@ final class ImpPlanIndexTplTest extends TestCase
         $data['PlanBoot']['Feed'] = ['Mine' => ['On' => false, 'Url' => ''], 'Scope' => ['On' => true, 'Url' => 'https://ork.example/index.php?Route=ImpPlan/feed/' . str_repeat('a', 40) . '.ics']];
         $html = $this->impRender('ImpPlan_index.tpl', $data);
         $this->assertStringContainsString('id="imp-plan-feed"', $html);
-        $feed = $this->config($html)['planner']['feed'];
+        $feed = $this->impConfig($html)['planner']['feed'];
         $this->assertTrue($feed['On']);
         $this->assertStringEndsWith('.ics', $feed['Url']);
         $this->assertStringContainsString("kind: 'scope'", file_get_contents(DIR_TEMPLATE . 'revised-frontend/script/imp/imp-plan-calendar.js'));
 
         $off = $this->impRender('ImpPlan_index.tpl', $this->planIndexData('member'));
-        $this->assertSame(['On' => false, 'Url' => ''], $this->config($off)['planner']['feed']);
+        $this->assertSame(['On' => false, 'Url' => ''], $this->impConfig($off)['planner']['feed']);
     }
 
     public function testTheSecondWaveConfigIsScriptSafe(): void
@@ -381,7 +374,7 @@ final class ImpPlanIndexTplTest extends TestCase
         ]];
         $html = $this->impRender('ImpPlan_index.tpl', $data);
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertStringContainsString('</script><b>X', $c['planner']['calendar']['Asks'][0]['Title']);
     }
 
@@ -391,6 +384,6 @@ final class ImpPlanIndexTplTest extends TestCase
         unset($data['PlanBoot']);
         $html = $this->impRender('ImpPlan_index.tpl', $data);
         $this->assertStringContainsString('id="imp-plan-cal"', $html);
-        $this->assertIsArray($this->config($html)['planner']);
+        $this->assertIsArray($this->impConfig($html)['planner']);
     }
 }

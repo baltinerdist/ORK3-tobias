@@ -76,8 +76,6 @@ test('photo_gone fires only for a missing photo', () => {
   const f = run(doc, goodCtx({ photos: {} })).find(x => x.code === 'photo_gone');
   assert.equal(f.message, 'This photo is no longer available. Choose another photo.');
   assert.equal(run(doc, goodCtx()).some(x => x.code === 'photo_gone'), false);
-  const m = new Map([[9, { Width: 6000, Height: 4500, Credit: 'Jo', CreditRequired: 1 }]]);
-  assert.equal(run(doc, goodCtx({ photos: m })).some(x => x.code === 'photo_gone'), false);
 });
 
 test('photo_soft and photo_small follow the ppi bands', () => {
@@ -251,12 +249,10 @@ test('photoCrop: the largest slot-ratio rect, divided by zoom, centred on the fo
   assert.equal(P.photoFitness({ Width: 600, Height: 600 }, { w: 1200, h: 1200 }, 'poster'), 'sharp');
 });
 
-test('panPhoto and zoomPhoto clamp and return new refs', () => {
+test('zoomPhoto clamps and returns a new ref', () => {
   const ref = { slot: 'hero', id: 9, fx: 0.5, fy: 0.5, zoom: 1 };
-  const p = P.panPhoto(ref, 0.7, -0.2);
-  assert.deepEqual(p, { slot: 'hero', id: 9, fx: 1, fy: 0.3, zoom: 1 });
-  assert.equal(ref.fx, 0.5);
-  assert.equal(P.zoomPhoto(ref, 2).zoom, 2);
+  assert.deepEqual(P.zoomPhoto(ref, 2), { slot: 'hero', id: 9, fx: 0.5, fy: 0.5, zoom: 2 });
+  assert.equal(ref.zoom, 1);
   assert.equal(P.zoomPhoto(ref, 10).zoom, 4);
   assert.equal(P.zoomPhoto(ref, 0.1).zoom, 1);
   assert.equal(P.zoomPhoto({ fx: 0.5, fy: 0.5, zoom: 3 }, 0.5).zoom, 1.5);

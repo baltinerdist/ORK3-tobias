@@ -24,9 +24,9 @@
  * (the order of brand.sources: this scope, then up the ladder). Inherited
  * entries have no edit or delete control here.
  *
- * The downloads call ImpBrandKit (sheetPdf, logoZip, fileNames) only from
- * their buttons; "Include internal notes" (#imp-brand-internal) is passed as
- * includeInternal. Copies go through ImpBrandUi.copy (its own polite live
+ * The downloads call ImpBrandKit.save only from their buttons; "Include
+ * internal notes" (#imp-brand-internal) is passed as includeInternal. Copies go
+ * through ImpBrandUi.copy (its own polite live
  * region); download progress goes to the page's status region.
  *
  * Builds every node with textContent: no brand value is ever parsed as HTML.
@@ -406,7 +406,7 @@
             }, { once: true });
         }
         g.appendChild(img);
-        g.appendChild(el('span', 'imp-bsr', label));
+        g.appendChild(el('span', 'rp-sr-only', label));
         return g;
     }
 
@@ -818,25 +818,6 @@
         if (u && typeof u.say === 'function') u.say(text);
     }
 
-    function saveBytes(bytes, name, type) {
-        var blob = new root.Blob([bytes], { type: type });
-        var url = root.URL.createObjectURL(blob);
-        var a = el('a', 'imp-bsr');
-        a.href = url;
-        a.download = name;
-        doc.body.appendChild(a);
-        a.click();
-        doc.body.removeChild(a);
-        setTimeout(function () { root.URL.revokeObjectURL(url); }, 30000);
-    }
-
-    function fileNames(brand) {
-        var K = root.ImpBrandKit, core = C();
-        if (K && typeof K.fileNames === 'function') return K.fileNames(brand);
-        var s = core ? core.slug(brand && brand.scope ? brand.scope.shortName : '') : 'brand';
-        return { sheet: s + '-brand-sheet.pdf', logos: s + '-logos.zip' };
-    }
-
     function wireDownload(rootEl, btn, kind) {
         if (!btn || btn.getAttribute('data-brand-wired') === '1') return;
         btn.setAttribute('data-brand-wired', '1');
@@ -845,21 +826,18 @@
             if (!st || btn.getAttribute('aria-busy') === 'true') return;
             var ctx = st.ctx;
             var K = root.ImpBrandKit;
-            var fn = K && (kind === 'sheet' ? K.sheetPdf : K.logoZip);
-            if (typeof fn !== 'function') {
+            if (!K) {
                 say(ctx, 'Downloads aren’t ready. Reload the page and try again.');
                 return;
             }
             var sw = rootEl.querySelector('#imp-brand-internal');
             var inc = ctx.audience !== 'public' && !!(sw && sw.checked);
-            var name = fileNames(ctx.brand)[kind === 'sheet' ? 'sheet' : 'logos'];
             btn.disabled = true;
             btn.setAttribute('aria-busy', 'true');
             say(ctx, kind === 'sheet' ? 'Making your brand sheet…' : 'Gathering your logos…');
             var opts = kind === 'sheet' ? { includeInternal: inc, qr: (ctx.page && ctx.page.qr) || null } : { includeInternal: inc };
             var done = function () { btn.disabled = false; btn.removeAttribute('aria-busy'); };
-            Promise.resolve().then(function () { return fn.call(K, ctx.brand, opts); }).then(function (bytes) {
-                saveBytes(bytes, name, kind === 'sheet' ? 'application/pdf' : 'application/zip');
+            Promise.resolve().then(function () { return K.save(kind, ctx.brand, opts); }).then(function (name) {
                 say(ctx, 'Downloaded ' + name + '.');
                 done();
             }, function () {

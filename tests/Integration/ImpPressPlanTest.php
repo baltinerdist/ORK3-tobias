@@ -56,14 +56,14 @@ final class ImpPressPlanTest extends TestCase
         $this->kOfficer = $this->player('prsPlKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberK = $this->player('prsPlMK', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
 
         $this->pressPlanItem = $this->planItem($this->K, 0, $this->memberK, [
             'type' => 'press', 'title' => 'Pitch the Gazette', 'plan_date' => '2026-12-10',
             'details' => json_encode(['outlet' => 'The Gazette']),
         ]);
 
-        $this->ship(true);
+        $this->pressShip(true);
     }
 
     protected function tearDown(): void
@@ -91,7 +91,7 @@ final class ImpPressPlanTest extends TestCase
         $this->assertSame('Adding the press letter for', $c->data['ImpContext']['Verb']);
 
         $html = $this->impRender('ImpPress_edit.tpl', $c->data);
-        $config = $this->config($html);
+        $config = $this->impConfig($html);
         $this->assertSame($this->pressPlanItem, $config['plan']['ItemId']);
         $this->assertSame('Pitch the Gazette', $config['plan']['Title']);
         $this->assertNotFalse(strpos($html, 'imp-plan-link.js'));
@@ -109,14 +109,14 @@ final class ImpPressPlanTest extends TestCase
     public function testAfterPublishTheReloadedEditorKeepsThePlan(): void
     {
         // Publish reloads as editBase + &item={id}; the saved item opened that way is still in the plan.
-        $kit = $this->liveRelease();
+        $kit = $this->pressLiveRelease($this->K);
         $c = $this->pressPageAs($this->memberK, ['item' => (string) $kit, 'plan' => (string) $this->pressPlanItem]);
         $c->edit('k' . $this->K);
         $this->assertStringEndsWith('ImpPress_edit.tpl', $c->template);
         $this->assertSame($this->pressPlanItem, $c->data['PlanHandoff']['ItemId']);
 
         $html = $this->impRender('ImpPress_edit.tpl', $c->data);
-        $config = $this->config($html);
+        $config = $this->impConfig($html);
         $this->assertSame($this->pressPlanItem, $config['plan']['ItemId']);
         $this->assertSame(UIR . 'ImpPress/edit/k' . $this->K . '&plan=' . $this->pressPlanItem, $config['editBase']);
         $this->assertStringContainsString('imp-plan-link.js', $html);
@@ -147,17 +147,17 @@ final class ImpPressPlanTest extends TestCase
         $c->edit('k' . $this->K);
         $this->assertNull($c->data['PlanHandoff']);
         $html = $this->impRender('ImpPress_edit.tpl', $c->data);
-        $this->assertNull($this->config($html)['plan']);
+        $this->assertNull($this->impConfig($html)['plan']);
         $this->assertStringNotContainsString('imp-plan-link.js', $html);
         $this->assertStringNotContainsString('imppk-plan-attach', $html);
         $this->assertMatchesRegularExpression('#data-field="headline"[^>]*></textarea>#', $html);
-        $this->assertSame(UIR . 'ImpPress/edit/k' . $this->K, $this->config($html)['editBase']);
-        $this->assertStringNotContainsString('&plan=', $this->config($html)['editBase']);
+        $this->assertSame(UIR . 'ImpPress/edit/k' . $this->K, $this->impConfig($html)['editBase']);
+        $this->assertStringNotContainsString('&plan=', $this->impConfig($html)['editBase']);
     }
 
     public function testNoPlannerNoHandoff(): void
     {
-        $this->ship(false);
+        $this->pressShip(false);
         $c = $this->pressPageAs($this->memberK, ['new' => 'release', 'plan' => (string) $this->pressPlanItem]);
         $c->edit('k' . $this->K);
         $this->assertStringEndsWith('ImpPress_edit.tpl', $c->template);
@@ -165,7 +165,7 @@ final class ImpPressPlanTest extends TestCase
         $html = $this->impRender('ImpPress_edit.tpl', $c->data);
         $this->assertStringNotContainsString('imp-plan-link.js', $html);
         // No handoff, no plan on the reloads either.
-        $this->assertStringNotContainsString('&plan=', $this->config($html)['editBase']);
+        $this->assertStringNotContainsString('&plan=', $this->impConfig($html)['editBase']);
     }
 
     public function testAPlanItemTheViewerCannotEditGivesNoHandoff(): void
@@ -214,7 +214,7 @@ final class ImpPressPlanTest extends TestCase
 
     public function testAttachKitLinksTheItemAndThePlanShowsCopyDownloadLink(): void
     {
-        $kit = $this->liveRelease();
+        $kit = $this->pressLiveRelease($this->K);
         $m = $this->planModelAs($this->memberK);
         $r = $m->item_add_kit($this->pressPlanItem, $kit, 'Spring release');
         $this->assertSame(0, $r['Status'], (string) $r['Error']);
@@ -231,7 +231,7 @@ final class ImpPressPlanTest extends TestCase
 
     public function testADeletedKitItemReadsAsUnavailableOnThePlanItem(): void
     {
-        $kit = $this->liveRelease();
+        $kit = $this->pressLiveRelease($this->K);
         $m = $this->planModelAs($this->memberK);
         $this->assertSame(0, $m->item_add_kit($this->pressPlanItem, $kit, 'Spring release')['Status']);
 
@@ -260,32 +260,6 @@ final class ImpPressPlanTest extends TestCase
     // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
-
-    private function ship(bool $planner): void
-    {
-        $press = new class () extends ImpPress {
-            public const SUITE_PAGES = [
-                'kit'  => ['label' => 'Kit', 'icon' => 'fa-newspaper', 'route' => 'ImpPress/index'],
-                'edit' => ['label' => 'Edit', 'icon' => 'fa-pen', 'route' => 'ImpPress/edit', 'nav' => false],
-            ];
-        };
-        $plan = $planner ? new class () extends ImpPlan {
-            public const SUITE_PAGES = [
-                'plan' => ['label' => 'Plan', 'icon' => 'fa-calendar-days', 'route' => 'ImpPlan/index'],
-            ];
-        } : null;
-        ImpSuite::setProviders(['planner' => $plan, 'press' => $press, 'print' => null, 'brand' => null]);
-    }
-
-    /** A live public press release at K. */
-    private function liveRelease(): int
-    {
-        return $this->pressItem($this->K, 0, [
-            'type' => 'release', 'title' => 'Spring war', 'summary' => 'Spring war is coming', 'audience' => 'public',
-            'status' => 'live', 'body' => json_encode(['headline' => 'Spring war', 'body' => 'We fought in the park.']),
-            'published_at' => date('Y-m-d H:i:s'),
-        ]);
-    }
 
     private function impModelAs(int $uid): Model_Imp
     {
@@ -318,12 +292,5 @@ final class ImpPressPlanTest extends TestCase
         $c->ImpPlan = $this->planModelAs($uid);
         $c->data = [];
         return $c;
-    }
-
-    /** window.ImpConfig, decoded. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
-        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
     }
 }

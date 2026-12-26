@@ -60,32 +60,7 @@ $kpRoot = static function (string $route): string {
     }
     return $path . (is_string($query) && $query !== '' ? '?' . $query : '');
 };
-/** 'YYYY-MM-DD…' to 'December 7, 2026'; '' when it is not a date. */
-$kpDate = static function ($ymd): string {
-    $s = is_scalar($ymd) ? substr((string) $ymd, 0, 10) : '';
-    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $s, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
-        return '';
-    }
-    return date('F j, Y', (int) mktime(12, 0, 0, (int) $m[2], (int) $m[3], (int) $m[1]));
-};
-/** 1024-based, as ImpPressCore.formatBytes: "812 KB", "2.4 MB". */
-$kpBytes = static function ($n): string {
-    $n = max(0, (int) $n);
-    $trim = static function (float $v): string {
-        $s = number_format($v, 1, '.', '');
-        return substr($s, -2) === '.0' ? substr($s, 0, -2) : $s;
-    };
-    if ($n < 1024) {
-        return $n . ($n === 1 ? ' byte' : ' bytes');
-    }
-    if ($n < 1048576) {
-        return (int) round($n / 1024) . ' KB';
-    }
-    if ($n < 1073741824) {
-        return $trim($n / 1048576) . ' MB';
-    }
-    return $trim($n / 1073741824) . ' GB';
-};
+include __DIR__ . '/_imp_press_format.tpl';
 /** Plain text as paragraphs: blank lines split, single newlines become <br>. */
 $kpParas = static function (string $text) use ($kpH): string {
     $out = '';
@@ -134,7 +109,7 @@ $kpUsage = array_values(array_filter(array_map($kpStr, is_array($kpKit['Usage'] 
 $kpBrandRoute = $kpStr($kpKit['BrandPublicRoute'] ?? '');
 $kpTakedown = $kpStr($kpKit['TakedownContact'] ?? '');
 $kpPressUse = $kpStr($kpKit['PressUseUrl'] ?? '') !== '' ? $kpStr($kpKit['PressUseUrl']) : 'ImpPress/pressuse';
-$kpBrandUpdated = $kpDate(is_array($kpKit['BrandItem'] ?? null) ? ($kpKit['BrandItem']['Updated'] ?? '') : '');
+$kpBrandUpdated = $impLongDate(is_array($kpKit['BrandItem'] ?? null) ? ($kpKit['BrandItem']['Updated'] ?? '') : '');
 
 // The press-view brand, every mark URL root-relative (the bare 'ImpPress/logo/…'
 // route would resolve against the page's path). Anything not on the press route is dropped.
@@ -275,7 +250,7 @@ include __DIR__ . '/Imp_public_head.tpl';
                 <ul class="impp-news-list">
                     <?php foreach ($kpNews as $kpN):
                         $kpNType = $kpStr($kpN['Type'] ?? '');
-                        $kpNDate = $kpDate($kpN['Date'] ?? '');
+                        $kpNDate = $impLongDate($kpN['Date'] ?? '');
                         ?>
                         <li class="impp-news-item">
                             <p class="impp-meta">
@@ -326,7 +301,7 @@ include __DIR__ . '/Imp_public_head.tpl';
         <?php if ($kpFacts !== null):
             $kpF = is_array($kpFacts['Facts'] ?? null) ? $kpFacts['Facts'] : null;
             $kpFLines = $kpF !== null ? $kpList($kpF['Lines'] ?? []) : [];
-            $kpFAsOf = $kpF !== null ? $kpDate($kpF['AsOf'] ?? '') : '';
+            $kpFAsOf = $kpF !== null ? $impLongDate($kpF['AsOf'] ?? '') : '';
             $kpFParas = is_array($kpFacts['Paragraphs'] ?? null) ? array_values(array_filter(array_map($kpStr, $kpFacts['Paragraphs']), static fn ($p) => $p !== '')) : [];
             ?>
             <section class="impp-sec impp-facts" id="press-facts" aria-labelledby="press-facts-h">
@@ -472,8 +447,8 @@ include __DIR__ . '/Imp_public_head.tpl';
                         $kpDTitle = $kpStr($kpD['Title'] ?? '') !== '' ? $kpStr($kpD['Title']) : 'Download';
                         $kpDFmt = implode(' · ', array_filter([
                             strtoupper($kpDExt),
-                            (int) ($kpD['Bytes'] ?? 0) > 0 ? $kpBytes($kpD['Bytes']) : '',
-                            $kpDate($kpD['Updated'] ?? '') !== '' ? 'Updated ' . $kpDate($kpD['Updated']) : '',
+                            (int) ($kpD['Bytes'] ?? 0) > 0 ? $impBytes($kpD['Bytes']) : '',
+                            $impLongDate($kpD['Updated'] ?? '') !== '' ? 'Updated ' . $impLongDate($kpD['Updated']) : '',
                         ], static fn ($s) => $s !== ''));
                         ?>
                         <li class="impp-card impp-doc">

@@ -999,13 +999,13 @@ class ImpPlanAsset
     /**
      * A saved design readable from [k,p] at exactly $rev: ['Name', 'PhotoIds']
      * (the design's own stored photos), or null — unknown, deleted, another
-     * scope's, a different rev, or Print Studio not installed.
+     * scope's or a different rev.
      *
      * @return array{Name:string, PhotoIds:list<int>}|null
      */
     private function savedDesign(int $designId, int $rev, int $k, int $p): ?array
     {
-        if ($designId <= 0 || !class_exists('ImpDesign', false)) {
+        if ($designId <= 0) {
             return null;
         }
         $d = new ImpDesign();

@@ -47,9 +47,9 @@ final class ImpPlanAssetTest extends TestCase
         $this->impEnable($this->K);
         $this->impEnable($this->K2);
         $this->memberY = $this->player('astYMem', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->posterY = $this->player('astYPost', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->posterY);
+        $this->impMember($this->K, $this->Y, $this->posterY);
         $this->admin = $this->player('astAdmin', $this->Y, $this->K);
         $this->officer($this->admin, AUTH_ADMIN, 0, AUTH_ADMIN);
         $this->outsider = $this->player('astOut', $this->Y, $this->K);
@@ -167,7 +167,7 @@ final class ImpPlanAssetTest extends TestCase
 
         // A photo of another kingdom is not placeable here either.
         $k2Member = $this->player('astK2Mem', 0, $this->K2);
-        $this->member($this->K2, 0, $k2Member);
+        $this->impMember($this->K2, 0, $k2Member);
         $foreign = $this->planPhoto($this->K2, 0, $k2Member, false);
         $r = $this->assetAs($this->memberY)->attachFile($this->post, $this->planJpeg(), 'image/jpeg', ['Kind' => 'image', 'Origin' => 'studio', 'PhotoIds' => [$foreign]]);
         $this->assertSame([1, 'A photo in this image is no longer available. Make a new image.'], [$r['Status'], $r['Error']]);
@@ -619,13 +619,6 @@ final class ImpPlanAssetTest extends TestCase
         $t = new ImpTakedown();
         $t->setActor($uid);
         return $t;
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     private function assetRowOrNull(int $assetId): ?array

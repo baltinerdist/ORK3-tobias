@@ -25,52 +25,36 @@ final class ImpPlanParityTest extends TestCase
         $this->assertSame($this->impCoreSizeKeys(), ImpPlanChannel::SIZE_KEYS);
     }
 
-    public function testStatusAndTypeListsAgreeWhenThePhpSideExists(): void
+    public function testStatusAndTypeListsAgree(): void
     {
         $js = (string) file_get_contents(self::PLAN_CORE);
-        $checked = 0;
-
-        if ($this->itemConstant('TYPES') !== null) {
-            $php = $this->itemConstant('TYPES');
-            $phpKeys = array_is_list($php) ? $php : array_keys($php);
-            $this->assertSame($this->jsObjectKeys($js, 'TYPES'), $phpKeys, 'TYPES');
-            $checked++;
-        }
+        $this->assertSame($this->jsObjectKeys($js, 'TYPES'), ImpPlanItem::TYPES, 'TYPES');
+        $this->assertSame(ImpPlanItem::TYPES, array_keys(ImpPlanItem::TYPE_LABELS), 'TYPE_LABELS');
+        $this->assertSame($this->jsLabels($js, 'TYPES'), ImpPlanItem::TYPE_LABELS, 'type labels');
+        $this->assertSame($this->jsLabels($js, 'STATUS'), ImpPlanItem::STATUS_LABELS, 'status labels');
 
         // planner-design §4.1: POST_STATUSES and TASK_STATUSES both end in the
         // shared `skipped`; the JS STATUS table lists post, then task, then
         // skipped (family 'both'). Compare as sets, then each JS family.
-        $post = $this->itemConstant('POST_STATUSES');
-        $task = $this->itemConstant('TASK_STATUSES');
-        if ($post !== null && $task !== null) {
-            $jsStatus = $this->jsStatusFamilies($js);
-            $phpAll = array_values(array_unique(array_merge($post, $task)));
-            $jsAll = array_keys($jsStatus);
-            sort($phpAll);
-            sort($jsAll);
-            $this->assertSame($jsAll, $phpAll, 'STATUS keys = POST_STATUSES ∪ TASK_STATUSES');
-            foreach ($jsStatus as $key => $s) {
-                $expected = in_array($key, $post, true)
-                    ? (in_array($key, $task, true) ? 'both' : 'post')
-                    : 'task';
-                $this->assertSame($expected, $s['family'], 'STATUS.' . $key . '.family');
-            }
-            $open = $this->itemConstant('OPEN');
-            if ($open !== null) {
-                $jsOpen = array_keys(array_filter($jsStatus, static fn (array $s): bool => $s['open']));
-                $phpOpen = array_values($open);
-                sort($jsOpen);
-                sort($phpOpen);
-                $this->assertSame($jsOpen, $phpOpen, 'STATUS.open = ImpPlanItem::OPEN');
-            }
-            $checked++;
-        } elseif ($post !== null || $task !== null) {
-            $this->fail('ImpPlanItem defines only one of POST_STATUSES / TASK_STATUSES.');
+        $post = ImpPlanItem::POST_STATUSES;
+        $task = ImpPlanItem::TASK_STATUSES;
+        $jsStatus = $this->jsStatusFamilies($js);
+        $phpAll = array_values(array_unique(array_merge($post, $task)));
+        $jsAll = array_keys($jsStatus);
+        sort($phpAll);
+        sort($jsAll);
+        $this->assertSame($jsAll, $phpAll, 'STATUS keys = POST_STATUSES ∪ TASK_STATUSES');
+        foreach ($jsStatus as $key => $s) {
+            $expected = in_array($key, $post, true)
+                ? (in_array($key, $task, true) ? 'both' : 'post')
+                : 'task';
+            $this->assertSame($expected, $s['family'], 'STATUS.' . $key . '.family');
         }
-
-        if ($checked === 0) {
-            $this->markTestSkipped('ImpPlanItem::TYPES / POST_STATUSES / TASK_STATUSES are not built yet.');
-        }
+        $jsOpen = array_keys(array_filter($jsStatus, static fn (array $s): bool => $s['open']));
+        $phpOpen = ImpPlanItem::OPEN;
+        sort($jsOpen);
+        sort($phpOpen);
+        $this->assertSame($jsOpen, $phpOpen, 'STATUS.open = ImpPlanItem::OPEN');
     }
 
     public function testTheJsBlockIsStrictJson(): void
@@ -108,17 +92,6 @@ final class ImpPlanParityTest extends TestCase
         return $keys[1];
     }
 
-    /** @return array<mixed>|null ImpPlanItem::$name, or null while it is not built */
-    private function itemConstant(string $name): ?array
-    {
-        if (!class_exists('ImpPlanItem') || !defined('ImpPlanItem::' . $name)) {
-            return null;
-        }
-        $v = constant('ImpPlanItem::' . $name);
-        $this->assertIsArray($v, 'ImpPlanItem::' . $name);
-        return $v;
-    }
-
     /** @return array<string, array{family: string, open: bool}> each `var STATUS` entry's family and open flag, in order */
     private function jsStatusFamilies(string $js): array
     {
@@ -135,6 +108,14 @@ final class ImpPlanParityTest extends TestCase
         }
         $this->assertSame($this->jsObjectKeys($js, 'STATUS'), array_keys($out), 'every STATUS entry has family and open');
         return $out;
+    }
+
+    /** @return array<string, string> key => label of `var NAME = { ... };`, in order */
+    private function jsLabels(string $js, string $name): array
+    {
+        $this->assertSame(1, preg_match('/var ' . $name . ' = \{(.*?)\n    \};/s', $js, $m), $name . ' in imp-plan-core.js');
+        preg_match_all("/^\\s{8}([a-z_]+):\\s*\\{ label: '([^']*)'/m", $m[1], $rows);
+        return array_combine($rows[1], $rows[2]);
     }
 
     /** @return list<string> the top-level keys of `var NAME = { ... };` */

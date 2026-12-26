@@ -533,24 +533,23 @@
         return n + suf;
     }
 
-    /** One schedule entry in the doc's shape, from the doc's own rows or the server's park-day rows. */
+    /** One schedule entry in the doc's shape, from the doc's own rows or a park's days. */
     function schedEntry(x) {
         if (!isObj(x)) return null;
-        function g(a, b) { return pick(x, a, b); }
         return {
-            id: int(g('id', 'ParkDayId'), 0, 2147483647),
+            id: int(x.id, 0, 2147483647),
             on: bool(x.on),
-            recurrence: oneOf(g('recurrence', 'Recurrence'), RECURRENCES, 'weekly'),
-            weekDay: weekdayName(g('weekDay', 'WeekDay')),
-            weekOfMonth: int(g('weekOfMonth', 'WeekOfMonth'), 0, 5),
-            monthDay: int(g('monthDay', 'MonthDay'), 0, 31),
-            weekInterval: int(g('weekInterval', 'WeekInterval'), 0, 52),
-            time: timeOk(g('time', 'Time')),
-            purpose: oneOf(g('purpose', 'Purpose'), PURPOSES, 'park-day'),
-            description: clampStr(g('description', 'Description'), 120, ''),
-            online: bool(g('online', 'Online')),
-            alternate: bool(g('alternate', 'Alternate')),
-            place: clampStr(g('place', 'Place'), 120, '')
+            recurrence: oneOf(x.recurrence, RECURRENCES, 'weekly'),
+            weekDay: weekdayName(x.weekDay),
+            weekOfMonth: int(x.weekOfMonth, 0, 5),
+            monthDay: int(x.monthDay, 0, 31),
+            weekInterval: int(x.weekInterval, 0, 52),
+            time: timeOk(x.time),
+            purpose: oneOf(x.purpose, PURPOSES, 'park-day'),
+            description: clampStr(x.description, 120, ''),
+            online: bool(x.online),
+            alternate: bool(x.alternate),
+            place: clampStr(x.place, 120, '')
         };
     }
 
@@ -627,12 +626,11 @@
     /** Up to two lines: the place's name, then "address, city, province" (without a name: the address, then "city, province"). */
     function placeLines(place) {
         if (!isObj(place)) return [];
-        function g(a, b) { return str(pick(place, a, b)).trim(); }
-        var name = g('name', 'Name'), address = g('address', 'Address');
+        var name = str(place.name).trim(), address = str(place.address).trim();
         // Most ORK addresses are pasted whole: a city or state already in the
         // address isn't printed twice, and a trailing country is left off.
         address = address.replace(/,?\s*\b(USA|U\.S\.A\.|United States(?: of America)?)\s*$/i, '');
-        var city = g('city', 'City'), prov = g('province', 'Province');
+        var city = str(place.city).trim(), prov = str(place.province).trim();
         if (hasWords(address, city)) {
             city = '';
             if (hasWords(address, prov) || hasWords(address, STATE_ABBR[prov.toLowerCase()] || '')) prov = '';
@@ -764,10 +762,10 @@
     function normPlace(p) {
         var o = isObj(p) ? p : {};
         return {
-            name: clampStr(pick(o, 'name', 'Name'), 120, ''),
-            address: clampStr(pick(o, 'address', 'Address'), 120, ''),
-            city: clampStr(pick(o, 'city', 'City'), 120, ''),
-            province: clampStr(pick(o, 'province', 'Province'), 120, '')
+            name: clampStr(o.name, 120, ''),
+            address: clampStr(o.address, 120, ''),
+            city: clampStr(o.city, 120, ''),
+            province: clampStr(o.province, 120, '')
         };
     }
     function normFee(f) {
@@ -990,26 +988,24 @@
         return normalizeDoc(d);
     }
 
-    // The server's Event payload (PascalCase) or the same in camelCase.
+    // The event as ImpPrintStudioCore.eventOf gives it, checked; null when there is none.
     function eventFacts(ev) {
         if (!isObj(ev)) return null;
-        function g(a, b) { return pick(ev, a, b); }
-        var host = g('Host', 'host');
-        var fee = g('Fee', 'fee');
+        var fee = ev.fee;
         var feeN = fee === null || fee === undefined || fee === '' ? NaN : num(fee, -Infinity, Infinity, NaN);
         return {
-            eventId: int(g('EventId', 'eventId'), 0, 2147483647),
-            detailId: int(g('DetailId', 'detailId'), 0, 2147483647),
-            name: str(g('Name', 'name')),
-            start: isoOk(g('Start', 'start')),
-            end: isoOk(g('End', 'end')),
-            startTime: timeOk(g('StartTime', 'startTime')),
-            endTime: timeOk(g('EndTime', 'endTime')),
-            place: normPlace(g('Place', 'place')),
+            eventId: int(ev.eventId, 0, 2147483647),
+            detailId: int(ev.detailId, 0, 2147483647),
+            name: str(ev.name),
+            start: isoOk(ev.start),
+            end: isoOk(ev.end),
+            startTime: timeOk(ev.startTime),
+            endTime: timeOk(ev.endTime),
+            place: normPlace(ev.place),
             fee: feeN > 0 ? feeN : null,
-            host: isObj(host) ? str(pick(host, 'Line', 'line')) : str(host),
-            heraldry: str(g('Heraldry', 'heraldry')),
-            snapshot: normSnapshot(g('Snapshot', 'snapshot'))
+            host: isObj(ev.host) ? str(ev.host.line) : '',
+            heraldry: str(ev.heraldry),
+            snapshot: normSnapshot(ev.snapshot)
         };
     }
 
@@ -1049,14 +1045,13 @@
         var d = normalizeDoc(doc);
         if (!isObj(park)) return d;
         d.place = normPlace(park);
-        var days = pick(park, 'Days', 'days');
         var on = 0;
-        d.schedule = (Array.isArray(days) ? days : []).map(schedEntry).filter(Boolean).slice(0, SCHEDULE_MAX);
+        d.schedule = (Array.isArray(park.days) ? park.days : []).map(schedEntry).filter(Boolean).slice(0, SCHEDULE_MAX);
         d.schedule.forEach(function (s) {
             s.on = !s.online && on < SCHEDULE_ON_MAX && scheduleLine(s) !== '';
             if (s.on) on++;
         });
-        d.fill = { kind: 'park', eventId: 0, detailId: 0, parkId: int(pick(park, 'ParkId', 'parkId'), 0, 2147483647), snapshot: null };
+        d.fill = { kind: 'park', eventId: 0, detailId: 0, parkId: int(park.parkId, 0, 2147483647), snapshot: null };
         return normalizeDoc(d);
     }
 
@@ -1161,19 +1156,15 @@
     }
 
     /**
-     * Removes photo references the photo map (an object keyed by id, or a
-     * Map) does not hold. -> {doc, dropped:[ids]}. When the photo goes and
+     * Removes photo references the photo map (an object keyed by id) does
+     * not hold. -> {doc, dropped:[ids]}. When the photo goes and
      * the user never chose a layout, the job's no-photo layout takes over.
      */
     function reconcile(doc, photoMap) {
         var d = normalizeDoc(doc);
         var dropped = [];
-        function has(id) {
-            if (photoMap && typeof photoMap.has === 'function') return photoMap.has(id) || photoMap.has(String(id));
-            return isObj(photoMap) && Object.prototype.hasOwnProperty.call(photoMap, String(id)) && photoMap[id] !== null && photoMap[id] !== undefined;
-        }
         d.photos = d.photos.filter(function (p) {
-            if (has(p.id)) return true;
+            if (photoIn(photoMap, p.id)) return true;
             dropped.push(p.id);
             return false;
         });
@@ -1332,14 +1323,8 @@
         return { scale: 1, creditScale: 1 };
     }
 
-    // A record out of the photo map: an object keyed by id, or a Map.
+    // A record out of the photo map (an object keyed by id); null when it isn't there.
     function photoIn(map, id) {
-        if (!map) return null;
-        if (typeof map.get === 'function') {
-            var v = map.get(id);
-            if (v === undefined) v = map.get(String(id));
-            return isObj(v) ? v : null;
-        }
         return isObj(map) && Object.prototype.hasOwnProperty.call(map, String(id)) && isObj(map[id]) ? map[id] : null;
     }
     function photoDims(photo) {
@@ -1366,13 +1351,6 @@
     function refCopy(ref) {
         var o = {};
         if (isObj(ref)) Object.keys(ref).forEach(function (k) { o[k] = ref[k]; });
-        return o;
-    }
-    /** Moves the focus by fractions of the photo's size; -> a new ref, focus clamped to 0..1. */
-    function panPhoto(ref, dxFrac, dyFrac) {
-        var o = refCopy(ref);
-        o.fx = clamp01(num(o.fx, 0, 1, 0.5) + num(dxFrac, -2, 2, 0));
-        o.fy = clamp01(num(o.fy, 0, 1, 0.5) + num(dyFrac, -2, 2, 0));
         return o;
     }
     /** Multiplies the zoom; -> a new ref, zoom clamped to 1..4. */
@@ -2717,13 +2695,11 @@
         JOBS: JOBS,
         JOB_KEYS: JOB_KEYS,
         LAYOUTS: LAYOUTS,
-        LAYOUT_KEYS: LAYOUT_KEYS,
         TAGLINES: TAGLINES,
         CLAIMS: CLAIMS,
         CTA: CTA,
         SIGN_WORDS: SIGN_WORDS,
         ARROWS: ARROWS,
-        PAPERS: PAPERS,
         FLOOR_HEX: FLOOR_HEX,
         PX: PX,
         pt: pt,
@@ -2770,7 +2746,6 @@
         // photo and badge
         PPI_LABELS: PPI_LABELS,
         photoCrop: photoCrop,
-        panPhoto: panPhoto,
         zoomPhoto: zoomPhoto,
         effectivePpi: effectivePpi,
         ppiBand: ppiBand,

@@ -56,11 +56,6 @@ class Model_ImpPress extends Model
         return $this->kits()->checklist($k, $p);
     }
 
-    public function kit_is_live(int $k, int $p): bool
-    {
-        return $this->kits()->isLive($k, $p);
-    }
-
     /**
      * Lazy officer-change detection (presskit-design R20): the team view
      * calls it on load, so items naming officers come up for review at the
@@ -85,7 +80,7 @@ class Model_ImpPress extends Model
 
     /**
      * The starter of a release about an event kit_event_prefill() returned
-     * (ImpPressPublic::eventRelease): Headline, Date, Body, ShowUntil, ...
+     * (ImpPressPublic::eventRelease): Headline, Date, Body, ...
      */
     public function kit_event_release(array $event): array
     {
@@ -147,10 +142,10 @@ class Model_ImpPress extends Model
         return $this->items()->setMeta($itemId, $in);
     }
 
-    /** $at: 'Y-m-d H:i' for a scheduled release or statement (managers), '' = now. */
-    public function item_publish(int $itemId, string $audience, string $at = ''): array
+    /** $at: 'Y-m-d H:i' for a scheduled release or statement (managers), '' = now; $tz: the browser's IANA zone. */
+    public function item_publish(int $itemId, string $audience, string $at = '', string $tz = ''): array
     {
-        return $this->items()->publish($itemId, $audience, $at);
+        return $this->items()->publish($itemId, $audience, $at, $tz);
     }
 
     public function item_request_public(int $itemId): array
@@ -251,20 +246,16 @@ class Model_ImpPress extends Model
                 $kit['BrandQr'] = ['size' => (int) $r['Size'], 'rows' => array_values($r['Rows'])];
             }
         } catch (\Throwable $e) {
-            $kit['BrandQr'] = null;
+            error_log('Model_ImpPress::public_kit qr: ' . $e->getMessage());
         }
         try {
-            $kit['Customize'] = $this->customizeLinks($k, $p, $kit);
+            // "Customize this for your park": ItemId => Flyers route.
+            $kit['Customize'] = $this->publics()->customizeLinks($this->uid(), $k, $p, $kit);
         } catch (\Throwable $e) {
+            error_log('Model_ImpPress::public_kit customize: ' . $e->getMessage());
             $kit['Customize'] = [];
         }
         return $kit;
-    }
-
-    /** "Customize this for your park" (ImpPressPublic::customizeLinks): ItemId => Print Studio route. */
-    private function customizeLinks(int $k, int $p, array $kit): array
-    {
-        return $this->publics()->customizeLinks($this->uid(), $k, $p, $kit);
     }
 
     /** One release, statement or fact sheet for the read page; null = 404. */
@@ -355,11 +346,6 @@ class Model_ImpPress extends Model
     public function attestation_text(string $family): string
     {
         return ImpPress::attestationText($family);
-    }
-
-    public function takedown_contact(): string
-    {
-        return ImpPressPublic::takedownContact();
     }
 
     /** Logos, usage notes and brand facts for the team view (ImpPressBrand::assets). */

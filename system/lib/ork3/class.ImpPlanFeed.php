@@ -43,17 +43,6 @@ class ImpPlanFeed
 
     private const PRIVATE_TITLE = 'Private item';
 
-    /** Type labels (planner design §4.1). */
-    private const TYPE_LABELS = [
-        'social' => 'Social post',
-        'print' => 'Flyers or posters',
-        'press' => 'Contact the press',
-        'listing' => 'Event page or listing',
-        'newsletter' => 'Newsletter / announcement',
-        'in_person' => 'In-person demo or visit',
-        'other' => 'Other',
-    ];
-
     public function __construct()
     {
         global $DB;
@@ -234,7 +223,7 @@ class ImpPlanFeed
                 'ImpPlan/item/' . ImpAccess::scopeToken((int) $r['kingdom_id'], (int) $r['park_id'])
                 . '&id=' . $id . ($type === 'social' ? '&kit=1' : '')
             );
-            $what = $private ? self::PRIVATE_TITLE : (self::TYPE_LABELS[$type] ?? '');
+            $what = $private ? self::PRIVATE_TITLE : (ImpPlanItem::TYPE_LABELS[$type] ?? '');
             if (!$private && ($channels[$id] ?? []) !== []) {
                 $what .= ' · ' . implode(', ', $channels[$id]);
             }

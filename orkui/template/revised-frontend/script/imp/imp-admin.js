@@ -42,19 +42,9 @@
     // ---- helpers ------------------------------------------------------------
 
     function $(id) { return document.getElementById(id); }
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
+    var Ui = window.ImpUi;
+    var esc = Ui.esc, niceDate = Ui.niceDate, say = Ui.say;
     function stripTags(html) { return String(html).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); }
-    /** 'YYYY-MM-DD hh:mm:ss' -> 'Dec 7, 2026' */
-    function niceDate(s) {
-        var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
-        if (!m) return '';
-        var d = new Date(+m[1], +m[2] - 1, +m[3]);
-        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    }
     function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
     function quote(s) { return '“' + s + '”'; }
     function listNames(names) {
@@ -62,15 +52,6 @@
         if (names.length > 5) shown.push(plural(names.length - 5, 'other', 'others'));
         if (shown.length < 2) return shown.join('');
         return shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
-    }
-
-    /** Show (or with no text, hide) a .imp-msg box. */
-    function say(el, text, icon) {
-        if (!el) return;
-        if (!text) { el.hidden = true; el.innerHTML = ''; return; }
-        var i = icon || (el.classList.contains('imp-msg-error') ? 'fa-circle-exclamation' : 'fa-circle-check');
-        el.innerHTML = '<i class="fas ' + i + '" aria-hidden="true"></i><span>' + esc(text) + '</span>';
-        el.hidden = false;
     }
 
     function busy(btn, on, label) {
@@ -208,15 +189,7 @@
      * items (ImpConfig.otherCount) are still waiting, so they count too.
      */
     function setWaiting(n) {
-        n += Math.max(0, +C.otherCount || 0) + (C.donations || []).length;
-        if (window.ImpShell && typeof window.ImpShell.setWaiting === 'function') {
-            window.ImpShell.setWaiting(n);
-            return;
-        }
-        var el = $('imp-tab-queues-n');
-        if (!el) return;
-        el.hidden = n < 1;
-        el.innerHTML = '<span aria-hidden="true">' + n + '</span><span class="rp-sr-only">, ' + n + ' waiting</span>';
+        window.ImpShell.setWaiting(n + Math.max(0, +C.otherCount || 0) + (C.donations || []).length);
     }
 
     /**

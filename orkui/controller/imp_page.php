@@ -2,7 +2,9 @@
 
 /**
  * trait ImpPage — the shared page gate for every IMP page controller
- * (Controller_Imp and each sub-module's page controller).
+ * (Controller_Imp and each sub-module's page controller), with the helpers
+ * they share for sending stored bytes (ETags, 304, 404, files) and for reading
+ * query parameters.
  *
  * Named without the `controller.` prefix so the router can never load it as
  * a route. Every method is protected: the router calls any public controller
@@ -170,5 +172,56 @@ trait ImpPage
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
+    }
+
+    /** Every refusal of a byte route: a bare 404 that says nothing. */
+    protected function notFound(): void
+    {
+        $this->releaseOutput();
+        http_response_code(404);
+        header('Cache-Control: no-store');
+        header('Content-Length: 0');
+        exit;
+    }
+
+    /** Release the session lock, clear buffers, send $headers and the file at $path. */
+    protected function sendFile(array $headers, string $path): void
+    {
+        $this->releaseOutput();
+        foreach ($headers as $h) {
+            header((string) $h);
+        }
+        readfile($path);
+        exit;
+    }
+
+    /** A quoted-filename-safe name: printable ASCII without quotes or backslashes. */
+    protected static function safeName(string $name): string
+    {
+        $clean = (string) preg_replace('/[^A-Za-z0-9._-]/', '_', $name);
+        return $clean === '' ? 'download' : $clean;
+    }
+
+    /** A whole number of up to 10 digits from the query, else 0. */
+    protected function queryInt(string $key): int
+    {
+        $v = $_GET[$key] ?? null;
+        if (!is_scalar($v) || !preg_match('/^[0-9]{1,10}$/', trim((string) $v))) {
+            return 0;
+        }
+        return max(0, (int) $v);
+    }
+
+    /** A trimmed string from the query, else ''. */
+    protected function queryStr(string $key): string
+    {
+        $v = $_GET[$key] ?? null;
+        return is_scalar($v) ? trim((string) $v) : '';
+    }
+
+    /** $value when it is one of $allowed, else ''. */
+    protected static function member(string $value, array $allowed): string
+    {
+        return in_array($value, $allowed, true) ? $value : '';
     }
 }

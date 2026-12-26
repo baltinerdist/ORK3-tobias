@@ -69,22 +69,13 @@ class ImpPlanSeries
      */
     public function createFromItem(int $itemId, array $rule): array
     {
-        $items = $this->items();
-        if ($itemId <= 0 || ($access = $items->accessFor($itemId, $this->actor)) === '') {
-            $row = $itemId > 0 ? $this->itemRow($itemId) : null;
-            if ($row === null) {
-                return $this->fail('That item could not be found.');
-            }
-            $gate = $this->need((int) $row['kingdom_id'], (int) $row['park_id']);
-            return (int) $gate['Status'] !== 0 ? $gate : $this->denied();
-        }
-        $row = $this->itemRow($itemId);
+        $row = $itemId > 0 ? $this->itemRow($itemId) : null;
         if ($row === null) {
             return $this->fail('That item could not be found.');
         }
         $k = (int) $row['kingdom_id'];
         $p = (int) $row['park_id'];
-        if ($access !== 'edit') {
+        if ($this->items()->accessFor($itemId, $this->actor) !== 'edit') {
             $gate = $this->need($k, $p);
             return (int) $gate['Status'] !== 0 ? $gate : $this->denied();
         }
@@ -939,12 +930,6 @@ class ImpPlanSeries
     private static function dow(int $n): int
     {
         return (($n % 7) + 7 + 4) % 7;
-    }
-
-    private static function addDays(string $date, int $days): string
-    {
-        $n = self::dayNum($date);
-        return $n === null ? $date : self::fromNum($n + $days);
     }
 
     /** An integer in [lo, hi] (ints, integral floats and digit strings), else null. */

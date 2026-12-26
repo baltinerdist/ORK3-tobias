@@ -47,13 +47,13 @@ final class ImpPlanCampaignTest extends TestCase
         $this->yOfficer = $this->player('cmpYOff', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y);
         $this->memberK = $this->player('cmpKMem', $this->Y, $this->K);
-        $this->member($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->memberY = $this->player('cmpYMem', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->member2Y = $this->player('cmpYMem2', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->member2Y);
+        $this->impMember($this->K, $this->Y, $this->member2Y);
         $this->memberZ = $this->player('cmpZMem', $this->Z, $this->K);
-        $this->member($this->K, $this->Z, $this->memberZ);
+        $this->impMember($this->K, $this->Z, $this->memberZ);
         $this->outsider = $this->player('cmpOut', $this->Z, $this->K);
     }
 
@@ -626,13 +626,6 @@ final class ImpPlanCampaignTest extends TestCase
         $c = new ImpPlanCampaign();
         $c->setActor($uid);
         return $c;
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     /** A raw campaign row at K/Y (or K/$park) made by nobody in particular (created_by 0). */

@@ -155,10 +155,7 @@ test('clearSpaceNote: a text box inside the mark\'s clear space is a note; the g
 });
 
 // ---- hashtags ----
-test('hashtags and the caption with hashtags: credit line first', () => {
+test('hashtags', () => {
   assert.equal(SB.hashtags(brand), '#Amtgard #AmbientForest');
   assert.equal(SB.hashtags(null), '');
-  assert.equal(SB.captionWithTags('Photo: Ann', '#Amtgard'), 'Photo: Ann\n#Amtgard');
-  assert.equal(SB.captionWithTags('', '#Amtgard'), '#Amtgard');
-  assert.equal(SB.captionWithTags('Photo: Ann', '  '), 'Photo: Ann');
 });

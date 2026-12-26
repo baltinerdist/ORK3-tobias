@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
  * ImpDesign: Print Studio's saved designs, stored as data in ork_imp_design
  * (never as images). Save with a rev conflict check, reopen with taken-down
  * photos dropped and event changes listed, list, rename, soft delete,
- * duplicate, and the summary / photoIds / photoUsage reads other modules use.
+ * duplicate, and the summary / photoIds reads other modules use.
  *
  * Org: kingdom K (IMP on) with parks Y and Z; kingdom K2 (IMP on) with park W.
  * Roles: Y's park officer, two members at [K,Y], a member at [K,Z], K's
@@ -57,11 +57,11 @@ final class ImpDesignTest extends TestCase
         $this->yOfficer = $this->player('dsYO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->memberY = $this->player('dsMY', $this->Y, $this->K);
-        $this->printMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->memberY2 = $this->player('dsMY2', $this->Y, $this->K);
-        $this->printMember($this->K, $this->Y, $this->memberY2);
+        $this->impMember($this->K, $this->Y, $this->memberY2);
         $this->memberZ = $this->player('dsMZ', $this->Z, $this->K);
-        $this->printMember($this->K, $this->Z, $this->memberZ);
+        $this->impMember($this->K, $this->Z, $this->memberZ);
         $this->kOfficer = $this->player('dsKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->admin = $this->player('dsA', $this->Y, $this->K);
@@ -73,12 +73,6 @@ final class ImpDesignTest extends TestCase
     {
         if (isset($this->pdo)) {
             $m = implode(',', array_map('intval', $this->fx['mundane'] ?: [-1]));
-            $keys = $this->pdo->query('SELECT file_key FROM ' . DB_PREFIX . "imp_photo WHERE uploader_id IN ({$m})")
-                ->fetchAll(PDO::FETCH_COLUMN);
-            $media = new ImpMedia();
-            foreach ($keys as $key) {
-                $media->delete((string) $key);
-            }
             $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE method_call LIKE 'Imp::%' AND by_whom_id IN ({$m})");
         }
         foreach ($this->tmpFiles as $f) {
@@ -795,7 +789,7 @@ final class ImpDesignTest extends TestCase
         $ppOfficer = $this->player('dsPPO', $pp, $pr);
         $this->officer($ppOfficer, AUTH_PARK, $pp, AUTH_CREATE);
         $member = $this->player('dsPPM', $pp, $pr);
-        $this->printMember($pr, $pp, $member);
+        $this->impMember($pr, $pp, $member);
 
         $parentT = $this->newDesign($pkOfficer, $pk, 0, 'Parent template');
         $prT = $this->newDesign($prOfficer, $pr, 0, 'Principality template');
@@ -930,7 +924,7 @@ final class ImpDesignTest extends TestCase
     }
 
     // -----------------------------------------------------------------------
-    // summary() / photoIds() / photoUsage()
+    // summary() / photoIds()
     // -----------------------------------------------------------------------
 
     public function testSummaryForOtherModules(): void
@@ -979,19 +973,6 @@ final class ImpDesignTest extends TestCase
 
         $this->designAs($this->memberY)->delete($id);
         $this->assertSame([], $design->photoIds($id));
-    }
-
-    public function testPhotoUsageListsActiveDesignsThatPlaceThePhoto(): void
-    {
-        $photo = $this->makePhoto($this->K, $this->Y, $this->memberY);
-        $a = $this->newDesign($this->memberY, $this->K, $this->Y, 'Uses it', $this->docWith($photo));
-        $b = $this->newDesign($this->memberY, $this->K, $this->Y, 'Also uses it', $this->docWith($photo));
-        $this->newDesign($this->memberY, $this->K, $this->Y, 'Does not');
-        $this->designAs($this->memberY)->delete($b);
-
-        $usage = (new ImpDesign())->photoUsage($photo);
-        $this->assertSame([['DesignId' => $a, 'Name' => 'Uses it', 'KingdomId' => $this->K, 'ParkId' => $this->Y]], $usage);
-        $this->assertSame([], (new ImpDesign())->photoUsage(999999999));
     }
 
     // -----------------------------------------------------------------------

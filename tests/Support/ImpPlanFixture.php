@@ -84,8 +84,8 @@ trait ImpPlanFixture
         $this->pdo->exec("DELETE FROM {$p}event_calendardetail WHERE event_id IN ({$ev})");
         $this->pdo->exec("DELETE FROM {$p}event WHERE event_id IN ({$ev})");
 
-        // Library files of planPhoto() photos (impCleanup removes their rows only;
-        // keys were noted at upload so an earlier impCleanup can't hide them).
+        // Library files of planPhoto() photos, by the key noted at upload, so
+        // they go even if the row is already gone.
         if ($this->planFx['photo']) {
             $media = new ImpMedia();
             foreach ($this->planFx['photo'] as $photoId => $key) {

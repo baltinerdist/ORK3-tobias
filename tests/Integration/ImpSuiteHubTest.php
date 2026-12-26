@@ -39,9 +39,6 @@ final class ImpSuiteHubTest extends TestCase
     /** @var list<int> */
     private array $events = [];
 
-    /** @var list<string> */
-    private array $tmp = [];
-
     private string $marker = '';
 
     private const NOT_SHIPPED = ['planner' => null, 'print' => null, 'press' => null, 'brand' => null];
@@ -72,19 +69,11 @@ final class ImpSuiteHubTest extends TestCase
         ImpSuite::setProviders(null);
         if (isset($this->pdo)) {
             $m = implode(',', array_map('intval', $this->fx['mundane'] ?: [0]));
-            $keys = $this->pdo->query('SELECT file_key FROM ' . DB_PREFIX . "imp_photo WHERE uploader_id IN ({$m})")->fetchAll(PDO::FETCH_COLUMN);
-            $media = new ImpMedia();
-            foreach ($keys as $key) {
-                $media->delete((string) $key);
-            }
             $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE method_call LIKE 'Imp::%' AND by_whom_id IN ({$m})");
             foreach ($this->events as $id) {
                 $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'event_calendardetail WHERE event_id = ' . (int) $id);
                 $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'event WHERE event_id = ' . (int) $id);
             }
-        }
-        foreach ($this->tmp as $f) {
-            @unlink($f);
         }
         $this->impBrandCleanup();
         $this->tearDownFixture();
@@ -129,34 +118,6 @@ final class ImpSuiteHubTest extends TestCase
              VALUES (?, ?, 1, 0, ?, ?, '', '', '', '', 'Texas', '', 'Austin', '', '', '', '', '', 0, 0, '')"
         )->execute([$id, $p > 0 ? $p : null, $start, $end]);
         return $id;
-    }
-
-    private function jpeg(): string
-    {
-        $gd = imagecreatetruecolor(24, 16);
-        imagefill($gd, 0, 0, imagecolorallocate($gd, 60, 90, 140));
-        $f = tempnam(sys_get_temp_dir(), 'imphub');
-        imagejpeg($gd, $f, 85);
-        imagedestroy($gd);
-        $this->tmp[] = $f;
-        return $f;
-    }
-
-    private function photoAt(int $k, int $p, int $uploader, string $title = ''): int
-    {
-        $photos = new ImpPhoto();
-        $photos->setActor($uploader);
-        $r = $photos->create($k, $p, [
-            'Title' => $title !== '' ? $title : 'Hub ' . $this->marker,
-            'Description' => '',
-            'CreditRequired' => false,
-            'PhotographerIsUploader' => false,
-            'PhotographerCredit' => 'Lens of ' . $this->marker,
-            'Attest' => ['permission' => true, 'consent' => true, 'no_minors' => true, 'release' => true],
-            'Tags' => [],
-        ], $this->jpeg(), 'image/jpeg');
-        $this->assertSame(0, $r['Status'], (string) ($r['Error'] ?? ''));
-        return (int) $r['PhotoId'];
     }
 
     private function report(int $actor, int $photoId, string $reason): int
@@ -511,7 +472,7 @@ final class ImpSuiteHubTest extends TestCase
 
     public function testAManagersHubCarriesNeedsYou(): void
     {
-        $photo = $this->photoAt($this->K, 0, $this->memberK);
+        $photo = $this->impPhoto($this->K, 0, $this->memberK);
         $this->report($this->memberK, $photo, 'inappropriate');
         $n = $this->suiteAs($this->kOfficer)->hub($this->K, 0)['NeedsYou'];
         $this->assertIsArray($n);
@@ -523,9 +484,9 @@ final class ImpSuiteHubTest extends TestCase
 
     public function testReportNewsClearsAfterTheReportsSeenMark(): void
     {
-        $kept = $this->photoAt($this->K, 0, $this->memberK, 'Kept ' . $this->marker);
-        $old = $this->photoAt($this->K, 0, $this->memberK, 'Old ' . $this->marker);
-        $open = $this->photoAt($this->K, 0, $this->memberK, 'Open ' . $this->marker);
+        $kept = $this->impPhoto($this->K, 0, $this->memberK, 'Kept ' . $this->marker);
+        $old = $this->impPhoto($this->K, 0, $this->memberK, 'Old ' . $this->marker);
+        $open = $this->impPhoto($this->K, 0, $this->memberK, 'Open ' . $this->marker);
         $tKept = $this->report($this->memberK, $kept, 'inappropriate');
         $tOld = $this->report($this->memberK, $old, 'inappropriate');
         $this->report($this->memberK, $open, 'inappropriate');
@@ -601,7 +562,7 @@ final class ImpSuiteHubTest extends TestCase
         $this->assertSame('Back to Marketing home', $shared['BackLabel']);
         $this->assertFalse($shared['CanAttach']);
 
-        $photo = $this->photoAt($this->K, $this->Y, $this->memberY, 'Shield wall ' . $this->marker);
+        $photo = $this->impPhoto($this->K, $this->Y, $this->memberY, 'Shield wall ' . $this->marker);
         $ph = $s->context($this->K, $this->Y, 'image', ['photo' => $photo]);
         $this->assertSame('photo', $ph['Kind']);
         $this->assertSame($photo, $ph['Id']);
@@ -819,9 +780,9 @@ final class ImpSuiteHubTest extends TestCase
         $this->assertSame('Upload your first 10 photos', $c['Steps'][0]['Label']);
         $this->assertSame('Imp/upload/p' . $this->Y, $c['Steps'][0]['Route']);
         for ($i = 0; $i < 4; $i++) {
-            $this->photoAt($this->K, $this->Y, $this->memberY);
+            $this->impPhoto($this->K, $this->Y, $this->memberY);
         }
-        $hidden = $this->photoAt($this->K, $this->Y, $this->memberY);
+        $hidden = $this->impPhoto($this->K, $this->Y, $this->memberY);
         $this->pdo->exec('UPDATE ' . DB_PREFIX . "imp_photo SET status = 'hidden' WHERE imp_photo_id = " . $hidden);
         $this->assertSame('4 of 10', $this->suiteAs($this->memberY)->hub($this->K, $this->Y)['Checklist']['Steps'][0]['Detail']);
 
@@ -857,7 +818,7 @@ final class ImpSuiteHubTest extends TestCase
     public function testChecklistIsNullWhenEveryVisibleStepIsDone(): void
     {
         for ($i = 0; $i < ImpSuite::CHECKLIST_PHOTOS; $i++) {
-            $this->photoAt($this->K, $this->Y, $this->memberY);
+            $this->impPhoto($this->K, $this->Y, $this->memberY);
         }
         $this->assertNull($this->suiteAs($this->memberY)->hub($this->K, $this->Y)['Checklist']);
         // The manager's team step is done too (Y has a member), and Brand is not shipped.

@@ -6,7 +6,6 @@
  *
  * 1. ImpPlanCampaignCore (pure; module.exports under node, pinned in
  *    tests/js/imp-plan-channels.test.js):
- *      countsLine(counts) -> '12 planned · 7 posted · 1 skipped'
  *      swatches(brand, defaults, current) -> [{hex, label, brand}]
  *          the brand's palette first (ImpBrandCore's order and words when it
  *          is loaded), then the defaults, no duplicates; the current color is
@@ -41,7 +40,6 @@
 
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
     function str(v) { return v == null ? '' : String(v); }
-    function num(v) { var n = +v; return isFinite(n) && n > 0 ? Math.floor(n) : 0; }
 
     /** Day number of a real 'YYYY-MM-DD', else null. */
     function dayNum(s) {
@@ -52,11 +50,6 @@
         var dt = new Date(t);
         if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
         return Math.round(t / 86400000);
-    }
-
-    function countsLine(c) {
-        c = isObj(c) ? c : {};
-        return num(c.Planned) + ' planned · ' + num(c.Posted) + ' posted · ' + num(c.Skipped) + ' skipped';
     }
 
     function normHex(h) {
@@ -116,7 +109,6 @@
 
     return {
         DEFAULT_COLORS: DEFAULT_COLORS,
-        countsLine: countsLine,
         swatches: swatches,
         timelinePos: timelinePos,
         hashtagsFrom: hashtagsFrom,
@@ -135,8 +127,8 @@
     var pageRoot = document.getElementById('impla-campaign-root');
     if (!listRoot && !pageRoot) return;
 
-    var K = root.ImpPlanCampaignCore, Api = root.ImpApi, PC = root.ImpPlanCore || null;
-    var BC = root.ImpBrandCore || null, Shell = root.ImpShell || null;
+    var K = root.ImpPlanCampaignCore, Api = root.ImpApi, PC = root.ImpPlanCore;
+    var BC = root.ImpBrandCore || null, Shell = root.ImpShell;
     var C = root.ImpConfig || {};
     var P = C.planner || {};
     var jq = root.jQuery;
@@ -145,36 +137,9 @@
     function $(id) { return document.getElementById(id); }
     function qa(sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); }
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
+    var Ui = root.ImpUi;
+    var esc = Ui.esc, say = Ui.say, formError = Ui.formError, busy = Ui.busy;
     var statusEl = $('impla-status'), errorEl = $('impla-error');
-    function say(el, text) {
-        if (!el) return;
-        if (!text) { el.hidden = true; el.innerHTML = ''; return; }
-        var icon = el.classList.contains('imp-msg-error') ? 'fa-circle-exclamation' : 'fa-circle-check';
-        el.innerHTML = '<i class="fas ' + icon + '" aria-hidden="true"></i><span>' + esc(text) + '</span>';
-        el.hidden = false;
-    }
-    function formError(form, text) { say(form && form.querySelector('.imp-msg-error'), text); }
-    function busy(btn, on, label) {
-        if (!btn) return;
-        if (on) {
-            btn.setAttribute('data-was', btn.innerHTML);
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner" aria-hidden="true"></i><span>' + esc(label) + '</span>';
-        } else {
-            btn.disabled = false;
-            if (btn.hasAttribute('data-was')) btn.innerHTML = btn.getAttribute('data-was');
-            btn.removeAttribute('data-was');
-        }
-    }
-    function go(url) {
-        if (Shell && typeof Shell.go === 'function') Shell.go(url);
-        else root.location.href = url;
-    }
 
     if (!K || !Api) {
         say(errorEl, "This page couldn't start. Reload the page to try again.");
@@ -284,9 +249,7 @@
             datePicker($('impla-new-end'));
             swatchGroup(newForm.querySelector('.impla-swatches'));
             newClean = newSnap();
-            if (Shell && typeof Shell.registerDirty === 'function') {
-                Shell.registerDirty('new campaign', function () { return !newForm.hidden && newSnap() !== newClean; });
-            }
+            Shell.registerDirty('new campaign', function () { return !newForm.hidden && newSnap() !== newClean; });
         }
         qa('[data-act="new-campaign"]').forEach(function (b) {
             b.addEventListener('click', function () {
@@ -359,13 +322,10 @@
 
     function itemUrl(chip) { return UIR + 'ImpPlan/item/' + String(chip.Token || TOKEN) + '&id=' + (+chip.ItemId); }
     function statusOf(key) {
-        var s = PC && PC.STATUS && PC.STATUS[key];
+        var s = PC.STATUS[key];
         return s ? { label: s.label, icon: s.icon } : { label: String(key || ''), icon: 'fas fa-circle' };
     }
-    function whenText(chip) {
-        if (PC && typeof PC.fmtWhen === 'function') return PC.fmtWhen(chip.Date, chip.HasTime ? chip.Time : '');
-        return String(chip.Date || '');
-    }
+    function whenText(chip) { return PC.fmtWhen(chip.Date, chip.HasTime ? chip.Time : ''); }
     var items = Array.isArray(camp.Items) ? camp.Items.filter(isObj) : [];
 
     var tl = $('impla-timeline-track');
@@ -407,7 +367,7 @@
                         + '<span class="impla-item-title"><i class="fas fa-lock" aria-hidden="true"></i> Private item</span></li>';
                 }
                 var st = statusOf(chip.Status);
-                var type = PC && PC.TYPES && PC.TYPES[chip.Type];
+                var type = PC.TYPES[chip.Type];
                 var chans = Array.isArray(chip.ChannelNames) && chip.ChannelNames.length ? chip.ChannelNames.join(', ') : '';
                 return '<li class="impla-item">'
                     + '<span class="impla-item-when">' + esc(whenText(chip)) + '</span>'
@@ -464,9 +424,7 @@
         head.addEventListener('change', showDirty);
         showDirty();
     }
-    if (Shell && typeof Shell.registerDirty === 'function') {
-        Shell.registerDirty('campaign', isDirty);
-    }
+    Shell.registerDirty('campaign', isDirty);
 
     // The other edit's version, learned from a conflict. Only "Keep mine"
     // (a forced save) sends it; a plain Save keeps the version this page
@@ -608,7 +566,7 @@
                     new_name: String(($('impla-copy-name') || {}).value || '').trim()
                 });
             }).then(function (r) {
-                go(campaignUrl(TOKEN, +r.campaign_id));
+                Shell.go(campaignUrl(TOKEN, +r.campaign_id));
             }, function (e) {
                 busy(btn, false);
                 formError(copyForm, e.message);

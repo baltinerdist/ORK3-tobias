@@ -81,31 +81,6 @@ test('readyProblems: the item shape from ImpPlanItem::get', () => {
 
 const chicago = (extra) => Object.assign({ Type: 'social', Title: 'Spring War', Status: 'ready', Date: '2026-12-10', HasTime: true, Time: '19:00', Tz: 'America/Chicago' }, extra || {});
 
-test('isPastDue: timed items at their time, untimed at the end of their day, in the item\'s zone', () => {
-  assert.equal(P.isPastDue(chicago(), Date.UTC(2026, 11, 11, 0, 59)), false);
-  assert.equal(P.isPastDue(chicago(), Date.UTC(2026, 11, 11, 1, 0)), true);
-  const untimed = chicago({ HasTime: false, Time: '' });
-  assert.equal(P.isPastDue(untimed, Date.UTC(2026, 11, 11, 5, 59)), false);
-  assert.equal(P.isPastDue(untimed, Date.UTC(2026, 11, 11, 6, 0)), true);
-  // Summer time.
-  assert.equal(P.isPastDue(chicago({ Date: '2026-07-04', Time: '12:00' }), Date.UTC(2026, 6, 4, 16, 59)), false);
-  assert.equal(P.isPastDue(chicago({ Date: '2026-07-04', Time: '12:00' }), Date.UTC(2026, 6, 4, 17, 0)), true);
-});
-
-test('isPastDue: closed and private chips never are; a bad zone is UTC; a stored OverdueUtc wins', () => {
-  const far = Date.UTC(2030, 0, 1);
-  for (const s of ['posted', 'skipped']) assert.equal(P.isPastDue(chicago({ Status: s }), far), false, s);
-  assert.equal(P.isPastDue(chicago({ Type: 'print', Status: 'done' }), far), false);
-  assert.equal(P.isPastDue(chicago({ Type: 'print', Status: 'in_progress' }), far), true);
-  assert.equal(P.isPastDue({ Private: true, Date: '2026-12-10', Token: 'k1' }, far), false);
-  const bad = chicago({ HasTime: false, Time: '', Tz: 'Not/AZone' });
-  assert.equal(P.isPastDue(bad, Date.UTC(2026, 11, 10, 23, 59)), false);
-  assert.equal(P.isPastDue(bad, Date.UTC(2026, 11, 11, 0, 0)), true);
-  const stored = chicago({ OverdueUtc: '2026-12-09 12:00:00' });
-  assert.equal(P.isPastDue(stored, Date.UTC(2026, 11, 9, 11, 59)), false);
-  assert.equal(P.isPastDue(stored, Date.UTC(2026, 11, 9, 12, 0)), true);
-});
-
 test('chipLabel: 12-hour time or "any time", the full title, and a tip with the status', () => {
   assert.deepEqual(P.chipLabel(chicago()), { time: '7:00 PM', title: 'Spring War', tip: 'Spring War · 7:00 PM · Ready' });
   assert.equal(P.chipLabel(chicago({ Time: '00:05' })).time, '12:05 AM');

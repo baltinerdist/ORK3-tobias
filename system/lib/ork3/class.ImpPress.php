@@ -18,9 +18,6 @@ require_once __DIR__ . '/imp_db.php';
  *
  * show_until and review_by are DATE NULL and written only as
  * NULLIF(:v, ''): '' clears them (spec Ruling R45).
- *
- * Lifecycle (publish, archive, delete ...), attention and the cross-module
- * provides are added by later tasks on this class.
  */
 class ImpPress
 {
@@ -201,7 +198,7 @@ class ImpPress
         if ((int) $chk['Status'] !== 0) {
             return ['Status' => (int) $chk['Status'], 'Error' => (string) $chk['Error']];
         }
-        $rows = $this->itemRows(self::scopeSql('i', $k, $p) . " AND i.status <> 'deleted'");
+        $rows = $this->itemRows(ImpPressText::sqlScope('i', $k, $p) . " AND i.status <> 'deleted'");
         return $this->ok(['Items' => $this->buildItems($rows, false), 'Inherited' => $this->inheritedItems($k, $p)]);
     }
 
@@ -241,7 +238,7 @@ class ImpPress
         $parts = [];
         foreach (array_slice($access->ancestors($k, $p), 1) as [$ak, $ap]) {
             if ($access->isEnabled((int) $ak, (int) $ap)) {
-                $parts[] = '(' . self::scopeSql('i', (int) $ak, (int) $ap) . ')';
+                $parts[] = '(' . ImpPressText::sqlScope('i', (int) $ak, (int) $ap) . ')';
             }
         }
         return $parts === [] ? '' : '(' . implode(' OR ', $parts) . ')';
@@ -345,13 +342,7 @@ class ImpPress
                 return $this->fail(self::E_FOUND);
             }
         } elseif (in_array($type, self::SINGLETONS, true)) {
-            $found = $this->row(
-                'SELECT imp_press_item_id FROM ' . DB_PREFIX . 'imp_press_item i
-                  WHERE ' . self::scopeSql('i', $k, $p) . " AND i.type = :type AND i.status <> 'deleted'
-                  ORDER BY i.imp_press_item_id LIMIT 1",
-                ['type' => $type]
-            );
-            $row = $found === null ? null : $this->rawItem((int) $found['imp_press_item_id']);
+            $row = $this->singletonRow($k, $p, $type);
         }
         if ($row !== null && self::isPublicItem($row) && $role !== 'manager') {
             return $this->denied(self::E_PUBLIC);
@@ -404,7 +395,7 @@ class ImpPress
         $px = DB_PREFIX;
 
         if ($row === null) {
-            $warnings = array_values($norm['Warnings'] ?? []);
+            $warnings = [];
             $detail = 0;
             $askedDetail = $type === 'release' ? max(0, (int) ($in['EventDetailId'] ?? 0)) : 0;
             if ($askedDetail > 0) {
@@ -485,7 +476,7 @@ class ImpPress
             return $this->fail(self::E_SAVE);
         }
         $this->audit('pressSave', ['kingdom_id' => $k, 'park_id' => $p, 'type' => $type], 'imp_press_item', $id, ['status' => (string) $row['status']], ['status' => (string) $row['status']]);
-        return $this->ok(['ItemId' => $id, 'Rev' => $this->revOf($id), 'Warnings' => array_values($norm['Warnings'] ?? [])]);
+        return $this->ok(['ItemId' => $id, 'Rev' => $this->revOf($id), 'Warnings' => []]);
     }
 
     /** A fingerprint of what the text editor shows of an item, to tell whether someone else saved it since. */
@@ -531,8 +522,8 @@ class ImpPress
     /**
      * $detailId when it is a calendar detail of a published event [k,p] may
      * use (ImpPressKit::eventPrefill's rule: a park's own events, a kingdom's
-     * own events, any event at Amtgard) and, with $eventId > 0, of that
-     * event; else 0.
+     * events with its parks', any event at Amtgard) and, with $eventId > 0, of
+     * that event; else 0.
      */
     private function eventDetailAt(int $k, int $p, int $detailId, int $eventId): int
     {
@@ -668,17 +659,19 @@ class ImpPress
     /**
      * A new file version on a document or graphic item: the same item id (so
      * its link keeps working), version n+1 becomes current. The note is
-     * required and the file must stay in the item's family. $photoIds names
-     * library photos inside the file (Print Studio only).
+     * required and the file must stay in the item's family.
      *
      * @return array{Status:int, Error:string, ItemId?:int, Version?:int}
      */
-    public function addVersion(int $itemId, string $note, bool $attest, string $tmpPath, string $clientName, array $photoIds = []): array
+    public function addVersion(int $itemId, string $note, bool $attest, string $tmpPath, string $clientName): array
     {
-        return $this->addVersionFrom($itemId, $note, $attest, $tmpPath, $clientName, $photoIds, '');
+        return $this->addVersionFrom($itemId, $note, $attest, $tmpPath, $clientName, [], '');
     }
 
-    /** addVersion() limited to one stored kind ($kindOnly 'pdf' for a design publish; '' = the item's family). */
+    /**
+     * addVersion() with what a design publish adds: the library photos inside
+     * the file, and one stored kind ($kindOnly 'pdf'; '' = the item's family).
+     */
     private function addVersionFrom(int $itemId, string $note, bool $attest, string $tmpPath, string $clientName, array $photoIds, string $kindOnly): array
     {
         $row = $this->rawItem($itemId);
@@ -833,7 +826,7 @@ class ImpPress
         $px = DB_PREFIX;
         if ($this->row(
             "SELECT 1 AS hit FROM {$px}imp_press_item i
-              WHERE " . self::scopeSql('i', $k, $p) . " AND i.type = 'photo' AND i.imp_photo_id = :ph AND i.status <> 'deleted'
+              WHERE " . ImpPressText::sqlScope('i', $k, $p) . " AND i.type = 'photo' AND i.imp_photo_id = :ph AND i.status <> 'deleted'
               LIMIT 1",
             ['ph' => $photoId]
         ) !== null) {
@@ -1004,9 +997,7 @@ class ImpPress
      * is in the future; otherwise the item goes live now (publish_at NULL).
      * A value that is not a real date and time is refused. It is a wall-clock
      * time in $tz (the browser's IANA zone; empty or not a zone = PHP's
-     * default zone) and is stored in UTC. The zone may also ride after the
-     * time, '2026-12-09 14:00 America/Chicago' (Model_ImpPress::item_publish
-     * passes three arguments).
+     * default zone) and is stored in UTC.
      *
      * @return array{Status:int, Error:string, Item?:array|null}
      */
@@ -1041,9 +1032,6 @@ class ImpPress
             return $this->fail(self::E_PHOTO_AUDIENCE);
         }
         $publishAt = trim($publishAt);
-        if (trim($tz) === '' && preg_match('/^(\S+[ T]\S+)\s+(\S+)$/', $publishAt, $zm) === 1) {
-            [$publishAt, $tz] = [$zm[1], $zm[2]];
-        }
         $scheduleAt = '';
         if ($publishAt !== '') {
             $at = self::dateTimeOrNull($publishAt);
@@ -1181,7 +1169,7 @@ class ImpPress
         return $this->ok(['Item' => $this->get($itemId, (int) $row['kingdom_id'], (int) $row['park_id'])]);
     }
 
-    /** Take a published item back to draft. A text item with no draft keeps its live words as the draft. */
+    /** Take a published item back to draft. */
     public function unpublish(int $itemId): array
     {
         $row = $this->rawItem($itemId);
@@ -1195,11 +1183,7 @@ class ImpPress
         if ((string) $row['status'] !== 'live') {
             return $this->fail(self::E_NOT_LIVE);
         }
-        $set = "status = 'draft'";
-        if (in_array((string) $row['type'], self::TEXT_TYPES, true) && (string) $row['draft_body'] === '') {
-            $set .= ', draft_body = body';
-        }
-        return $this->changeStatus($row, $set, 'draft', 'pressUnpublish');
+        return $this->changeStatus($row, self::toDraftSql($row), 'draft', 'pressUnpublish');
     }
 
     /** Move an item to the archive (draft or live). A member only their own. */
@@ -1233,11 +1217,7 @@ class ImpPress
         if ((string) $row['status'] !== 'archived') {
             return $this->fail(self::E_NOT_ARCHIVED);
         }
-        $set = "status = 'draft'";
-        if (in_array((string) $row['type'], self::TEXT_TYPES, true) && (string) $row['draft_body'] === '') {
-            $set .= ', draft_body = body';
-        }
-        return $this->changeStatus($row, $set, 'draft', 'pressRestore');
+        return $this->changeStatus($row, self::toDraftSql($row), 'draft', 'pressRestore');
     }
 
     /**
@@ -1380,12 +1360,7 @@ class ImpPress
         $facts = ['as_of' => (string) $now['AsOf'], 'lines' => array_values((array) $now['Lines'])];
 
         $px = DB_PREFIX;
-        $found = $this->row(
-            "SELECT imp_press_item_id FROM {$px}imp_press_item i
-              WHERE " . self::scopeSql('i', $k, $p) . " AND i.type = 'factsheet' AND i.status <> 'deleted'
-              ORDER BY i.imp_press_item_id LIMIT 1"
-        );
-        $row = $found === null ? null : $this->rawItem((int) $found['imp_press_item_id']);
+        $row = $this->singletonRow($k, $p, 'factsheet');
 
         if ($row === null) {
             $title = self::clip((string) ($this->scope($k, $p)['name'] ?? '') . ' fact sheet', ImpPressText::TITLE_MAX);
@@ -1451,7 +1426,7 @@ class ImpPress
      * ($in['ItemId'] names it; 0 finds the scope's newest live item
      * from this design). $in: ItemId, Title (defaults to the design's name), Summary,
      * Audience (new items; a non-manager asking public lands at team with a
-     * request), Note (new versions; defaults to "Updated from Print Studio").
+     * request), Note (new versions; defaults to "Updated from Flyers").
      *
      * The server names the photos (R43): the design must be readable from
      * [k,p] and at $rev ("Save the design first."), and the version records
@@ -1499,7 +1474,7 @@ class ImpPress
         } else {
             $prev = $this->row(
                 'SELECT imp_press_item_id FROM ' . DB_PREFIX . 'imp_press_item i
-                  WHERE ' . self::scopeSql('i', $k, $p) . " AND i.type = 'document' AND i.status = 'live'
+                  WHERE ' . ImpPressText::sqlScope('i', $k, $p) . " AND i.type = 'document' AND i.status = 'live'
                     AND i.source_design_id = :d
                   ORDER BY i.imp_press_item_id DESC LIMIT 1",
                 ['d' => $designId]
@@ -1535,7 +1510,7 @@ class ImpPress
         if ($designId <= 0 || !is_string($this->roleAt($k, $p))) {
             return [];
         }
-        $rows = $this->itemRows(self::scopeSql('i', $k, $p) . " AND i.status = 'live' AND i.source_design_id = " . (int) $designId);
+        $rows = $this->itemRows(ImpPressText::sqlScope('i', $k, $p) . " AND i.status = 'live' AND i.source_design_id = " . (int) $designId);
         usort($rows, static fn (array $a, array $b): int => (int) $b['imp_press_item_id'] <=> (int) $a['imp_press_item_id']);
         return $this->buildItems($rows, false);
     }
@@ -1544,7 +1519,7 @@ class ImpPress
      * Takedown hook (ImpSuite::photoStatusChanged). On 'removed', the file of
      * every version made from a design that contains the photo is deleted
      * and the version stamped deleted_at; the item stays, blocked
-     * (contains_removed_photo, "Re-export from Print Studio"). 'hidden' and
+     * (contains_removed_photo, "Export it again from Flyers."). 'hidden' and
      * 'active' change nothing: availability is derived on every read (R46).
      * Checks the photo's stored status, so a stray call deletes nothing.
      */
@@ -1589,7 +1564,7 @@ class ImpPress
                JOIN {$px}imp_press_version v ON v.imp_press_item_id = i.imp_press_item_id AND v.deleted_at IS NULL
                JOIN {$px}imp_press_version_photo vp ON vp.imp_press_version_id = v.imp_press_version_id
                LEFT JOIN {$px}imp_photo ph ON ph.imp_photo_id = vp.imp_photo_id
-              WHERE " . self::scopeSql('i', $k, $p) . " AND (ph.imp_photo_id IS NULL OR ph.status = 'removed')"
+              WHERE " . ImpPressText::sqlScope('i', $k, $p) . " AND (ph.imp_photo_id IS NULL OR ph.status = 'removed')"
         );
         return $this->ok(['Deleted' => $this->purgeVersions($rows, 0)]);
     }
@@ -1682,7 +1657,7 @@ class ImpPress
                           AND NOT (" . ImpPressText::sqlUnblocked('i') . ") THEN 1 ELSE 0 END) AS blocked
                FROM {$px}imp_press_item i
                LEFT JOIN {$px}imp_press_kit kt ON kt.kingdom_id = i.kingdom_id AND kt.park_id = i.park_id
-              WHERE " . self::scopeSql('i', $k, $p) . " AND i.status IN ('draft', 'live')",
+              WHERE " . ImpPressText::sqlScope('i', $k, $p) . " AND i.status IN ('draft', 'live')",
             ['t1' => $today, 't2' => $today, 't3' => $today]
         );
         $out['ReviewDue'] = (int) ($r['due'] ?? 0);
@@ -1703,7 +1678,7 @@ class ImpPress
             return 0;
         }
         $r = $this->row(
-            'SELECT COUNT(*) AS n FROM ' . DB_PREFIX . 'imp_press_item i WHERE ' . self::scopeSql('i', $k, $p) . ' AND ' . self::AWAITING_SQL
+            'SELECT COUNT(*) AS n FROM ' . DB_PREFIX . 'imp_press_item i WHERE ' . ImpPressText::sqlScope('i', $k, $p) . ' AND ' . self::AWAITING_SQL
         );
         return $r === null ? 0 : (int) $r['n'];
     }
@@ -1727,7 +1702,7 @@ class ImpPress
             "SELECT i.imp_press_item_id, i.type, i.title, i.requested_at, COALESCE(m.persona, '') AS persona
                FROM {$px}imp_press_item i
                LEFT JOIN {$px}mundane m ON m.mundane_id = i.requested_by AND i.requested_by > 0
-              WHERE " . self::scopeSql('i', $k, $p) . ' AND ' . self::AWAITING_SQL . "
+              WHERE " . ImpPressText::sqlScope('i', $k, $p) . ' AND ' . self::AWAITING_SQL . "
               ORDER BY i.requested_at IS NULL, i.requested_at, i.imp_press_item_id
               LIMIT {$limit}"
         ) as $r) {
@@ -1801,7 +1776,7 @@ class ImpPress
         $rows = $this->rows(
             "SELECT i.imp_press_item_id, i.title, i.status, i.review_by, i.show_until, i.publish_at
                FROM {$px}imp_press_item i
-              WHERE " . self::scopeSql('i', $k, $p) . " AND i.status IN ('draft', 'live')
+              WHERE " . ImpPressText::sqlScope('i', $k, $p) . " AND i.status IN ('draft', 'live')
                 AND ((i.review_by BETWEEN :f1 AND :t1)
                   OR (i.status = 'live' AND i.show_until BETWEEN :f2 AND :t2)
                   OR (i.status = 'live' AND i.publish_at > UTC_TIMESTAMP() AND i.publish_at >= :f3 AND i.publish_at < :t3))
@@ -1897,7 +1872,7 @@ class ImpPress
             return [];
         }
         $out = [];
-        foreach (array_slice($this->itemRows(self::scopeSql('i', $k, $p) . ' AND ' . ImpPressText::sqlLive('i')), 0, self::PICKER_MAX) as $r) {
+        foreach (array_slice($this->itemRows(ImpPressText::sqlScope('i', $k, $p) . ' AND ' . ImpPressText::sqlLive('i')), 0, self::PICKER_MAX) as $r) {
             $out[] = [
                 'Id' => (int) $r['imp_press_item_id'],
                 'Title' => (string) $r['title'],
@@ -2389,7 +2364,7 @@ class ImpPress
     private function quotaBytes(int $k, int $p): int
     {
         $r = $this->row(
-            'SELECT quota_bytes FROM ' . DB_PREFIX . 'imp_press_kit kt WHERE ' . self::scopeSql('kt', $k, $p)
+            'SELECT quota_bytes FROM ' . DB_PREFIX . 'imp_press_kit kt WHERE ' . ImpPressText::sqlScope('kt', $k, $p)
             . ' ORDER BY kt.imp_press_kit_id LIMIT 1'
         );
         return $r === null ? ImpPressKit::DEFAULT_QUOTA : (int) $r['quota_bytes'];
@@ -2452,6 +2427,25 @@ class ImpPress
         return null;
     }
 
+    /** The scope's one item of a singleton type, or null. */
+    private function singletonRow(int $k, int $p, string $type): ?array
+    {
+        $found = $this->row(
+            'SELECT imp_press_item_id FROM ' . DB_PREFIX . 'imp_press_item i
+              WHERE ' . ImpPressText::sqlScope('i', $k, $p) . " AND i.type = :type AND i.status <> 'deleted'
+              ORDER BY i.imp_press_item_id LIMIT 1",
+            ['type' => $type]
+        );
+        return $found === null ? null : $this->rawItem((int) $found['imp_press_item_id']);
+    }
+
+    /** The SET of a return to draft. A text item with no draft keeps its live words as the draft. */
+    private static function toDraftSql(array $row): string
+    {
+        $keepsWords = in_array((string) $row['type'], self::TEXT_TYPES, true) && (string) $row['draft_body'] === '';
+        return "status = 'draft'" . ($keepsWords ? ', draft_body = body' : '');
+    }
+
     /** "Public item": stored audience public and not a draft (presskit-design 4.4). */
     private static function isPublicItem(array $row): bool
     {
@@ -2463,13 +2457,6 @@ class ImpPress
         return $p > 0
             ? (int) $row['park_id'] === $p
             : (int) $row['kingdom_id'] === $k && (int) $row['park_id'] === 0;
-    }
-
-    /** "{a}.park_id = p" for a park, "{a}.kingdom_id = k AND {a}.park_id = 0" otherwise. Ints only. */
-    private static function scopeSql(string $alias, int $k, int $p): string
-    {
-        $a = preg_replace('/[^a-z_]/', '', $alias);
-        return $p > 0 ? "{$a}.park_id = " . (int) $p : "{$a}.kingdom_id = " . (int) $k . " AND {$a}.park_id = 0";
     }
 
     /** @param list<array{0:int,1:int}> $ladder */

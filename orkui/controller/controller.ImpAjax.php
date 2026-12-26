@@ -149,23 +149,10 @@ class Controller_ImpAjax extends Controller
     /** One posted photo and its form, into the scope $scopeOf() allows. */
     private function receive(callable $scopeOf, bool $donated): void
     {
-        $file = $_FILES['photo'] ?? null;
-        // Over post_max_size PHP drops the whole body, scope included: say why first.
-        if (!is_array($file) && empty($_POST) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
-            $this->jsonOut(['status' => 1, 'error' => $this->Imp->media_size_error()]);
-        }
+        $sizeError = $this->Imp->media_size_error();
+        $this->bodyNotDropped('photo', $sizeError);
         $scope = $scopeOf();
-
-        $err = is_array($file) ? (int) ($file['error'] ?? UPLOAD_ERR_OK) : UPLOAD_ERR_NO_FILE;
-        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
-            $this->jsonOut(['status' => 1, 'error' => $this->Imp->media_size_error()]);
-        }
-        if ($err !== UPLOAD_ERR_OK && $err !== UPLOAD_ERR_NO_FILE) {
-            $this->jsonOut(['status' => 1, 'error' => 'The upload failed. Please try again.']);
-        }
-        if ($err === UPLOAD_ERR_NO_FILE || !is_array($file) || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
-            $this->jsonOut(['status' => 1, 'error' => 'Choose a photo to upload.']);
-        }
+        $file = $this->uploadedFile('photo', $sizeError, 'Choose a photo to upload.');
 
         $in = [
             'Title'                  => $this->strPost('Title'),
@@ -182,7 +169,7 @@ class Controller_ImpAjax extends Controller
             'EventId'                => $this->intPost('EventId'),
             'DetailId'               => $this->intPost('DetailId'),
         ];
-        $args = [(int) $scope['kingdom_id'], (int) $scope['park_id'], $in, (string) $file['tmp_name'], (string) ($file['type'] ?? '')];
+        $args = [(int) $scope['kingdom_id'], (int) $scope['park_id'], $in, $file['tmp'], $file['type']];
         $r = $this->ok($donated ? $this->Imp->donation_create(...$args) : $this->Imp->photo_create(...$args));
         $photoId = (int) $r['PhotoId'];
         $out = ['status' => 0, 'photo_id' => $photoId, 'album_id' => (int) ($r['AlbumId'] ?? 0)];

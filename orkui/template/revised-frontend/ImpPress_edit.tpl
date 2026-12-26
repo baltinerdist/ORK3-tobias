@@ -34,7 +34,7 @@
  * Second wave (presskit-design §8.2, Task 81):
  * - &new=release&event={id}: $Prefill (ImpPressPublic::eventRelease, called through
  *   Model_ImpPress::kit_event_release)
- *   starts the headline, dateline, first paragraph and Show until; the words
+ *   starts the headline, dateline and first paragraph; the words
  *   that came from the ORK are highlighted (a mirror layer behind the body,
  *   ImpPressCore.highlightRanges) under the legend "Highlighted words came
  *   from the ORK. Change anything." $PrefillError explains a refused event.
@@ -52,7 +52,7 @@
  *
  * Data: the shell data of ImpPage::impGate() and $Item (ImpPress::get or
  * null), $Type, $IsNew, $Date, $Plan, $PlanHandoff, $IsManager,
- * $PressUseVersion, and (second wave, each optional) $Prefill,
+ * $PressUseVersion, $Attestation ({graphic, document}), and (second wave, each optional) $Prefill,
  * $PrefillError, $Email, $PlanUses.
  *
  * "Used in" (Task 87): $PlanUses is Model_ImpPlan::item_kit_uses() (the
@@ -94,15 +94,7 @@ $peDate = static function ($ts): string {
     $t = $s !== '' ? strtotime($s) : false;
     return $t === false ? '' : date('M j, Y', $t);
 };
-$peBytes = static function (int $n): string {
-    if ($n < 1024) {
-        return $n . ($n === 1 ? ' byte' : ' bytes');
-    }
-    if ($n < 1048576) {
-        return (string) round($n / 1024) . ' KB';
-    }
-    return rtrim(rtrim(number_format($n / 1048576, 1, '.', ''), '0'), '.') . ' MB';
-};
+include __DIR__ . '/_imp_press_format.tpl';
 $peStr = static fn ($v): string => is_scalar($v) ? (string) $v : '';
 
 $peScope = is_array($ImpScope ?? null) ? $ImpScope : ['token' => 'a', 'name' => 'Amtgard', 'kingdom_id' => 0, 'park_id' => 0];
@@ -194,11 +186,6 @@ $peFactStrings = array_values(array_unique(array_merge(
 
 $peEmail = is_array($Email ?? null) && $peType === 'release' ? $Email : null;
 
-// The upload attestations, word for word ImpPress::attestationText('graphic' | 'document').
-$peAttest = [
-    'graphic' => 'This is not a photograph of people. Photos go through the Photo Library.',
-    'document' => 'Any photos in this file follow the Photo Library rules: no one under 18, everyone pictured agreed, credits shown.',
-];
 // Soft word targets: a warning past them, never a block (Ruling: press-desk norms).
 $peSoft = ['summary' => 25, 'factsheet' => 400, 'release' => 500, 'statement' => 300, 'caption' => 40];
 
@@ -260,7 +247,7 @@ $peConfig = [
     'kitUrl' => $peKitUrl,
     // Every reload (Publish, Save, version changes) keeps the plan context: &plan= rides along.
     'editBase' => UIR . 'ImpPress/edit/' . $peToken . ($pePlan !== null && (int) ($pePlan['ItemId'] ?? 0) > 0 ? '&plan=' . (int) $pePlan['ItemId'] : ''),
-    'attest' => $peAttest,
+    'attest' => $Attestation,
     'softWords' => $peSoft,
     'press' => [
         'item' => $peItem,
@@ -443,7 +430,7 @@ $peRo = !$peCanEdit;
                     <?php elseif ($peIsFile) : ?>
                         <label class="imp-label" for="imppk-f-title">Title</label>
                         <input type="text" class="imp-input imppk-f" id="imppk-f-title" data-field="title" maxlength="160" value="<?= $peH($peTitle) ?>"<?= $peRo ? ' readonly' : '' ?>>
-                        <p class="imp-hint"><?= $peH($peTypeNames[$peType] ?? '') ?><?= $peStr($peItem['Ext'] ?? '') !== '' ? ' · ' . $peH(strtoupper($peStr($peItem['Ext']))) : '' ?><?= (int) ($peItem['Bytes'] ?? 0) > 0 ? ' · ' . $peH($peBytes((int) $peItem['Bytes'])) : '' ?> · Version <?= (int) ($peItem['CurrentVersion'] ?? 0) ?></p>
+                        <p class="imp-hint"><?= $peH($peTypeNames[$peType] ?? '') ?><?= $peStr($peItem['Ext'] ?? '') !== '' ? ' · ' . $peH(strtoupper($peStr($peItem['Ext']))) : '' ?><?= (int) ($peItem['Bytes'] ?? 0) > 0 ? ' · ' . $peH($impBytes((int) $peItem['Bytes'])) : '' ?> · Version <?= (int) ($peItem['CurrentVersion'] ?? 0) ?></p>
                     <?php elseif ($peIsPhoto) : ?>
                         <div class="imppk-photo-detail">
                             <img class="imppk-photo-thumb" src="<?= $peH(UIR . 'ImpPress/photo/' . $peId . '.thumb') ?>" alt="<?= $peH($pePhoto['Title'] ?? '') ?>" loading="lazy">
@@ -493,7 +480,7 @@ $peRo = !$peCanEdit;
                                     <tr data-v="<?= $peN ?>">
                                         <td class="imppk-col-v" data-label="Version" data-order="<?= $peN ?>"><?= $peN ?><?= !empty($peV['Current']) ? ' <span class="imp-badge imp-badge-ok">Current</span>' : '' ?><?= $peDel ? ' <span class="imp-badge imp-badge-no">Deleted</span>' : '' ?></td>
                                         <td class="imppk-col-note" data-label="Note"><?= $peH($peV['Note'] ?? '') ?></td>
-                                        <td class="imppk-col-size" data-label="Size" data-order="<?= (int) ($peV['Bytes'] ?? 0) ?>"><?= $peH($peBytes((int) ($peV['Bytes'] ?? 0))) ?></td>
+                                        <td class="imppk-col-size" data-label="Size" data-order="<?= (int) ($peV['Bytes'] ?? 0) ?>"><?= $peH($impBytes((int) ($peV['Bytes'] ?? 0))) ?></td>
                                         <td class="imppk-col-when" data-label="Uploaded" data-order="<?= $peH($peV['UploadedAt'] ?? '') ?>"><?= $peH($peDate($peV['UploadedAt'] ?? '')) ?></td>
                                         <td class="imppk-col-by" data-label="By"><?= $peH($peV['UploadedByPersona'] ?? '') ?></td>
                                         <td class="imppk-col-dl" data-label="Downloads"><?= (int) (($peV['Downloads'] ?? [])['Total'] ?? 0) ?></td>
@@ -522,7 +509,7 @@ $peRo = !$peCanEdit;
                                 <input type="text" class="imp-input" id="imppk-r-note" name="note" maxlength="200" placeholder="New park day time" required>
                                 <label class="imp-check imppk-attest">
                                     <input type="checkbox" name="attest" value="1" required>
-                                    <span><?= $peH($peAttest[$peType === 'graphic' ? 'graphic' : 'document']) ?></span>
+                                    <span><?= $peH($Attestation[$peType === 'graphic' ? 'graphic' : 'document']) ?></span>
                                 </label>
                                 <div class="imp-progress imppk-progress" hidden><span></span></div>
                                 <div class="imp-msg imp-msg-error" role="alert" hidden></div>

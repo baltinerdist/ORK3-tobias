@@ -16,10 +16,8 @@
  * The composing methods (page_boot, sweep, calendar_page, kit_picker,
  * external_entries, event_next_detail) only call the lib and merge arrays.
  *
- * Second wave (Task 82): sign-off, hand-over, asks, my items, history,
- * series, feeds, cadence, quiet groups, reuse of last time's plan and
- * campaign results; page_boot also makes recurring items, and
- * calendar_page fills Asks and Cadence.
+ * page_boot also makes recurring items; calendar_page fills Asks and
+ * Cadence.
  */
 class Model_ImpPlan extends Model
 {
@@ -187,9 +185,9 @@ class Model_ImpPlan extends Model
     }
 
     /** → Groups [{Token, ScopeName, Items}], Truncated. */
-    public function item_mine(?string $nowUtc = null): array
+    public function item_mine(): array
     {
-        return $this->items()->mine($nowUtc);
+        return $this->items()->mine();
     }
 
     /** → Entries [{At, ActorId, ActorPersona, Action, Detail}]. */
@@ -250,7 +248,7 @@ class Model_ImpPlan extends Model
         return $r;
     }
 
-    /** $opt: rollup (true | 'children' | 'all'), now. → Items, Rollup, Truncated. */
+    /** $opt: rollup (true | 'children' | 'all'). → Items, Rollup, Truncated. */
     public function item_calendar(int $k, int $p, string $from, string $to, array $opt = []): array
     {
         return $this->items()->calendar($k, $p, $from, $to, $opt);
@@ -344,15 +342,15 @@ class Model_ImpPlan extends Model
     }
 
     /** → Campaign, Access. */
-    public function campaign_get(int $campaignId, ?string $nowUtc = null): array
+    public function campaign_get(int $campaignId): array
     {
-        return $this->campaigns()->get($campaignId, $nowUtc);
+        return $this->campaigns()->get($campaignId);
     }
 
     /** → Campaigns. */
-    public function campaign_list(int $k, int $p, ?string $nowUtc = null): array
+    public function campaign_list(int $k, int $p): array
     {
-        return $this->campaigns()->listing($k, $p, $nowUtc);
+        return $this->campaigns()->listing($k, $p);
     }
 
     /** → Bands. */
@@ -379,9 +377,9 @@ class Model_ImpPlan extends Model
     }
 
     /** What the ORK saw (PL-S9). → Started, Attendance, FirstTimers, FirstTimersLastYear, Through. */
-    public function campaign_results(int $campaignId, ?string $nowUtc = null): array
+    public function campaign_results(int $campaignId): array
     {
-        return $this->campaigns()->results($campaignId, $nowUtc);
+        return $this->campaigns()->results($campaignId);
     }
 
     // -----------------------------------------------------------------------
@@ -395,15 +393,15 @@ class Model_ImpPlan extends Model
     }
 
     /** → Panel. */
-    public function anchor_panel(int $detailId, int $k, int $p, ?string $nowUtc = null): array
+    public function anchor_panel(int $detailId, int $k, int $p): array
     {
-        return $this->anchors()->panel($detailId, $k, $p, $nowUtc);
+        return $this->anchors()->panel($detailId, $k, $p);
     }
 
     /** → Template, Templates, Rows. */
-    public function anchor_suggest(int $detailId, int $k, int $p, string $templateKey = '', ?string $nowUtc = null, string $tz = ''): array
+    public function anchor_suggest(int $detailId, int $k, int $p, string $templateKey = '', string $tz = ''): array
     {
-        return $this->anchors()->suggest($detailId, $k, $p, $templateKey, $nowUtc, $tz);
+        return $this->anchors()->suggest($detailId, $k, $p, $templateKey, null, $tz);
     }
 
     /** → Created, ItemIds. */
@@ -455,21 +453,21 @@ class Model_ImpPlan extends Model
     }
 
     /** → Events [{DetailId, EventId, Name, Start, Place}]. */
-    public function anchor_unplanned(int $k, int $p, int $days = 30, ?string $nowUtc = null): array
+    public function anchor_unplanned(int $k, int $p, int $days = 30): array
     {
-        return $this->anchors()->unplanned($k, $p, $days, $nowUtc);
+        return $this->anchors()->unplanned($k, $p, $days);
     }
 
     /** Last time's plan for this occurrence, as suggestions. → Rows, RetroNote, FromDate, Truncated. */
-    public function anchor_suggest_from_previous(int $detailId, int $k, int $p, ?string $nowUtc = null): array
+    public function anchor_suggest_from_previous(int $detailId, int $k, int $p): array
     {
-        return $this->anchors()->suggestFromPrevious($detailId, $k, $p, $nowUtc);
+        return $this->anchors()->suggestFromPrevious($detailId, $k, $p);
     }
 
     /** → Quiet, EventNoPlan, NotUsing. */
-    public function anchor_quiet_groups(int $k, int $p, ?string $nowUtc = null): array
+    public function anchor_quiet_groups(int $k, int $p): array
     {
-        return $this->anchors()->quietGroups($k, $p, $nowUtc);
+        return $this->anchors()->quietGroups($k, $p);
     }
 
     /** @return array<int, int> eventId => items linked */
@@ -483,14 +481,14 @@ class Model_ImpPlan extends Model
     // -----------------------------------------------------------------------
 
     /** → Yours, Nobody, AwaitingOk. */
-    public function reminder_up_next(int $k, int $p, ?string $nowUtc = null): array
+    public function reminder_up_next(int $k, int $p): array
     {
-        return $this->reminders()->upNext($k, $p, $nowUtc);
+        return $this->reminders()->upNext($k, $p);
     }
 
-    public function reminder_badge(int $uid, int $k, int $p, ?string $nowUtc = null): int
+    public function reminder_badge(int $uid, int $k, int $p): int
     {
-        return $this->reminders()->badge($uid, $k, $p, $nowUtc);
+        return $this->reminders()->badge($uid, $k, $p);
     }
 
     // -----------------------------------------------------------------------
@@ -518,12 +516,6 @@ class Model_ImpPlan extends Model
     public function series_list(int $k, int $p): array
     {
         return $this->series()->listing($k, $p);
-    }
-
-    /** @return list<array{ParkdayId:int, Date:string, Time:string, Purpose:string}> */
-    public function series_park_day_dates(int $parkId, string $from, string $to): array
-    {
-        return $this->series()->parkDayDates($parkId, $from, $to);
     }
 
     // -----------------------------------------------------------------------
@@ -632,16 +624,12 @@ class Model_ImpPlan extends Model
      * the answer; a refused band, anchor, ask or cadence read leaves its
      * list empty. Asks are the asks to share from the scopes above (PL-S1);
      * Cadence the weeks a channel falls short of its weekly target (PL-S8).
-     * $opt: rollup (bool), now (UTC override).
+     * $opt: rollup (bool).
      */
     public function calendar_page(int $k, int $p, string $from, string $to, array $opt = []): array
     {
         $rollup = !empty($opt['rollup']);
-        $itemOpt = ['rollup' => $rollup];
-        if (isset($opt['now']) && is_string($opt['now'])) {
-            $itemOpt['now'] = $opt['now'];
-        }
-        $items = $this->item_calendar($k, $p, $from, $to, $itemOpt);
+        $items = $this->item_calendar($k, $p, $from, $to, ['rollup' => $rollup]);
         if ((int) ($items['Status'] ?? 1) !== 0) {
             return $items;
         }

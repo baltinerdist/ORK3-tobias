@@ -144,6 +144,9 @@ $ppToolGaps = ['details', 'style'];
 ?>
 <link rel="stylesheet" href="<?= $ppH($ppCss('revised-frontend/style/imp-print.css')) ?>">
 <link rel="stylesheet" href="<?= $ppH($ppCss('revised-frontend/style/imp-phone.css')) ?>">
+<?php if ($ppPress !== '') : /* the Publish to Downloads sheet (imp-press-publish.js) */ ?>
+<link rel="stylesheet" href="<?= $ppH($ppCss('revised-frontend/style/imp-press.css')) ?>">
+<?php endif; ?>
 
     <div class="impp" id="impp-root">
         <noscript><p class="impp-noscript">Turn on JavaScript to make a flyer.</p></noscript>
@@ -465,6 +468,7 @@ foreach ($ppTemplates as $ppT):
 <?php endif; ?>
 <script src="<?= $ppH($ppJs('imp/imp-print-core.js')) ?>"></script>
 <script src="<?= $ppH($ppJs('imp/imp-print-paint.js')) ?>"></script>
+<script src="<?= $ppH($ppJs('imp/imp-file.js')) ?>"></script>
 <script src="<?= $ppH($ppJs('imp/imp-print-export.js')) ?>"></script>
 <script src="<?= $ppH($ppJs('imp/imp-handoff.js')) ?>"></script>
 <?php if ($ppPlan !== null) : ?>

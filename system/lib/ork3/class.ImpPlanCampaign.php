@@ -50,23 +50,13 @@ class ImpPlanCampaign
     private const ITEMS_MAX = 500;
     private const NO_DATE = '1000-01-01';
     private const NO_DATETIME = '1000-01-01 00:00:00';
-    private const DEFAULT_TIME = '18:00';
     /** Seconds the first-timer counts stay in Ghettocache. */
     private const RESULTS_CACHE_SECONDS = 1800;
-
-    /** Per-call cache of exact-team answers. @var array<string, bool> */
-    private array $exactTeam = [];
 
     public function __construct()
     {
         global $DB;
         $this->db = $DB;
-    }
-
-    public function setActor(int $uid): void
-    {
-        $this->actor = $uid;
-        $this->exactTeam = [];
     }
 
     // -----------------------------------------------------------------------
@@ -142,7 +132,7 @@ class ImpPlanCampaign
             $current = (int) $row['version'];
             if ($version !== $current && !$force) {
                 $this->db->RollbackTrans();
-                return $this->conflict($row);
+                return $this->conflict($row, 'this campaign');
             }
             $changed = [];
             foreach ($cols as $c => $v) {
@@ -346,7 +336,7 @@ class ImpPlanCampaign
                 if (!$ok) {
                     break;
                 }
-                if (!$this->canSee($r)) {
+                if (!$this->canSeeItem($r, $k, $p)) {
                     $skipped++;
                     continue;
                 }
@@ -438,7 +428,7 @@ class ImpPlanCampaign
         foreach ($rows as $r) {
             $st = (string) $r['status'];
             $counts['Planned']++;
-            if (!$this->canSee($r)) {
+            if (!$this->canSeeItem($r, $k, $p)) {
                 $dates[] = (string) $r['plan_date'];
                 continue;
             }
@@ -514,7 +504,7 @@ class ImpPlanCampaign
                 'Version' => (int) $row['version'],
                 'CanDelete' => $access === 'edit' && $this->canDelete($row),
                 'Events' => $this->eventsOf($id),
-                'Items' => $this->chips(array_slice($rows, 0, self::ITEMS_MAX), $k, $p, $now),
+                'Items' => $this->items()->chips(array_slice($rows, 0, self::ITEMS_MAX), $k, $p, $now),
                 'Counts' => $counts,
                 'ChannelMix' => $mix,
                 'Gaps' => $gaps,
@@ -548,7 +538,7 @@ class ImpPlanCampaign
             return $this->ok(['Campaigns' => []]);
         }
         // As in get(): a private item the actor can't open counts only in Planned.
-        $team = $this->canSee(['is_private' => 1, 'created_by' => 0, 'assignee_id' => 0, 'kingdom_id' => $k, 'park_id' => $p]);
+        $team = $this->isExactTeam($this->actor, $k, $p);
         $counts = [];
         foreach ($this->rows(
             "SELECT imp_plan_campaign_id, status,
@@ -978,25 +968,6 @@ class ImpPlanCampaign
             || $this->isManagerHere((int) $row['kingdom_id'], (int) $row['park_id']);
     }
 
-    /** The actor sees this item row in full: not private, or its creator, assignee or exact-scope team (Ruling A11). */
-    private function canSee(array $r): bool
-    {
-        if ((int) $r['is_private'] !== 1) {
-            return true;
-        }
-        if ($this->actor <= 0) {
-            return false;
-        }
-        if ((int) $r['created_by'] === $this->actor || (int) $r['assignee_id'] === $this->actor) {
-            return true;
-        }
-        $key = (int) $r['kingdom_id'] . ':' . (int) $r['park_id'];
-        if (!isset($this->exactTeam[$key])) {
-            $this->exactTeam[$key] = $this->isExactTeam($this->actor, (int) $r['kingdom_id'], (int) $r['park_id']);
-        }
-        return $this->exactTeam[$key];
-    }
-
     // -----------------------------------------------------------------------
     // Rows and writes
     // -----------------------------------------------------------------------
@@ -1183,139 +1154,22 @@ class ImpPlanCampaign
         return $out;
     }
 
-    /**
-     * Item chips of [k,p] for the campaign page: the §5.3 chip, with the same
-     * keys and meanings as ImpPlanItem's calendar chips (kept in step with
-     * ImpPlanItem::chips, which is private to that class). PastDue is
-     * measured against $now (UTC 'Y-m-d H:i:s'). A private item the actor
-     * can't open is the reduced chip {Private, Date, Token, ScopeName}.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function chips(array $rows, int $k, int $p, string $now): array
-    {
-        if ($rows === []) {
-            return [];
-        }
-        $px = DB_PREFIX;
-        $ids = implode(',', array_map(static fn (array $r): int => (int) $r['imp_plan_item_id'], $rows));
-        $channels = [];
-        foreach ($this->rows(
-            "SELECT ic.imp_plan_item_id, c.platform, c.name
-               FROM {$px}imp_plan_item_channel ic
-               JOIN {$px}imp_plan_channel c ON c.imp_plan_channel_id = ic.imp_plan_channel_id
-              WHERE ic.imp_plan_item_id IN ({$ids})
-              ORDER BY c.sort_order, c.name, c.imp_plan_channel_id"
-        ) as $c) {
-            $channels[(int) $c['imp_plan_item_id']][] = [(string) $c['platform'], (string) $c['name']];
-        }
-        // An image counts when it is not gone and every library photo it
-        // places is still active (a removed or hidden photo is not usable).
-        $images = [];
-        foreach ($this->rows(
-            "SELECT a.imp_plan_item_id, a.imp_plan_asset_id FROM {$px}imp_plan_asset a
-              WHERE a.imp_plan_item_id IN ({$ids}) AND a.kind = 'image' AND a.gone = 0
-                AND NOT EXISTS (SELECT 1 FROM {$px}imp_plan_asset_photo ap
-                                  LEFT JOIN {$px}imp_photo ph ON ph.imp_photo_id = ap.imp_photo_id
-                                 WHERE ap.imp_plan_asset_id = a.imp_plan_asset_id
-                                   AND (ph.imp_photo_id IS NULL OR ph.status <> 'active'))"
-        ) as $a) {
-            $images[(int) $a['imp_plan_item_id']] = true;
-        }
-        $token = ImpAccess::scopeToken($k, $p);
-        $scopeName = $this->scopeName($k, $p);
-        $personas = [];
-        $out = [];
-        foreach ($rows as $r) {
-            $id = (int) $r['imp_plan_item_id'];
-            if (!$this->canSee($r)) {
-                $out[] = ['Private' => true, 'Date' => (string) $r['plan_date'], 'Token' => $token, 'ScopeName' => $scopeName];
-                continue;
-            }
-            $assignee = (int) $r['assignee_id'];
-            if ($assignee > 0 && !isset($personas[$assignee])) {
-                $personas[$assignee] = $this->personaOf($assignee);
-            }
-            $status = (string) $r['status'];
-            $out[] = [
-                'ItemId' => $id,
-                'Token' => $token,
-                'ScopeName' => $scopeName,
-                'Type' => (string) $r['type'],
-                'Title' => (string) $r['title'],
-                'Status' => $status,
-                'Date' => (string) $r['plan_date'],
-                'HasTime' => (int) $r['has_time'] === 1,
-                'Time' => (int) $r['has_time'] === 1 ? substr((string) $r['plan_time'], 0, 5) : '',
-                'Tz' => (string) $r['tz'],
-                'DueUtc' => (string) $r['due_utc'],
-                'OverdueUtc' => (string) $r['overdue_utc'],
-                'PastDue' => in_array($status, ImpPlanItem::OPEN, true) && $now >= (string) $r['overdue_utc'],
-                'AssigneeId' => $assignee,
-                'AssigneePersona' => $assignee > 0 ? $personas[$assignee] : '',
-                'Mine' => $assignee > 0 && $assignee === $this->actor,
-                'CampaignId' => (int) $r['imp_plan_campaign_id'],
-                'EventDetailId' => (int) $r['event_calendardetail_id'],
-                'Platforms' => array_values(array_unique(array_column($channels[$id] ?? [], 0))),
-                'ChannelNames' => array_column($channels[$id] ?? [], 1),
-                'HasImage' => isset($images[$id]),
-                'Next' => ImpPlanItem::nextStep((string) $r['type'], $status, (string) $r['caption'], array_column($channels[$id] ?? [], 0), isset($images[$id]) ? 1 : 0, (int) $r['image_elsewhere'] === 1),
-                'Private' => (int) $r['is_private'] === 1,
-                'AskShare' => (int) $r['ask_share'] === 1,
-                'SourceItemId' => (int) $r['source_item_id'],
-            ];
-        }
-        return $out;
-    }
-
-    /** Status 1 with Conflict, By, At (UTC) and the current Version. */
-    private function conflict(array $row): array
-    {
-        $by = $this->personaOf((int) $row['updated_by']);
-        $by = $by !== '' ? $by : 'Someone';
-        $at = (string) $row['updated_at'];
-        $ts = strtotime($at . ' UTC');
-        $secs = $ts === false ? 0 : max(0, time() - $ts);
-        if ($secs < 60) {
-            $ago = 'a moment';
-        } elseif ($secs < 3600) {
-            $n = intdiv($secs, 60);
-            $ago = $n . ' minute' . ($n === 1 ? '' : 's');
-        } elseif ($secs < 86400) {
-            $n = intdiv($secs, 3600);
-            $ago = $n . ' hour' . ($n === 1 ? '' : 's');
-        } else {
-            $n = intdiv($secs, 86400);
-            $ago = $n . ' day' . ($n === 1 ? '' : 's');
-        }
-        return [
-            'Status' => 1,
-            'Error' => $by . ' changed this campaign ' . $ago . ' ago.',
-            'Conflict' => true,
-            'By' => $by,
-            'At' => $at,
-            'Version' => (int) $row['version'],
-        ];
-    }
-
     // -----------------------------------------------------------------------
     // Collaborators and small helpers
     // -----------------------------------------------------------------------
+
+    private function items(): ImpPlanItem
+    {
+        $i = new ImpPlanItem();
+        $i->setActor($this->actor);
+        return $i;
+    }
 
     private function anchor(): ImpPlanAnchor
     {
         $a = new ImpPlanAnchor();
         $a->setActor($this->actor);
         return $a;
-    }
-
-    /** The scope's default post time ('H:i'), for the copied items' due times. */
-    private function defaultTime(int $k, int $p): string
-    {
-        $ch = new ImpPlanChannel();
-        $ch->setActor($this->actor);
-        $t = substr((string) ($ch->settings($k, $p)['Settings']['DefaultPostTime'] ?? ''), 0, 5);
-        return $this->validTime($t) ? $t : self::DEFAULT_TIME;
     }
 
     /**
@@ -1372,18 +1226,6 @@ class ImpPlanCampaign
     private static function hashtagList(string $stored): array
     {
         return preg_split('/\s+/', trim($stored), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-    }
-
-    private static function daysBetween(string $a, string $b): int
-    {
-        $utc = new DateTimeZone('UTC');
-        return (int) (new DateTimeImmutable($a . ' 00:00:00', $utc))->diff(new DateTimeImmutable($b . ' 00:00:00', $utc))->format('%r%a');
-    }
-
-    private static function addDays(string $date, int $days): string
-    {
-        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('UTC'));
-        return $d === false ? '' : $d->modify(($days >= 0 ? '+' : '') . $days . ' days')->format('Y-m-d');
     }
 
     private static function str($v): string

@@ -34,9 +34,9 @@ final class ImpPressConsentTest extends TestCase
         $this->K = $this->kingdom('impPcK');
         $this->Y = $this->park($this->K, 'impPcY');
         $this->memberY = $this->player('impPcM', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->otherMember = $this->player('impPcO', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $this->otherMember);
+        $this->impMember($this->K, $this->Y, $this->otherMember);
         $this->yOfficer = $this->player('impPcYO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->admin = $this->player('impPcA', $this->Y, $this->K);

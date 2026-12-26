@@ -36,11 +36,8 @@ class ImpPressPublic
     public const BOT_UA = '/bot|crawl|spider|slurp|preview|fetch|monitor|scan|curl|wget|python|java\/|headless|facebookexternalhit|whatsapp|discord|slack|telegram/i';
     public const PHOTO_VARIANTS = ['thumb', 'web', 'hires'];
 
-    private const TEXT_TYPES = ['release', 'statement', 'factsheet'];
     private const FILE_TYPES = ['document', 'graphic'];
     private const OG_DESCRIPTION_MAX = 200;
-
-    /** An event release stays on the press page this long after the event ends (presskit-design §7.1). */
 
     /** Resolved scopes for the life of one call. @var array<string, array|null> */
     private array $scopeCache = [];
@@ -296,7 +293,7 @@ class ImpPressPublic
     public function item(int $uid, int $itemId, bool $preview = false): ?array
     {
         $r = $this->itemRow($itemId);
-        if ($r === null || !in_array((string) $r['type'], self::TEXT_TYPES, true)) {
+        if ($r === null || !in_array((string) $r['type'], ImpPress::TEXT_TYPES, true)) {
             return null;
         }
         [$k, $p] = [(int) $r['kingdom_id'], (int) $r['park_id']];
@@ -427,15 +424,6 @@ class ImpPressPublic
         }
         $items = array_map(fn (array $r) => $this->fileRowOut($r, $this->fromName($r, $k, $p)), $this->downloadRows($k, $p));
         return $this->ok(['Scope' => self::scopeOut($scope), 'Items' => $items]);
-    }
-
-    /** How many items downloads() would list for a signed-in viewer; 0 while IMP is off. */
-    public function downloadsCount(int $k, int $p): int
-    {
-        if ($this->scope($k, $p) === null || !Ork3::$Lib->impaccess->isEnabled($k, $p)) {
-            return 0;
-        }
-        return count($this->downloadRows($k, $p));
     }
 
     // =======================================================================
@@ -633,9 +621,6 @@ class ImpPressPublic
         $end = (string) ($event['End'] ?? '');
         $where = $place !== '' ? ' at ' . $place . ($address !== '' ? ', ' . $address : '') : '';
         $dates = self::dateRange($start, $end);
-        $endTs = strtotime($end) ?: 0;
-        $startTs = strtotime($start) ?: 0;
-        $last = $endTs > $startTs ? $endTs : $startTs;
         return [
             'EventId' => (int) ($event['EventId'] ?? 0),
             // An event IS an event: the release keeps a link to this occurrence.
@@ -791,10 +776,10 @@ class ImpPressPublic
         $rungs = [];
         foreach (array_slice($access->ancestors($k, $p), 1) as [$ak, $ap]) {
             if ($access->isEnabled((int) $ak, (int) $ap)) {
-                $rungs[] = '(' . self::scopeSql('i', (int) $ak, (int) $ap) . ')';
+                $rungs[] = '(' . ImpPressText::sqlScope('i', (int) $ak, (int) $ap) . ')';
             }
         }
-        $own = '(' . self::scopeSql('i', $k, $p) . ')';
+        $own = '(' . ImpPressText::sqlScope('i', $k, $p) . ')';
         if ($rungs === []) {
             return $own;
         }
@@ -1034,13 +1019,6 @@ class ImpPressPublic
             $this->scopeCache[$key] = ($s !== null && (int) $s['kingdom_id'] === $k) ? $s : null;
         }
         return $this->scopeCache[$key];
-    }
-
-    /** "{a}.park_id = p" for a park, "{a}.kingdom_id = k AND {a}.park_id = 0" otherwise. Ints only. */
-    private static function scopeSql(string $alias, int $k, int $p): string
-    {
-        $a = preg_replace('/[^a-z_]/', '', $alias);
-        return $p > 0 ? "{$a}.park_id = " . (int) $p : "{$a}.kingdom_id = " . (int) $k . " AND {$a}.park_id = 0";
     }
 
     private static function clip(string $s, int $max): string

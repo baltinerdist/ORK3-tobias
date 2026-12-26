@@ -10,8 +10,7 @@ declare(strict_types=1);
  *
  * Fill helpers: printEvent() / printOccurrence() make ork_event and
  * ork_event_calendardetail rows, printParkDay() an ork_parkday row,
- * printMember() an IMP membership, printDesign() a raw ork_imp_design row,
- * printEnableAmtgard() the Amtgard switch for this test only. printCleanup()
+ * printDesign() a raw ork_imp_design row, printEnableAmtgard() the Amtgard switch for this test only. printCleanup()
  * removes all of them.
  */
 trait ImpPrintFixture
@@ -151,14 +150,6 @@ trait ImpPrintFixture
             (int) ($o['week_interval'] ?? 0),
         ]);
         return $this->printFx['parkday'][] = (int) $this->pdo->lastInsertId();
-    }
-
-    /** An IMP membership at [k,p]. */
-    private function printMember(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     /**

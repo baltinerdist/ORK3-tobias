@@ -202,9 +202,9 @@ class ImpBrand
      */
     public function own(int $k, int $p): array
     {
-        $chk = Ork3::$Lib->impaccess->checkScopeAt($this->actor, $k, $p, ImpAccess::NEED_MANAGE);
-        if ((int) $chk['Status'] !== 0) {
-            return ['Status' => (int) $chk['Status'], 'Error' => (string) $chk['Error']];
+        $chk = $this->manageCheck($k, $p);
+        if ($chk !== null) {
+            return $chk;
         }
         $row = $this->brandRows([[$k, $p]])[self::key($k, $p)] ?? null;
         $d = self::decodeRow($row);
@@ -1094,16 +1094,14 @@ class ImpBrand
             return $this->fail($clean['Error']);
         }
         $after = $clean['Value'];
-        $beforeJson = self::enc($before);
-        $afterJson = self::enc($after);
-        if ($beforeJson === $afterJson) {
+        if (self::enc($before) === self::enc($after)) {
             return $this->ok(['Element' => $element, 'Summary' => 'No change']);
         }
         $summary = self::summary($element, $after, $isReset);
 
         $px = DB_PREFIX;
         $sets = [];
-        $bind = ['k' => $k, 'p' => $p, 'actor' => $this->actor];
+        $bind = ['k' => $k, 'p' => $p];
         foreach ($clean['Cols'] as $col => $v) {
             $sets[] = "{$col} = :v_{$col}";
             $bind['v_' . $col] = $v;
@@ -1111,17 +1109,8 @@ class ImpBrand
         $this->db->BeginTrans();
         try {
             $ok = $this->ensureRow($k, $p)
-                && $this->exec(
-                    "UPDATE {$px}imp_brand SET " . implode(', ', $sets) . ', rev = rev + 1, updated_at = NOW(), updated_by = :actor
-                      WHERE kingdom_id = :k AND park_id = :p',
-                    $bind
-                )
-                && $this->exec(
-                    "INSERT INTO {$px}imp_brand_log (kingdom_id, park_id, actor_id, element, summary, before_json, after_json, created_at)
-                     VALUES (:k, :p, :actor, :element, :summary, :before, :after, NOW())",
-                    ['k' => $k, 'p' => $p, 'actor' => $this->actor, 'element' => $element, 'summary' => $summary,
-                        'before' => $beforeJson, 'after' => $afterJson]
-                );
+                && $this->exec("UPDATE {$px}imp_brand SET " . implode(', ', $sets) . ' WHERE kingdom_id = :k AND park_id = :p', $bind)
+                && $this->bumpAndLog($k, $p, $element, $summary, $before, $after);
             if (!$ok) {
                 $this->db->RollbackTrans();
                 error_log("ImpBrand::save: {$element} for {$k}:{$p} did not save; rolled back");

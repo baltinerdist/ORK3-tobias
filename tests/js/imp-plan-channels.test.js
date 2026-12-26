@@ -71,18 +71,9 @@ test('channelError: the lib\'s own words, checked before a request', () => {
     assert.equal(C.channelError({Name: 'Park group', Platform: 'instagram', CadencePerWeek: '3'}), '');
 });
 
-test('the password sentence is the spec\'s, exactly', () => {
-    assert.equal(C.NEVER_PASSWORD, 'The ORK never posts for you and never needs your account password.');
-});
-
 // ---------------------------------------------------------------------------
 // ImpPlanCampaignCore
 // ---------------------------------------------------------------------------
-
-test('countsLine reads "12 planned · 7 posted · 1 skipped"', () => {
-    assert.equal(K.countsLine({Planned: 12, Posted: 7, Skipped: 1, Open: 4}), '12 planned · 7 posted · 1 skipped');
-    assert.equal(K.countsLine(null), '0 planned · 0 posted · 0 skipped');
-});
 
 test('swatches: the brand palette first, then the defaults, no duplicates, and the current color is always offered', () => {
     const brand = {palette: [{hex: '#2E5E1F', name: 'Forest', role: 'primary'}, {hex: '#14285a', name: 'Navy'}, {hex: 'nope'}]};

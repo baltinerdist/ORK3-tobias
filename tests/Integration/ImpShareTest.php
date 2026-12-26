@@ -52,9 +52,6 @@ final class ImpShareTest extends TestCase
     /** True when this test turned on the Amtgard row (0) and must remove it. */
     private bool $amtgardEnabledHere = false;
 
-    /** @var list<string> */
-    private array $tmp = [];
-
     protected function setUp(): void
     {
         $this->setUpFixture();
@@ -91,15 +88,7 @@ final class ImpShareTest extends TestCase
     {
         if (isset($this->pdo)) {
             $m = implode(',', array_map('intval', $this->fx['mundane'] ?: [0]));
-            $keys = $this->pdo->query('SELECT file_key FROM ' . DB_PREFIX . "imp_photo WHERE uploader_id IN ({$m})")->fetchAll(PDO::FETCH_COLUMN);
-            $media = new ImpMedia();
-            foreach ($keys as $key) {
-                $media->delete((string) $key);
-            }
             $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE method_call LIKE 'Imp::%' AND by_whom_id IN ({$m})");
-        }
-        foreach ($this->tmp as $f) {
-            @unlink($f);
         }
         if ($this->amtgardEnabledHere && isset($this->pdo)) {
             $this->pdo->exec('DELETE FROM ' . DB_PREFIX . 'imp_enabled WHERE kingdom_id = 0');
@@ -116,17 +105,6 @@ final class ImpShareTest extends TestCase
         }
     }
 
-    private function jpeg(): string
-    {
-        $gd = imagecreatetruecolor(24, 16);
-        imagefill($gd, 0, 0, imagecolorallocate($gd, 40, 90, 160));
-        $f = tempnam(sys_get_temp_dir(), 'imps');
-        imagejpeg($gd, $f, 85);
-        imagedestroy($gd);
-        $this->tmp[] = $f;
-        return $f;
-    }
-
     private function photo(int $actor, int $k, int $p): int
     {
         $this->photos->setActor($actor);
@@ -138,7 +116,7 @@ final class ImpShareTest extends TestCase
             'PhotographerCredit' => 'Lens of ' . $this->marker,
             'Attest' => ['permission' => true, 'consent' => true, 'no_minors' => true, 'release' => true],
             'Tags' => [],
-        ], $this->jpeg(), 'image/jpeg');
+        ], $this->impJpeg(), 'image/jpeg');
         $this->assertSame(0, $r['Status'], (string) ($r['Error'] ?? ''));
         return (int) $r['PhotoId'];
     }

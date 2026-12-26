@@ -631,38 +631,6 @@ class ImpDesign
         return array_map(static fn (array $r): int => (int) $r['imp_photo_id'], $rows);
     }
 
-    /**
-     * Active designs that place the photo: [DesignId, Name, KingdomId, ParkId].
-     * No gate; callers are libs that already gated.
-     *
-     * @return list<array{DesignId:int, Name:string, KingdomId:int, ParkId:int}>
-     */
-    public function photoUsage(int $photoId): array
-    {
-        if ($photoId <= 0) {
-            return [];
-        }
-        $px = DB_PREFIX;
-        $rows = $this->rows(
-            "SELECT DISTINCT d.imp_design_id, d.name, d.kingdom_id, d.park_id
-               FROM {$px}imp_design_photo dp
-               JOIN {$px}imp_design d ON d.imp_design_id = dp.imp_design_id
-              WHERE dp.imp_photo_id = :photo AND d.status = 'active' AND d.module = :module
-              ORDER BY d.imp_design_id",
-            ['photo' => $photoId, 'module' => $this->module]
-        );
-        $out = [];
-        foreach ($rows as $r) {
-            $out[] = [
-                'DesignId' => (int) $r['imp_design_id'],
-                'Name' => (string) $r['name'],
-                'KingdomId' => (int) $r['kingdom_id'],
-                'ParkId' => (int) $r['park_id'],
-            ];
-        }
-        return $out;
-    }
-
     // -----------------------------------------------------------------------
     // Internals
     // -----------------------------------------------------------------------

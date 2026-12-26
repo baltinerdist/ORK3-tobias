@@ -7,18 +7,28 @@ declare(strict_types=1);
  * removal of every ork_imp_* row tied to the fixture's kingdoms, parks and
  * players. Call impCleanup() from tearDown before tearDownFixture().
  *
- * impCleanup() also unlinks the stored files of the rows it removes: the
- * library files of the photos (ImpMedia::delete), and, as a backstop behind
- * the module fixtures' own cleanups, the brand mark, planner attachment and
- * press version files still tied to the fixture (ImpBrandMedia,
+ * impMember() grants a Marketing role; impJpeg() makes a temp JPEG and
+ * impPhoto() a real library photo through ImpPhoto::create.
+ *
+ * impCleanup() also unlinks the temp JPEGs and the stored files of the rows
+ * it removes: the library files of the photos (ImpMedia::delete), and, as a
+ * backstop behind the module fixtures' own cleanups, the brand mark, planner
+ * attachment and press version files still tied to the fixture (ImpBrandMedia,
  * ImpPlanFile, ImpPressMedia) with those file rows.
  */
 trait ImpOrgFixture
 {
     use SurveyOrgFixture;
 
+    /** Temp files made by impJpeg(). @var list<string> */
+    private array $impTmp = [];
+
     private function impCleanup(): void
     {
+        foreach ($this->impTmp as $f) {
+            @unlink($f);
+        }
+        $this->impTmp = [];
         if (!isset($this->pdo)) {
             return;
         }
@@ -112,5 +122,46 @@ trait ImpOrgFixture
     {
         $st = $this->pdo->prepare('INSERT IGNORE INTO ' . DB_PREFIX . 'imp_enabled (kingdom_id, enabled_by, enabled_at) VALUES (?, 0, NOW())');
         $st->execute([$kingdomId]);
+    }
+
+    /** Give $uid a Marketing role at [k,p] directly (test setup only). */
+    private function impMember(int $k, int $p, int $uid, string $role = 'member'): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO ' . DB_PREFIX . 'imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, ?, 0, NOW())'
+        )->execute([$k, $p, $uid, $role]);
+    }
+
+    /** A 24x16 temp JPEG (removed by impCleanup); returns its path. */
+    private function impJpeg(): string
+    {
+        $gd = imagecreatetruecolor(24, 16);
+        imagefill($gd, 0, 0, imagecolorallocate($gd, 40, 90, 160));
+        $f = tempnam(sys_get_temp_dir(), 'imp');
+        imagejpeg($gd, $f, 85);
+        imagedestroy($gd);
+        $this->impTmp[] = $f;
+        return $f;
+    }
+
+    /**
+     * A real library photo at [k,p] uploaded by $uploader through
+     * ImpPhoto::create. The uploader needs a role there and IMP must be on.
+     */
+    private function impPhoto(int $k, int $p, int $uploader, string $title = 'Fixture photo'): int
+    {
+        $photos = new ImpPhoto();
+        $photos->setActor($uploader);
+        $r = $photos->create($k, $p, [
+            'Title' => $title,
+            'Description' => '',
+            'CreditRequired' => false,
+            'PhotographerIsUploader' => false,
+            'PhotographerCredit' => 'Fixture Lens',
+            'Attest' => ['permission' => true, 'consent' => true, 'no_minors' => true, 'release' => true],
+            'Tags' => [],
+        ], $this->impJpeg(), 'image/jpeg');
+        $this->assertSame(0, $r['Status'], (string) ($r['Error'] ?? ''));
+        return (int) $r['PhotoId'];
     }
 }

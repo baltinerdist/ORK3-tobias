@@ -210,14 +210,6 @@ final class ImpHomeTplTest extends TestCase
         ];
     }
 
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m));
-        $c = json_decode($m[1], true);
-        $this->assertIsArray($c, 'ImpConfig must be valid JSON');
-        return $c;
-    }
-
     /** The HTML after the header, so header markup never satisfies a hub assertion. */
     private function body(string $html): string
     {
@@ -497,7 +489,7 @@ final class ImpHomeTplTest extends TestCase
         $this->assertStringNotContainsString('</script><b>X', $html);
         $this->assertStringContainsString('&lt;/script&gt;&lt;b&gt;X', $html);
         $this->assertStringContainsString('A &amp; &quot;B&quot;', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertSame(['uir', 'csrf', 'scope', 'scopeName', 'role'], array_keys($c));
         $this->assertSame(UIR, $c['uir']);
         $this->assertSame('csrf-token-x', $c['csrf']);

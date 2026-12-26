@@ -77,13 +77,6 @@ final class ImpPrintDesignsTplTest extends TestCase
         ];
     }
 
-    /** window.ImpConfig, decoded; fails when it is missing or not valid JSON. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
-        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
-    }
-
     /** The <tr> for design $id. */
     private function rowHtml(string $html, int $id): string
     {
@@ -190,7 +183,7 @@ final class ImpPrintDesignsTplTest extends TestCase
         $data = $this->designsData('member', [$this->designRow(['Name' => "</script><b>X \xC3\x28 poster"])]);
         $html = $this->impRender('ImpPrint_designs.tpl', $data);
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertStringContainsString('</script><b>X', $c['designs'][0]['Name']);
         $this->assertSame('p7', $c['scope']);
         $this->assertSame('csrf-token-x', $c['csrf']);

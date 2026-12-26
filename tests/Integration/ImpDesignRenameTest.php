@@ -38,7 +38,7 @@ final class ImpDesignRenameTest extends TestCase
         $this->yOfficer = $this->player('drYO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->memberY = $this->player('drMY', $this->Y, $this->K);
-        $this->printMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
     }
 
     protected function tearDown(): void
@@ -130,7 +130,7 @@ final class ImpDesignRenameTest extends TestCase
     {
         $id = (int) $this->saveOk($this->memberY, $this->in('Spring flyer', $this->doc()))['DesignId'];
         $stranger = $this->player('drS', $this->Y, $this->K);
-        $this->printMember($this->K, $this->Y, $stranger);
+        $this->impMember($this->K, $this->Y, $stranger);
         $this->assertSame(3, $this->designAs($stranger)->rename($id, 'Mine')['Status']);
         $this->assertSame(1, $this->designAs($this->memberY)->rename($id, ' ')['Status']);
         $this->assertSame(1, (int) $this->designRow($id)['rev']);

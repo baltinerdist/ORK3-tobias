@@ -199,7 +199,7 @@ final class ImpPlanFileTest extends TestCase
         $yOfficer = $this->player('planYOff', $y, $k);
         $this->officer($yOfficer, AUTH_PARK, $y);
         $yMember = $this->player('planYMem', $y, $k);
-        $this->planMember($k, $y, $yMember);
+        $this->impMember($k, $y, $yMember);
         $outsider = $this->player('planOut', $y, $k);
 
         $b = $this->base();
@@ -320,13 +320,6 @@ final class ImpPlanFileTest extends TestCase
                 return $this->{$method}(...$args);
             }
         };
-    }
-
-    private function planMember(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     /** @return array<string, list<array{path:string, mtime:int}>> only this test's keys */

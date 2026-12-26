@@ -50,9 +50,9 @@ final class ImpPrintPlanTest extends TestCase
         $this->Z = $this->park($this->K, 'ppnZ');
         $this->impEnable($this->K);
         $this->memberY = $this->player('ppnYMem', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->memberZ = $this->player('ppnZMem', $this->Z, $this->K);
-        $this->member($this->K, $this->Z, $this->memberZ);
+        $this->impMember($this->K, $this->Z, $this->memberZ);
 
         $i = new ImpPlanItem();
         $i->setActor($this->memberY);
@@ -108,7 +108,7 @@ final class ImpPrintPlanTest extends TestCase
         $link = strpos($html, 'imp-plan-link.js');
         $this->assertNotFalse($link);
         $this->assertLessThan(strpos($html, 'imp-print-studio.js'), $link);
-        $cfg = $this->config($html);
+        $cfg = $this->impConfig($html);
         $this->assertSame($this->printItem, $cfg['plan']['ItemId']);
         $this->assertSame('Feast flyers', $cfg['plan']['Title']);
         foreach (['id="impp-plan-attach"', 'id="impp-plan-pdf"', 'Save the design first.'] as $s) {
@@ -126,7 +126,7 @@ final class ImpPrintPlanTest extends TestCase
         $html = $this->impRender('ImpPrint_index.tpl', $c->data);
         $this->assertStringNotContainsString('imp-plan-link.js', $html);
         $this->assertStringNotContainsString('id="impp-plan-attach"', $html);
-        $this->assertNull($this->config($html)['plan']);
+        $this->assertNull($this->impConfig($html)['plan']);
     }
 
     public function testNoPlanParameterOrAnItemOfAnotherScopeGivesNoHandoff(): void
@@ -215,13 +215,6 @@ final class ImpPrintPlanTest extends TestCase
         };
     }
 
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
-    }
-
     private function impModelAs(int $uid): Model_Imp
     {
         $m = new Model_Imp();
@@ -284,12 +277,5 @@ final class ImpPrintPlanTest extends TestCase
     private function hidePhoto(int $photoId): void
     {
         $this->pdo->prepare('UPDATE ' . DB_PREFIX . "imp_photo SET status = 'hidden' WHERE imp_photo_id = ?")->execute([$photoId]);
-    }
-
-    /** window.ImpConfig, decoded. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
-        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
     }
 }

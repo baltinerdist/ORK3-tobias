@@ -144,13 +144,6 @@ final class ImpPlanItemTplTest extends TestCase
         $this->assertStringContainsString('An officer asked for a change: <b>“Add the &lt;address&gt;.”</b>', $back);
     }
 
-    /** window.ImpConfig, decoded; fails when it is missing or not valid JSON. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
-        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
-    }
-
     /** The opening tag of the element with id $id. */
     private function openTag(string $html, string $id): string
     {
@@ -179,7 +172,7 @@ final class ImpPlanItemTplTest extends TestCase
 
         $html = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $draft, ['OpenKit' => true]));
         $this->assertStringNotContainsString(' hidden', $this->openTag($html, 'imp-plan-kit'));
-        $this->assertTrue($this->config($html)['planner']['openKit']);
+        $this->assertTrue($this->impConfig($html)['planner']['openKit']);
     }
 
     public function testOneNextStepLeadsAndTheOtherStatusesWaitBehindChangeStatus(): void
@@ -221,7 +214,7 @@ final class ImpPlanItemTplTest extends TestCase
         $this->assertStringNotContainsString('id="imp-plan-postnow"', $html);
         $this->assertStringContainsString('id="imp-plan-card"', $html);
         $this->assertStringContainsString('data-act="make-image"', $html, 'making the image adds the post first');
-        $c = $this->config($html)['planner'];
+        $c = $this->impConfig($html)['planner'];
         $this->assertNull($c['item']);
         $this->assertSame('2026-12-12', $c['newDefaults']['Date']);
     }
@@ -247,7 +240,7 @@ final class ImpPlanItemTplTest extends TestCase
         $this->assertStringNotContainsString('>Replace<', $card);
         $this->assertMatchesRegularExpression('#class="[^"]*impl-item-group[^"]*"[^>]*>.*Kingdom of the Wetlands#s', $card);
         $this->assertStringContainsString('Come fight with us at Marsh Park!', $card);
-        $this->assertSame('read', $this->config($html)['planner']['access']);
+        $this->assertSame('read', $this->impConfig($html)['planner']['access']);
     }
 
     public function testEditAccessHasSaveStatusAndDeleteBehindAnInPageConfirm(): void
@@ -377,7 +370,7 @@ final class ImpPlanItemTplTest extends TestCase
         $item['Caption'] = self::EVIL;
         $html = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $item));
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html)['planner'];
+        $c = $this->impConfig($html)['planner'];
         $this->assertStringStartsWith('</script><b>X', $c['item']['Caption']);
         foreach (['item', 'access', 'canDelete', 'channels', 'people', 'campaigns', 'settings', 'eventFacts', 'kitPicker',
             'studioUrl', 'printUrl', 'pressUrl', 'isManager', 'uid'] as $key) {
@@ -471,7 +464,7 @@ final class ImpPlanItemTplTest extends TestCase
             '<textarea', 'id="imp-plan-history"', 'id="imp-plan-repeat"', 'id="imp-plan-elsewhere"', '>Replace<'] as $absent) {
             $this->assertStringNotContainsString($absent, $card, $absent);
         }
-        $this->assertSame('suggestion', $this->config($html)['planner']['access']);
+        $this->assertSame('suggestion', $this->impConfig($html)['planner']['access']);
 
         $read = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $this->item(['Token' => 'k7', 'KingdomId' => 7, 'ParkId' => 0]), ['ItemAccess' => 'read']));
         $this->assertStringNotContainsString('data-act="adopt"', $read);
@@ -502,7 +495,7 @@ final class ImpPlanItemTplTest extends TestCase
         $this->assertStringContainsString(' hidden', $this->openTag($html, 'imp-plan-voice'));
         $this->assertStringContainsString('Writing tips from our brand', $this->inside($html, 'imp-plan-voice'));
         $this->assertStringContainsString(' hidden', $this->openTag($html, 'imp-plan-tagoffer'));
-        $this->assertArrayNotHasKey('brand', $this->config($html)['planner']);
+        $this->assertArrayNotHasKey('brand', $this->impConfig($html)['planner']);
         $this->assertLessThan(strpos($html, 'imp-plan-item.js'), strpos($html, 'imp-plan-core.js'));
     }
 
@@ -557,12 +550,12 @@ final class ImpPlanItemTplTest extends TestCase
         $item = $this->item(['Channels' => [$this->itemChannel(7, 'Park Instagram', 'instagram', 'pending', ['CaptionOverride' => self::EVIL])]]);
         $html = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $item));
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html)['planner'];
+        $c = $this->impConfig($html)['planner'];
         $this->assertStringStartsWith('</script><b>X', $c['item']['Channels'][0]['CaptionOverride']);
 
         $ask = $this->impRender('ImpPlan_item.tpl', $this->suggestionData(['AskShareNote' => self::EVIL]));
         $this->assertStringNotContainsString('</script><b>X', $ask);
-        $this->assertStringStartsWith('</script><b>X', $this->config($ask)['planner']['item']['AskShareNote']);
+        $this->assertStringStartsWith('</script><b>X', $this->impConfig($ask)['planner']['item']['AskShareNote']);
     }
 
     // -----------------------------------------------------------------------

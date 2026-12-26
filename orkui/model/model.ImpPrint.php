@@ -114,12 +114,6 @@ class Model_ImpPrint extends Model
         return $this->designs()->duplicate($designId, $k, $p);
     }
 
-    /** A design as another module shows it (with its current Rev), or null. */
-    public function design_summary(int $designId, int $k, int $p): ?array
-    {
-        return $this->designs()->summary($designId, $k, $p);
-    }
-
     // -----------------------------------------------------------------------
     // The Planner handoff (spec §7.4 item 3)
     // -----------------------------------------------------------------------
@@ -144,6 +138,7 @@ class Model_ImpPrint extends Model
             $h = $plan->item_handoff($planItemId, $k, $p, max(0, $replaceAssetId));
             return is_array($h) ? $h : null;
         } catch (\Throwable $e) {
+            error_log('Model_ImpPrint::print_plan: ' . $e->getMessage());
             return null;
         }
     }

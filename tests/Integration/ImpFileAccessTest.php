@@ -44,9 +44,6 @@ final class ImpFileAccessTest extends TestCase
 
     private string $marker = '';
 
-    /** @var list<string> */
-    private array $tmp = [];
-
     protected function setUp(): void
     {
         $this->setUpFixture();
@@ -82,29 +79,10 @@ final class ImpFileAccessTest extends TestCase
     {
         if (isset($this->pdo)) {
             $m = implode(',', array_map('intval', $this->fx['mundane'] ?: [0]));
-            $keys = $this->pdo->query('SELECT file_key FROM ' . DB_PREFIX . "imp_photo WHERE uploader_id IN ({$m})")->fetchAll(PDO::FETCH_COLUMN);
-            $media = new ImpMedia();
-            foreach ($keys as $key) {
-                $media->delete((string) $key);
-            }
             $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE method_call LIKE 'Imp::%' AND by_whom_id IN ({$m})");
-        }
-        foreach ($this->tmp as $f) {
-            @unlink($f);
         }
         $this->impCleanup();
         $this->tearDownFixture();
-    }
-
-    private function jpeg(): string
-    {
-        $gd = imagecreatetruecolor(24, 16);
-        imagefill($gd, 0, 0, imagecolorallocate($gd, 40, 60, 160));
-        $f = tempnam(sys_get_temp_dir(), 'impfa');
-        imagejpeg($gd, $f, 85);
-        imagedestroy($gd);
-        $this->tmp[] = $f;
-        return $f;
     }
 
     /** A photo owned by kingdom K (or by park Y with $atPark), uploaded by a member there. */
@@ -119,7 +97,7 @@ final class ImpFileAccessTest extends TestCase
             'PhotographerCredit' => 'Lens of ' . $this->marker,
             'Attest' => ['permission' => true, 'consent' => true, 'no_minors' => true, 'release' => true],
             'Tags' => [],
-        ], $this->jpeg(), 'image/jpeg');
+        ], $this->impJpeg(), 'image/jpeg');
         $this->assertSame(0, $r['Status'], (string) ($r['Error'] ?? ''));
         return (int) $r['PhotoId'];
     }
@@ -286,7 +264,7 @@ final class ImpFileAccessTest extends TestCase
             'PhotographerCredit' => 'Lens of ' . $this->marker,
             'Attest' => ['permission' => true, 'consent' => true, 'no_minors' => true, 'release' => true],
             'Tags' => [],
-        ], $this->jpeg(), 'image/jpeg');
+        ], $this->impJpeg(), 'image/jpeg');
         $this->assertSame(0, $r['Status'], (string) ($r['Error'] ?? ''));
         $id = (int) $r['PhotoId'];
 

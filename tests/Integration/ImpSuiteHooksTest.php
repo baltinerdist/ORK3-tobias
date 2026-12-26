@@ -101,7 +101,7 @@ final class ImpSuiteHooksTest extends TestCase
                 }
             },
         ]);
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $photoId = $this->makePhoto($this->K, $this->Y, $this->memberY);
         $r = $this->takedownAs($this->memberY)->request($photoId, 'minor', '');      // a hide reason
         $this->assertSame(0, $r['Status'], (string) $r['Error']);
@@ -111,7 +111,7 @@ final class ImpSuiteHooksTest extends TestCase
     public function testANonHidingReportPushesNothing(): void
     {
         $seen = $this->recordingPlanner();
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $photoId = $this->makePhoto($this->K, $this->Y, $this->memberY);
         $this->assertSame(0, $this->takedownAs($this->memberY)->request($photoId, 'inappropriate', '')['Status']);
         $this->assertSame([], $seen->getArrayCopy());
@@ -120,7 +120,7 @@ final class ImpSuiteHooksTest extends TestCase
     public function testDirectRemovalAndDecisionsPushThePhotosNewStatus(): void
     {
         $seen = $this->recordingPlanner();
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $removed = $this->makePhoto($this->K, $this->Y, $this->memberY);
         $this->assertSame(0, $this->takedownAs($this->yOfficer)->direct($removed, 'inappropriate', 'Gone')['Status']);
         $this->assertSame([[$removed, 'removed']], $seen->getArrayCopy());
@@ -150,7 +150,7 @@ final class ImpSuiteHooksTest extends TestCase
                 return false;
             }
         }]);
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->mark($this->K, $this->Y);
         $r = Ork3::$Lib->impaccess->onParkTransferred($this->Y, $this->K2);
         $this->assertNotSame(0, $r['Status']);
@@ -175,7 +175,7 @@ final class ImpSuiteHooksTest extends TestCase
                 return true;
             }
         }]);
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $r = Ork3::$Lib->impaccess->onParkTransferred($this->Y, $this->K2);      // must not throw
         $this->assertSame(1, $r['Status']);
         $this->assertSame($this->K, $this->memberRowKingdom($this->Y, $this->memberY));
@@ -194,7 +194,7 @@ final class ImpSuiteHooksTest extends TestCase
                 throw new RuntimeException('boom');
             }
         }]);
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $r = Ork3::$Lib->impaccess->onParkTransferred($this->Y, $this->K2);
         $this->assertSame(1, $r['Status']);
         $this->assertSame($this->K, $this->memberRowKingdom($this->Y, $this->memberY));
@@ -289,7 +289,7 @@ final class ImpSuiteHooksTest extends TestCase
                 return false;
             }
         };
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->makePhoto($this->K, $this->Y, $this->memberY);
         $this->mark($this->K, $this->Y);
         // The park row already names K2 (Park::TransferPark committed it); the hook failed.
@@ -383,7 +383,7 @@ final class ImpSuiteHooksTest extends TestCase
 
     public function testEventActionsListOnlyShippedModulesForAMemberOfTheHost(): void
     {
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         ImpSuite::setProviders(['planner' => null, 'print' => null]);
         $a = $this->suiteAs($this->memberY)->eventActions($this->eventAt($this->K, $this->Y, 'published'));
         $this->assertSame(['post'], array_column($a, 'Key'));
@@ -473,12 +473,6 @@ final class ImpSuiteHooksTest extends TestCase
             }
         }, 'print' => null, 'press' => null, 'brand' => null]);
         return $seen;
-    }
-
-    private function grantMember(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())")
-            ->execute([$k, $p, $uid]);
     }
 
     private function memberRowKingdom(int $p, int $uid): int

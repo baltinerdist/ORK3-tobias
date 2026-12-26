@@ -79,7 +79,6 @@
     var itemId = item ? Number(item.ItemId) || 0 : 0;
     var rev = String((item && item.Rev) || '');   // the draft as this page knows it
     var isText = !!TEXT[type];
-    var isFile = type === 'document' || type === 'graphic';
     var isPhoto = type === 'photo';
 
     if (Api) Api.configure({ uir: C.uir || '', csrf: C.csrf || '' });
@@ -144,9 +143,7 @@
     var dirty = false, edits = 0;   // edits counts them, so one made during a save is still unsaved after it
     function touch() { dirty = true; edits++; }
     var replaceDirty = false;
-    if (Shell && typeof Shell.registerDirty === 'function') {
-        Shell.registerDirty('press item', function () { return dirty || replaceDirty; });
-    }
+    Shell.registerDirty('press item', function () { return dirty || replaceDirty; });
 
     // The Save button is green while there is something to save.
     var paintSave = root.ImpSave.watch(rootEl, rootEl.querySelector('[data-act="save"]'), function () { return dirty; });
@@ -963,8 +960,7 @@
     // "Used in: Pitch to {outlet}, {date}": each row links into the Planner.
     qa('#imppk-used-in [data-plan-item]', rootEl).forEach(function (row) {
         var planId = Number(row.getAttribute('data-plan-item')) || 0;
-        var href = planId > 0 && Shell && typeof Shell.url === 'function'
-            ? root.ImpShell.url('planner', { item: planId }) : '';
+        var href = planId > 0 ? root.ImpShell.url('planner', { item: planId }) : '';
         if (!href) return;
         var a = doc.createElement('a');
         a.className = 'imp-link imppk-used-row';

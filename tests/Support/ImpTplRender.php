@@ -32,4 +32,11 @@ trait ImpTplRender
 
         return (string) ob_get_clean();
     }
+
+    /** The page's window.ImpConfig, decoded. */
+    private function impConfig(string $html): array
+    {
+        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
+        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
+    }
 }

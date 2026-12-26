@@ -63,7 +63,6 @@
 
     var NAVY = '#14285a';
     var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    var PPI_LABELS = { sharp: 'Sharp', fine: 'Fine from a step back', soft: 'Blurry up close', small: 'Too small' };
 
     function pc() { return PrintCore || (root && root.ImpPrintCore) || null; }
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -87,7 +86,7 @@
      * product the engine doesn't know is dropped.
      * -> {mode: 'chooser'|'design'|'job', job, product}
      */
-    function pickStart(open, brand) {
+    function pickStart(open) {
         var o = isObj(open) ? open : {};
         if (posInt(o.design) || posInt(o.template)) return { mode: 'design', job: '', product: '' };
         var job = jobKeys().indexOf(o.job) >= 0 ? o.job : '';
@@ -127,15 +126,6 @@
         };
     }
 
-    /** True when a brand has no colors of its own (or there is no brand). */
-    function brandIsFloor(brand) {
-        var BC = root && root.ImpBrandCore;
-        if (!isObj(brand)) return true;
-        if (BC && typeof BC.brandIsFloor === 'function') return !!BC.brandIsFloor(brand);
-        var p = Array.isArray(brand.palette) ? brand.palette[0] : null;
-        return !p || p.from === 'default';
-    }
-
     /** The save-conflict sentence. */
     function conflictText(who, when) {
         var w = str(who).trim() || 'Someone';
@@ -163,8 +153,9 @@
     /** The live line under the canvas: '244 ppi at this size · Sharp'. */
     function ppiLine(ppi, band) {
         var v = Math.round(+ppi || 0);
-        if (!(v > 0) || !PPI_LABELS[band]) return '';
-        return PPI_LABELS[band] + ' at this size (' + v + ' ppi)';
+        var label = pc().PPI_LABELS[band];
+        if (!(v > 0) || !label) return '';
+        return label + ' at this size (' + v + ' ppi)';
     }
 
     function jobLabel(job) {
@@ -252,8 +243,7 @@
      */
     function qrTarget(qr) {
         var q = isObj(qr) ? qr : {};
-        var P = pc();
-        if (P && typeof P.qrTargetComplete === 'function' && !P.qrTargetComplete(q)) return null;
+        if (!pc().qrTargetComplete(q)) return null;
         switch (q.kind) {
             case 'event': {
                 var id = posInt(q.eventId);
@@ -299,25 +289,25 @@
     /** ImpPrintAjax/event's {id, detail_id, start_time, …} in the camelCase applyEvent reads; null without an id. */
     function eventOf(e) {
         if (!isObj(e)) return null;
-        var id = posInt(pick(e, 'id', 'eventId'));
+        var id = posInt(e.id);
         if (!id) return null;
         var host = isObj(e.host) ? e.host : {};
         var fee = e.fee === null || e.fee === undefined || e.fee === '' ? null : numOr(e.fee, null);
         return {
             eventId: id,
-            detailId: posInt(pick(e, 'detail_id', 'detailId')),
+            detailId: posInt(e.detail_id),
             name: str(e.name),
             draft: e.draft === true,
             past: e.past === true,
             start: str(e.start),
             end: str(e.end),
-            startTime: str(pick(e, 'start_time', 'startTime')),
-            endTime: str(pick(e, 'end_time', 'endTime')),
+            startTime: str(e.start_time),
+            endTime: str(e.end_time),
             place: isObj(e.place) ? e.place : {},
             fee: fee !== null && fee > 0 ? fee : null,
             host: { line: str(host.line) },
             heraldry: str(e.heraldry),
-            qrUrl: str(pick(e, 'qr_url', 'qrUrl')),
+            qrUrl: str(e.qr_url),
             next: isObj(e.next) ? { detailId: posInt(e.next.detail_id), start: str(e.next.start) } : null,
             snapshot: isObj(e.snapshot) ? e.snapshot : null
         };
@@ -326,7 +316,7 @@
     /** ImpPrintAjax/park's {id, days:[{week_day, …}]} in the shape applyPark reads; null without an id. */
     function parkOf(p) {
         if (!isObj(p)) return null;
-        var id = posInt(pick(p, 'id', 'parkId'));
+        var id = posInt(p.id);
         if (!id) return null;
         return {
             parkId: id,
@@ -336,10 +326,10 @@
                 return {
                     id: posInt(d.id),
                     recurrence: str(d.recurrence),
-                    weekDay: str(pick(d, 'week_day', 'weekDay')),
-                    weekOfMonth: numOr(pick(d, 'week_of_month', 'weekOfMonth'), 0),
-                    monthDay: numOr(pick(d, 'month_day', 'monthDay'), 0),
-                    weekInterval: numOr(pick(d, 'week_interval', 'weekInterval'), 0),
+                    weekDay: str(d.week_day),
+                    weekOfMonth: numOr(d.week_of_month, 0),
+                    monthDay: numOr(d.month_day, 0),
+                    weekInterval: numOr(d.week_interval, 0),
                     time: str(d.time),
                     purpose: str(d.purpose),
                     description: str(d.description),
@@ -375,11 +365,9 @@
 
     return {
         NAVY: NAVY,
-        PPI_LABELS: PPI_LABELS,
         draftKey: draftKey,
         pickStart: pickStart,
         planPrefill: planPrefill,
-        brandIsFloor: brandIsFloor,
         conflictText: conflictText,
         agoText: agoText,
         droppedText: droppedText,
@@ -408,7 +396,7 @@
     'use strict';
     if (typeof module === 'object' && module.exports) return;   // node: the pure core only
     if (typeof document === 'undefined' || !document.getElementById('impp-root')) return;
-    var SC = root.ImpPrintStudioCore, PC = root.ImpPrintCore, Paint = root.ImpPrintPaint, Core = root.ImpCore, Api = root.ImpApi;
+    var SC = root.ImpPrintStudioCore, PC = root.ImpPrintCore, Paint = root.ImpPrintPaint, Core = root.ImpCore, Api = root.ImpApi, ImpFile = root.ImpFile;
     var Fonts = root.ImpFonts || null, BC = root.ImpBrandCore || null, Shell = root.ImpShell || null;
     var C = root.ImpConfig || {};
     var P = C.print && typeof C.print === 'object' ? C.print : {};
@@ -416,11 +404,7 @@
     var PRE = { title: '', date: '', eventId: 0, detailId: 0, product: '' };   // the plan prefill (boot)
 
     function $(id) { return document.getElementById(id); }
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
+    var esc = root.ImpUi.esc;
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
     function clone(v) { return JSON.parse(JSON.stringify(v)); }
     function int(v) { var n = parseInt(v, 10); return isFinite(n) && n > 0 ? n : 0; }
@@ -440,11 +424,9 @@
     var WORDMARK = { rank: String(WM.Rank || ''), name: String(WM.Name || C.scopeName || '') };
     var BRAND = isObj(root.ImpBrand) ? root.ImpBrand : null;
     var FILE = String(C.uir || '') + 'Imp/file/';
-    var JOB_KEYS = PC.JOB_KEYS;
     var LOOKS = [['none', 'Original'], ['sepia', 'Sepia'], ['bw', 'Black & white'], ['tint', 'One-color wash'], ['duotone', 'Two-color photo']];
     var ARROW_LABELS = { '': 'No arrow', left: 'Left', right: 'Right', up: 'Up', down: 'Down', up_left: 'Up and left', up_right: 'Up and right' };
     var QR_LABELS = { event: "This event's page", scope: 'Our ORK page', website: 'Our website', url: 'Any web address', vcard: 'Contact card', none: 'No code' };
-    var SIZE_LABELS = { S: 'Small', M: 'Medium', L: 'Large' };
     var TAGLINE_OWN = '__own__';
 
     var els = {
@@ -521,16 +503,6 @@
         if (old && key === 'draft' && S.draftHeld) { S.draftHeld = false; scheduleDraft(); }
     }
     function failNotice(key, e) { notice(key, (e && e.message) || 'Something went wrong. Please try again.', 'error'); }
-
-    function loadImage(url) {
-        return new Promise(function (resolve, reject) {
-            var img = new Image();
-            img.decoding = 'async';
-            img.onload = function () { resolve(img); };
-            img.onerror = function () { reject(new Error('image')); };
-            img.src = url;
-        });
-    }
 
     // ---- the doc: one way in (normalize), one way to change (change) ----
 
@@ -615,7 +587,7 @@
         var cs = getComputedStyle(els.area);
         var areaW = els.area.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
         var top = els.box.getBoundingClientRect().top;
-        var maxH = phone.on() ? phone.room() - (footH() ? footH() + 6 : 0) : isSheet() ? (S.sheetRoom || Math.max(240, window.innerHeight * 0.58)) : Math.max(380, Math.min(window.innerHeight - Math.max(top, 0) - 56, 1400));
+        var maxH = phone.on() ? phone.room() - (footH() ? footH() + 6 : 0) : Math.max(380, Math.min(window.innerHeight - Math.max(top, 0) - 56, 1400));
         var w = Math.max(160, Math.min(areaW, 1400));
         var h = w * T.h / T.w;
         if (h > maxH) { h = maxH; w = h * T.w / T.h; }
@@ -721,7 +693,7 @@
     var copyNotes = $('impp-copy-notes'), copyList = $('impp-copy-list'), lastCopyKey = '';
     function syncCopyNotes(L) {
         if (!copyNotes || !copyList) return;
-        var list = S.gray && typeof PC.photocopyFindings === 'function' ? PC.photocopyFindings(L) : [];
+        var list = S.gray ? PC.photocopyFindings(L) : [];
         var key = S.gray ? JSON.stringify(list) : '';
         if (key === lastCopyKey) return;
         lastCopyKey = key;
@@ -806,7 +778,7 @@
         if (S.photoImgId === ref.id || S.photoWant === ref.id) return;
         var id = ref.id, seq = ++photoSeq;
         S.photoWant = id;
-        loadImage(FILE + id + '.display').catch(function () { return loadImage(FILE + id + '.thumb'); }).then(function (img) {
+        ImpFile.loadImage(FILE + id + '.display').catch(function () { return ImpFile.loadImage(FILE + id + '.thumb'); }).then(function (img) {
             if (seq !== photoSeq) return;
             S.photoImg = img;
             S.photoImgId = id;
@@ -844,8 +816,8 @@
         if (src.url === S.badgeUrl) return;
         S.badgeUrl = src.url;
         var seq = ++badgeSeq;
-        loadImage(src.url).catch(function () {
-            return C.phoenix && C.phoenix !== src.url ? loadImage(C.phoenix) : null;
+        ImpFile.loadImage(src.url).catch(function () {
+            return C.phoenix && C.phoenix !== src.url ? ImpFile.loadImage(C.phoenix) : null;
         }).then(function (img) {
             if (seq !== badgeSeq) return;
             S.badgeImg = img || null;
@@ -1452,7 +1424,6 @@
         renderPanel(name);
         p.hidden = false;
         b.setAttribute('aria-expanded', 'true');
-        els.studio.classList.toggle('has-sheet-open', isSheet() && !phone.on());
         if (!isSheet()) {
             var list = b.closest('.imp-tools'), tool = b.parentNode;
             var top = tool.offsetTop - list.offsetTop, bottom = top + tool.offsetHeight;
@@ -1467,34 +1438,7 @@
         if (name === 'photo') phone.photos();
         if (first) first.focus({ preventScroll: true });
         sheetHeight();
-        sheetFit(true);
-    }
-    // The bottom of a fixed or sticky bar over the top of the screen (the site's phone menu).
-    function topCover() {
-        var e = document.elementFromPoint(window.innerWidth / 2, 2);
-        for (; e && e !== document.body; e = e.parentElement) {
-            var pos = getComputedStyle(e).position;
-            if (pos === 'fixed' || pos === 'sticky') return Math.max(0, e.getBoundingClientRect().bottom);
-        }
-        return 0;
-    }
-    // On a phone an open sheet covers the lower screen: the flyer shrinks to the
-    // room above it and scrolls to the top, so every change stays in view.
-    function sheetFit(open) {
-        if (phone.on()) { phone.measure(); return; }
-        var was = S.sheetRoom || 0;
-        S.sheetRoom = 0;
-        if (open && isSheet() && S.openTool) {
-            var p = $('impp-p-' + S.openTool);
-            var cover = topCover();
-            S.sheetRoom = Math.max(160, (p ? p.getBoundingClientRect().top : window.innerHeight) - cover - 16);
-            fitCanvas();
-            draw();
-            window.scrollBy({ top: els.box.getBoundingClientRect().top - cover - 6, behavior: reduceMotion() ? 'auto' : 'smooth' });
-        } else if (was) {
-            fitCanvas();
-            draw();
-        }
+        phone.measure();
     }
     function closeTool(returnFocus) {
         if (!S.openTool) return;
@@ -1505,9 +1449,8 @@
         unmountPickers(panelBody(name));
         if (p) p.hidden = true;
         if (b) b.setAttribute('aria-expanded', 'false');
-        els.studio.classList.remove('has-sheet-open');
         hist.seal();
-        sheetFit(false);
+        phone.measure();
         if (returnFocus && b) b.focus();
     }
     TOOLS.forEach(function (name) {
@@ -1739,7 +1682,7 @@
             return selectField('style.font', 'Title', fontChoices('title'), S.doc.style.font) + selectField('style.bodyFont', 'Words', fontChoices('body'), S.doc.style.bodyFont);
         },
         color: function () {
-            var floor = SC.brandIsFloor(BRAND);
+            var floor = BC.brandIsFloor(BRAND);
             var h = '';
             var herald = (S.badgePalette || []).map(function (sw) { return swatch(sw.hex, 'From your heraldry (' + String(sw.raw || sw.hex).toUpperCase() + ')'); }).join('');
             var brandRow = !floor && BC ? BC.brandSwatches(BRAND).map(function (sw) { return swatch(sw.hex, sw.label); }).join('') : '';
@@ -1891,7 +1834,7 @@
     actions['color-reset'] = function () {
         change(function (d) {
             d.style.fillTouched = false;
-            var b = PC.applyBrand(d, SC.brandIsFloor(BRAND) ? null : BRAND, false);
+            var b = PC.applyBrand(d, BC.brandIsFloor(BRAND) ? null : BRAND, false);
             d.style.fill = b.style.fill;
             d.style.accent = b.style.accent;
             d.style.fillTouched = false;
@@ -2605,7 +2548,6 @@
     // event from the URL as any deep link does.
     function readHandoff() {
         var H = root.ImpHandoff;
-        if (!H || typeof H.take !== 'function') return null;
         var store = null;
         try { store = root.sessionStorage || null; } catch (e) { store = null; }
         var h = H.take(store, { now: Date.now(), scope: SCOPE, photoId: int(OPEN.photo), want: 'studio' });
@@ -2653,7 +2595,7 @@
         var first = PC.newDoc('recruit', { level: LEVEL, brand: BRAND });
         var src = badgeSource(first.style).url;
         var reads = [
-            src ? loadImage(src).catch(function () { return C.phoenix ? loadImage(C.phoenix) : null; }).then(function (img) { badge = img; }) : null,
+            src ? ImpFile.loadImage(src).catch(function () { return C.phoenix ? ImpFile.loadImage(C.phoenix) : null; }).then(function (img) { badge = img; }) : null,
             LEVEL === 'park' ? loadPark(false).then(function (p) { park = p; }) : null,
             Api.post('ImpPrintAjax/qr', { scope: SCOPE, target: { kind: 'scope' } }).then(function (r) { qr = S.qr.cache[JSON.stringify({ kind: 'scope' })] = r.qr; }),
             LEVEL === 'amtgard' ? null : loadEvents().then(function (list) {
@@ -2773,7 +2715,7 @@
         }
         if (sheet) dl.nupText.textContent = sheet.count + ' to a ' + sheet.paperLabel + ' sheet, with cut lines';
         if (dl.cropRow) dl.cropRow.hidden = home;
-        if (dl.screens) dl.screens.hidden = !Ex || typeof Ex.screens !== 'function';
+        if (dl.screens) dl.screens.hidden = !Ex;
         dl.png.hidden = !home;
         dl.share.hidden = !canShare || !!DL.share;
         dl.shareNow.hidden = !DL.share;
@@ -2809,7 +2751,7 @@
             fileUrl: function (id, size) { return FILE + id + '.' + size; },
             level: LEVEL, wordmark: WORDMARK,
             badgeImg: S.badgeImg, badgeFile: S.badgeFile,
-            qr: null, fetchQr: countedQr,
+            fetchQr: countedQr,
             eventChanges: S.eventChanges, today: today(),
             group: WORDMARK.name || C.scopeName || '', title: S.doc.text.title.trim() || S.design.name,
             designId: S.design.id, fonts: Fonts
@@ -2826,12 +2768,11 @@
         if (!S.doc) return Promise.reject(new Error('There is no design to export.'));
         closeEditor(true);
         var format = out.format === 'png' || out.format === 'screens' ? out.format : 'pdf';
-        if (format === 'screens' && typeof Ex.screens !== 'function') return Promise.reject(new Error("The file couldn't be made. Reload the page and try again."));
         var job = null;
         return Ex.prepare(S.doc, exportCtx()).then(function (j) {
             job = j;
             if (format === 'screens') return Ex.screens(j, out.onProgress);
-            if (format === 'png') return Ex.png(j, { mode: 'home' }, out.onProgress);
+            if (format === 'png') return Ex.png(j, out.onProgress);
             var shop = out.mode === 'shop';
             return Ex.pdf(j, {
                 mode: shop ? 'shop' : 'home', nup: !shop && !!out.nup, cropMarks: shop && !!out.cropMarks,
@@ -2846,17 +2787,6 @@
             if (job) Ex.release(job);
             throw e;
         });
-    }
-    function download(file) {
-        var url = URL.createObjectURL(file.blob);
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = file.name;
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     }
     function sizeText(bytes) {
         return bytes >= 1e6 ? (Math.round(bytes / 1e5) / 10) + ' MB' : Math.max(1, Math.round(bytes / 1e3)) + ' KB';
@@ -2936,7 +2866,7 @@
                 dl.bigSave.focus({ preventScroll: true });
                 return;
             }
-            download(file);
+            ImpFile.save(file.blob, file.name);
             delivered(file, 'download');
         }).catch(function (e) {
             dlBusy(false);
@@ -2986,7 +2916,7 @@
         DL.pending = null;
         dl.big.hidden = true;
         if (!file || file.json !== JSON.stringify(S.doc)) { dlSay('The flyer changed. Choose Download again.'); return; }
-        download(file);
+        ImpFile.save(file.blob, file.name);
         delivered(file, 'download');
     });
     dl.bigCancel.addEventListener('click', function () {
@@ -3046,13 +2976,14 @@
         var rep = int(h.ReplaceAssetId);
         return '&plan=' + int(h.ItemId) + (rep > 0 && !planReplaced ? '&replace=' + rep : '');
     }
-    function planSaved() {
+    // The flyer on screen is exactly what was last saved.
+    function flyerSaved() {
         if (!S.doc || !(S.design.id > 0) || !(S.design.rev > 0) || isDirty()) return false;
         return !(Shell && typeof Shell.isDirty === 'function' && Shell.isDirty());
     }
     function planSync() {
         if (!planOn) return;
-        var ok = planSaved();
+        var ok = flyerSaved();
         PL.btn.disabled = !ok || PL.busy || saving;
         PL.note.hidden = ok;
         if (!ok && !PL.busy) PL.done.hidden = true;   // "Attached" no longer describes the edited flyer
@@ -3078,7 +3009,7 @@
     }
     function planRun(el, call, onOk) {
         if (PL.busy) return;
-        if (!planSaved()) { planSync(); return; }
+        if (!flyerSaved()) { planSync(); return; }
         PL.busy = true;
         el.hidden = true;
         planSync();
@@ -3138,13 +3069,9 @@
     var publishOn = !!(PUB.row && PUB.btn && PUB.note && PUB.done && root.ImpPressPublish
         && typeof root.ImpPressPublish.open === 'function' && pressUrl() !== '');
 
-    function publishSaved() {
-        if (!S.doc || !(S.design.id > 0) || !(S.design.rev > 0) || isDirty()) return false;
-        return !(Shell && typeof Shell.isDirty === 'function' && Shell.isDirty());
-    }
     function publishSync() {
         if (!publishOn) return;
-        var ok = publishSaved();
+        var ok = flyerSaved();
         PUB.btn.disabled = !ok || saving;
         PUB.note.hidden = ok;
         if (!ok) PUB.done.hidden = true;
@@ -3152,9 +3079,9 @@
     // The saved flyer's PDF, made only when the sheet asks for it.
     function publishPdf() {
         var savedJson = S.doc ? JSON.stringify(S.doc) : '';
-        if (!publishSaved()) return Promise.reject(new Error('Save the design first.'));
+        if (!flyerSaved()) return Promise.reject(new Error('Save the design first.'));
         return exportFile({ format: 'pdf', mode: 'home', nup: false, maxBytes: PUB_PDF_MAX }).then(function (f) {
-            if (!S.doc || f.json !== savedJson || !publishSaved()) throw new Error('Save the design first.');
+            if (!S.doc || f.json !== savedJson || !flyerSaved()) throw new Error('Save the design first.');
             return f.blob;
         });
     }
@@ -3166,7 +3093,7 @@
     if (PUB.row) PUB.row.hidden = !publishOn;
     if (publishOn) {
         PUB.btn.addEventListener('click', function () {
-            if (!publishSaved()) { publishSync(); return; }
+            if (!flyerSaved()) { publishSync(); return; }
             PUB.done.hidden = true;
             root.ImpPressPublish.open({
                 scope: SCOPE,
@@ -3197,7 +3124,7 @@
     function sessionStore() { try { return root.sessionStorage || null; } catch (e) { return null; } }
     function matchingPost() {
         var H = root.ImpHandoff;
-        if (!S.doc || !H || typeof H.write !== 'function' || typeof PC.toHandoff !== 'function') return;
+        if (!S.doc) return;
         var ref = photoRef(), rec = photoRec();
         var h = PC.toHandoff(S.doc, rec);
         h.scope = SCOPE;
@@ -3254,7 +3181,7 @@
             if (PRE.eventId || PRE.detailId) { OPEN.event = PRE.eventId; OPEN.detail = PRE.detailId; }
             if (PRE.product) OPEN.product = PRE.product;
         }
-        var start = SC.pickStart(OPEN, BRAND);
+        var start = SC.pickStart(OPEN);
         var h = OPEN.from === 'studio' ? readHandoff() : null;
         var p;
         if (h) p = startFromHandoff(h);

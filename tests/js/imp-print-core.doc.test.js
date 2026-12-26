@@ -7,26 +7,26 @@ const ctx = { level: 'park' };
 const PHOTO = { PhotoId: 9, Width: 4000, Height: 3000, FocalX: 0.3, FocalY: 0.4, Credit: 'Jo Smith', CreditRequired: true };
 
 const EVENT = {
-  EventId: 55, DetailId: 901, Name: 'Spring War', IsDraft: false, IsPast: false,
-  Start: '2027-06-11', End: '2027-06-13', StartTime: '10:00', EndTime: '',
-  Place: { Name: 'Old Mill Park', Address: '12 Mill Rd', City: 'Rivermoor', Province: 'TX' },
-  Fee: 15.0,
-  Host: { Park: 'Rivermoor', Kingdom: 'Kingdom of X', Line: 'Hosted by Rivermoor, Kingdom of X' },
-  QrUrl: 'https://ork.amtgard.com/orkui/index.php?Route=Event/detail/55',
-  Heraldry: '/assets/heraldry/event/00055.png?v=1',
-  Next: null,
-  Snapshot: { name: 'Spring War', start: '2027-06-11', end: '2027-06-13', startTime: '10:00', endTime: '', place: 'Old Mill Park, 12 Mill Rd, Rivermoor, TX', fee: '15.00' }
+  eventId: 55, detailId: 901, name: 'Spring War', isDraft: false, isPast: false,
+  start: '2027-06-11', end: '2027-06-13', startTime: '10:00', endTime: '',
+  place: { name: 'Old Mill Park', address: '12 Mill Rd', city: 'Rivermoor', province: 'TX' },
+  fee: 15.0,
+  host: { park: 'Rivermoor', kingdom: 'Kingdom of X', line: 'Hosted by Rivermoor, Kingdom of X' },
+  qrUrl: 'https://ork.amtgard.com/orkui/index.php?Route=Event/detail/55',
+  heraldry: '/assets/heraldry/event/00055.png?v=1',
+  next: null,
+  snapshot: { name: 'Spring War', start: '2027-06-11', end: '2027-06-13', startTime: '10:00', endTime: '', place: 'Old Mill Park, 12 Mill Rd, Rivermoor, TX', fee: '15.00' }
 };
 
 const PARK = {
-  ParkId: 12, Name: 'Rivermoor', Address: '1 Oak St', City: 'Rivermoor', Province: 'TX',
-  Website: 'https://rivermoor.example.org', OrkUrl: 'https://ork.amtgard.com/orkui/index.php?Route=Park/profile/12',
-  Days: [
-    { ParkDayId: 1, Recurrence: 'weekly', WeekDay: 'Saturday', WeekOfMonth: 0, MonthDay: 0, WeekInterval: 0, Time: '13:00', Purpose: 'park-day', Description: '', Online: false, Alternate: false, Place: '' },
-    { ParkDayId: 2, Recurrence: 'weekly', WeekDay: 'Wednesday', WeekOfMonth: 0, MonthDay: 0, WeekInterval: 0, Time: '18:00', Purpose: 'fighter-practice', Description: '', Online: false, Alternate: true, Place: '9 Elm, Rivermoor' },
-    { ParkDayId: 3, Recurrence: 'week-of-month', WeekDay: 'Sunday', WeekOfMonth: 2, MonthDay: 0, WeekInterval: 0, Time: '12:00', Purpose: 'arts-day', Description: '', Online: false, Alternate: false, Place: '' },
-    { ParkDayId: 4, Recurrence: 'every-x-weeks', WeekDay: 'Thursday', WeekOfMonth: 0, MonthDay: 0, WeekInterval: 2, Time: '19:00', Purpose: 'park-day', Description: '', Online: false, Alternate: false, Place: '' },
-    { ParkDayId: 5, Recurrence: 'weekly', WeekDay: 'Tuesday', WeekOfMonth: 0, MonthDay: 0, WeekInterval: 0, Time: '20:00', Purpose: 'other', Description: 'Online lore night', Online: true, Alternate: false, Place: '' }
+  parkId: 12, name: 'Rivermoor', address: '1 Oak St', city: 'Rivermoor', province: 'TX',
+  website: 'https://rivermoor.example.org', orkUrl: 'https://ork.amtgard.com/orkui/index.php?Route=Park/profile/12',
+  days: [
+    { id: 1, recurrence: 'weekly', weekDay: 'Saturday', weekOfMonth: 0, monthDay: 0, weekInterval: 0, time: '13:00', purpose: 'park-day', description: '', online: false, alternate: false, place: '' },
+    { id: 2, recurrence: 'weekly', weekDay: 'Wednesday', weekOfMonth: 0, monthDay: 0, weekInterval: 0, time: '18:00', purpose: 'fighter-practice', description: '', online: false, alternate: true, place: '9 Elm, Rivermoor' },
+    { id: 3, recurrence: 'week-of-month', weekDay: 'Sunday', weekOfMonth: 2, monthDay: 0, weekInterval: 0, time: '12:00', purpose: 'arts-day', description: '', online: false, alternate: false, place: '' },
+    { id: 4, recurrence: 'every-x-weeks', weekDay: 'Thursday', weekOfMonth: 0, monthDay: 0, weekInterval: 2, time: '19:00', purpose: 'park-day', description: '', online: false, alternate: false, place: '' },
+    { id: 5, recurrence: 'weekly', weekDay: 'Tuesday', weekOfMonth: 0, monthDay: 0, weekInterval: 0, time: '20:00', purpose: 'other', description: 'Online lore night', online: true, alternate: false, place: '' }
   ]
 };
 
@@ -250,13 +250,13 @@ test('applyEvent fills name, dates, times, place, fee, host, QR, badge and the s
   assert.deepEqual([d.qr.kind, d.qr.eventId], ['event', 55]);
   assert.equal(d.style.badge.mark, 'event');
   assert.deepEqual([d.fill.kind, d.fill.eventId, d.fill.detailId], ['event', 55, 901]);
-  assert.deepEqual(d.fill.snapshot, EVENT.Snapshot);
+  assert.deepEqual(d.fill.snapshot, EVENT.snapshot);
   assert.equal(P.dateText(d.when), 'Fri–Sun · June 11–13, 2027');
   assert.equal(P.timeText(d.when), 'Starts Fri 10 AM');
 });
 
 test('applyEvent: a null fee prints no fee line; an empty start time leaves the time empty', () => {
-  const d = P.applyEvent(P.newDoc('event_poster', ctx), Object.assign({}, EVENT, { Fee: null, StartTime: '', End: '' }));
+  const d = P.applyEvent(P.newDoc('event_poster', ctx), Object.assign({}, EVENT, { fee: null, startTime: '', end: '' }));
   assert.equal(d.text.fee, null);
   assert.equal(P.feeText(d.text.fee), '');
   assert.equal(d.when.startTime, '');
@@ -278,7 +278,7 @@ test('applyEvent keeps the user\'s fee label and symbol, a QR target the user ch
 test('applyEvent without heraldry leaves the badge alone, and does not mutate its input', () => {
   const before = P.newDoc('event_poster', ctx);
   const copy = JSON.parse(JSON.stringify(before));
-  const d = P.applyEvent(before, Object.assign({}, EVENT, { Heraldry: '' }));
+  const d = P.applyEvent(before, Object.assign({}, EVENT, { heraldry: '' }));
   assert.equal(d.style.badge.mark, '');
   assert.deepEqual(before, copy);
 });
@@ -298,8 +298,8 @@ test('applyPark: place from the park, the first three in-person days on, online 
 });
 
 test('applyPark: a day that cannot be written in words does not take an on slot', () => {
-  const day = (id, rec, wd, md) => ({ ParkDayId: id, Recurrence: rec, WeekDay: wd, WeekOfMonth: 0, MonthDay: md, WeekInterval: 0, Time: '13:00', Purpose: 'park-day', Description: '', Online: false, Alternate: false, Place: '' });
-  const park = Object.assign({}, PARK, { Days: [day(1, 'weekly', 'None', 0), day(2, 'monthly', '', 0), day(3, 'weekly', 'Saturday', 0), day(4, 'weekly', 'Sunday', 0), day(5, 'weekly', 'Monday', 0)] });
+  const day = (id, rec, wd, md) => ({ id: id, recurrence: rec, weekDay: wd, weekOfMonth: 0, monthDay: md, weekInterval: 0, time: '13:00', purpose: 'park-day', description: '', online: false, alternate: false, place: '' });
+  const park = Object.assign({}, PARK, { days: [day(1, 'weekly', 'None', 0), day(2, 'monthly', '', 0), day(3, 'weekly', 'Saturday', 0), day(4, 'weekly', 'Sunday', 0), day(5, 'weekly', 'Monday', 0)] });
   const d = P.applyPark(P.newDoc('recruit', { level: 'kingdom' }), park);
   assert.deepEqual(d.schedule.map(s => [s.id, s.on]), [[1, false], [2, false], [3, true], [4, true], [5, true]]);
   assert.equal(P.scheduleLine(d.schedule[0]), '');
@@ -350,7 +350,7 @@ test('reconcile keeps photos the map holds, and a layout the user chose', () => 
   assert.equal(kept.doc.photos[0].id, 9);
   assert.equal(kept.doc.layout, 'poster');
   const d = docWithPhoto(9); d.layout = 'photo_hero'; d.style.layoutTouched = true;
-  const gone = P.reconcile(d, new Map());
+  const gone = P.reconcile(d, {});
   assert.deepEqual(gone.dropped, [9]);
   assert.equal(gone.doc.layout, 'photo_hero');
 });

@@ -176,26 +176,7 @@ test('aboutStack: one entry per rung with text of that length', () => {
   assert.deepEqual(B.aboutStack(brand).map(r => r.from), ['p123', 'a']);   // default: short
 });
 
-// ---- print sizes and clear space ----
-test('markPrintInches: long edge / 150, 1 decimal', () => {
-  assert.equal(B.markPrintInches({ w: 1500, h: 900 }), 10);
-  assert.equal(B.markPrintInches({ w: 400, h: 620 }), 4.1);
-  assert.equal(B.markPrintInches(null), 0);
-});
-test('markDpi thresholds', () => { assert.equal(B.markDpi({ w: 1500, h: 900 }, 5).level, 'ok'); assert.equal(B.markDpi({ w: 700, h: 400 }, 5).level, 'warn'); assert.equal(B.markDpi({ w: 400, h: 300 }, 5).level, 'strong'); });
-test('markDpi edges', () => {
-  assert.deepEqual(B.markDpi({ w: 750, h: 100 }, 5), { dpi: 150, level: 'ok' });
-  assert.deepEqual(B.markDpi({ w: 500, h: 100 }, 5), { dpi: 100, level: 'warn' });
-  assert.deepEqual(B.markDpi({ w: 495, h: 100 }, 5), { dpi: 99, level: 'strong' });
-});
-test('markTooSmall against minPx and minIn', () => {
-  const m = brand.marks[0];
-  assert.equal(B.markTooSmall(m, { px: 63 }), true);
-  assert.equal(B.markTooSmall(m, { px: 64 }), false);
-  assert.equal(B.markTooSmall(m, { inches: 0.5 }), true);
-  assert.equal(B.markTooSmall(m, { inches: 0.75 }), false);
-  assert.equal(B.markTooSmall({}, { px: 1 }), false);
-});
+// ---- clear space ----
 test('clearSpaceIssue: anything nearer than clearSpace x mark height', () => {
   const canvas = { x: 0, y: 0, w: 1000, h: 1000 };
   const mark = { x: 400, y: 400, w: 200, h: 100 };   // clear space 0.2 -> 20 px

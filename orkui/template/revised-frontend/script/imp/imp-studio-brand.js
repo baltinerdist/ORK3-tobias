@@ -11,8 +11,8 @@
  *       "Apply" on the brand-changed bar: a copy of doc with the fill, font and
  *       mark re-read from the brand, each only where touched[k] is false.
  *   markUrl, resetFill, fontGroup, fontNote, markOptions, swatches,
- *   heraldryHexes, clearSpaceNote, hashtags, captionWithTags: the smaller
- *   choices the studio's panels make.
+ *   heraldryHexes, clearSpaceNote, hashtags: the smaller choices the
+ *   studio's panels make.
  *
  * Reads ImpBrandCore (node: require('./imp-brand-core.js'); browser:
  * window.ImpBrandCore at call time). No DOM. UMD; loading twice keeps the first.
@@ -148,14 +148,6 @@
         return c.dropNear(hexes, sw.map(function (s) { return s.hex; }));
     }
 
-    function findMark(brand, markId) {
-        var marks = list(brand && brand.marks);
-        if (markId !== '' && markId !== null && markId !== undefined) {
-            for (var i = 0; i < marks.length; i++) if (marks[i] && String(marks[i].id) === String(markId)) return marks[i];
-        }
-        return marks[0] || null;
-    }
-
     /**
      * L is the studio's frame layout (badge, texts, wordmark, W, H). The group
      * name set beside the shield (the wordmark lockup) belongs with the mark and
@@ -164,7 +156,7 @@
     function clearSpaceNote(brand, markId, L) {
         var c = BC();
         if (floor(brand) || !c || !L || !L.badge) return '';
-        var mark = findMark(brand, markId);
+        var mark = c.findMark(brand, markId);
         var cs = mark ? +mark.clearSpace : 0;
         if (!(cs > 0)) return '';
         var b = L.badge.art || L.badge;
@@ -177,11 +169,6 @@
     function hashtags(brand) {
         var c = BC();
         return isBrand(brand) && c ? c.hashtagLine(brand) : '';
-    }
-
-    /** The credit caption first, the hashtags on the next line. */
-    function captionWithTags(caption, tags) {
-        return [String(caption || '').trim(), String(tags || '').trim()].filter(function (s) { return s; }).join('\n');
     }
 
     return {
@@ -198,7 +185,6 @@
         accent: accent,
         heraldryHexes: heraldryHexes,
         clearSpaceNote: clearSpaceNote,
-        hashtags: hashtags,
-        captionWithTags: captionWithTags
+        hashtags: hashtags
     };
 });

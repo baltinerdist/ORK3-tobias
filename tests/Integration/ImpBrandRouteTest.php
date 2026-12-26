@@ -214,8 +214,6 @@ final class ImpBrandRouteTest extends TestCase
         $m = $this->brandModelAs($this->memberY);
         $this->assertSame(ImpBrand::STARTER_RULES, $m->brand_starter_rules());
         $this->assertSame(ImpBrandMedia::sizeError(), $m->brand_mark_size_error());
-        $this->assertSame(['On' => false, 'Listed' => false, 'Url' => ''], $m->brand_public_state($this->K, $this->Y));
-        $this->assertFalse($m->brand_has_own($this->K, $this->Y));
     }
 
     // -----------------------------------------------------------------------

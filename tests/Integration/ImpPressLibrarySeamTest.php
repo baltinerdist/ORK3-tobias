@@ -4,12 +4,36 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
 
+require_once DIR_UI . 'model/model.Imp.php';
+require_once DIR_UI . 'model/model.ImpPress.php';
+require_once DIR_UI . 'controller/controller.Imp.php';
+require_once DIR_UI . 'controller/controller.ImpAjax.php';
+
+/** The JSON a Controller_ImpAjax action would have sent, thrown instead. */
+final class ImpPressSeamJson extends RuntimeException
+{
+    public function __construct(public array $data)
+    {
+        parent::__construct('json');
+    }
+}
+
+/** Controller_ImpAjax whose JSON answer is thrown instead of sent (and never exits). */
+final class ImpPressSeamAjaxProbe extends Controller_ImpAjax
+{
+    protected function jsonOut(array $data): void
+    {
+        throw new ImpPressSeamJson($data);
+    }
+}
+
 /**
  * The Photo Library's Press Use seam (presskit-design §2.2 S3–S7, §8.5, §8.6):
  * ImpPhoto::search's optional `press` filter, the photo record left untouched
  * by consent, the optional unchecked Press Use checkbox on the upload form,
- * and the source contracts of the Ajax payloads and the library panel block
- * (imp-press-library.js), which the browser draws.
+ * the Ajax photo and search answers, and the source contracts of the Ajax
+ * upload and the library panel block (imp-press-library.js), which the
+ * browser draws.
  * Org tree: kingdom K with park Y; memberY uploads.
  */
 final class ImpPressLibrarySeamTest extends TestCase
@@ -25,21 +49,31 @@ final class ImpPressLibrarySeamTest extends TestCase
 
     private int $memberY = 0;
 
+    private array $getBackup = [];
+
+    private array $postBackup = [];
+
     protected function setUp(): void
     {
         $this->setUpFixture();
+        $this->getBackup = $_GET;
+        $this->postBackup = $_POST;
+        $_GET = [];
+        $_POST = [];
         $this->assertStringNotContainsString('/assets/', DIR_IMP, 'Tests must never write into assets/imp/.');
         ImpSuite::setProviders(self::NOT_SHIPPED);
         $this->K = $this->kingdom('impPlsK');
         $this->Y = $this->park($this->K, 'impPlsY');
         $this->memberY = $this->player('impPlsM', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->impEnable($this->K);
     }
 
     protected function tearDown(): void
     {
         ImpSuite::setProviders(null);
+        $_GET = $this->getBackup;
+        $_POST = $this->postBackup;
         $this->pressCleanup();
         $this->tearDownFixture();
     }
@@ -103,6 +137,24 @@ final class ImpPressLibrarySeamTest extends TestCase
             'ReleaseVersion' => ImpPhoto::RELEASE_VERSION,
             'UploaderPersona' => 'Member Y',
         ];
+    }
+
+    /** What an ImpAjax action answers memberY at park Y. */
+    private function ajax(string $action, array $post): array
+    {
+        $_POST = ['scope' => 'p' . $this->Y] + $post;
+        $c = (new ReflectionClass(ImpPressSeamAjaxProbe::class))->newInstanceWithoutConstructor();
+        $c->session = (object) ['user_id' => $this->memberY];
+        foreach (['Imp' => new Model_Imp(), 'ImpPress' => new Model_ImpPress()] as $name => $model) {
+            $model->session = $c->session;
+            $c->$name = $model;
+        }
+        try {
+            $c->$action();
+        } catch (ImpPressSeamJson $e) {
+            return $e->data;
+        }
+        $this->fail('ImpAjax/' . $action . ' sent no JSON');
     }
 
     private function src(string $rel): string
@@ -200,9 +252,14 @@ final class ImpPressLibrarySeamTest extends TestCase
 
     public function testUploadControllerHandsTheTemplateTheConsentVersion(): void
     {
-        $body = $this->method($this->src('controller/controller.Imp.php'), 'uploadForm');
-        $this->assertStringContainsString("load_model('ImpPress')", $body);
-        $this->assertStringContainsString("\$this->data['PressUseVersion'] = \$this->ImpPress->consent_version()", $body);
+        $c = (new ReflectionClass(Controller_Imp::class))->newInstanceWithoutConstructor();
+        $c->session = (object) ['user_id' => $this->memberY];
+        $c->Imp = new Model_Imp();
+        $c->Imp->session = $c->session;
+        $c->data = [];
+        $c->upload('p' . $this->Y);
+        $this->assertStringEndsWith('Imp_upload.tpl', (string) $c->template);
+        $this->assertSame(ImpPressConsent::VERSION, $c->data['PressUseVersion']);
     }
 
     public function testUploadScriptSendsPressUseAndShowsPressError(): void
@@ -216,6 +273,7 @@ final class ImpPressLibrarySeamTest extends TestCase
     // ImpAjax (S3–S5): every existing key keeps its name and shape
     // -----------------------------------------------------------------------
 
+    /** Read from the source: receive() needs is_uploaded_file(), which is never true outside a request. */
     public function testAjaxUploadGrantsConsentWithoutFailingTheUpload(): void
     {
         $src = $this->src('controller/controller.ImpAjax.php');
@@ -229,14 +287,22 @@ final class ImpPressLibrarySeamTest extends TestCase
 
     public function testAjaxPhotoAddsPressAndSearchPassesTheFilter(): void
     {
-        $src = $this->src('controller/controller.ImpAjax.php');
-        $photo = $this->method($src, 'photo');
-        $this->assertStringContainsString("'press'   => \$this->ImpPress->consent_state(\$photoId)", $photo);
-        foreach (["'photo'", "'history'", "'urls'"] as $k) {
-            $this->assertStringContainsString($k, $photo);
+        $a = $this->pressPhoto($this->K, $this->Y, $this->memberY);
+        $b = $this->pressPhoto($this->K, $this->Y, $this->memberY);
+        $this->assertSame(0, (int) $this->consentAs($this->memberY)->set($a, true)['Status']);
+
+        $d = $this->ajax('photo', ['photo_id' => (string) $a]);
+        $this->assertSame(0, $d['status']);
+        foreach (['photo', 'history', 'press', 'urls'] as $k) {
+            $this->assertArrayHasKey($k, $d);
         }
-        $search = $this->method($src, 'search');
-        $this->assertStringContainsString("'press'  => \$this->boolPost('press')", $search);
+        $this->assertTrue($d['press']['Granted']);
+        $this->assertFalse($this->ajax('photo', ['photo_id' => (string) $b])['press']['Granted']);
+
+        $on = array_column($this->ajax('search', ['press' => '1'])['photos'], 'id');
+        $this->assertContains($a, $on);
+        $this->assertNotContains($b, $on);
+        $this->assertContains($b, array_column($this->ajax('search', [])['photos'], 'id'));
     }
 
     // -----------------------------------------------------------------------

@@ -1811,7 +1811,6 @@ html[data-theme="dark"] .imp-radio-card:has(input:checked) { background: rgba(99
 .imp-rail > .imp-card { margin: 0; }
 @media (min-width: 1100px) {
     .imp-cols { grid-template-columns: minmax(0, 1fr) var(--imp-rail); }
-    .imp-rail-sticky { position: sticky; top: var(--imp-sticky-top); }
 }
 /* An empty state: one muted sentence plus at most one action. */
 .imp-empty-line {
@@ -3349,10 +3348,6 @@ html[data-theme="dark"] .imp-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var
     /* After an export: Copy caption gets its own row, always in reach. */
     .imp-exports .imp-copy-caption,
     .imp-exports .imp-export-note { flex: 1 0 100%; }
-    /* An open section: room below the canvas so it can scroll to the top
-       above the sheet (imp-studio.js sizes the canvas to fit). */
-    .imp-studio.has-sheet-open { padding-bottom: calc(var(--imp-sheet-h, 120px) + 100vh); }
-
     .imp-pop {
         position: fixed;
         z-index: 40;

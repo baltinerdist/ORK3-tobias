@@ -165,6 +165,23 @@ class ImpTag
     }
 
     /**
+     * The distinct usable tag names in raw input, normalized, in first-seen order.
+     *
+     * @return list<string>
+     */
+    public static function distinct(array $names): array
+    {
+        $seen = [];
+        foreach ($names as $n) {
+            $n = is_scalar($n) ? self::normalize((string) $n) : '';
+            if ($n !== '') {
+                $seen[$n] = true;
+            }
+        }
+        return array_map('strval', array_keys($seen)); // an all-digit name became an int key
+    }
+
+    /**
      * Tag ids for $names, in first-seen order: normalized, empties dropped,
      * duplicates collapsed; missing tags are created with created_by = actor.
      *
@@ -172,15 +189,8 @@ class ImpTag
      */
     public function ensure(array $names): array
     {
-        $clean = [];
-        foreach ($names as $n) {
-            $n = self::normalize((string) $n);
-            if ($n !== '') {
-                $clean[$n] = true;
-            }
-        }
         $ids = [];
-        foreach (array_keys($clean) as $name) {
+        foreach (self::distinct($names) as $name) {
             $hit = $this->row('SELECT imp_tag_id FROM ' . DB_PREFIX . 'imp_tag WHERE name = :name', ['name' => $name]);
             if ($hit === null) {
                 // INSERT IGNORE + read-back: a concurrent insert of the same name is not an error.
@@ -207,14 +217,8 @@ class ImpTag
         if ($photoId <= 0) {
             return false;
         }
-        $distinct = [];
-        foreach ($names as $n) {
-            $n = is_scalar($n) ? self::normalize((string) $n) : '';
-            if ($n !== '') {
-                $distinct[$n] = true;
-            }
-        }
-        if (count($distinct) > self::MAX_PER_PHOTO) {
+        $names = self::distinct($names);
+        if (count($names) > self::MAX_PER_PHOTO) {
             return false;
         }
         $ids = $this->ensure($names);

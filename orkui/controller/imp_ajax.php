@@ -130,4 +130,39 @@ trait ImpAjaxBase
     {
         return array_values(array_filter(array_map('intval', array_filter($this->jsonPost($key), 'is_scalar')), static fn (int $i): bool => $i > 0));
     }
+
+    /** Over post_max_size PHP drops the whole body, scope included: say why before reading any field. */
+    protected function bodyNotDropped(string $field, string $sizeError): void
+    {
+        if (!is_array($_FILES[$field] ?? null) && empty($_POST) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            $this->jsonOut(['status' => 1, 'error' => $sizeError]);
+        }
+    }
+
+    /**
+     * The file uploaded as $field of a multipart action; answers status 1 when
+     * it is too large ($sizeError), failed, or is missing ($chooseError).
+     *
+     * @return array{tmp:string, name:string, type:string} name and type as the browser sent them
+     */
+    protected function uploadedFile(string $field, string $sizeError, string $chooseError): array
+    {
+        $this->bodyNotDropped($field, $sizeError);
+        $file = $_FILES[$field] ?? null;
+        $err = is_array($file) ? (int) ($file['error'] ?? UPLOAD_ERR_OK) : UPLOAD_ERR_NO_FILE;
+        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
+            $this->jsonOut(['status' => 1, 'error' => $sizeError]);
+        }
+        if ($err !== UPLOAD_ERR_OK && $err !== UPLOAD_ERR_NO_FILE) {
+            $this->jsonOut(['status' => 1, 'error' => 'The upload failed. Please try again.']);
+        }
+        if ($err === UPLOAD_ERR_NO_FILE || !is_array($file) || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
+            $this->jsonOut(['status' => 1, 'error' => $chooseError]);
+        }
+        return [
+            'tmp'  => (string) $file['tmp_name'],
+            'name' => is_string($file['name'] ?? null) ? $file['name'] : '',
+            'type' => (string) ($file['type'] ?? ''),
+        ];
+    }
 }

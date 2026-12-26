@@ -76,7 +76,7 @@ final class ImpPrintRouteTest extends TestCase
         $this->yOfficer = $this->player('prRtYO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->memberY = $this->player('prRtMY', $this->Y, $this->K);
-        $this->printMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->stranger = $this->player('prRtS', $this->Y, $this->K);
 
         $print = new class () extends ImpPrint {
@@ -223,14 +223,10 @@ final class ImpPrintRouteTest extends TestCase
         $this->assertSame(2, $stale['Rev']);
     }
 
-    public function testModelReadsAndSummaryCarryRev(): void
+    public function testModelReads(): void
     {
         $m = $this->printModelAs($this->memberY);
         $id = (int) $this->saveDesign($this->memberY)['DesignId'];
-        $sum = $m->design_summary($id, $this->K, $this->Y);
-        $this->assertSame(1, $sum['Rev']);
-        $this->assertSame('ImpPrint/index/p' . $this->Y . '&design=' . $id, $sum['Route']);
-        $this->assertNull($this->printModelAs($this->stranger)->design_summary($id, $this->K, $this->Y));
         $this->assertSame([$id], array_column($m->design_list($this->K, $this->Y)['Designs'], 'DesignId'));
         $this->assertSame('Spring flyer', $m->design_get($id, $this->K, $this->Y)['Design']['Name']);
 

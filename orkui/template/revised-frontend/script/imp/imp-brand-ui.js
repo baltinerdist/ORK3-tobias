@@ -47,7 +47,7 @@
     var live = null;
     function liveRegion() {
         if (live && doc.body.contains(live)) return live;
-        live = el('div', 'imp-bsr');
+        live = el('div', 'rp-sr-only');
         live.id = 'imp-brand-live';
         live.setAttribute('role', 'status');
         live.setAttribute('aria-live', 'polite');
@@ -66,7 +66,7 @@
     }
 
     function legacyCopy(text) {
-        var ta = el('textarea', 'imp-bsr');
+        var ta = el('textarea', 'rp-sr-only');
         ta.value = text;
         ta.setAttribute('readonly', '');
         ta.setAttribute('aria-hidden', 'true');

@@ -54,9 +54,9 @@ final class ImpPressPublicTest extends TestCase
         $this->kOfficer = $this->player('impPbKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberK = $this->player('impPbMem', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->sideways = $this->player('impPbSide', $this->Y, $this->K);
-        $this->pressMember($this->K2, 0, $this->sideways);
+        $this->impMember($this->K2, 0, $this->sideways);
         $this->stranger = $this->player('impPbStr', $this->Y, $this->K);
         $this->admin = $this->player('impPbAdm', $this->Y, $this->K);
         $this->officer($this->admin, AUTH_ADMIN, 0, AUTH_ADMIN);
@@ -482,7 +482,7 @@ final class ImpPressPublicTest extends TestCase
         $this->assertNotNull($pub->fileFor(0, $doc));
     }
 
-    public function testDownloadsAndTheirCount(): void
+    public function testDownloads(): void
     {
         $pub = new ImpPressPublic();
         $public = $this->fileItem('public', 'Public list');
@@ -491,7 +491,6 @@ final class ImpPressPublicTest extends TestCase
         $this->publicPhotoItem();
         $this->textItem('statement', ['body' => 'Words.']);
 
-        $this->assertSame(2, $pub->downloadsCount($this->K, 0));
         $r = $pub->downloads($this->stranger, $this->K, 0);
         $this->assertSame(0, $r['Status'], (string) $r['Error']);
         $this->assertEqualsCanonicalizing([$public, $players], array_column($r['Items'], 'ItemId'));
@@ -500,7 +499,6 @@ final class ImpPressPublicTest extends TestCase
         $this->assertSame(1, $pub->downloads($this->stranger, 999999, 0)['Status']);
         $this->disableImp($this->K);
         $this->assertSame(1, $pub->downloads($this->stranger, $this->K, 0)['Status']);
-        $this->assertSame(0, $pub->downloadsCount($this->K, 0));
     }
 
     public function testCountDownloadSkipsBotsEmptyAgentsAndThumbs(): void
@@ -657,7 +655,7 @@ final class ImpPressPublicTest extends TestCase
 
     public function testInheritedItemsAreTheLiveOnesFromAbove(): void
     {
-        $this->pressMember($this->K, $this->Y, $this->stranger);
+        $this->impMember($this->K, $this->Y, $this->stranger);
         $live = $this->fileItem('players', 'Live from above');
         $draft = $this->pressItem($this->K, 0, ['type' => 'statement', 'title' => 'Draft from above', 'status' => 'draft']);
         $list = $this->pressAs($this->stranger)->teamList($this->K, $this->Y);

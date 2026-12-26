@@ -39,8 +39,6 @@ class Controller_Imp extends Controller
 {
     use ImpPage;
 
-    private const SIZES = ['thumb', 'display', 'master'];
-
     /**
      * Needs-you items read for the Approvals page's "Other approvals": high
      * enough that no real queue reaches it (the hub's list stops at 20), finite
@@ -48,14 +46,17 @@ class Controller_Imp extends Controller
      */
     private const OTHER_APPROVALS_LIMIT = 10000;
 
-    /** Action => [module, page] in the suite shell; index's page is 'reports' with &reports=1. */
+    /**
+     * Action => [module, page] in the suite shell and the ImpAccess::NEED_*
+     * value impGate() checks; index's page is 'reports' with &reports=1.
+     */
     private const SHELL_PAGES = [
-        'home'   => ['home', 'home'],
-        'index'  => ['library', 'browse'],
-        'upload' => ['library', 'upload'],
-        'studio' => ['image', 'studio'],
-        'queues' => ['team', 'approvals'],
-        'access' => ['team', 'team'],
+        'home'   => ['home', 'home', 'view'],
+        'index'  => ['library', 'browse', 'library'],
+        'upload' => ['library', 'upload', 'view'],
+        'studio' => ['image', 'studio', 'view'],
+        'queues' => ['team', 'approvals', 'review'],
+        'access' => ['team', 'team', 'access-page'],
     ];
 
     public function __construct($call = null, $id = null)
@@ -65,23 +66,18 @@ class Controller_Imp extends Controller
     }
 
     /**
-     * impGate() for one of this controller's actions (module and page from
-     * SHELL_PAGES), then the action's template. Returns the scope, or null
-     * after rendering the refusal.
+     * impGate() for one of this controller's actions (module, page and
+     * need from SHELL_PAGES), then the action's template. Returns the scope, or
+     * null after rendering the refusal.
      *
      * @return array{kingdom_id:int, park_id:int, name:string, token:string, enabled:bool}|null
      */
-    private function gate(string $action, $token, bool $managerOnly = false, bool $isAccessPage = false): ?array
+    private function gate(string $action, $token): ?array
     {
-        [$module, $page] = self::SHELL_PAGES[$action];
+        [$module, $page, $need] = self::SHELL_PAGES[$action];
         if ($action === 'index' && !empty($_GET['reports'])) {
             $page = 'reports';
         }
-        $need = match ($action) {
-            'index' => 'library',
-            'queues' => 'review',
-            default => $isAccessPage ? 'access-page' : ($managerOnly ? 'manage' : 'view'),
-        };
         $scope = $this->impGate('Imp/' . $action, $token, $module, $page, $need);
         if ($scope === null) {
             return null;
@@ -269,21 +265,7 @@ class Controller_Imp extends Controller
         $this->data['Badge']   = $this->studioBadge($k, $p);
 
         // "Make a post for…": the scope's next events. Amtgard has no calendar of its own.
-        $events = [];
-        if ($k > 0 || $p > 0) {
-            foreach ($this->Imp->events_upcoming($k, $p, 25) as $e) {
-                $date = substr((string) ($e['NextDate'] ?? ''), 0, 10);
-                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-                    continue;
-                }
-                // The place line: the host park, else the occurrence's city and province.
-                $place = trim((string) ($e['AtParkName'] ?? ''));
-                if ($place === '') {
-                    $place = implode(', ', array_filter([trim((string) ($e['City'] ?? '')), trim((string) ($e['Province'] ?? ''))], 'strlen'));
-                }
-                $events[] = ['id' => (int) $e['EventId'], 'name' => (string) $e['Name'], 'date' => $date, 'place' => $place];
-            }
-        }
+        $events = $this->Imp->events_upcoming($k, $p, 25);
         $this->data['UpcomingEvents'] = $events;
         $this->studioFacts($k, $p, $eventId);
         // The group lockup beside the badge: rank line + name line.
@@ -352,6 +334,7 @@ class Controller_Imp extends Controller
             $this->data['PlanHandoff'] = null;
             $this->data['PlanNew'] = null;
             $this->data['PlannedCounts'] = [];
+            error_log('Controller_Imp::studioPlan: ' . $e->getMessage());
         }
     }
 
@@ -395,7 +378,7 @@ class Controller_Imp extends Controller
     // -----------------------------------------------------------------------
     public function queues($token = null)
     {
-        $scope = $this->gate('queues', $token, true);
+        $scope = $this->gate('queues', $token);
         if ($scope === null) {
             return;
         }
@@ -426,7 +409,7 @@ class Controller_Imp extends Controller
     // -----------------------------------------------------------------------
     public function access($token = null)
     {
-        $scope = $this->gate('access', $token, true, true);
+        $scope = $this->gate('access', $token);
         if ($scope === null) {
             return;
         }
@@ -535,12 +518,7 @@ class Controller_Imp extends Controller
                 $bytes = $data === false ? null : $data;
             }
         }
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
-        while (ob_get_level() > 0) {
-            ob_end_clean();
-        }
+        $this->releaseOutput();
         header('Cache-Control: private, no-store');
         if ($bytes === null) {
             http_response_code(404);
@@ -571,8 +549,7 @@ class Controller_Imp extends Controller
     {
         $uid = $this->impUid();
         $path = null;
-        if ($uid > 0 && preg_match('/^([1-9][0-9]{0,9})\.(thumb|display|master)$/', trim((string) $arg, '/'), $m)
-            && in_array($m[2], self::SIZES, true)) {
+        if ($uid > 0 && preg_match('/^([1-9][0-9]{0,9})\.(thumb|display|master)$/', trim((string) $arg, '/'), $m)) {
             $photoId = (int) $m[1];
             if ($this->Imp->photo_can_serve($uid, $photoId)
                 || ($m[2] !== 'master' && $this->Imp->photo_can_serve_own($uid, $photoId))) {
@@ -582,11 +559,8 @@ class Controller_Imp extends Controller
         }
 
         if ($path === null || !is_file($path) || !is_readable($path)) {
-            $this->releaseOutput();
-            http_response_code(404);
-            header('Cache-Control: no-store');
-            header('Content-Length: 0');
-            exit;
+            $this->notFound();
+            return;
         }
         // Revalidate the full-size images on every use, so a hidden or removed
         // photo stops showing at once; a grid of thumbnails may cache briefly.
@@ -595,14 +569,13 @@ class Controller_Imp extends Controller
         if ($this->browserHas($etag)) {
             $this->sendNotModified($etag, $cache);
         }
-        $this->releaseOutput();
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-        header('Content-Type: ' . ($ext === 'webp' ? 'image/webp' : 'image/jpeg'));
-        header('Content-Length: ' . filesize($path));
-        header('Cache-Control: ' . $cache);
-        header('ETag: ' . $etag);
-        header('X-Content-Type-Options: nosniff');
-        readfile($path);
-        exit;
+        $this->sendFile([
+            'Content-Type: ' . ($ext === 'webp' ? 'image/webp' : 'image/jpeg'),
+            'Content-Length: ' . filesize($path),
+            'Cache-Control: ' . $cache,
+            'ETag: ' . $etag,
+            'X-Content-Type-Options: nosniff',
+        ], $path);
     }
 }

@@ -31,9 +31,6 @@ final class ImpLeadTest extends TestCase
 
     private string $marker = '';
 
-    /** @var list<string> */
-    private array $tmp = [];
-
     protected function setUp(): void
     {
         $this->setUpFixture();
@@ -58,52 +55,10 @@ final class ImpLeadTest extends TestCase
     {
         if (isset($this->pdo)) {
             $m = implode(',', array_map('intval', $this->fx['mundane'] ?: [0]));
-            $keys = $this->pdo->query('SELECT file_key FROM ' . DB_PREFIX . "imp_photo WHERE uploader_id IN ({$m})")->fetchAll(PDO::FETCH_COLUMN);
-            $media = new ImpMedia();
-            foreach ($keys as $key) {
-                $media->delete((string) $key);
-            }
             $this->pdo->exec('DELETE FROM ' . DB_PREFIX . "danger_audit WHERE method_call LIKE 'Imp::%' AND by_whom_id IN ({$m})");
-        }
-        foreach ($this->tmp as $f) {
-            @unlink($f);
         }
         $this->impCleanup();
         $this->tearDownFixture();
-    }
-
-    private function jpeg(): string
-    {
-        $gd = imagecreatetruecolor(24, 16);
-        imagefill($gd, 0, 0, imagecolorallocate($gd, 160, 60, 40));
-        $f = tempnam(sys_get_temp_dir(), 'imptd');
-        imagejpeg($gd, $f, 85);
-        imagedestroy($gd);
-        $this->tmp[] = $f;
-        return $f;
-    }
-
-    /** A photo owned by kingdom K, uploaded by a member (not by the reviewing officer). */
-    private function photo(): int
-    {
-        return $this->photoAt($this->k, 0, $this->uploader);
-    }
-
-    /** A photo owned by scope [k,p], uploaded by $uploader (who needs a role there). */
-    private function photoAt(int $k, int $p, int $uploader): int
-    {
-        $this->photos->setActor($uploader);
-        $r = $this->photos->create($k, $p, [
-            'Title' => 'Takedown ' . $this->marker,
-            'Description' => '',
-            'CreditRequired' => false,
-            'PhotographerIsUploader' => false,
-            'PhotographerCredit' => 'Lens of ' . $this->marker,
-            'Attest' => ['permission' => true, 'consent' => true, 'no_minors' => true, 'release' => true],
-            'Tags' => [],
-        ], $this->jpeg(), 'image/jpeg');
-        $this->assertSame(0, $r['Status'], (string) ($r['Error'] ?? ''));
-        return (int) $r['PhotoId'];
     }
 
     /** The access lib acting as $uid. */
@@ -202,7 +157,7 @@ final class ImpLeadTest extends TestCase
             $this->assertFalse($a->checkScope($this->other, 'a', ImpAccess::NEED_MANAGE)['IsAdmin']);
             $this->assertSame(3, $a->setEnabled(0, false)['Status']);
 
-            $photo = $this->photoAt($this->k, 0, $this->member);
+            $photo = $this->impPhoto($this->k, 0, $this->member);
             $this->assertFalse($this->photos->canTakeDown($this->other, $photo), "a kingdom's photo is not theirs");
             $this->assertFalse($this->photos->canServe($this->other, $photo));
             $td = new ImpTakedown();
@@ -226,7 +181,7 @@ final class ImpLeadTest extends TestCase
     public function testALeadRemovesButNeverReinstatesASensitiveReport(): void
     {
         $td = new ImpTakedown();
-        $photo = $this->photoAt($this->k, 0, $this->member);
+        $photo = $this->impPhoto($this->k, 0, $this->member);
         $td->setActor($this->officer);
         $minor = (int) $td->request($photo, 'minor', 'x')['TakedownId'];
         $td->setActor($this->lead);
@@ -237,7 +192,7 @@ final class ImpLeadTest extends TestCase
         $this->assertStringContainsString('Only an officer', $r['Error']);
         $this->assertOk($td->decide($minor, 'remove', ''));
 
-        $photo = $this->photoAt($this->k, 0, $this->member);
+        $photo = $this->impPhoto($this->k, 0, $this->member);
         $td->setActor($this->officer);
         $odd = (int) $td->request($photo, 'inappropriate', 'x')['TakedownId'];
         $td->setActor($this->lead);
@@ -302,8 +257,8 @@ final class ImpLeadTest extends TestCase
     {
         $this->assertOk($this->as($this->officer)->grant($this->k, $this->y, $this->member));
         foreach ([true, false] as $on) {
-            $park = $this->photoAt($this->k, $this->y, $this->member);
-            $kingdom = $this->photoAt($this->k, 0, $this->member);
+            $park = $this->impPhoto($this->k, $this->y, $this->member);
+            $kingdom = $this->impPhoto($this->k, 0, $this->member);
             $td = new ImpTakedown();
             $td->setActor($this->officer);
             $report = (int) $td->request($kingdom, 'no_consent', 'x')['TakedownId'];
@@ -328,7 +283,7 @@ final class ImpLeadTest extends TestCase
             $this->assertOk($td->direct($park, 'no_consent', 'Asked twice.', ['RequesterName' => 'A parent']));
             $this->assertFalse($ph->isVisible($park, $this->k, $this->y));
         }
-        $this->assertNotSame(0, $this->photos->create($this->k, 0, ['Title' => 'New'], $this->jpeg(), 'image/jpeg')['Status'], 'nothing new goes in while it is off');
+        $this->assertNotSame(0, $this->photos->create($this->k, 0, ['Title' => 'New'], $this->impJpeg(), 'image/jpeg')['Status'], 'nothing new goes in while it is off');
         foreach ([$this->officer, $this->lead, $this->member] as $uid) {
             foreach ([ImpAccess::NEED_LIBRARY, ImpAccess::NEED_REVIEW] as $need) {
                 $this->assertSame(3, (new ImpAccess())->checkScope($uid, 'k' . $this->k, $need)['Status'], $need);
@@ -344,7 +299,7 @@ final class ImpLeadTest extends TestCase
         // A sensitive report on a park officer's own upload goes up to the kingdom's officers only.
         $yOfficer = $this->player('impLdYO', $this->y, $this->k);
         $this->officer($yOfficer, AUTH_PARK, $this->y, AUTH_CREATE);
-        $photo = $this->photoAt($this->k, $this->y, $yOfficer);
+        $photo = $this->impPhoto($this->k, $this->y, $yOfficer);
         $td = new ImpTakedown();
         $td->setActor($this->admin);
         $id = (int) $td->request($photo, 'no_consent', 'private words')['TakedownId'];

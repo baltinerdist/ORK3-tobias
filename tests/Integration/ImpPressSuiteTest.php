@@ -51,9 +51,9 @@ final class ImpPressSuiteTest extends TestCase
         $this->kOfficer = $this->player('prsSuKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberK = $this->player('prsSuMK', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->memberY = $this->player('prsSuMY', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->impEnable($this->K);
         $this->prevAccessActor = Ork3::$Lib->impaccess->actor();
         $this->prevPressActor = Ork3::$Lib->imppress->actor();

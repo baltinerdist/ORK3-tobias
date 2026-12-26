@@ -26,33 +26,11 @@
 
     function $(id) { return document.getElementById(id); }
     function qa(sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); }
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
+    var Ui = root.ImpUi;
+    var esc = Ui.esc, say = Ui.say, busy = Ui.busy;
     function own(o, k) { return o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null; }
 
     var statusEl = $('impla-status'), errorEl = $('impla-error');
-    function say(el, text) {
-        if (!el) return;
-        if (!text) { el.hidden = true; el.innerHTML = ''; return; }
-        var icon = el.classList.contains('imp-msg-error') ? 'fa-circle-exclamation' : 'fa-circle-check';
-        el.innerHTML = '<i class="fas ' + icon + '" aria-hidden="true"></i><span>' + esc(text) + '</span>';
-        el.hidden = false;
-    }
-    function busy(btn, on, label) {
-        if (!btn) return;
-        if (on) {
-            btn.setAttribute('data-was', btn.innerHTML);
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner" aria-hidden="true"></i><span>' + esc(label) + '</span>';
-        } else {
-            btn.disabled = false;
-            if (btn.hasAttribute('data-was')) btn.innerHTML = btn.getAttribute('data-was');
-            btn.removeAttribute('data-was');
-        }
-    }
 
     if (!Api) {
         say(errorEl, "This page couldn't start. Reload the page to try again.");

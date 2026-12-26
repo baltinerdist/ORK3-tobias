@@ -73,17 +73,6 @@ class ImpPlanReminder
     private const NOT_READY = ['draft', 'awaiting_ok', 'todo', 'in_progress'];
     private const NO_DATETIME = '1000-01-01 00:00:00';
 
-    /** Type labels (planner design §4.1): a week row's ChannelLabel for work that is not a social post. */
-    private const TYPE_LABELS = [
-        'social' => 'Social post',
-        'print' => 'Flyers or posters',
-        'press' => 'Contact the press',
-        'listing' => 'Event page or listing',
-        'newsletter' => 'Newsletter / announcement',
-        'in_person' => 'In-person demo or visit',
-        'other' => 'Other',
-    ];
-
     public function __construct()
     {
         global $DB;
@@ -477,7 +466,6 @@ class ImpPlanReminder
             return [];
         }
         $token = ImpAccess::scopeToken($k, $p);
-        $team = null;
         $personas = [];
         $out = [];
         foreach ($this->rows(
@@ -488,11 +476,8 @@ class ImpPlanReminder
               LIMIT " . self::NEEDS_MAX,
             ['k' => $k, 'p' => $p]
         ) as $r) {
-            if ((int) $r['is_private'] === 1 && $this->actor !== (int) $r['assignee_id'] && $this->actor !== (int) $r['created_by']) {
-                $team ??= $this->isExactTeam($this->actor, $k, $p);
-                if (!$team) {
-                    continue;
-                }
+            if (!$this->canSeeItem($r, $k, $p)) {
+                continue;
             }
             $who = (int) $r['ok_requested_by'];
             if ($who > 0 && !isset($personas[$who])) {
@@ -608,7 +593,6 @@ class ImpPlanReminder
             $photos[(int) $ph['imp_plan_item_id']] = (int) $ph['photo_id'];
         }
         $personas = [];
-        $team = null;
         foreach ($rows as $r) {
             $id = (int) $r['imp_plan_item_id'];
             $type = (string) $r['type'];
@@ -616,11 +600,7 @@ class ImpPlanReminder
             $date = (string) $r['plan_date'];
             $overdue = $date < $today;
             $assignee = (int) $r['assignee_id'];
-            $canSee = true;
-            if ((int) $r['is_private'] === 1 && $this->actor !== $assignee && $this->actor !== (int) $r['created_by']) {
-                $team ??= $this->isExactTeam($this->actor, $k, $p);
-                $canSee = $team;
-            }
+            $canSee = $this->canSeeItem($r, $k, $p);
             $chs = $channels[$id] ?? [];
             $needsImage = false;
             foreach ($chs as $c) {
@@ -650,7 +630,7 @@ class ImpPlanReminder
                 'Platform' => $type === 'social' && $chs !== [] ? (string) $chs[0]['platform'] : '',
                 'ChannelLabel' => $type === 'social'
                     ? implode(', ', array_map(static fn (array $c): string => (string) $c['name'], $chs))
-                    : (self::TYPE_LABELS[$type] ?? ''),
+                    : (ImpPlanItem::TYPE_LABELS[$type] ?? ''),
                 'Type' => $type,
                 'Title' => $canSee ? (string) $r['title'] : 'Private item',
                 'OwnerPersona' => $canSee && $assignee > 0 ? $personas[$assignee] : '',
@@ -701,8 +681,7 @@ class ImpPlanReminder
     {
         $status = (string) $r['status'];
         $assignee = (int) $r['assignee_id'];
-        $canSee = (int) $r['is_private'] !== 1 || $this->actor === $assignee || $this->actor === (int) $r['created_by']
-            || $this->isExactTeam($this->actor, $k, $p);
+        $canSee = $this->canSeeItem($r, $k, $p);
         return [
             'ItemId' => (int) $r['imp_plan_item_id'],
             'Token' => ImpAccess::scopeToken($k, $p),

@@ -572,7 +572,6 @@
     var E = root.ImpBrandEditCore;
     if (!E) return;
 
-    var MAX_EDGE = 4000;          // ImpBrandMedia::MAX_EDGE
     var KEY_EDGE = 2000;          // "Remove the white background" works on a canvas up to 2000 px
     var MAX_MARKS = 6;
     var SETUP_LATER = 'imp.brand.setup.later.';
@@ -1187,7 +1186,7 @@
         var groups = (root.ImpBrandCore && list(root.ImpBrandCore.FONT_GROUPS)) || [];
         var radios = [];
         var fs = el('fieldset', 'imp-brand-fonts');
-        var legend = el('legend', 'imp-bsr', 'Choose a font');
+        var legend = el('legend', 'rp-sr-only', 'Choose a font');
         fs.appendChild(legend);
         function option(f, parent) {
             var l = el('label', 'imp-brand-font-opt');

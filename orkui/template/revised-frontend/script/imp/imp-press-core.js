@@ -113,15 +113,6 @@
         return trimNum(n / 1073741824) + ' GB';
     }
 
-    // The long edge scaled down to `edge` (never up), whole pixels.
-    function fitDims(w, h, edge) {
-        w = Math.max(0, Number(w) || 0); h = Math.max(0, Number(h) || 0);
-        var long = Math.max(w, h);
-        if (!(edge > 0) || long <= edge) return { w: Math.round(w), h: Math.round(h) };
-        var k = edge / long;
-        return w >= h ? { w: edge, h: Math.floor(h * k) } : { w: Math.floor(w * k), h: edge };
-    }
-
     // The credit layout for the "With credit on the image" download, in image pixels.
     // y is the top of the text block; baselines follow ImpCore's text blocks.
     function creditOverlay(w, h, text, measure, fitCredit) {
@@ -201,7 +192,6 @@
         limitState: limitState,
         precheckFile: precheckFile,
         formatBytes: formatBytes,
-        fitDims: fitDims,
         creditOverlay: creditOverlay,
         highlightRanges: highlightRanges,
         slug: slug

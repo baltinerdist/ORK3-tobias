@@ -134,6 +134,9 @@ final class ImpHeaderTplTest extends TestCase
         // The standard save button, before any page's own script.
         $this->assertSame(1, substr_count($html, 'imp/imp-save.js'));
         $this->assertLessThan($core, strpos($html, 'imp/imp-save.js'));
+        // The shared page helpers, likewise.
+        $this->assertSame(1, substr_count($html, 'imp/imp-ui.js'));
+        $this->assertLessThan($core, strpos($html, 'imp/imp-ui.js'));
     }
 
     public function testManagerSeesTheApprovalsCountOnTheKeptId(): void

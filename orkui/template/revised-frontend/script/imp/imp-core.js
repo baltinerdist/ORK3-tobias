@@ -484,11 +484,6 @@
         b.x += dx; b.top += dy; b.box.x += dx; b.box.y += dy;
         return b;
     }
-    function maxNamePx(blocks) {
-        var m = 0;
-        (blocks || []).forEach(function (b) { if (b.role === 'name' || b.role === 'rank') m = Math.max(m, b.px); });
-        return m;
-    }
 
     // The badge art at height artH (width capped at maxW), with its backing:
     // ring/disc = a circle 1.12x the art's longer side; plate = a rounded
@@ -718,7 +713,7 @@
     // crop's scale, and at the focal point's relative place in the crop (the
     // crop's centre without one), so the subject stays in view and panning
     // still moves it. Always inside the crop. focus: {x, y} source pixels.
-    function regionCrop(crop, outW, outH, region, focus) {
+    function regionCrop(crop, outW, region, focus) {
         var k = crop.w / outW;
         var w = region.w * k, h = region.h * k;
         var rx = focus && isFinite(focus.x) ? clamp((focus.x - crop.x) / crop.w, 0, 1) : 0.5;

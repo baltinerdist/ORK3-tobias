@@ -46,11 +46,11 @@ final class ImpPressItemTest extends TestCase
         $this->kOfficer = $this->player('impPiKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberK = $this->player('impPiM', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->memberY = $this->player('impPiMY', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->memberK2 = $this->player('impPiM2', $y2, $this->K2);
-        $this->pressMember($this->K2, 0, $this->memberK2);
+        $this->impMember($this->K2, 0, $this->memberK2);
         $this->outsider = $this->player('impPiO', $this->Y, $this->K);
         $this->impEnable($this->K);
         $this->impEnable($this->K2);

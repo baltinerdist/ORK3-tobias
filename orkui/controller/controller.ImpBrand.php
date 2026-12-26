@@ -164,30 +164,26 @@ class Controller_ImpBrand extends Controller
         }
 
         if ($path === null || !is_file($path) || !is_readable($path)) {
-            $this->releaseOutput();
-            http_response_code(404);
-            header('Cache-Control: no-store');
-            header('Content-Length: 0');
-            exit;
+            $this->notFound();
+            return;
         }
         $etag = $this->fileEtag($path);
         if ($this->browserHas($etag)) {
             $this->sendNotModified($etag);
         }
-        $this->releaseOutput();
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
         $type = match ($ext) {
             'png' => 'image/png',
             'webp' => 'image/webp',
             default => 'image/jpeg',
         };
-        header('Content-Type: ' . $type);
-        header('Content-Length: ' . filesize($path));
-        // Revalidate on every use, so a removed or internal-again mark stops showing at once.
-        header('Cache-Control: private, no-cache');
-        header('ETag: ' . $etag);
-        header('X-Content-Type-Options: nosniff');
-        readfile($path);
-        exit;
+        $this->sendFile([
+            'Content-Type: ' . $type,
+            'Content-Length: ' . filesize($path),
+            // Revalidate on every use, so a removed or internal-again mark stops showing at once.
+            'Cache-Control: private, no-cache',
+            'ETag: ' . $etag,
+            'X-Content-Type-Options: nosniff',
+        ], $path);
     }
 }

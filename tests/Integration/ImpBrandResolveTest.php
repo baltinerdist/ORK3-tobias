@@ -54,11 +54,11 @@ final class ImpBrandResolveTest extends TestCase
         $this->impEnable($this->PR);
 
         $this->memberY = $this->player('brandMY', $this->Y, $this->K);
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->managerY = $this->player('brandGY', $this->Y, $this->K);
         $this->officer($this->managerY, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->memberX = $this->player('brandMX', $this->X, $this->PR);
-        $this->grantMember($this->PR, $this->X, $this->memberX);
+        $this->impMember($this->PR, $this->X, $this->memberX);
         $this->nobody = $this->player('brandN', $this->Y, $this->K);
     }
 
@@ -83,12 +83,6 @@ final class ImpBrandResolveTest extends TestCase
         $b = new ImpBrand();
         $b->setActor($uid);
         return $b;
-    }
-
-    private function grantMember(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare('INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())")
-            ->execute([$k, $p, $uid]);
     }
 
     /** Writes an ORK heraldry file for a park or kingdom; removed in tearDown. */

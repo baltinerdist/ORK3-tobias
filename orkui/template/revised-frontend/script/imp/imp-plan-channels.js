@@ -18,7 +18,6 @@
  *          as ImpPlanAjax/channelstarters takes them (a blank name takes the
  *          platform's label on the server).
  *      channelError(channel) -> '' | the lib's words, checked before a request.
- *      NEVER_PASSWORD  the footer sentence.
  *
  * 2. The page (browser only, when #impla-channels-root is present): the
  *    starter tick-list (prefilled once, from window.ImpBrand, when the group
@@ -43,7 +42,6 @@
 })(this, function () {
     'use strict';
 
-    var NEVER_PASSWORD = 'The ORK never posts for you and never needs your account password.';
     var CADENCE_MAX = 21;                       // ImpPlanChannel::CADENCE_MAX
     var BRAND_TO_PLANNER = { facebook: 'facebook_page' };
     var BARE_NAME = { discord: true };          // a server name, not an @handle
@@ -88,7 +86,6 @@
     }
 
     return {
-        NEVER_PASSWORD: NEVER_PASSWORD,
         startersFromBrand: startersFromBrand,
         starterRows: starterRows,
         channelError: channelError
@@ -103,7 +100,7 @@
     if (typeof module === 'object' && module.exports) return;   // node: the pure core only
     if (typeof document === 'undefined' || !document.getElementById('impla-channels-root')) return;
 
-    var CC = root.ImpPlanChannelsCore, Api = root.ImpApi, Core = root.ImpCore || null, Shell = root.ImpShell || null;
+    var CC = root.ImpPlanChannelsCore, Api = root.ImpApi, Core = root.ImpCore || null, Shell = root.ImpShell;
     var C = root.ImpConfig || {};
     var P = C.planner || {};
     var jq = root.jQuery;
@@ -111,33 +108,10 @@
     function $(id) { return document.getElementById(id); }
     function qa(sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); }
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
+    var Ui = root.ImpUi;
+    var say = Ui.say, formError = Ui.formError, busy = Ui.busy;
 
     var statusEl = $('impla-status'), errorEl = $('impla-error');
-    function say(el, text) {
-        if (!el) return;
-        if (!text) { el.hidden = true; el.innerHTML = ''; return; }
-        var icon = el.classList.contains('imp-msg-error') ? 'fa-circle-exclamation' : 'fa-circle-check';
-        el.innerHTML = '<i class="fas ' + icon + '" aria-hidden="true"></i><span>' + esc(text) + '</span>';
-        el.hidden = false;
-    }
-    function formError(form, text) { say(form && form.querySelector('.imp-msg-error'), text); }
-    function busy(btn, on, label) {
-        if (!btn) return;
-        if (on) {
-            btn.setAttribute('data-was', btn.innerHTML);
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner" aria-hidden="true"></i><span>' + esc(label) + '</span>';
-        } else {
-            btn.disabled = false;
-            if (btn.hasAttribute('data-was')) btn.innerHTML = btn.getAttribute('data-was');
-            btn.removeAttribute('data-was');
-        }
-    }
     /** After a write: reload so the server's list is what shows (nothing is left unsaved). */
     function reload() { root.location.reload(); }
 
@@ -182,11 +156,9 @@
         if (dirtyForms.indexOf(form) === -1) dirtyForms.push(form);
     }
     function settle(form) { if (form) form._implaClean = snapshot(form); }
-    if (Shell && typeof Shell.registerDirty === 'function') {
-        Shell.registerDirty('channel', function () {
-            return dirtyForms.some(function (f) { return document.body.contains(f) && f._implaClean !== snapshot(f); });
-        });
-    }
+    Shell.registerDirty('channel', function () {
+        return dirtyForms.some(function (f) { return document.body.contains(f) && f._implaClean !== snapshot(f); });
+    });
 
     // ---- Starter tick-list (a group with no channels) ----
 
@@ -406,48 +378,10 @@
         return t === seriesEl ? sdt : (t === tableEl ? dt : null);
     }
 
-    var open = null;   // {tr, opener, row, child}
-    function closeRow(refocus) {
-        if (!open) return;
-        var was = open;
-        open = null;
-        if (was.row) was.row.child.remove();
-        else if (was.child && was.child.parentNode) was.child.parentNode.removeChild(was.child);
-        was.tr.classList.remove('imp-has-child');
-        if (was.opener) {
-            was.opener.setAttribute('aria-expanded', 'false');
-            if (refocus && document.body.contains(was.opener)) was.opener.focus();
-        }
-    }
-    function openRow(tr, opener, tplId) {
-        closeRow(false);
-        var tpl = $(tplId);
-        if (!tpl || !tpl.content) return null;
-        var holder = document.createElement('div');
-        holder.className = 'impla-child';
-        holder.appendChild(tpl.content.cloneNode(true));
-        var row = null, child = null, tdt = dtFor(tr);
-        if (tdt) {
-            row = tdt.row(tr);
-            row.child(holder, 'imp-child').show();
-            child = tr.nextElementSibling;
-        } else {
-            child = document.createElement('tr');
-            child.className = 'imp-child';
-            var td = document.createElement('td');
-            td.colSpan = tr.cells.length;
-            td.appendChild(holder);
-            child.appendChild(td);
-            tr.parentNode.insertBefore(child, tr.nextSibling);
-        }
-        tr.classList.add('imp-has-child');
-        if (opener) opener.setAttribute('aria-expanded', 'true');
-        open = { tr: tr, opener: opener, row: row, child: child };
-        return holder.querySelector('form');
-    }
+    var formRow = Ui.inlineRows({ cls: 'impla-child', dtFor: dtFor });
 
     function startEdit(tr, btn, c) {
-        var form = openRow(tr, btn, 'impla-chedit-tpl');
+        var form = formRow.open(tr, btn, 'impla-chedit-tpl');
         if (!form) return;
         // Unique ids for the cloned labels.
         qa('[data-field]', form).forEach(function (el) {
@@ -470,27 +404,28 @@
             saveChannel(form, c.ChannelId, form.querySelector('[type="submit"]'));
         });
         form.addEventListener('click', function (ev) {
-            if (ev.target.closest && ev.target.closest('[data-act="cancel"]')) closeRow(true);
+            if (ev.target.closest && ev.target.closest('[data-act="cancel"]')) formRow.close(true);
         });
     }
 
-    function startRemove(tr, btn, c) {
-        var form = openRow(tr, btn, 'impla-chremove-tpl');
+    /** An inline "are you sure" row under tr; its submit button posts to route, then the page reloads. */
+    function confirmRow(tr, btn, tplId, question, busyLabel, route, data) {
+        var form = formRow.open(tr, btn, tplId);
         if (!form) return;
         var q = form.querySelector('[data-fill="question"]');
-        if (q) q.textContent = 'Remove “' + String(c.Name || '') + '”? It was never on an item, so nothing else changes.';
+        if (q) q.textContent = question;
         var submit = form.querySelector('[type="submit"]');
         if (submit) submit.focus();
         form.addEventListener('submit', function (ev) {
             ev.preventDefault();
-            busy(submit, true, 'Removing…');
-            Api.post('ImpPlanAjax/channelremove', { scope: SCOPE, channel_id: c.ChannelId }).then(reload, function (e) {
+            busy(submit, true, busyLabel);
+            Api.post(route, data).then(reload, function (e) {
                 busy(submit, false);
                 formError(form, e.message);
             });
         });
         form.addEventListener('click', function (ev) {
-            if (ev.target.closest && ev.target.closest('[data-act="cancel"]')) closeRow(true);
+            if (ev.target.closest && ev.target.closest('[data-act="cancel"]')) formRow.close(true);
         });
     }
 
@@ -511,14 +446,16 @@
             var c = tr && channels[+tr.getAttribute('data-id')];
             if (!c) return;
             var act = btn.getAttribute('data-act');
-            if ((act === 'edit' || act === 'remove') && open && open.tr === tr && open.opener === btn) { closeRow(true); return; }
+            if ((act === 'edit' || act === 'remove') && formRow.isOpen(tr, btn)) { formRow.close(true); return; }
             if (act === 'edit') startEdit(tr, btn, c);
-            else if (act === 'remove') startRemove(tr, btn, c);
-            else if (act === 'archive') setArchived(btn, c, true);
+            else if (act === 'remove') {
+                confirmRow(tr, btn, 'impla-chremove-tpl', 'Remove “' + String(c.Name || '') + '”? It was never on an item, so nothing else changes.',
+                    'Removing…', 'ImpPlanAjax/channelremove', { scope: SCOPE, channel_id: c.ChannelId });
+            } else if (act === 'archive') setArchived(btn, c, true);
             else if (act === 'unarchive') setArchived(btn, c, false);
         });
         document.addEventListener('keydown', function (ev) {
-            if (ev.key === 'Escape' && open) closeRow(true);
+            if (ev.key === 'Escape' && formRow.isOpen()) formRow.close(true);
         });
     }
 
@@ -528,25 +465,6 @@
     (Array.isArray(P.series) ? P.series : []).forEach(function (r) {
         if (isObj(r) && +r.SeriesId > 0) seriesById[+r.SeriesId] = r;
     });
-    function startStop(tr, btn, r) {
-        var form = openRow(tr, btn, 'impla-seriesstop-tpl');
-        if (!form) return;
-        var q = form.querySelector('[data-fill="question"]');
-        if (q) q.textContent = 'Stop repeating “' + String(r.Title || '') + '”? Items already on the plan stay; no new ones are made.';
-        var submit = form.querySelector('[type="submit"]');
-        if (submit) submit.focus();
-        form.addEventListener('submit', function (ev) {
-            ev.preventDefault();
-            busy(submit, true, 'Stopping…');
-            Api.post('ImpPlanAjax/seriesstop', { series_id: r.SeriesId }).then(reload, function (e) {
-                busy(submit, false);
-                formError(form, e.message);
-            });
-        });
-        form.addEventListener('click', function (ev) {
-            if (ev.target.closest && ev.target.closest('[data-act="cancel"]')) closeRow(true);
-        });
-    }
     if (seriesEl) {
         seriesEl.addEventListener('click', function (ev) {
             var btn = ev.target.closest ? ev.target.closest('button[data-act="stop"]') : null;
@@ -554,12 +472,13 @@
             var tr = btn.closest('tr[data-series]');
             var r = tr && seriesById[+tr.getAttribute('data-series')];
             if (!r) return;
-            if (open && open.tr === tr && open.opener === btn) { closeRow(true); return; }
-            startStop(tr, btn, r);
+            if (formRow.isOpen(tr, btn)) { formRow.close(true); return; }
+            confirmRow(tr, btn, 'impla-seriesstop-tpl', 'Stop repeating “' + String(r.Title || '') + '”? Items already on the plan stay; no new ones are made.',
+                'Stopping…', 'ImpPlanAjax/seriesstop', { series_id: r.SeriesId });
         });
         if (!tableEl) {
             document.addEventListener('keydown', function (ev) {
-                if (ev.key === 'Escape' && open) closeRow(true);
+                if (ev.key === 'Escape' && formRow.isOpen()) formRow.close(true);
             });
         }
     }

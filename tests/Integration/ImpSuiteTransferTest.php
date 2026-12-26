@@ -69,7 +69,7 @@ final class ImpSuiteTransferTest extends TestCase
         $this->yOfficer = $this->player('sTrYO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->memberY = $this->player('sTrMY', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->prevAccessActor = Ork3::$Lib->impaccess->actor();
 
         $this->seedEveryModule($this->K, $this->Y);

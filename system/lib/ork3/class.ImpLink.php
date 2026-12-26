@@ -33,8 +33,6 @@ class ImpLink
 
     private const CODE_RE = '/^[2-9a-hjkmnp-tv-z]{5,12}$/';
 
-    public const E_LINK = "The counted link couldn't be made.";
-
     /** User agents that fetch pages for themselves: previews, crawlers, monitors, scripts. */
     private const BOTS = '/bot\b|bot[\/;]|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|embedly|monitor|uptime|pingdom|headless|curl\/|wget\/|python-|java\/|okhttp|go-http-client|libwww/i';
 
@@ -161,6 +159,7 @@ class ImpLink
             }
             $to = $this->target($link);
         } catch (\Throwable $e) {
+            error_log('ImpLink::visit: ' . $e->getMessage());
             return $front;
         }
         if (!$prefetch && !self::isBot($userAgent)) {
@@ -172,6 +171,7 @@ class ImpLink
                 );
             } catch (\Throwable $e) {
                 // The visitor still gets there.
+                error_log('ImpLink::visit: not counted: ' . $e->getMessage());
             }
         }
         return $to;

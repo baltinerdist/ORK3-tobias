@@ -79,10 +79,6 @@
     var GONE = 'This photo is no longer available.';
     var TOO_LARGE = "This photo is too large to make on this device. Try again in a desktop browser.";
     var SWITCHED = 'The photo changed while the image was being made, so nothing was saved. Choose it again.';
-    // Safety cap on the decoded master's long edge. Stored masters are already
-    // capped server-side (ImpMedia::MAX_EDGE), so this only guards against a
-    // future change there; the largest export is 2560 px.
-    var MASTER_EDGE = 6000;
     var CREDIT_TIP = "This photo's release requires credit on every post";
     var JPEG_Q = 0.92;
     var SIZE_KEYS = Object.keys(Core.SIZES);
@@ -101,11 +97,7 @@
     ImpFonts.configure({ fontsUrl: C.fontsUrl });
 
     function $(id) { return document.getElementById(id); }
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
+    var esc = window.ImpUi.esc;
     function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
     function hexOk(v, dflt) { return /^#[0-9a-f]{6}$/i.test(String(v || '')) ? v : dflt; }
 
@@ -170,7 +162,7 @@
         photo: null,           // {PhotoId, Title, Credit, CreditRequired, FocalX, FocalY, Width, Height, Status}
         display: null,         // HTMLImageElement (display rendition)
         looked: null,          // canvas: display with the look applied (preview source)
-        master: null,          // ImageBitmap|HTMLImageElement, loaded on the first export (bounded, see MASTER_EDGE)
+        master: null,          // ImageBitmap|HTMLImageElement, loaded on the first export (bounded, see ImpFile.decodeBounded)
         masterFor: 0,          // photo id the master belongs to
         badge: null,           // {img, opaque, flat, palette}
         editing: false,
@@ -380,16 +372,6 @@
 
     // ---- images ----
 
-    function loadImage(url) {
-        return new Promise(function (resolve, reject) {
-            var img = new Image();
-            img.decoding = 'async';
-            img.onload = function () { resolve(img); };
-            img.onerror = function () { reject(new Error('image')); };
-            img.src = url;
-        });
-    }
-
     // A badge whose corners are solid (a JPEG device on a white ground) is
     // drawn on a rounded plate; a transparent one is drawn free-standing.
     function isOpaque(img) {
@@ -441,8 +423,8 @@
         var url = markUrlNow();
         var seq = ++badgeSeq;
         S.badgeUrl = url;
-        return loadImage(url).catch(function () {
-            return C.phoenix && C.phoenix !== url ? loadImage(C.phoenix) : null;
+        return ImpFile.loadImage(url).catch(function () {
+            return C.phoenix && C.phoenix !== url ? ImpFile.loadImage(C.phoenix) : null;
         }).then(function (img) {
             if (seq !== badgeSeq) return;   // a newer mark was asked for meanwhile
             if (!img) { S.badge = null; return; }
@@ -749,7 +731,7 @@
         c.imageSmoothingEnabled = true;
         c.imageSmoothingQuality = 'high';
         if (L.blur || f.mode === 'fill') {
-            var sc = Core.regionCrop(cropFor(key), L.W, L.H, R, { x: o.fx * o.w, y: o.fy * o.h });
+            var sc = Core.regionCrop(cropFor(key), L.W, R, { x: o.fx * o.w, y: o.fy * o.h });
             if (L.blur) softDraw(c, src, sc, scale, R, f);
             else drawOriented(c, src, sc, scale, f, R);
             return;
@@ -1239,7 +1221,6 @@
         // 10% over the first-screen fit: a short scroll shows the rest while the
         // sticky sidebar (edit tools + exports) stays in view beside it.
         var maxH = Math.max(360, Math.min((window.innerHeight - areaTop - below) * 1.1, 1400));
-        if (isSheet()) maxH = sheetRoom || Math.max(260, window.innerHeight * 0.62);
         if (phone.on()) maxH = phone.room() - (els.hint.offsetHeight ? els.hint.offsetHeight + 6 : 0);
         var w = Math.max(160, Math.min(areaW, 1600));
         var h = w * z.h / z.w;
@@ -1556,42 +1537,8 @@
         if (p) p.hidden = true;
         if (b) b.setAttribute('aria-expanded', 'false');
         toolRowHint();
-        sheetFit(false);
+        phone.measure();
         if (returnFocus && b) b.focus();
-    }
-
-    // On a phone an open section is a sheet over the lower screen: the canvas
-    // shrinks to the room above it and scrolls to the top, so every change
-    // made in the sheet stays in view. sheetRoom: the CSS px left for it.
-    var sheetRoom = 0;
-    // The bottom of a fixed or sticky page bar over the top of the screen (the
-    // site's phone menu), so the canvas scrolls to just under it.
-    function topCover() {
-        var e = document.elementFromPoint(window.innerWidth / 2, 2);
-        for (; e && e !== document.body; e = e.parentElement) {
-            var pos = getComputedStyle(e).position;
-            if (pos === 'fixed' || pos === 'sticky') return Math.max(0, e.getBoundingClientRect().bottom);
-        }
-        return 0;
-    }
-    function sheetFit(open) {
-        if (phone.on()) { phone.measure(); return; }
-        var was = sheetRoom;
-        sheetRoom = 0;
-        els.studio.classList.toggle('has-sheet-open', !!open && isSheet());
-        if (open && isSheet() && S.open && !els.box.hidden) {
-            var p = pop(openTool);
-            var top = p ? p.getBoundingClientRect().top : window.innerHeight;
-            var cover = topCover();
-            sheetRoom = Math.max(160, top - cover - 12);
-        }
-        if (!S.open || els.box.hidden || (!was && !sheetRoom)) return;
-        fitCanvas();
-        draw();
-        if (sheetRoom) {
-            var y = els.box.getBoundingClientRect().top - cover - 6;
-            window.scrollBy({ top: y, behavior: reduceMotion() ? 'auto' : 'smooth' });
-        }
     }
 
     function openPop(name) {
@@ -1620,7 +1567,7 @@
         if (phone.on()) first = p.querySelector('.imp-sheet-done') || first;
         if (name === 'photo') phone.photos();
         if (first) first.focus({ preventScroll: true });
-        sheetFit(true);
+        phone.measure();
     }
 
     function isSheet() { return window.matchMedia('(max-width: 700px)').matches; }
@@ -2253,7 +2200,7 @@
         var reset = $('imp-color-reset');
         if (reset) reset.textContent = brandStart().resetLabel;
         syncSwatchPressed();
-        if (typeof syncLookBrand === 'function') syncLookBrand();
+        syncLookBrand();
     }
     function colorChanged() {
         reloadBadgeIfChanged();
@@ -3144,7 +3091,7 @@
             Height: +p.Height,
             Status: String(p.Status || 'active')
         };
-        return loadImage(fileUrl(photo.PhotoId, 'display')).then(function (img) {
+        return ImpFile.loadImage(fileUrl(photo.PhotoId, 'display')).then(function (img) {
             if ((token && token !== pickSeq) || exporting()) return false;
             if (!(photo.Width > 0 && photo.Height > 0)) {
                 photo.Width = img.naturalWidth;
@@ -3248,23 +3195,7 @@
     // asks the server first, so a photo taken down in another tab stops here.
     function decodeMaster(blob, photo) {
         if (!/^image\//i.test(blob.type || 'image/')) return Promise.reject(userError(GONE));   // an HTML error page is not a photo
-        if (!window.createImageBitmap) {
-            var url = URL.createObjectURL(blob);
-            return loadImage(url).then(function (img) { URL.revokeObjectURL(url); return img; }, function () {
-                URL.revokeObjectURL(url);
-                throw userError(TOO_LARGE);
-            });
-        }
-        // Decoded at a bounded size (MASTER_EDGE on the long side): renderSize
-        // reads the decoded width, so the paint scale always matches.
-        var k = Math.min(1, MASTER_EDGE / Math.max(photo.Width, photo.Height));
-        var opts = k < 1 ? { resizeWidth: Math.max(1, Math.round(photo.Width * k)), resizeHeight: Math.max(1, Math.round(photo.Height * k)), resizeQuality: 'high' } : undefined;
-        var p;
-        try { p = opts ? createImageBitmap(blob, opts) : createImageBitmap(blob); } catch (e) { p = Promise.reject(e); }
-        return p.catch(function () {
-            // A browser without the resize options: try plain once more.
-            return opts ? createImageBitmap(blob) : Promise.reject(new Error('decode'));
-        }).catch(function () {
+        return ImpFile.decodeBounded(blob, photo.Width, photo.Height).catch(function () {
             // Out of memory, or a body that won't decode: not "removed".
             throw userError(TOO_LARGE);
         });
@@ -3338,28 +3269,6 @@
         });
     }
     function jobName(job) { return slug(job.doc.title || (job.photo && job.photo.Title)); }
-
-    function save(blob, name) {
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
-    }
-
-    function blobBytes(b) {
-        if (b.arrayBuffer) return b.arrayBuffer().then(function (buf) { return new Uint8Array(buf); });
-        return new Promise(function (resolve, reject) {
-            var fr = new FileReader();
-            fr.onload = function () { resolve(new Uint8Array(fr.result)); };
-            fr.onerror = reject;
-            fr.readAsArrayBuffer(b);
-        });
-    }
 
     // After an export: a visible confirmation, then the caption and the alt
     // text scrolled into view (on a phone they would otherwise sit behind the
@@ -3474,7 +3383,7 @@
             var key = job.doc.size;
             return renderSize(key, job).then(function (b) {
                 var name = jobName(job) + '-' + key + '.jpg';
-                save(b, name);
+                ImpFile.save(b, name);
                 afterExport('Downloaded ' + Core.SIZES[key].label + '.', job);
                 exported(job, [key], [{ name: name, blob: b }]);
             });
@@ -3492,13 +3401,13 @@
             return keys.reduce(function (p, key) {
                 return p.then(function () { return renderSize(key, job); }).then(function (b) {
                     blobs.push({ name: name + '-' + key + '.jpg', blob: b });
-                    return blobBytes(b);
+                    return ImpFile.blobBytes(b);
                 }).then(function (bytes) {
                     files.push({ name: name + '-' + key + '.jpg', data: bytes });
                 });
             }, Promise.resolve()).then(function () {
                 var zip = Core.zipStore(files, new Date());
-                save(new Blob([zip], { type: 'application/zip' }), name + '-' + group + '.zip');
+                ImpFile.save(new Blob([zip], { type: 'application/zip' }), name + '-' + group + '.zip');
                 afterExport('Downloaded every ' + groupLabel(group).toLowerCase() + ' size (' + keys.length + ').', job);
                 exported(job, keys, blobs);
             });

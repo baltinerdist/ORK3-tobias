@@ -50,9 +50,6 @@ class Controller_ImpPress extends Controller
 
     private const ITEM_ARG = '/^[1-9][0-9]{0,9}$/';
 
-    /** Text types the editor makes. There is no About item: About is Brand's (spec §5.6). */
-    private const NEW_TYPES = ['factsheet', 'release', 'statement'];
-
     private const E_GONE = 'This item is no longer available.';
     private const E_NEW = 'That kind of press kit item cannot be made here.';
     private const E_NO_DOWNLOADS = 'There are no downloads here.';
@@ -115,9 +112,16 @@ class Controller_ImpPress extends Controller
         $this->data['PublicUrl']         = $this->Imp->suite_public_url('ImpPress/kit/' . $t);
         $this->data['DownloadsUrl']      = $this->Imp->suite_public_url('ImpPress/downloads/' . $t);
         $this->data['PressUseVersion']   = $this->ImpPress->consent_version();
+        $this->data['Attestation']       = $this->attestations();
         $this->data['Assets']            = $this->ImpPress->press_assets($k, $p);
         $this->data['IsManager']         = ($this->data['ImpRole'] ?? '') === 'manager';
         $this->data['AboutDraft']        = $this->aboutDraft($k, $p);
+    }
+
+    /** What an uploader confirms, by kind of file. @return array{graphic:string, document:string} */
+    private function attestations(): array
+    {
+        return ['graphic' => $this->ImpPress->attestation_text('graphic'), 'document' => $this->ImpPress->attestation_text('document')];
     }
 
     /** A starter About for the setup panel, from the ORK; '' for a kingdom, a member, or an About already written. */
@@ -168,7 +172,8 @@ class Controller_ImpPress extends Controller
             $type = (string) $item['Type'];
         } else {
             $type = $this->queryStr('new');
-            if (!in_array($type, self::NEW_TYPES, true)) {
+            // There is no About item: About is Brand's (spec §5.6).
+            if (!in_array($type, ImpPress::TEXT_TYPES, true)) {
                 $this->impDeny($back, $itemId === 0 && $type === '' ? self::E_GONE : self::E_NEW);
                 return;
             }
@@ -202,6 +207,7 @@ class Controller_ImpPress extends Controller
         $this->data['PlanUses']  = $item !== null ? $this->planUses((int) $item['ItemId']) : [];
         $this->data['IsManager'] = ($this->data['ImpRole'] ?? '') === 'manager';
         $this->data['PressUseVersion'] = $this->ImpPress->consent_version();
+        $this->data['Attestation'] = $this->attestations();
         // What publishing adds to a release, and whether the page it lands on is up yet.
         $kit = $this->ImpPress->kit_get($k, $p);
         $this->data['PressContact'] = (int) $kit['Status'] === 0 ? $kit['Contact'] : null;
@@ -411,7 +417,7 @@ class Controller_ImpPress extends Controller
     // Responses (protected: a test probe replaces them; never a route)
     // -----------------------------------------------------------------------
 
-    /** The one refusal of every public and byte route: a bare 404 that says nothing. */
+    /** The one refusal of every public and byte route: ImpPage's bare 404, with a line of text for a reader who followed a link. */
     protected function notFound(): void
     {
         $this->releaseOutput();
@@ -419,17 +425,6 @@ class Controller_ImpPress extends Controller
         header('Cache-Control: no-store');
         header('Content-Type: text/plain; charset=utf-8');
         echo 'Not found.';
-        exit;
-    }
-
-    /** Release the session lock, clear buffers, send $headers and the file at $path. */
-    protected function sendFile(array $headers, string $path): void
-    {
-        $this->releaseOutput();
-        foreach ($headers as $h) {
-            header((string) $h);
-        }
-        readfile($path);
         exit;
     }
 
@@ -513,28 +508,6 @@ class Controller_ImpPress extends Controller
             }
         }
         return null;
-    }
-
-    /** A quoted-filename-safe name: printable ASCII without quotes or backslashes. */
-    private static function safeName(string $name): string
-    {
-        $clean = (string) preg_replace('/[^A-Za-z0-9._-]/', '_', $name);
-        return $clean === '' ? 'download' : $clean;
-    }
-
-    private function queryInt(string $key): int
-    {
-        $v = $_GET[$key] ?? null;
-        if (!is_scalar($v) || !preg_match('/^[0-9]{1,10}$/', trim((string) $v))) {
-            return 0;
-        }
-        return max(0, (int) $v);
-    }
-
-    private function queryStr(string $key): string
-    {
-        $v = $_GET[$key] ?? null;
-        return is_scalar($v) ? trim((string) $v) : '';
     }
 
     /** A real Y-m-d date from the query, else ''. */

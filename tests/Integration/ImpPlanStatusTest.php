@@ -35,9 +35,9 @@ final class ImpPlanStatusTest extends TestCase
         $this->Y = $this->park($this->K, 'stsY');
         $this->impEnable($this->K);
         $this->memberY = $this->player('stsYMem', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->member2Y = $this->player('stsYMem2', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->member2Y);
+        $this->impMember($this->K, $this->Y, $this->member2Y);
         $this->outsider = $this->player('stsOut', $this->Y, $this->K);
         $this->yOfficer = $this->player('stsYOff', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y);
@@ -506,18 +506,15 @@ final class ImpPlanStatusTest extends TestCase
         $this->assertCount(2, $st->fetchAll(PDO::FETCH_ASSOC));
     }
 
-    public function testAwaitingOkListsWaitingItemsForManagersOnly(): void
+    public function testNeedsYouListsWaitingItemsForManagersOnly(): void
     {
         $this->channelAs($this->yOfficer)->saveSettings($this->K, $this->Y, ['NeedsOk' => true]);
         $this->itemAs($this->memberY)->setStatus($this->post, 'ready');
-        $r = $this->itemAs($this->yOfficer)->awaitingOk($this->K, $this->Y);
-        $this->assertSame(0, $r['Status'], (string) ($r['Error'] ?? ''));
-        $this->assertSame([$this->post], array_column($r['Items'], 'ItemId'));
-        $this->assertSame('awaiting_ok', $r['Items'][0]['Status']);
-        $this->assertSame($this->memberY, $r['Items'][0]['OkRequestedBy']);
-        $this->assertStringContainsString('stsYMem', $r['Items'][0]['OkRequestedByPersona']);
-        $this->assertSame(3, $this->itemAs($this->memberY)->awaitingOk($this->K, $this->Y)['Status']);
-        $this->assertSame(3, $this->itemAs($this->outsider)->awaitingOk($this->K, $this->Y)['Status']);
+        $rows = $this->reminderAs($this->yOfficer)->needsYou($this->K, $this->Y);
+        $this->assertSame([$this->post], array_column($rows, 'ItemId'));
+        $this->assertStringContainsString('stsYMem', $rows[0]['WhoPersona']);
+        $this->assertSame([], $this->reminderAs($this->memberY)->needsYou($this->K, $this->Y));
+        $this->assertSame([], $this->reminderAs($this->outsider)->needsYou($this->K, $this->Y));
     }
 
     // -----------------------------------------------------------------------
@@ -553,18 +550,18 @@ final class ImpPlanStatusTest extends TestCase
         return $c;
     }
 
+    private function reminderAs(int $uid): ImpPlanReminder
+    {
+        $r = new ImpPlanReminder();
+        $r->setActor($uid);
+        return $r;
+    }
+
     private function itemAs(int $uid): ImpPlanItem
     {
         $i = new ImpPlanItem();
         $i->setActor($uid);
         return $i;
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     private function itemRow(int $itemId): array

@@ -120,7 +120,7 @@ final class ImpPressRouteTest extends TestCase
         $this->kOfficer = $this->player('prsRtKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberK = $this->player('prsRtMK', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->stranger = $this->player('prsRtS', $this->Y, $this->K);
         $this->impEnable($this->K);
 
@@ -364,10 +364,8 @@ final class ImpPressRouteTest extends TestCase
         $this->assertSame(ImpPress::attestationText('graphic'), $m->attestation_text('graphic'));
         $this->assertSame(ImpPressMedia::sizeError(), $m->media_size_error());
         $this->assertSame(ImpPressMedia::headersFor('pdf', 'a.pdf', 10), $m->media_headers('pdf', 'a.pdf', 10));
-        $this->assertSame(ImpPressPublic::takedownContact(), $m->takedown_contact());
         $this->assertSame(0, (int) $m->kit_get($this->K, 0)['Status']);
         $this->assertSame(3, (int) $this->pressModelAs($this->stranger)->kit_get($this->K, 0)['Status']);
-        $this->assertFalse($m->kit_is_live($this->K, 0));
         $this->assertArrayHasKey('Lines', $m->kit_checklist($this->K, 0));
         $this->assertArrayHasKey('Logos', $m->press_assets($this->K, 0));
         $this->assertSame(['Awaiting', 'ReviewDue', 'Blocked', 'ContactStale', 'Total'], array_keys($m->item_attention($this->K, 0)));
@@ -778,7 +776,7 @@ final class ImpPressRouteTest extends TestCase
             'item_design_items', 'item_reconcile_removed', 'item_email'] as $m) {
             $this->assertTrue(method_exists(Model_ImpPress::class, $m), $m);
         }
-        $this->assertSame(3, (new ReflectionMethod(Model_ImpPress::class, 'item_publish'))->getNumberOfParameters(), 'item_publish($id, $audience, $at)');
+        $this->assertSame(4, (new ReflectionMethod(Model_ImpPress::class, 'item_publish'))->getNumberOfParameters(), 'item_publish($id, $audience, $at, $tz)');
         $this->assertSame(0, (new ReflectionMethod(Model_ImpPress::class, 'item_publish'))->getParameters()[2]->isOptional() ? 0 : 1);
     }
 
@@ -889,11 +887,11 @@ final class ImpPressRouteTest extends TestCase
         $this->assertMatchesRegularExpression('#data-field="headline"[^>]*>Spring War comes to Austin, TX</textarea>#', $html);
         $this->assertMatchesRegularExpression('#data-field="show_until"[^>]*value=""#', $html, 'no expiry unless someone sets one');
         $this->assertStringContainsString('data-hl-legend', $html);
-        $cfg = $this->pageConfig($html);
+        $cfg = $this->impConfig($html);
         $this->assertContains('Spring War', $cfg['tools']['factStrings']);
         $this->assertTrue($cfg['tools']['prefill']);
         $this->assertSame(['id' => $own, 'detailId' => $pre['DetailId']], $cfg['tools']['event'], 'the first save sends the event');
-        $this->assertNull($this->pageConfig($this->impRender('ImpPress_edit.tpl', $x->data))['tools']['event']);
+        $this->assertNull($this->impConfig($this->impRender('ImpPress_edit.tpl', $x->data))['tools']['event']);
 
         // savetext takes the event along (the lib stores it once it accepts EventId/EventDetailId).
         $save = $this->reply($this->ajaxAs($this->memberK, [
@@ -903,13 +901,6 @@ final class ImpPressRouteTest extends TestCase
         ]), 'savetext');
         $this->assertSame(0, $save['status'], (string) ($save['error'] ?? ''));
         $this->assertStringContainsString('That event isn&#039;t on this calendar. This release starts blank.', $this->impRender('ImpPress_edit.tpl', $x->data));
-    }
-
-    /** window.ImpConfig of a rendered team page, decoded. */
-    private function pageConfig(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
-        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
     }
 
     public function testEventsListsTheScopesUpcomingEvents(): void
@@ -976,7 +967,7 @@ final class ImpPressRouteTest extends TestCase
 
         // A park member sees the row and no toggle.
         $yMember = $this->player('prsRtYM', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $yMember);
+        $this->impMember($this->K, $this->Y, $yMember);
         $mp = $this->pressPageAs($yMember);
         $mp->index('p' . $this->Y);
         $mhtml = $this->impRender('ImpPress_index.tpl', $mp->data);
@@ -999,6 +990,12 @@ final class ImpPressRouteTest extends TestCase
 
         $bad = $this->reply($this->ajaxAs($this->kOfficer, ['item_id' => (string) $save['item_id'], 'audience' => 'public', 'publish_at' => 'soon']), 'publish');
         $this->assertSame(1, $bad['status']);
+
+        // The browser's zone decides what that wall-clock time means.
+        $tokyo = $this->reply($this->ajaxAs($this->kOfficer, ['item_id' => (string) $save['item_id'], 'audience' => 'public', 'publish_at' => $at, 'tz' => 'Asia/Tokyo']), 'publish');
+        $this->assertSame(0, $tokyo['status'], (string) ($tokyo['error'] ?? ''));
+        $utc = (new DateTime($at, new DateTimeZone('Asia/Tokyo')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i');
+        $this->assertStringStartsWith($utc, (string) $tokyo['item']['PublishAtUtc']);
 
         // The scheduled item's editor offers a way back to publishing now (the picker is read-only).
         $c = $this->pressPageAs($this->kOfficer, ['item' => (string) $save['item_id']]);
@@ -1045,7 +1042,7 @@ final class ImpPressRouteTest extends TestCase
         $html = $this->impRender('ImpPress_edit.tpl', $c->data);
         $this->assertStringContainsString('data-act="copy-email"', $html);
         $this->assertStringContainsString('data-act="copy-subject"', $html);
-        $this->assertSame('Spring War comes to town', $this->pageConfig($html)['tools']['email']['Subject']);
+        $this->assertSame('Spring War comes to town', $this->impConfig($html)['tools']['email']['Subject']);
         $this->assertStringNotContainsString('id="imppk-publish-at"', $html, 'a member never schedules');
         $this->assertStringNotContainsString('data-act="copy-email"', $this->impRender('ImpPress_edit.tpl', $st->data));
 
@@ -1053,7 +1050,7 @@ final class ImpPressRouteTest extends TestCase
         $mgr->edit('k' . $this->K);
         $mhtml = $this->impRender('ImpPress_edit.tpl', $mgr->data);
         $this->assertStringContainsString('id="imppk-publish-at"', $mhtml, 'a manager schedules a release');
-        $this->assertTrue($this->pageConfig($mhtml)['tools']['canSchedule']);
+        $this->assertTrue($this->impConfig($mhtml)['tools']['canSchedule']);
     }
 
     public function testTheFactSheetEditorShowsTheApprovedFactsAndManagersCheckThem(): void
@@ -1069,7 +1066,7 @@ final class ImpPressRouteTest extends TestCase
         $this->assertStringContainsString('Facts from the ORK', $member);
         $this->assertStringContainsString(htmlspecialchars($first, ENT_QUOTES), $member);
         $this->assertStringNotContainsString('data-act="facts-check"', $member, 'members read the facts only');
-        $this->assertContains($first, $this->pageConfig($member)['tools']['factStrings']);
+        $this->assertContains($first, $this->impConfig($member)['tools']['factStrings']);
 
         $o = $this->pressPageAs($this->kOfficer, ['item' => (string) $ok['item_id']]);
         $o->edit('k' . $this->K);

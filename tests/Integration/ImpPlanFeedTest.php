@@ -39,7 +39,7 @@ final class ImpPlanFeedTest extends TestCase
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y);
         $this->memberY = $this->player('plfeedmem', $this->Y, $this->K);
         $this->outsider = $this->player('plfeedout', $this->Z, $this->K);
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->group = $this->planChannel($this->K, $this->Y, 'facebook_group', 'PLFEED Group');
         $this->discord = $this->planChannel($this->K, $this->Y, 'discord', 'PLFEED Discord');
     }
@@ -116,7 +116,7 @@ final class ImpPlanFeedTest extends TestCase
 
     public function testRenderForMineAndScope(): void
     {
-        $this->grantMember($this->K, $this->Z, $this->memberY);
+        $this->impMember($this->K, $this->Z, $this->memberY);
         $mineY = $this->planItem($this->K, $this->Y, $this->yOfficer, ['title' => 'Mine at Y', 'plan_date' => '2027-03-12', 'assignee_id' => $this->memberY]);
         $mineZ = $this->planItem($this->K, $this->Z, $this->outsider, ['title' => 'Mine at Z', 'plan_date' => '2027-03-13', 'assignee_id' => $this->memberY]);
         $teamY = $this->planItem($this->K, $this->Y, $this->yOfficer, ['title' => 'Team item at Y', 'plan_date' => '2027-03-14']);
@@ -149,7 +149,7 @@ final class ImpPlanFeedTest extends TestCase
 
         $this->revokeMember($this->K, $this->Y, $this->memberY);
         $this->assertNull($this->render($token), 'Lost the role');
-        $this->grantMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->assertNotNull($this->render($token));
 
         $this->pdo->exec('UPDATE ' . DB_PREFIX . "mundane SET suspended = 1 WHERE mundane_id = {$this->memberY}");
@@ -329,12 +329,6 @@ final class ImpPlanFeedTest extends TestCase
     {
         $this->assertSame(1, preg_match('#/feed/([0-9a-f]{40})\.ics$#', $url, $m), $url);
         return $m[1];
-    }
-
-    private function grantMember(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare('INSERT IGNORE INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at)
-                              VALUES (?, ?, ?, 'member', 0, NOW())")->execute([$k, $p, $uid]);
     }
 
     private function revokeMember(int $k, int $p, int $uid): void

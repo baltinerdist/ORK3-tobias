@@ -52,11 +52,11 @@ final class ImpPlanAnchorTest extends TestCase
         $this->yOfficer = $this->player('ancYOff', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y);
         $this->memberK = $this->player('ancKMem', $this->Y, $this->K);
-        $this->member($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->memberY = $this->player('ancYMem', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->memberX = $this->player('ancXMem', $this->X, $this->P);
-        $this->member($this->P, $this->X, $this->memberX);
+        $this->impMember($this->P, $this->X, $this->memberX);
         $this->admin = $this->player('ancAdm', $this->Y, $this->K);
         $this->officer($this->admin, AUTH_ADMIN, 0, AUTH_ADMIN);
         $this->outsider = $this->player('ancOut', $this->Z, $this->K);
@@ -962,13 +962,6 @@ final class ImpPlanAnchorTest extends TestCase
             $this->impEnable(0);
             $this->amtgardEnabledHere = true;
         }
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     /** Item columns linking to an occurrence whose start date is $anchorDate. */

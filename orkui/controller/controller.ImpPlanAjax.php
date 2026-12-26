@@ -424,11 +424,8 @@ class Controller_ImpPlanAjax extends Controller
     public function attach($a = null)
     {
         $this->requireLogin();
+        $this->bodyNotDropped('file', $this->ImpPlan->asset_size_error());
         $file = $_FILES['file'] ?? null;
-        // Over post_max_size PHP drops the whole body: say why first.
-        if (!is_array($file) && empty($_POST) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
-            $this->jsonOut(['status' => 1, 'error' => $this->ImpPlan->asset_size_error()]);
-        }
         $err = is_array($file) ? (int) ($file['error'] ?? UPLOAD_ERR_OK) : UPLOAD_ERR_NO_FILE;
         if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
             $this->jsonOut(['status' => 1, 'error' => $this->ImpPlan->asset_size_error()]);
@@ -685,7 +682,6 @@ class Controller_ImpPlanAjax extends Controller
             $k,
             $p,
             $this->strPost('template'),
-            null,
             $this->strPost('tz')
         ));
         $this->jsonOut([

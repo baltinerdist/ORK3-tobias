@@ -16,10 +16,6 @@ final class ImpPressPureTest extends TestCase
         $this->assertSame(40, ImpPressText::CAPTION_MAX_WORDS);
         $this->assertSame(160, ImpPressText::TITLE_MAX);
         $this->assertSame(240, ImpPressText::SUMMARY_MAX);
-        $this->assertSame(
-            'Amtgard is a live-action roleplaying and battle game, founded in 1983, in which players fight with safely padded weapons, play fantasy classes, and practice arts, crafts and service to their community.',
-            ImpPressText::AMTGARD_SENTENCE
-        );
     }
 
     public function testWordCount(): void
@@ -88,7 +84,6 @@ final class ImpPressPureTest extends TestCase
         $ok = ImpPressText::normalizeBody('photo', ['caption' => "  $forty \r\n"]);
         $this->assertSame(0, $ok['Status']);
         $this->assertSame(['caption' => $forty], $ok['Body']);
-        $this->assertSame([], $ok['Warnings']);
 
         $r = ImpPressText::normalizeBody('photo', ['caption' => $forty . ' more']);
         $this->assertSame(1, $r['Status']);
@@ -294,23 +289,5 @@ final class ImpPressPureTest extends TestCase
         $this->assertSame([['key' => 'founded', 'text' => 'Amtgard was founded in 1983']], ImpPressText::factLines(['players' => -4, 'events' => '0'], 'kingdom'));
         // An unknown kind reads as a park.
         $this->assertSame(['founded'], array_column(ImpPressText::factLines(['parks' => 50], 'nonsense'), 'key'));
-    }
-
-    public function testReleaseEmailUsesTheHeadlineAndAddsThePressLink(): void
-    {
-        $plain = "Big News\n\nBODY\n\n###";
-        $this->assertSame(
-            ['Subject' => 'Big News', 'Body' => $plain . "\n\nPress kit: https://ork.example/ImpPress/kit/k12"],
-            ImpPressText::releaseEmail(['headline' => '  Big News '], $plain, 'https://ork.example/ImpPress/kit/k12')
-        );
-        $this->assertSame(['Subject' => 'Big News', 'Body' => $plain], ImpPressText::releaseEmail(['headline' => 'Big News'], $plain, ''));
-        $this->assertSame(['Subject' => 'Big News', 'Body' => $plain], ImpPressText::releaseEmail(['headline' => 'Big News'], $plain, '   '));
-        // A subject is one line.
-        $this->assertSame('Line one line two', ImpPressText::releaseEmail(['headline' => "Line one\r\nline two"], 'x', '')['Subject']);
-        $this->assertSame('', ImpPressText::releaseEmail([], 'x', '')['Subject']);
-
-        // The whole round trip with releasePlain: the link follows the "###" line.
-        $body = ImpPressText::releaseEmail(['headline' => 'H'], ImpPressText::releasePlain(['headline' => 'H', 'body' => 'P'], '', []), 'u')['Body'];
-        $this->assertStringEndsWith("###\n\nPress kit: u", $body);
     }
 }

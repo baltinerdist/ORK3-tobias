@@ -44,11 +44,11 @@ final class ImpPlanHandoffTest extends TestCase
         $this->kOfficer = $this->player('hofKOff', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K);
         $this->memberK = $this->player('hofKMem', $this->Y, $this->K);
-        $this->member($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->memberY = $this->player('hofYMem', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->memberZ = $this->player('hofZMem', $this->Z, $this->K);
-        $this->member($this->K, $this->Z, $this->memberZ);
+        $this->impMember($this->K, $this->Z, $this->memberZ);
         $this->outsider = $this->player('hofOut', $this->Z, $this->K);
 
         $this->insta = $this->planChannel($this->K, $this->Y, 'instagram', 'Instagram @hofy');
@@ -266,13 +266,6 @@ final class ImpPlanHandoffTest extends TestCase
         $i = new ImpPlanItem();
         $i->setActor($uid);
         return $i;
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     private function pressItemFor(string $title, string $outlet, string $date): int

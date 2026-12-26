@@ -52,11 +52,11 @@ final class ImpPrintFillTest extends TestCase
         $this->yOfficer = $this->player('prFYO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->memberY = $this->player('prFMY', $this->Y, $this->K);
-        $this->printMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->kOfficer = $this->player('prFKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberK = $this->player('prFMK', $this->Y, $this->K);
-        $this->printMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->admin = $this->player('prFA', $this->Y, $this->K);
         $this->officer($this->admin, AUTH_ADMIN, 0, AUTH_ADMIN);
         $this->stranger = $this->player('prFS', $this->Y, $this->K);

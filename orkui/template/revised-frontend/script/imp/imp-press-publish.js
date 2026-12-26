@@ -25,8 +25,7 @@
  * an officer does). The PDF goes up multipart through ImpApi.upload to
  * ImpPressAjax/publishdesign. No native dialogs.
  *
- * Needs imp-api.js and window.ImpConfig {uir, csrf, role}; loads
- * imp-press.css itself when the page has not.
+ * Needs imp-api.js, imp-press.css and window.ImpConfig {uir, csrf, role}.
  */
 (function (root) {
     'use strict';
@@ -37,7 +36,6 @@
     var PDF_MAX = 8388608;   // ImpPressMedia::MAX_BYTES
     var PDF_TOO_BIG = "8 MB is the limit. Export the PDF at 'smallest file size' or 'standard'.";
     var FAILED = 'Something went wrong. Please try again.';
-    var SCRIPT_SRC = doc.currentScript && doc.currentScript.src ? String(doc.currentScript.src) : '';
 
     var cur = null;   // the open sheet: {el, box, form, opener, opts, busy, items}
 
@@ -60,17 +58,6 @@
         if (iconName) b.appendChild(icon(iconName));
         b.appendChild(el('span', '', label));
         return b;
-    }
-
-    /** imp-press.css beside this script, once, when the page did not load it. */
-    function ensureCss() {
-        if (doc.querySelector('link[href*="imp-press.css"]') || !SCRIPT_SRC) return;
-        var href = SCRIPT_SRC.replace(/script\/imp\/imp-press-publish\.js(\?.*)?$/, 'style/imp-press.css');
-        if (href === SCRIPT_SRC) return;
-        var link = doc.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = href;
-        doc.head.appendChild(link);
     }
 
     function api() {
@@ -122,7 +109,6 @@
     function open(opts) {
         opts = opts || {};
         if (cur) close();
-        ensureCss();
 
         var wrap = el('div', 'imp-root imp-help imppk-sheet');
         wrap.setAttribute('role', 'dialog');

@@ -1,13 +1,13 @@
 /*
  * ImpPlanCore: the Marketing Planner's pure logic (planner-design §4.1, §4.2,
  * §8.2). No DOM and no clock: a function that needs "now" takes it as an
- * argument (`nowUtcMs`), so node tests and the browser share every rule.
+ * argument (`now`), so node tests and the browser share every rule.
  *
  * - Dates are 'YYYY-MM-DD' strings. Date math runs on {y, m, d} integers via
  *   a proleptic-Gregorian day number, never a zoned Date, so a day never
  *   drifts across a daylight-saving change or a year end.
- * - Intl is used only where a wall-clock time meets a time zone (isPastDue,
- *   zoneNote); there a Date is a UTC instant and nothing else.
+ * - Intl is used only where a wall-clock time meets a time zone (zoneNote);
+ *   there a Date is a UTC instant and nothing else.
  * - PLATFORMS is the one limits table. ImpPlanChannel::PLATFORMS must equal
  *   the JSON between the PLATFORMS markers (ImpPlanParityTest reads it), so
  *   keep that block strict JSON: double quotes, no comments, no trailing
@@ -102,7 +102,6 @@
 
     var WEEK_START = 0;          // Sunday
     var DAY_CHIPS = 3;           // chips shown in a month cell before "+N more"
-    var GAP_DAYS = 7;            // ImpPlanCampaign::GAP_DAYS
     var X_LINK = 23;             // X counts every link as 23 characters
 
     var MSG_CAPTION = 'Add a caption first.';
@@ -168,11 +167,6 @@
     function addDays(s, n) {
         var z = toNum(s), k = Math.trunc(Number(n));
         return z === null || !isFinite(k) ? '' : fromNum(z + k);
-    }
-    /** Whole days from a to b (b - a); NaN for a bad date. */
-    function diffDays(a, b) {
-        var x = toNum(a), y = toNum(b);
-        return x === null || y === null ? NaN : y - x;
     }
     /** 0 = Sunday … 6 = Saturday; -1 for a bad date. */
     function weekdayOf(s) { var z = toNum(s); return z === null ? -1 : dow(z); }
@@ -289,26 +283,6 @@
         if (str(date) < today) return true;
         var t = hhmm(time);
         return t !== '' && t <= pad2(now.getHours()) + ':' + pad2(now.getMinutes());
-    }
-
-    /**
-     * Open and past its overdue moment: a timed item at its time, an untimed
-     * one at the end of its day, both in the item's zone. A stored
-     * OverdueUtc ('Y-m-d H:i:s', UTC) wins when the chip carries one.
-     */
-    function isPastDue(chip, nowUtcMs) {
-        if (!chip) return false;
-        var st = own(STATUS, chip.Status);
-        if (!st || !st.open) return false;
-        var now = Number(nowUtcMs);
-        if (!isFinite(now)) return false;
-        var r = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(str(chip.OverdueUtc));
-        var oz = r ? toNum(r[1]) : null;
-        if (oz !== null) return now >= oz * 86400000 + (+r[2]) * 3600000 + (+r[3]) * 60000 + (+r[4]) * 1000;
-        var z = toNum(chip.Date);
-        if (z === null) return false;
-        if (isTimed(chip)) { var p = parseTime(chip.Time); return now >= wallToUtc(z, p.h, p.mi, chip.Tz); }
-        return now >= wallToUtc(z + 1, 0, 0, chip.Tz);
     }
 
     // ---- calendar placement ----
@@ -589,33 +563,6 @@
 
     // ---- planning ----
 
-    /** -56 -> '8 weeks before', -10 -> '10 days before', 0 -> 'Day of', 7 -> '1 week after'. */
-    function offsetLabel(days) {
-        var n = Math.trunc(Number(days)) || 0;
-        if (n === 0) return 'Day of';
-        var a = Math.abs(n), q = a % 7 === 0 ? a / 7 : a;
-        var unit = a % 7 === 0 ? (q === 1 ? 'week' : 'weeks') : (q === 1 ? 'day' : 'days');
-        return q + ' ' + unit + (n < 0 ? ' before' : ' after');
-    }
-
-    /** Runs of at least min consecutive days inside [start, end] with no date from dates: [{from, to, days}]. */
-    function gaps(start, end, dates, min) {
-        var s = toNum(start), e = toNum(end), m = min === undefined ? GAP_DAYS : Math.max(1, Math.trunc(Number(min)) || 1);
-        if (s === null || e === null || e < s) return [];
-        var used = {};
-        (dates || []).forEach(function (d) { var z = toNum(str(d).slice(0, 10)); if (z !== null) used[z] = true; });
-        var out = [], runFrom = null;
-        for (var z = s; z <= e + 1; z++) {
-            var empty = z <= e && !used[z];
-            if (empty && runFrom === null) runFrom = z;
-            if (!empty && runFrom !== null) {
-                if (z - runFrom >= m) out.push({ from: fromNum(runFrom), to: fromNum(z - 1), days: z - runFrom });
-                runFrom = null;
-            }
-        }
-        return out;
-    }
-
     function intIn(v, lo, hi) {
         var n = Number(v);
         return Number.isInteger(n) && n >= lo && n <= hi ? n : null;
@@ -680,24 +627,6 @@
         return out;
     }
 
-    function hintMatch(part, platformKey) {
-        var p = own(PLATFORMS, platformKey);
-        if (!p) return false;
-        if (part === 'feed') return p.feed;
-        if (part === 'story') return p.story;
-        if (part === 'discord') return platformKey === 'discord';
-        if (part === 'group') return platformKey === 'facebook_group';
-        return false;
-    }
-    /** A template's channel hint ('feed', 'story', 'discord', 'group', 'feed+discord', 'none', …) -> channel ids, in channel order. */
-    function resolveChannels(hint, channels) {
-        var parts = str(hint).split('+').map(function (x) { return x.trim(); }).filter(Boolean);
-        if (!parts.length) return [];
-        return (channels || []).filter(function (ch) {
-            return ch && parts.some(function (part) { return hintMatch(part, ch.Platform); });
-        }).map(function (ch) { return Number(ch.ChannelId); });
-    }
-
     /** The image sizes a post needs: its own suggested size first, then each channel's default size (the platform's when the row has none), distinct. */
     function sizesNeeded(channels, detailsSize) {
         var out = [];
@@ -712,12 +641,6 @@
         return out;
     }
 
-    /** A CSV cell that a spreadsheet would read as a formula gets a leading apostrophe. */
-    function csvSafe(s) {
-        var v = str(s);
-        return /^[=+\-@\t\r]/.test(v) ? "'" + v : v;
-    }
-
     return {
         PLATFORMS: PLATFORMS,
         TYPES: TYPES,
@@ -726,7 +649,6 @@
         parseDate: parseDate,
         fmtDate: fmtDate,
         addDays: addDays,
-        diffDays: diffDays,
         weekdayOf: weekdayOf,
         weekStart: weekStart,
         monthStart: monthStart,
@@ -739,7 +661,6 @@
         zoneNote: zoneNote,
         localDate: localDate,
         isPast: isPast,
-        isPastDue: isPastDue,
         captionCount: captionCount,
         captionWarnings: captionWarnings,
         insertAt: insertAt,
@@ -749,12 +670,8 @@
         nextStep: nextStep,
         nextStatuses: nextStatuses,
         STATUS_HINT: STATUS_HINT,
-        offsetLabel: offsetLabel,
-        gaps: gaps,
         occurrences: occurrences,
-        resolveChannels: resolveChannels,
         sizesNeeded: sizesNeeded,
-        moveTarget: moveTarget,
-        csvSafe: csvSafe
+        moveTarget: moveTarget
     };
 });

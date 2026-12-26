@@ -217,7 +217,7 @@ class ImpPhoto
                 return $this->fail('Confirm all four statements to upload.');
             }
         }
-        if (self::tagCount($in['Tags'] ?? []) > self::MAX_TAGS) {
+        if (count(ImpTag::distinct((array) ($in['Tags'] ?? []))) > self::MAX_TAGS) {
             return $this->fail(self::E_TAGS);
         }
         $players = ImpPhotoPlayer::ids($in['Players'] ?? []);
@@ -813,12 +813,12 @@ class ImpPhoto
         if (!$allowed) {
             return $this->denied();
         }
-        if (array_key_exists('Tags', $in) && self::tagCount($in['Tags']) > self::MAX_TAGS) {
+        if (array_key_exists('Tags', $in) && count(ImpTag::distinct((array) $in['Tags'])) > self::MAX_TAGS) {
             return $this->fail(self::E_TAGS);
         }
         if (array_key_exists('AddTags', $in)) {
             $in['Tags'] = array_merge(Ork3::$Lib->imptag->tagsFor([$photoId])[$photoId] ?? [], (array) $in['AddTags']);
-            if (self::tagCount($in['Tags']) > self::MAX_TAGS) {
+            if (count(ImpTag::distinct($in['Tags'])) > self::MAX_TAGS) {
                 return $this->fail('That would make more than ' . self::MAX_TAGS . ' tags.');
             }
         }
@@ -1036,21 +1036,6 @@ class ImpPhoto
     // -----------------------------------------------------------------------
     // Internals
     // -----------------------------------------------------------------------
-
-    /** Distinct usable tag names in raw input (as ImpTag::ensure() would keep them). */
-    private static function tagCount($names): int
-    {
-        $seen = [];
-        foreach ((array) $names as $n) {
-            if (is_scalar($n)) {
-                $t = ImpTag::normalize((string) $n);
-                if ($t !== '') {
-                    $seen[$t] = true;
-                }
-            }
-        }
-        return count($seen);
-    }
 
     /** Photos $uid uploaded in the last UPLOAD_WINDOW_HOURS, whatever their status now. */
     private function recentUploads(int $uid): int

@@ -137,15 +137,6 @@ final class ImpPagesTplTest extends TestCase
         ];
     }
 
-    /** window.ImpConfig, decoded; fails when it is not valid JSON. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'one ImpConfig');
-        $c = json_decode($m[1], true);
-        $this->assertIsArray($c, 'ImpConfig must be valid JSON');
-        return $c;
-    }
-
     // -----------------------------------------------------------------------
     // Photo Library
     // -----------------------------------------------------------------------
@@ -198,7 +189,7 @@ final class ImpPagesTplTest extends TestCase
     {
         $_GET['reports'] = '1';
         $html = $this->impRender('Imp_index.tpl', $this->pageData('library', 'reports', 'member'));
-        $this->assertTrue($this->config($html)['reportsOpen']);
+        $this->assertTrue($this->impConfig($html)['reportsOpen']);
     }
 
     // -----------------------------------------------------------------------
@@ -213,7 +204,7 @@ final class ImpPagesTplTest extends TestCase
         $this->assertStringNotContainsString('>Studio<', $html);
         $this->assertStringContainsString('<h1 class="rp-header-title">Posts</h1>', $html);
         $this->assertSame(1, substr_count($html, 'imp-fonts.js'));               // loaded once, by the header
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertSame('plan', $c['context']['kind']);
         $this->assertSame('Instagram blast', $c['context']['title']);
         $this->assertSame('2026-12-10', $c['context']['date']);
@@ -229,7 +220,7 @@ final class ImpPagesTplTest extends TestCase
 
     public function testStudioWithoutAContextHasANullContextAndAnEmptySize(): void
     {
-        $c = $this->config($this->impRender('Imp_studio.tpl', $this->studioData()));
+        $c = $this->impConfig($this->impRender('Imp_studio.tpl', $this->studioData()));
         $this->assertNull($c['context']);
         $this->assertSame('', $c['sizeKey']);
     }
@@ -263,17 +254,17 @@ final class ImpPagesTplTest extends TestCase
 
     public function testQueuesCarryTheFocusedShareAndReport(): void
     {
-        $c = $this->config($this->impRender('Imp_queues.tpl', $this->queuesData()));
+        $c = $this->impConfig($this->impRender('Imp_queues.tpl', $this->queuesData()));
         $this->assertSame(0, $c['focusShare']);
         $this->assertSame(0, $c['focusReport']);
         $_GET['share'] = '12';
         $_GET['report'] = '41x';
-        $c = $this->config($this->impRender('Imp_queues.tpl', $this->queuesData()));
+        $c = $this->impConfig($this->impRender('Imp_queues.tpl', $this->queuesData()));
         $this->assertSame(12, $c['focusShare']);
         $this->assertSame(41, $c['focusReport']);
         $_GET['share'] = ['1'];
         $_GET['report'] = '-3';
-        $c = $this->config($this->impRender('Imp_queues.tpl', $this->queuesData()));
+        $c = $this->impConfig($this->impRender('Imp_queues.tpl', $this->queuesData()));
         $this->assertSame(0, $c['focusShare']);
         $this->assertSame(0, $c['focusReport']);
     }
@@ -323,7 +314,7 @@ final class ImpPagesTplTest extends TestCase
         $this->assertSame(1, substr_count($html, 'id="imp-team-reviewed"'));
         $this->assertStringContainsString('Access looks right', $html);
         $this->assertStringContainsString('1 member was added by someone who no longer runs Marketing here.', $html);
-        $this->assertSame([$this->memberY], $this->config($html)['staleIds']);
+        $this->assertSame([$this->memberY], $this->impConfig($html)['staleIds']);
         $this->assertLessThan(strpos($html, 'id="imp-members"'), strpos($html, 'id="imp-team-reviewed"'));
 
         $six = $this->impRender('Imp_access.tpl', $this->accessData(['TeamReview' => ['Reason' => 'six_months', 'Stale' => []] + $review]));
@@ -335,7 +326,7 @@ final class ImpPagesTplTest extends TestCase
         $review = ['Due' => false, 'Reason' => '', 'Stale' => [], 'Members' => 1, 'Route' => 'Imp/access/p' . $this->Y . '&review=1'];
         $quiet = $this->impRender('Imp_access.tpl', $this->accessData(['TeamReview' => $review]));
         $this->assertStringNotContainsString('id="imp-team-reviewed"', $quiet);
-        $this->assertSame([], $this->config($quiet)['staleIds']);
+        $this->assertSame([], $this->impConfig($quiet)['staleIds']);
         $none = $this->impRender('Imp_access.tpl', $this->accessData());
         $this->assertStringNotContainsString('id="imp-team-reviewed"', $none);
 
@@ -379,7 +370,7 @@ final class ImpPagesTplTest extends TestCase
         foreach ($pages as $tpl => $data) {
             $html = $this->impRender($tpl, $data);
             $this->assertStringNotContainsString('</script><b>X', $html, $tpl);
-            $c = $this->config($html);
+            $c = $this->impConfig($html);
             $this->assertNotEmpty($c, $tpl);
         }
     }

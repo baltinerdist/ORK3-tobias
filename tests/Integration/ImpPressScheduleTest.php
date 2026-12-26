@@ -52,7 +52,7 @@ final class ImpPressScheduleTest extends TestCase
         $this->kOfficer = $this->player('impScKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberK = $this->player('impScM', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->impEnable($this->K);
         $this->impEnable($this->K2);
     }
@@ -163,14 +163,14 @@ final class ImpPressScheduleTest extends TestCase
         $this->assertSame('live', $this->pressAs($this->kOfficer)->get($id, $this->K, 0)['State']);
     }
 
-    public function testTheZoneMayRideAfterTheTimeAndAnUnknownZoneIsTheSitesZone(): void
+    public function testTheTimeIsReadInTheGivenZoneAndAnUnknownZoneIsTheSitesZone(): void
     {
         $tokyo = $this->draftRelease($this->K, 'Tokyo time');
         $local = self::ahead('Asia/Tokyo', 3);
-        $r = $this->pressAs($this->kOfficer)->publish($tokyo, 'public', $local . ' Asia/Tokyo');
+        $r = $this->pressAs($this->kOfficer)->publish($tokyo, 'public', $local, 'Asia/Tokyo');
         $this->assertSame(0, (int) $r['Status'], (string) $r['Error']);
         $this->assertSame('scheduled', $r['Item']['State']);
-        $this->assertSame(self::utc($local, 'Asia/Tokyo'), (string) $this->itemRow($tokyo)['publish_at'], 'The controller form: time, then zone.');
+        $this->assertSame(self::utc($local, 'Asia/Tokyo'), (string) $this->itemRow($tokyo)['publish_at']);
 
         $site = date_default_timezone_get();
         $bogus = $this->draftRelease($this->K, 'Bogus zone');
@@ -230,8 +230,6 @@ final class ImpPressScheduleTest extends TestCase
         $this->assertFalse($this->sqlLiveNow($id));
         $this->assertSame('expired', $this->pressAs($this->kOfficer)->get($id, $this->K, 0)['State']);
 
-        $this->assertStringContainsString("show_until >= '2026-12-07'", ImpPressText::sqlLive('i', '2026-12-07'));
-        $this->assertStringContainsString("show_until >= '" . date('Y-m-d') . "'", ImpPressText::sqlLive('i', "x' OR 1=1"), 'Not a date: today.');
         $this->assertStringContainsString('UTC_TIMESTAMP()', ImpPressText::sqlLive('i'));
     }
 
@@ -361,6 +359,7 @@ final class ImpPressScheduleTest extends TestCase
     {
         $token = 'k' . $this->K;
         return [
+            'Attestation' => ['graphic' => ImpPress::attestationText('graphic'), 'document' => ImpPress::attestationText('document')],
             'ImpScope' => ['kingdom_id' => $this->K, 'park_id' => 0, 'token' => $token, 'name' => 'Kingdom of the Wetlands', 'enabled' => true],
             'ImpRole' => $role,
             'ImpIsAdmin' => false,

@@ -89,20 +89,24 @@ $piCampaigns = $piArr($Campaigns ?? null);
 $piKitPicker = $piArr($KitPicker ?? null);
 
 $piTypes = [
-    'social' => ['Social post', 'fas fa-comment-dots'],
-    'print' => ['Flyers or posters', 'fas fa-print'],
-    'press' => ['Contact the press', 'fas fa-newspaper'],
-    'listing' => ['Event page or listing', 'fas fa-calendar-plus'],
-    'newsletter' => ['Newsletter / announcement', 'fas fa-envelope-open-text'],
-    'in_person' => ['In-person demo or visit', 'fas fa-people-group'],
-    'other' => ['Other', 'fas fa-thumbtack'],
+    'social' => [ImpPlanItem::TYPE_LABELS['social'], 'fas fa-comment-dots'],
+    'print' => [ImpPlanItem::TYPE_LABELS['print'], 'fas fa-print'],
+    'press' => [ImpPlanItem::TYPE_LABELS['press'], 'fas fa-newspaper'],
+    'listing' => [ImpPlanItem::TYPE_LABELS['listing'], 'fas fa-calendar-plus'],
+    'newsletter' => [ImpPlanItem::TYPE_LABELS['newsletter'], 'fas fa-envelope-open-text'],
+    'in_person' => [ImpPlanItem::TYPE_LABELS['in_person'], 'fas fa-people-group'],
+    'other' => [ImpPlanItem::TYPE_LABELS['other'], 'fas fa-thumbtack'],
 ];
 $piStatuses = [
-    'draft' => ['Draft', 'fas fa-pen'], 'awaiting_ok' => ['Waiting for OK', 'fas fa-hourglass-half'],
-    'ready' => ['Ready', 'fas fa-circle-check'], 'scheduled' => ['Scheduled', 'fas fa-clock'],
-    'posted' => ['Posted', 'fas fa-check-double'], 'todo' => ['To do', 'fas fa-circle'],
-    'in_progress' => ['In progress', 'fas fa-bars-progress'], 'done' => ['Done', 'fas fa-check-double'],
-    'skipped' => ['Skipped', 'fas fa-forward'],
+    'draft' => [ImpPlanItem::STATUS_LABELS['draft'], 'fas fa-pen'],
+    'awaiting_ok' => [ImpPlanItem::STATUS_LABELS['awaiting_ok'], 'fas fa-hourglass-half'],
+    'ready' => [ImpPlanItem::STATUS_LABELS['ready'], 'fas fa-circle-check'],
+    'scheduled' => [ImpPlanItem::STATUS_LABELS['scheduled'], 'fas fa-clock'],
+    'posted' => [ImpPlanItem::STATUS_LABELS['posted'], 'fas fa-check-double'],
+    'todo' => [ImpPlanItem::STATUS_LABELS['todo'], 'fas fa-circle'],
+    'in_progress' => [ImpPlanItem::STATUS_LABELS['in_progress'], 'fas fa-bars-progress'],
+    'done' => [ImpPlanItem::STATUS_LABELS['done'], 'fas fa-check-double'],
+    'skipped' => [ImpPlanItem::STATUS_LABELS['skipped'], 'fas fa-forward'],
 ];
 $piSizes = ['ig_square' => 'Square', 'ig_portrait' => 'Portrait', 'story' => 'Story', 'landscape' => 'Landscape'];
 

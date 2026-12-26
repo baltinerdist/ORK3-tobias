@@ -81,13 +81,13 @@ final class ImpUsedInTest extends TestCase
         $this->Z = $this->park($this->K, 'impUiZ');
         $this->impEnable($this->K);
         $this->memberK = $this->player('impUiMK', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->memberY = $this->player('impUiMY', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->memberZ = $this->player('impUiMZ', $this->Z, $this->K);
-        $this->pressMember($this->K, $this->Z, $this->memberZ);
+        $this->impMember($this->K, $this->Z, $this->memberZ);
 
-        $this->ship(true);
+        $this->pressShip(true);
     }
 
     protected function tearDown(): void
@@ -137,7 +137,7 @@ final class ImpUsedInTest extends TestCase
     public function testWithoutThePlannerTheKeyIsAnEmptyList(): void
     {
         [$photo] = $this->photoUsedByAYItem();
-        $this->ship(false);
+        $this->pressShip(false);
         $d = $this->photoPayload($this->memberY, 'p' . $this->Y, $photo);
         $this->assertSame(0, $d['status']);
         $this->assertArrayHasKey('plan_uses', $d);
@@ -158,7 +158,7 @@ final class ImpUsedInTest extends TestCase
 
     public function testKitItemShowsWhereItWasPitched(): void
     {
-        $kit = $this->liveRelease();
+        $kit = $this->pressLiveRelease($this->K);
         $plan = $this->planItem($this->K, 0, $this->memberK, [
             'type' => 'press', 'title' => 'Pitch the Gazette', 'plan_date' => '2026-12-10',
             'details' => json_encode(['outlet' => 'The Gazette']),
@@ -189,7 +189,7 @@ final class ImpUsedInTest extends TestCase
 
     public function testAKitItemNobodyPlannedOrNoPlannerShowsNoUsedIn(): void
     {
-        $kit = $this->liveRelease();
+        $kit = $this->pressLiveRelease($this->K);
         $c = $this->pressPageAs($this->memberK, ['item' => (string) $kit]);
         $c->edit('k' . $this->K);
         $this->assertSame([], $c->data['PlanUses']);
@@ -197,13 +197,13 @@ final class ImpUsedInTest extends TestCase
 
         $plan = $this->planItem($this->K, 0, $this->memberK, ['type' => 'press', 'title' => 'Pitch', 'plan_date' => '2026-12-10']);
         $this->assertSame(0, $this->planModelAs($this->memberK)->item_link_kit($plan, [['Id' => $kit, 'Label' => 'x']])['Status']);
-        $this->ship(false);
+        $this->pressShip(false);
         $c = $this->pressPageAs($this->memberK, ['item' => (string) $kit]);
         $c->edit('k' . $this->K);
         $this->assertSame([], $c->data['PlanUses']);
 
         // A new item has no uses either.
-        $this->ship(true);
+        $this->pressShip(true);
         $c = $this->pressPageAs($this->memberK, ['new' => 'release']);
         $c->edit('k' . $this->K);
         $this->assertSame([], $c->data['PlanUses']);
@@ -239,32 +239,6 @@ final class ImpUsedInTest extends TestCase
             return $e->data;
         }
         $this->fail('ImpAjax/photo sent no JSON');
-    }
-
-    private function ship(bool $planner): void
-    {
-        $press = new class () extends ImpPress {
-            public const SUITE_PAGES = [
-                'kit'  => ['label' => 'Kit', 'icon' => 'fa-newspaper', 'route' => 'ImpPress/index'],
-                'edit' => ['label' => 'Edit', 'icon' => 'fa-pen', 'route' => 'ImpPress/edit', 'nav' => false],
-            ];
-        };
-        $plan = $planner ? new class () extends ImpPlan {
-            public const SUITE_PAGES = [
-                'plan' => ['label' => 'Plan', 'icon' => 'fa-calendar-days', 'route' => 'ImpPlan/index'],
-            ];
-        } : null;
-        ImpSuite::setProviders(['planner' => $plan, 'press' => $press, 'print' => null, 'brand' => null]);
-    }
-
-    /** A live public press release at K. */
-    private function liveRelease(): int
-    {
-        return $this->pressItem($this->K, 0, [
-            'type' => 'release', 'title' => 'Spring war', 'summary' => 'Spring war is coming', 'audience' => 'public',
-            'status' => 'live', 'body' => json_encode(['headline' => 'Spring war', 'body' => 'We fought in the park.']),
-            'published_at' => date('Y-m-d H:i:s'),
-        ]);
     }
 
     private function modelAs(Model $m, int $uid): Model

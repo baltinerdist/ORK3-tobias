@@ -104,16 +104,6 @@ final class ImpStudioBrandTplTest extends TestCase
         ];
     }
 
-    /** window.ImpConfig, decoded. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'one ImpConfig');
-        $c = json_decode($m[1], true);
-        $this->assertIsArray($c, 'ImpConfig must be valid JSON');
-
-        return $c;
-    }
-
     public function testStudioAlwaysHasBrandCoreAndKeepsTheBadgeFallback(): void
     {
         $html = $this->impRender('Imp_studio.tpl', $this->studioData(['ImpBrand' => null]));
@@ -123,7 +113,7 @@ final class ImpStudioBrandTplTest extends TestCase
         $this->assertStringContainsString('"phoenix":', $html);   // no brand: today's badge chain still reaches the studio
         $this->assertStringContainsString('id="imp-brand-sw"', $html);
         $this->assertStringNotContainsString('window.ImpBrand =', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertSame('/assets/heraldry/park/00001.png', $c['badge']);
         // Brand core comes before the studio's brand module, which comes before the studio.
         $this->assertLessThan(strpos($html, 'imp-studio-brand.js'), strpos($html, 'imp-brand-core.js'));
@@ -137,7 +127,7 @@ final class ImpStudioBrandTplTest extends TestCase
         $this->assertSame(1, substr_count($html, 'window.ImpBrand ='));
         $this->assertLessThan(strpos($html, 'imp-studio-brand.js'), strpos($html, 'imp-brand-core.js'));
         $this->assertLessThan(strpos($html, 'imp-studio.js'), strpos($html, 'imp-studio-brand.js'));
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertArrayHasKey('badge', $c);
         $this->assertArrayHasKey('phoenix', $c);
     }

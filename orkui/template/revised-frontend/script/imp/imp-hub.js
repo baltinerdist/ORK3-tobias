@@ -193,35 +193,10 @@
 
     // -- Swatch copy ---------------------------------------------------------
 
-    function copyText(text) {
-        if (navigator.clipboard && window.isSecureContext) {
-            return navigator.clipboard.writeText(text).catch(function () { return fallbackCopy(text); });
-        }
-        return fallbackCopy(text);
-    }
-
-    function fallbackCopy(text) {
-        return new Promise(function (resolve, reject) {
-            var ta = document.createElement('textarea');
-            ta.value = text;
-            ta.setAttribute('readonly', '');
-            ta.style.position = 'fixed';
-            ta.style.top = '0';
-            ta.style.left = '0';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            var ok = false;
-            try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-            document.body.removeChild(ta);
-            if (ok) resolve(); else reject(new Error('copy'));
-        });
-    }
-
     function copySwatch(btn) {
         var hex = String(btn.getAttribute('data-hex') || '');
         if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
-        copyText(hex).then(function () {
+        window.ImpUi.copyText(hex).then(function () {
             say('imp-hub-brand-status', 'Copied ' + hex);
             btn.classList.add('is-copied');
             window.setTimeout(function () { btn.classList.remove('is-copied'); }, 1500);

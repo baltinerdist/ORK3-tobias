@@ -62,18 +62,18 @@ final class ImpPlanRollupTest extends TestCase
         $this->kOfficer = $this->player('rolKOff', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K);
         $this->memberK = $this->player('rolKMem', $this->Y, $this->K);
-        $this->member($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->memberY = $this->player('rolYMem', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->memberZ = $this->player('rolZMem', $this->Z, $this->K);
-        $this->member($this->K, $this->Z, $this->memberZ);
+        $this->impMember($this->K, $this->Z, $this->memberZ);
         $this->admin = $this->player('rolAdm', $this->Y, $this->K);
         $this->officer($this->admin, AUTH_ADMIN, 0, AUTH_ADMIN);
         $this->outsider = $this->player('rolOut', $this->Z, $this->K);
         $this->yOfficer = $this->player('rolYOff', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y);
         $this->memberY2 = $this->player('rolYMem2', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY2);
+        $this->impMember($this->K, $this->Y, $this->memberY2);
 
         $at = ['plan_date' => '2026-12-10'];
         $this->kingdomItem = $this->planItem($this->K, 0, $this->memberK, ['title' => 'Kingdom post'] + $at);
@@ -156,7 +156,7 @@ final class ImpPlanRollupTest extends TestCase
 
         // A principality rolls up its own parks only, never its parent's.
         $pm = $this->player('rolPMem', $this->X, $this->P);
-        $this->member($this->P, 0, $pm);
+        $this->impMember($this->P, 0, $pm);
         $p = $this->itemAs($pm)->calendar($this->P, 0, '2026-12-01', '2026-12-31', ['rollup' => true]);
         $this->assertSame([$this->xItem], array_column($p['Rollup'], 'ItemId'));
         $this->assertSame(3, $this->itemAs($pm)->get($this->parkItem)['Status']);
@@ -462,26 +462,24 @@ final class ImpPlanRollupTest extends TestCase
         $this->assertSame(1, $this->itemAs($this->memberY)->adopt($ask, $this->K, $this->Y)['Status']);
         $this->assertSame([$ask], array_column($this->itemAs($this->memberZ)->asks($this->K, $this->Z, '2026-12-01', '2026-12-31')['Asks'], 'SourceItemId'));
 
-        // shareStats counts the park once its copy is posted.
-        $s = $this->itemAs($this->memberK)->shareStats($ask);
-        $this->assertSame(0, $s['Status'], (string) $s['Error']);
+        // ShareStats counts the park once its copy is posted.
+        $s = $this->itemAs($this->memberK)->get($ask)['Item']['ShareStats'];
         $this->assertSame(0, $s['Shared']);
         $this->assertSame(3, $s['Of']);                                                     // parks Y and Z, principality P (Q has IMP off)
         $this->assertCount(3, $s['Missing']);
         $this->pdo->exec('UPDATE ' . DB_PREFIX . "imp_plan_item SET status = 'posted' WHERE imp_plan_item_id = " . (int) $r['ItemId']);
-        $s = $this->itemAs($this->memberK)->shareStats($ask);
+        $s = $this->itemAs($this->memberK)->get($ask)['Item']['ShareStats'];
         $this->assertSame([1, 3], [$s['Shared'], $s['Of']]);
         $this->assertCount(2, $s['Missing']);
         foreach ($s['Missing'] as $name) {
             $this->assertStringNotContainsString('rolY', $name);
         }
-        $this->assertSame(['Shared' => 1, 'Of' => 3], array_intersect_key((array) $this->itemAs($this->memberK)->get($ask)['Item']['ShareStats'], ['Shared' => 0, 'Of' => 0]));
-        $this->assertSame(3, $this->itemAs($this->memberY)->shareStats($ask)['Status']);      // a suggestion reader sees no stats
-        $this->assertSame(1, $this->itemAs($this->memberK)->shareStats($this->kingdomItem)['Status']);   // not an ask
+        $this->assertNull($this->itemAs($this->memberY)->get($ask)['Item']['ShareStats']);      // a suggestion reader sees no stats
+        $this->assertNull($this->itemAs($this->memberK)->get($this->kingdomItem)['Item']['ShareStats']);   // not an ask
 
         // A principality's park sees its grandparent's ask too.
         $memberX = $this->player('rolXMem', $this->X, $this->P);
-        $this->member($this->P, $this->X, $memberX);
+        $this->impMember($this->P, $this->X, $memberX);
         $this->assertSame([$ask], array_column($this->itemAs($memberX)->asks($this->P, $this->X, '2026-12-01', '2026-12-31')['Asks'], 'SourceItemId'));
     }
 
@@ -524,13 +522,6 @@ final class ImpPlanRollupTest extends TestCase
         $i = new ImpPlanItem();
         $i->setActor($uid);
         return $i;
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     private function chip(array $chips, int $itemId): array

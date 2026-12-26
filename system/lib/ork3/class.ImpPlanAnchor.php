@@ -98,7 +98,7 @@ class ImpPlanAnchor
         if (!$this->validDate($from) || !$this->validDate($to) || $to < $from) {
             return $this->fail('Choose a valid date range.');
         }
-        if ($this->daysBetween($from, $to) > self::MAX_SPAN_DAYS) {
+        if (self::daysBetween($from, $to) > self::MAX_SPAN_DAYS) {
             return $this->fail('Choose a range of a year or less.');
         }
         return $this->ok([
@@ -158,7 +158,7 @@ class ImpPlanAnchor
         if (!$this->validDate($old) || !$this->validDate($new) || $old === $new) {
             return ['Old' => $old, 'New' => $new] + $quiet;
         }
-        return ['Moved' => true, 'Days' => $this->daysBetween($old, $new), 'Cancelled' => false, 'Old' => $old, 'New' => $new];
+        return ['Moved' => true, 'Days' => self::daysBetween($old, $new), 'Cancelled' => false, 'Old' => $old, 'New' => $new];
     }
 
     /**
@@ -232,7 +232,7 @@ class ImpPlanAnchor
         return [
             'Title' => ImpPlanTemplate::title($row['title'], ['park' => $facts['group'], 'weekday' => $facts['meet_day']]),
             'Caption' => ImpPlanIdea::parkdayCaption(intdiv((int) strtotime($day . ' 00:00:00 UTC'), 7 * 86400), $facts, $this->brandTags($k, $p)),
-            'Date' => max($today, $this->addDays($day, (int) $row['offset'])),
+            'Date' => max($today, self::addDays($day, (int) $row['offset'])),
         ];
     }
 
@@ -427,7 +427,7 @@ class ImpPlanAnchor
         $rows = [];
         foreach (ImpPlanTemplate::schedule(ImpPlanTemplate::rows($templateKey, $p > 0), $start, substr((string) $event['End'], 0, 10), $today) as $t) {
             $date = $t['date'];
-            $offset = $this->daysBetween($start, $date);
+            $offset = self::daysBetween($start, $date);
             $rows[] = [
                 'Key' => (string) $t['key'],
                 'Offset' => $offset,
@@ -542,7 +542,7 @@ class ImpPlanAnchor
                 continue;   // already planned for this occurrence: never a duplicate
             }
             $title = is_string($r['Title'] ?? null) ? $this->clip($r['Title'], ImpPlanTemplate::TITLE_MAX) : '';
-            $in = $this->itemInput($key, $source, $vars, $detailId, $date, $time, $defaultTime, $zone->getName(), array_keys($channelIds), $title, $p, $this->addDays($start, (int) ($source['offset'] ?? 0)) < $today);
+            $in = $this->itemInput($key, $source, $vars, $detailId, $date, $time, $defaultTime, $zone->getName(), array_keys($channelIds), $title, $p, self::addDays($start, (int) ($source['offset'] ?? 0)) < $today);
             if ($time === '' && $date === $today && $in['Time'] <= $nowTime) {
                 $in['Time'] = '';   // any time today, not overdue on arrival
             }
@@ -624,16 +624,16 @@ class ImpPlanAnchor
                 if (in_array((string) $r['status'], self::CLOSED, true)) {
                     $ok = $this->exec(
                         'UPDATE ' . DB_PREFIX . 'imp_plan_item SET anchor_date = :a, anchor_offset_days = :o WHERE imp_plan_item_id = :id',
-                        ['a' => $new, 'o' => $this->daysBetween($new, (string) $r['plan_date']), 'id' => $id]
+                        ['a' => $new, 'o' => self::daysBetween($new, (string) $r['plan_date']), 'id' => $id]
                     );
                 } else {
-                    $date = $this->addDays($new, (int) $r['anchor_offset_days']);
+                    $date = self::addDays($new, (int) $r['anchor_offset_days']);
                     $due = ImpPlanItem::dueUtc($date, (int) $r['has_time'] === 1, substr((string) $r['plan_time'], 0, 5), (string) $r['tz'], $defaultTime);
                     // A follow-up keeps its distance from the item it follows.
                     $follow = (string) $r['followup_date'];
                     $followUtc = (string) $r['followup_utc'];
                     if ($this->validDate($follow)) {
-                        $follow = $this->addDays($follow, $this->daysBetween((string) $r['plan_date'], $date));
+                        $follow = self::addDays($follow, self::daysBetween((string) $r['plan_date'], $date));
                         $followUtc = ImpPlanItem::dueUtc($follow, false, '', $due['Tz'], $defaultTime)['DueUtc'];
                     }
                     $ok = $this->exec(
@@ -650,7 +650,7 @@ class ImpPlanAnchor
                     );
                     if ($ok) {
                         $this->planLog('item', $id, 'shift', [
-                            'title' => (string) $r['title'], 'days' => $this->daysBetween((string) $r['plan_date'], $date),
+                            'title' => (string) $r['title'], 'days' => self::daysBetween((string) $r['plan_date'], $date),
                             'from' => (string) $r['plan_date'], 'to' => $date,
                         ], $k, $p);
                         $shifted[] = $id;
@@ -821,8 +821,8 @@ class ImpPlanAnchor
                 break;
             }
             $base = $this->validDate($prevStart) ? $prevStart : (string) $r['anchor_date'];
-            $offset = $this->validDate($base) ? $this->daysBetween($base, (string) $r['plan_date']) : (int) $r['anchor_offset_days'];
-            $date = $this->addDays($start, $offset);
+            $offset = $this->validDate($base) ? self::daysBetween($base, (string) $r['plan_date']) : (int) $r['anchor_offset_days'];
+            $date = self::addDays($start, $offset);
             $details = json_decode((string) $r['details'], true);
             $key = 'prev.' . $id;
             $templateKey = (string) $r['template_key'];
@@ -880,8 +880,8 @@ class ImpPlanAnchor
             return $this->ok(['Quiet' => [], 'EventNoPlan' => [], 'NotUsing' => 0]);
         }
         $today = substr($this->nowUtc($nowUtc), 0, 10);
-        $quietEnd = $this->addDays($today, self::QUIET_DAYS);
-        $eventEnd = $this->addDays($today, self::EVENT_NO_PLAN_DAYS);
+        $quietEnd = self::addDays($today, self::QUIET_DAYS);
+        $eventEnd = self::addDays($today, self::EVENT_NO_PLAN_DAYS);
         $px = DB_PREFIX;
         $kingdomIds = implode(',', array_unique(array_map(static fn (array $c): int => $c['k'], $children)));
 
@@ -1134,7 +1134,7 @@ class ImpPlanAnchor
             return null;
         }
         $old = $this->commonAnchorDate($stale);
-        return ['Old' => $old, 'New' => $new, 'Days' => $this->daysBetween($old, $new), 'Count' => count($stale)];
+        return ['Old' => $old, 'New' => $new, 'Days' => self::daysBetween($old, $new), 'Count' => count($stale)];
     }
 
     /** The most common valid anchor_date among the rows (the earliest on a tie); '' when none. */
@@ -1164,8 +1164,8 @@ class ImpPlanAnchor
         $dates = array_map(static fn (array $r): string => (string) $r['plan_date'], $linked);
         $from = min($dates);
         $to = max($dates);
-        if ($this->daysBetween($from, $to) > ImpPlanItem::RANGE_MAX_DAYS) {
-            $to = $this->addDays($from, ImpPlanItem::RANGE_MAX_DAYS);
+        if (self::daysBetween($from, $to) > ImpPlanItem::RANGE_MAX_DAYS) {
+            $to = self::addDays($from, ImpPlanItem::RANGE_MAX_DAYS);
         }
         $items = new ImpPlanItem();
         $items->setActor($this->actor);
@@ -1404,15 +1404,6 @@ class ImpPlanAnchor
             $out[(string) $r['template_key']] = true;
         }
         return $out;
-    }
-
-    /** The scope's default post time ('H:i'); '18:00' when unset. */
-    private function defaultTime(int $k, int $p): string
-    {
-        $ch = new ImpPlanChannel();
-        $ch->setActor($this->actor);
-        $t = (string) ($ch->settings($k, $p)['Settings']['DefaultPostTime'] ?? '');
-        return $this->validTime($t) ? $t : '18:00';
     }
 
     /** The calendar date ('Y-m-d') in $zone at the UTC instant $nowUtc ('Y-m-d H:i:s'). */
@@ -1673,24 +1664,13 @@ class ImpPlanAnchor
     /**
      * The park's park days in range: [{ParkdayId, Date, Time, Purpose,
      * HasSeries}]. Dates come from ImpPlanSeries::parkDayDates, which owns
-     * the ork_parkday recurrence rules; until that class is present the list
-     * is empty.
+     * the ork_parkday recurrence rules.
      *
      * @return list<array{ParkdayId:int, Date:string, Time:string, Purpose:string, HasSeries:bool}>
      */
     private function parkDays(int $k, int $p, string $from, string $to): array
     {
-        if (!class_exists('ImpPlanSeries') || !method_exists('ImpPlanSeries', 'parkDayDates')) {
-            return [];
-        }
-        $series = new ImpPlanSeries();
-        if (method_exists($series, 'setActor')) {
-            $series->setActor($this->actor);
-        }
-        $dates = $series->parkDayDates($p, $from, $to);
-        if (!is_array($dates)) {
-            return [];
-        }
+        $dates = (new ImpPlanSeries())->parkDayDates($p, $from, $to);
         $withSeries = [];
         foreach ($this->rows(
             'SELECT DISTINCT parkday_id FROM ' . DB_PREFIX . 'imp_plan_series
@@ -1701,40 +1681,8 @@ class ImpPlanAnchor
         }
         $out = [];
         foreach ($dates as $d) {
-            if (!is_array($d)) {
-                continue;
-            }
-            $id = (int) ($d['ParkdayId'] ?? $d['parkday_id'] ?? 0);
-            $date = (string) ($d['Date'] ?? $d['date'] ?? '');
-            if ($id <= 0 || !$this->validDate($date)) {
-                continue;
-            }
-            $out[] = [
-                'ParkdayId' => $id,
-                'Date' => $date,
-                'Time' => (string) ($d['Time'] ?? $d['time'] ?? ''),
-                'Purpose' => (string) ($d['Purpose'] ?? $d['purpose'] ?? ''),
-                'HasSeries' => isset($withSeries[$id]),
-            ];
+            $out[] = $d + ['HasSeries' => isset($withSeries[$d['ParkdayId']])];
         }
         return $out;
-    }
-
-    // -----------------------------------------------------------------------
-    // Dates
-    // -----------------------------------------------------------------------
-
-    /** Whole days from $a to $b (both Y-m-d); negative when $b is earlier. */
-    private function daysBetween(string $a, string $b): int
-    {
-        $da = new DateTimeImmutable($a . ' 00:00:00', new DateTimeZone('UTC'));
-        $db = new DateTimeImmutable($b . ' 00:00:00', new DateTimeZone('UTC'));
-        return (int) $da->diff($db)->format('%r%a');
-    }
-
-    /** $date (Y-m-d) plus $days whole days. */
-    private function addDays(string $date, int $days): string
-    {
-        return (new DateTimeImmutable($date . ' 00:00:00', new DateTimeZone('UTC')))->modify(($days >= 0 ? '+' : '') . $days . ' days')->format('Y-m-d');
     }
 }

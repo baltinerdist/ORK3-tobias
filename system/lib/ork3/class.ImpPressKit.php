@@ -222,7 +222,7 @@ class ImpPressKit
             "SELECT COALESCE(SUM(v.bytes), 0) AS used
                FROM {$px}imp_press_version v
                JOIN {$px}imp_press_item i ON i.imp_press_item_id = v.imp_press_item_id
-              WHERE " . self::scopeSql('i', $k, $p) . "
+              WHERE " . ImpPressText::sqlScope('i', $k, $p) . "
                 AND v.deleted_at IS NULL AND i.status <> 'deleted'"
         );
         return $r === null ? 0 : (int) $r['used'];
@@ -314,7 +314,7 @@ class ImpPressKit
         $seats = ['Monarch' => 0, 'Prime Minister' => 0];
         foreach ($this->rows(
             'SELECT o.role, o.mundane_id FROM ' . DB_PREFIX . 'officer o
-              WHERE ' . self::scopeSql('o', $k, $p) . " AND o.role IN ('Monarch', 'Prime Minister')
+              WHERE ' . ImpPressText::sqlScope('o', $k, $p) . " AND o.role IN ('Monarch', 'Prime Minister')
               ORDER BY o.officer_id"
         ) as $o) {
             $seats[(string) $o['role']] = (int) $o['mundane_id'];
@@ -459,7 +459,7 @@ class ImpPressKit
                 ['k' => $k, 'p' => $p, 'item' => $itemId, 'actor' => $this->actor]
             )
             : $this->exec(
-                'DELETE h FROM ' . DB_PREFIX . 'imp_press_hide h WHERE ' . self::scopeSql('h', $k, $p) . ' AND h.imp_press_item_id = :item',
+                'DELETE h FROM ' . DB_PREFIX . 'imp_press_hide h WHERE ' . ImpPressText::sqlScope('h', $k, $p) . ' AND h.imp_press_item_id = :item',
                 ['item' => $itemId]
             );
         if (!$ok) {
@@ -489,7 +489,7 @@ class ImpPressKit
         $ids = [];
         foreach ($this->rows(
             'SELECT h.imp_press_item_id FROM ' . DB_PREFIX . 'imp_press_hide h
-              WHERE ' . self::scopeSql('h', $k, $p) . '
+              WHERE ' . ImpPressText::sqlScope('h', $k, $p) . '
               ORDER BY h.imp_press_item_id'
         ) as $r) {
             $ids[] = (int) $r['imp_press_item_id'];
@@ -558,13 +558,6 @@ class ImpPressKit
         ];
     }
 
-    /** "{a}.park_id = p" for a park, "{a}.kingdom_id = k AND {a}.park_id = 0" otherwise. Ints only. */
-    private static function scopeSql(string $alias, int $k, int $p): string
-    {
-        $a = preg_replace('/[^a-z_]/', '', $alias);
-        return $p > 0 ? "{$a}.park_id = " . (int) $p : "{$a}.kingdom_id = " . (int) $k . " AND {$a}.park_id = 0";
-    }
-
     private static function line(string $key, string $label, bool $done, bool $required, bool $managerOnly, string $route): array
     {
         $line = ['Key' => $key, 'Label' => $label, 'Done' => $done, 'Required' => $required, 'ManagerOnly' => $managerOnly];
@@ -579,7 +572,7 @@ class ImpPressKit
         $types = "'" . implode("','", self::HANDOUT_TYPES) . "'";
         return $this->row(
             'SELECT 1 AS hit FROM ' . DB_PREFIX . 'imp_press_item i
-              WHERE ' . self::scopeSql('i', $k, $p) . " AND i.type IN ({$types}) AND i.audience = 'public'
+              WHERE ' . ImpPressText::sqlScope('i', $k, $p) . " AND i.type IN ({$types}) AND i.audience = 'public'
                 AND " . ImpPressText::sqlLive('i') . ' AND ' . ImpPressText::sqlUnblocked('i') . '
               LIMIT 1'
         ) !== null;
@@ -592,7 +585,7 @@ class ImpPressKit
         $scopes = [];
         foreach ($access->ancestors($k, $p) as $i => [$ak, $ap]) {
             if ($i === 0 || $access->isEnabled($ak, $ap)) {
-                $scopes[] = '(' . self::scopeSql('i', $ak, $ap) . ')';
+                $scopes[] = '(' . ImpPressText::sqlScope('i', $ak, $ap) . ')';
             }
         }
         return $this->row(
@@ -619,7 +612,7 @@ class ImpPressKit
                      AND kt.officer_changed_at > kt.contact_confirmed_at) AS stale_officers
                FROM {$px}imp_press_kit kt
                LEFT JOIN {$px}mundane m ON m.mundane_id = kt.contact_confirmed_by AND kt.contact_confirmed_by > 0
-              WHERE " . self::scopeSql('kt', $k, $p) . '
+              WHERE " . ImpPressText::sqlScope('kt', $k, $p) . '
               ORDER BY kt.imp_press_kit_id
               LIMIT 1'
         );

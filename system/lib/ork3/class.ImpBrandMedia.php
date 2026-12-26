@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/imp_image_file.php';
+
 /**
  * IMP Brand mark files: upload processing and storage for logos, wordmarks,
  * icons and heraldry. No SQL: ImpBrand stores the FileKey this returns.
@@ -17,6 +19,8 @@
  */
 class ImpBrandMedia
 {
+    use ImpImageFile;
+
     public const MAX_BYTES = 5242880;       // same ceiling as ImpMedia
     public const MAX_EDGE = 4000;
     public const DISPLAY_EDGE = 1024;
@@ -52,7 +56,7 @@ class ImpBrandMedia
      */
     public function process(string $tmpPath, string $clientMime): array
     {
-        $previousLimit = $this->ensureMemory();
+        $previousLimit = self::ensureMemory();
         try {
             return $this->processFile($tmpPath, $clientMime);
         } finally {
@@ -158,7 +162,7 @@ class ImpBrandMedia
         }
         if ($isJpeg) {
             $gd = $this->fit($gd, self::MAX_EDGE, false);
-            $gd = $this->orient($gd, $tmpPath);
+            $gd = self::orient($gd, $tmpPath);
         } else {
             imagealphablending($gd, false);
             imagesavealpha($gd, true);
@@ -221,11 +225,6 @@ class ImpBrandMedia
         ];
     }
 
-    private static function validKey(string $fileKey): bool
-    {
-        return preg_match('/^[0-9a-f]{32}$/', $fileKey) === 1;
-    }
-
     /** Any pixel with GD alpha above 0, tested on a copy fitted to 128 px. */
     private function hasAlpha(\GdImage $gd): bool
     {
@@ -245,38 +244,6 @@ class ImpBrandMedia
             imagedestroy($probe);
         }
         return $found;
-    }
-
-    /** Apply the EXIF Orientation tag (1-8) so the pixels are stored upright. */
-    private function orient(\GdImage $gd, string $path): \GdImage
-    {
-        if (!function_exists('exif_read_data')) {
-            return $gd;
-        }
-        $exif = @exif_read_data($path);
-        $o = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
-        // imagerotate() turns counter-clockwise.
-        [$angle, $mirror] = match ($o) {
-            2 => [0, true],
-            3 => [180, false],
-            4 => [180, true],
-            5 => [270, true],
-            6 => [270, false],
-            7 => [90, true],
-            8 => [90, false],
-            default => [0, false],
-        };
-        if ($angle !== 0) {
-            $rotated = imagerotate($gd, $angle, 0);
-            if ($rotated instanceof \GdImage) {
-                imagedestroy($gd);
-                $gd = $rotated;
-            }
-        }
-        if ($mirror) {
-            imageflip($gd, IMG_FLIP_HORIZONTAL);
-        }
-        return $gd;
     }
 
     /** Downscale (never upscale) so the long edge is at most $edge. $keep leaves the source alive. */
@@ -353,30 +320,6 @@ class ImpBrandMedia
         };
         $bytes = (string) ob_get_clean();
         return ($ok && $bytes !== '') ? $bytes : null;
-    }
-
-    /**
-     * A 4000x3000 decode plus a working copy needs ~100 MB; raise low limits.
-     * Returns the previous limit when it was raised (process() restores it), else null.
-     */
-    private function ensureMemory(): ?string
-    {
-        $limit = ini_get('memory_limit');
-        if ($limit === false || $limit === '' || $limit === '-1') {
-            return null;
-        }
-        $n = (int) $limit;
-        $unit = strtolower(substr(trim($limit), -1));
-        $bytes = match ($unit) {
-            'g' => $n * 1073741824,
-            'm' => $n * 1048576,
-            'k' => $n * 1024,
-            default => $n,
-        };
-        if ($bytes < 536870912 && @ini_set('memory_limit', '512M') !== false) {
-            return $limit;
-        }
-        return null;
     }
 
     private function fail(string $e): array

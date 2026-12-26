@@ -75,7 +75,7 @@ final class ImpSuiteTakedownTest extends TestCase
         $this->kOfficer = $this->player('sTdKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberK = $this->player('sTdMK', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
     }
 
     protected function tearDown(): void

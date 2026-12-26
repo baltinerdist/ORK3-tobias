@@ -8,9 +8,8 @@
  *    tests/js/imp-print-designs.test.js):
  *      duplicateTarget(reply, useNext) -> {design, occ?} | null
  *          what a Duplicate opens: the copy, on the next occurrence of its
- *          event when the reply has one and the option is ticked. Reads the
- *          Ajax reply ({design_id, next: {detail_id, start}}) or the lib's
- *          payload ({DesignId, Next: {DetailId, Start}}).
+ *          event when the reply has one and the option is ticked. reply:
+ *          ImpPrintAjax/duplicate's {design_id, next: {detail_id, start} | null}.
  *      nextOf(reply) -> {detailId, start} | null
  *      dateText('2027-06-19[ hh:mm:ss]') -> 'Saturday, June 19, 2027' ('' when it isn't a date)
  *      nextOptionText(start), deleteText(name)   the inline rows' words
@@ -53,23 +52,21 @@
         var n = parseInt(s, 10);
         return n > 0 ? n : 0;
     }
-    function pick(o, a, b) { return o[a] !== undefined ? o[a] : o[b]; }
 
     /** {detailId, start} of the reply's next occurrence; null when there is none. */
     function nextOf(reply) {
         if (!isObj(reply)) return null;
-        var n = pick(reply, 'next', 'Next');
+        var n = reply.next;
         if (!isObj(n)) return null;
-        var id = posInt(pick(n, 'detail_id', 'DetailId'));
+        var id = posInt(n.detail_id);
         if (!id) return null;
-        var start = pick(n, 'start', 'Start');
-        return { detailId: id, start: typeof start === 'string' ? start : '' };
+        return { detailId: id, start: typeof n.start === 'string' ? n.start : '' };
     }
 
     /** What Duplicate opens: {design} or {design, occ}; null without a copy id. */
     function duplicateTarget(reply, useNext) {
         if (!isObj(reply)) return null;
-        var id = posInt(pick(reply, 'design_id', 'DesignId'));
+        var id = posInt(reply.design_id);
         if (!id) return null;
         var n = nextOf(reply);
         return useNext === true && n ? { design: id, occ: n.detailId } : { design: id };
@@ -116,7 +113,6 @@
     }
 
     return {
-        NEXT_OPTION: NEXT_OPTION,
         nextOf: nextOf,
         duplicateTarget: duplicateTarget,
         dateText: dateText,
@@ -139,7 +135,7 @@
     if (typeof document === 'undefined' || !document.getElementById('imppd-root')) return;
 
     var DC = root.ImpPrintDesignsCore, PC = root.ImpPrintCore, Paint = root.ImpPrintPaint, Api = root.ImpApi;
-    var Fonts = root.ImpFonts || null, BC = root.ImpBrandCore || null, Shell = root.ImpShell || null;
+    var Fonts = root.ImpFonts || null, BC = root.ImpBrandCore || null, Shell = root.ImpShell;
     var C = root.ImpConfig || {};
     var jq = root.jQuery;
     var hasDT = !!(jq && jq.fn && jq.fn.DataTable);
@@ -147,34 +143,10 @@
     function $(id) { return document.getElementById(id); }
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
     function closest(el, sel) { return el && el.closest ? el.closest(sel) : null; }
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
+    var Ui = root.ImpUi;
+    var say = Ui.say, formError = Ui.formError, busy = Ui.busy;
 
     var statusEl = $('imppd-status'), errorEl = $('imppd-error');
-    function say(el, text) {
-        if (!el) return;
-        if (!text) { el.hidden = true; el.innerHTML = ''; return; }
-        var icon = el.classList.contains('imp-msg-error') ? 'fa-circle-exclamation' : 'fa-circle-check';
-        el.innerHTML = '<i class="fas ' + icon + '" aria-hidden="true"></i><span>' + esc(text) + '</span>';
-        el.hidden = false;
-    }
-    function busy(btn, on, label) {
-        if (!btn) return;
-        if (on) {
-            btn.setAttribute('data-was', btn.innerHTML);
-            btn.disabled = true;
-            // An icon-only desktop button keeps its words in .imp-btn-label (clipped on desktop, shown on touch).
-            var lc = btn.classList.contains('imp-btn-icon-desk') ? ' class="imp-btn-label"' : '';
-            btn.innerHTML = '<i class="fas fa-spinner" aria-hidden="true"></i><span' + lc + '>' + esc(label) + '</span>';
-        } else {
-            btn.disabled = false;
-            if (btn.hasAttribute('data-was')) btn.innerHTML = btn.getAttribute('data-was');
-            btn.removeAttribute('data-was');
-        }
-    }
 
     if (!DC || !Api) {
         say(errorEl, "This page couldn't start. Reload the page to try again.");
@@ -197,17 +169,13 @@
 
     /** The studio's URL for query ({design, occ}); through the shell when it is there. */
     function studioUrl(query) {
-        var u = Shell && typeof Shell.url === 'function' ? Shell.url('print', query) : '';
+        var u = Shell.url('print', query);
         if (u) return u;
         var base = String(C.makeUrl || '');
         Object.keys(query).forEach(function (k) {
             if (query[k] !== undefined && query[k] !== null && query[k] !== '') base += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(String(query[k]));
         });
         return base;
-    }
-    function go(url) {
-        if (Shell && typeof Shell.go === 'function') Shell.go(url);
-        else root.location.href = url;
     }
 
     // ---- the table ----
@@ -353,48 +321,7 @@
 
     // ---- one inline row under a row ----
 
-    var open = null;   // {tr, opener, row (DataTables row) | null, child (the inline <tr>), onClose?}
-    function closeRow(refocus) {
-        if (!open) return;
-        var was = open;
-        open = null;
-        if (typeof was.onClose === 'function') was.onClose();
-        if (was.row) was.row.child.remove();
-        else if (was.child && was.child.parentNode) was.child.parentNode.removeChild(was.child);
-        was.tr.classList.remove('imp-has-child');
-        if (was.opener) {
-            was.opener.setAttribute('aria-expanded', 'false');
-            if (refocus && document.body.contains(was.opener)) was.opener.focus();
-        }
-    }
-    /** Opens template tplId under tr; -> the form inside it. */
-    function openRow(tr, opener, tplId) {
-        closeRow(false);
-        var tpl = $(tplId);
-        if (!tpl || !tpl.content) return null;
-        var holder = document.createElement('div');
-        holder.className = 'impp-dchild';
-        holder.appendChild(tpl.content.cloneNode(true));
-        var child = null, row = null;
-        if (dt) {
-            row = dt.row(tr);
-            row.child(holder, 'imp-child').show();
-            child = tr.nextElementSibling;
-        } else {
-            child = document.createElement('tr');
-            child.className = 'imp-child';
-            var td = document.createElement('td');
-            td.colSpan = tr.cells.length;
-            td.appendChild(holder);
-            child.appendChild(td);
-            tr.parentNode.insertBefore(child, tr.nextSibling);
-        }
-        tr.classList.add('imp-has-child');
-        if (opener) opener.setAttribute('aria-expanded', 'true');
-        open = { tr: tr, opener: opener, row: row, child: child };
-        return holder.querySelector('form');
-    }
-    function formError(form, text) { say(form && form.querySelector('.imp-msg-error'), text); }
+    var formRow = Ui.inlineRows({ cls: 'impp-dchild', dtFor: function () { return dt; } });
 
     function setCount(n) { if (countEl) countEl.textContent = String(n); }
     function rowCount() { return dt ? dt.rows().count() : (tableEl ? tableEl.tBodies[0].rows.length : 0); }
@@ -402,7 +329,7 @@
     // ---- Rename ----
 
     function startRename(tr, btn, d) {
-        var form = openRow(tr, btn, 'imppd-rename-tpl');
+        var form = formRow.open(tr, btn, 'imppd-rename-tpl');
         if (!form) return;
         var input = form.querySelector('input');
         input.id = 'imppd-rename-' + d.DesignId;
@@ -415,7 +342,7 @@
             ev.preventDefault();
             var name = input.value.trim();
             if (!name) { formError(form, 'Give the design a name.'); input.focus(); return; }
-            if (name === String(d.Name || '')) { closeRow(true); return; }
+            if (name === String(d.Name || '')) { formRow.close(true); return; }
             formError(form, '');
             root.ImpSave.saving(submit, true);
             Api.post('ImpPrintAjax/rename', { design_id: d.DesignId, name: name }).then(function (r) {
@@ -427,7 +354,7 @@
                 if (cell) cell.setAttribute('data-order', clean);
                 return root.ImpSave.done(submit, false).then(function () {
                     if (dt) dt.row(tr).invalidate('dom');
-                    if (document.body.contains(form)) closeRow(true);
+                    if (document.body.contains(form)) formRow.close(true);
                     say(errorEl, '');
                     say(statusEl, 'Renamed to “' + clean + '”.');
                 });
@@ -444,7 +371,7 @@
     // ---- Delete ----
 
     function startDelete(tr, btn, d) {
-        var form = openRow(tr, btn, 'imppd-del-tpl');
+        var form = formRow.open(tr, btn, 'imppd-del-tpl');
         if (!form) return;
         var q = form.querySelector('[data-fill="question"]');
         if (q) q.textContent = DC.deleteText(d.Name);
@@ -455,7 +382,7 @@
             busy(submit, true, 'Deleting…');
             Api.post('ImpPrintAjax/delete', { design_id: d.DesignId }).then(function () {
                 var name = String(d.Name || '');
-                closeRow(false);
+                formRow.close(false);
                 var nextTr = tr.nextElementSibling;   // the row below, now that the inline row is gone
                 delete designs[d.DesignId];
                 if (dt) dt.row(tr).remove().draw(false);
@@ -481,7 +408,7 @@
     // ---- Duplicate (for next year: on the event's next occurrence) ----
 
     function startDuplicate(tr, btn, d) {
-        closeRow(false);
+        formRow.close(false);
         say(errorEl, '');
         busy(btn, true, 'Copying…');
         Api.post('ImpPrintAjax/duplicate', { scope: SCOPE, design_id: d.DesignId }).then(function (reply) {
@@ -489,13 +416,12 @@
             var plain = DC.duplicateTarget(reply, false);
             if (!plain) { say(errorEl, 'Something went wrong. Please try again.'); btn.focus(); return; }
             var next = DC.nextOf(reply);
-            if (!next) { go(studioUrl(plain)); return; }
-            var form = openRow(tr, btn, 'imppd-dup-tpl');
-            if (!form) { go(studioUrl(plain)); return; }
+            if (!next) { Shell.go(studioUrl(plain)); return; }
             // The copy is already saved: however this row closes without opening
             // it (Escape, Duplicate again, another row's action, a redraw), say so,
             // so nobody duplicates again thinking nothing happened.
-            open.onClose = function () { say(statusEl, DC.copyKeptText(d.Name)); };
+            var form = formRow.open(tr, btn, 'imppd-dup-tpl', function () { say(statusEl, DC.copyKeptText(d.Name)); });
+            if (!form) { Shell.go(studioUrl(plain)); return; }
             var saved = form.querySelector('[data-fill="saved"]');
             if (saved) saved.textContent = 'A copy of “' + String(d.Name || '') + '” is saved here.';
             var box = form.querySelector('[data-fill="next"]');
@@ -505,7 +431,7 @@
             if (text) text.textContent = DC.nextOptionText(next.start);
             form.addEventListener('submit', function (ev) {
                 ev.preventDefault();
-                go(studioUrl(DC.duplicateTarget(reply, box.checked)));
+                Shell.go(studioUrl(DC.duplicateTarget(reply, box.checked)));
             });
             form.querySelector('[type="submit"]').focus();
         }, function (e) {
@@ -518,7 +444,7 @@
     // ---- Publish as a template / Stop sharing (officers) ----
 
     function toggleTemplate(tr, btn, d) {
-        closeRow(false);
+        formRow.close(false);
         say(errorEl, '');
         var on = !d.IsTemplate;
         busy(btn, true, on ? 'Publishing…' : 'Stopping…');
@@ -557,30 +483,30 @@
             var btn = closest(e.target, 'button[data-act]');
             if (!btn || !tableEl.contains(btn)) return;
             var act = btn.getAttribute('data-act');
-            if (act === 'cancel') { closeRow(true); return; }
+            if (act === 'cancel') { formRow.close(true); return; }
             if (act === 'stay') {
                 // The copy is saved; reload so it shows in the list.
-                closeRow(false);
+                formRow.close(false);
                 root.location.reload();
                 return;
             }
             var tr = closest(btn, 'tr[data-id]');
             var d = tr ? designs[+tr.getAttribute('data-id')] : null;
             if (!d) return;
-            if (open && open.tr === tr && open.opener === btn) { closeRow(true); return; }
+            if (formRow.isOpen(tr, btn)) { formRow.close(true); return; }
             if (act === 'rename') startRename(tr, btn, d);
             else if (act === 'delete') startDelete(tr, btn, d);
             else if (act === 'duplicate') startDuplicate(tr, btn, d);
             else if (act === 'template') toggleTemplate(tr, btn, d);
         });
         tableEl.addEventListener('keydown', function (e) {
-            if (e.key !== 'Escape' || !open || !closest(e.target, 'tr.imp-child')) return;
+            if (e.key !== 'Escape' || !formRow.isOpen() || !closest(e.target, 'tr.imp-child')) return;
             e.preventDefault();
-            closeRow(true);
+            formRow.close(true);
         });
         if (dt) {
             // A redraw (sort, filter, page) drops the inline row's place; close it.
-            jq(tableEl).on('order.dt search.dt page.dt', function () { closeRow(false); });
+            jq(tableEl).on('order.dt search.dt page.dt', function () { formRow.close(false); });
         }
     }
 })(typeof window !== 'undefined' ? window : this);

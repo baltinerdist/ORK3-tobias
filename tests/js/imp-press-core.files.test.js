@@ -48,11 +48,3 @@ test('formatBytes', () => {
   assert.equal(P.formatBytes(250 * 1024 * 1024), '250 MB');
   assert.equal(P.formatBytes(1536 * 1024 * 1024), '1.5 GB');
 });
-
-test('fitDims scales the long edge down, never up', () => {
-  assert.deepEqual(P.fitDims(4000, 3000, 1600), { w: 1600, h: 1200 });
-  assert.deepEqual(P.fitDims(3000, 4000, 1600), { w: 1200, h: 1600 });
-  assert.deepEqual(P.fitDims(800, 600, 1600), { w: 800, h: 600 });
-  assert.deepEqual(P.fitDims(1001, 333, 500), { w: 500, h: 166 });
-  assert.deepEqual(P.fitDims(0, 0, 500), { w: 0, h: 0 });
-});

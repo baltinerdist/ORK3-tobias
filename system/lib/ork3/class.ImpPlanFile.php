@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/imp_image_file.php';
+
 /**
  * Marketing Planner attachment storage: images and PDFs attached to plan items.
  *
@@ -19,6 +21,8 @@
  */
 class ImpPlanFile
 {
+    use ImpImageFile;
+
     public const MAX_BYTES = 5242880;      // same ceiling as ImpMedia
     public const MAX_PIXELS = 30000000;    // decode guard, as ImpMedia
     public const THUMB_EDGE = 400;
@@ -53,7 +57,7 @@ class ImpPlanFile
      */
     public function storeImage(string $tmpPath, string $clientMime): array
     {
-        $previousLimit = $this->ensureMemory();
+        $previousLimit = self::ensureMemory();
         try {
             return $this->storeImageFile($tmpPath, $clientMime);
         } finally {
@@ -202,11 +206,6 @@ class ImpPlanFile
         return (defined('DIR_IMP') ? DIR_IMP : DIR_ASSETS . 'imp/') . 'plan/';
     }
 
-    private static function validKey(string $fileKey): bool
-    {
-        return preg_match('/^[0-9a-f]{32}$/', $fileKey) === 1;
-    }
-
     /** This month's folder, created on demand; null when it cannot be made. */
     private function monthDir(): ?string
     {
@@ -260,7 +259,7 @@ class ImpPlanFile
         if (!$gd instanceof \GdImage) {
             return $this->fail(self::E_READ);
         }
-        $gd = $info[2] === IMAGETYPE_JPEG ? $this->orient($gd, $tmpPath) : $this->flatten($gd);
+        $gd = $info[2] === IMAGETYPE_JPEG ? self::orient($gd, $tmpPath) : $this->flatten($gd);
 
         $full = $this->encodeFull($gd);
         if ($full === null) {
@@ -287,38 +286,6 @@ class ImpPlanFile
             return $this->fail(self::E_SAVE);
         }
         return ['Status' => 0, 'Error' => '', 'FileKey' => $key, 'Width' => $width, 'Height' => $height, 'Bytes' => strlen($jpeg)];
-    }
-
-    /** Apply the EXIF Orientation tag (1-8) so the pixels are stored upright. */
-    private function orient(\GdImage $gd, string $path): \GdImage
-    {
-        if (!function_exists('exif_read_data')) {
-            return $gd;
-        }
-        $exif = @exif_read_data($path);
-        $o = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
-        // imagerotate() turns counter-clockwise.
-        [$angle, $mirror] = match ($o) {
-            2 => [0, true],
-            3 => [180, false],
-            4 => [180, true],
-            5 => [270, true],
-            6 => [270, false],
-            7 => [90, true],
-            8 => [90, false],
-            default => [0, false],
-        };
-        if ($angle !== 0) {
-            $rotated = imagerotate($gd, $angle, 0);
-            if ($rotated instanceof \GdImage) {
-                imagedestroy($gd);
-                $gd = $rotated;
-            }
-        }
-        if ($mirror) {
-            imageflip($gd, IMG_FLIP_HORIZONTAL);
-        }
-        return $gd;
     }
 
     /** Composite onto white so transparent areas don't turn black in the JPEG. */
@@ -397,30 +364,6 @@ class ImpPlanFile
         $ok = imagejpeg($gd, null, $quality);
         $bytes = (string) ob_get_clean();
         return ($ok && $bytes !== '') ? $bytes : null;
-    }
-
-    /**
-     * A 30 MP decode plus a working copy needs a few hundred MB; raise low limits.
-     * Returns the previous limit when it was raised (storeImage() restores it), else null.
-     */
-    private function ensureMemory(): ?string
-    {
-        $limit = ini_get('memory_limit');
-        if ($limit === false || $limit === '' || $limit === '-1') {
-            return null;
-        }
-        $n = (int) $limit;
-        $unit = strtolower(substr(trim($limit), -1));
-        $bytes = match ($unit) {
-            'g' => $n * 1073741824,
-            'm' => $n * 1048576,
-            'k' => $n * 1024,
-            default => $n,
-        };
-        if ($bytes < 536870912 && @ini_set('memory_limit', '512M') !== false) {
-            return $limit;
-        }
-        return null;
     }
 
     private function fail(string $e): array

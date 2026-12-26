@@ -2,26 +2,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('../../orkui/template/revised-frontend/script/imp/imp-print-designs.js');
 
-// ImpPrintAjax/duplicate answers {design_id, next: {detail_id, start} | null};
-// the lib's payload is {DesignId, Next: {DetailId, Start} | null}. Both read the same.
+// ImpPrintAjax/duplicate answers {design_id, next: {detail_id, start} | null}.
 const withNext = { status: 0, design_id: 9, next: { detail_id: 1202, start: '2027-06-19' } };
-const libWithNext = { DesignId: 9, Next: { DetailId: 1202, Start: '2027-06-19 09:00:00' } };
 const noNext = { status: 0, design_id: 9, next: null };
 
 test('Duplicate with a next occurrence, ticked, opens the copy on that occurrence', () => {
   assert.deepEqual(D.duplicateTarget(withNext, true), { design: 9, occ: 1202 });
-  assert.deepEqual(D.duplicateTarget(libWithNext, true), { design: 9, occ: 1202 });
 });
 
 test('Duplicate unticked opens the copy only', () => {
   assert.deepEqual(D.duplicateTarget(withNext, false), { design: 9 });
-  assert.deepEqual(D.duplicateTarget(libWithNext, false), { design: 9 });
 });
 
 test('Duplicate with Next null opens the copy only, whatever the tick', () => {
   assert.deepEqual(D.duplicateTarget(noNext, true), { design: 9 });
   assert.deepEqual(D.duplicateTarget(noNext, false), { design: 9 });
-  assert.deepEqual(D.duplicateTarget({ DesignId: 9, Next: null }, true), { design: 9 });
 });
 
 test('a reply without a usable copy id gives null; a next without a detail id counts as none', () => {
@@ -31,9 +26,8 @@ test('a reply without a usable copy id gives null; a next without a detail id co
   assert.equal(D.nextOf({ design_id: 9, next: { detail_id: 0 } }), null);
 });
 
-test('nextOf reads either shape', () => {
+test('nextOf reads the next occurrence', () => {
   assert.deepEqual(D.nextOf(withNext), { detailId: 1202, start: '2027-06-19' });
-  assert.deepEqual(D.nextOf(libWithNext), { detailId: 1202, start: '2027-06-19 09:00:00' });
   assert.equal(D.nextOf(noNext), null);
 });
 

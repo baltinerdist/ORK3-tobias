@@ -371,32 +371,18 @@
         return out;
     }
 
-    function ymd(date) {
-        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(date));
-        if (!m) return null;
-        var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-        return d.getUTCDate() === +m[3] && d.getUTCMonth() === +m[2] - 1 ? d : null;
-    }
-
     function repeatDefaults(date) {
-        var d = ymd(date);
+        var d = PlanCore.parseDate(date);
         if (!d) return { Weekday: 0, WeekOfMonth: 0 };
-        return { Weekday: d.getUTCDay() === 0 ? 7 : d.getUTCDay(), WeekOfMonth: Math.ceil(d.getUTCDate() / 7) };
-    }
-
-    function addDays(date, days) {
-        var d = ymd(date);
-        if (!d) return '';
-        d.setUTCDate(d.getUTCDate() + days);
-        return d.toISOString().slice(0, 10);
+        return { Weekday: PlanCore.weekdayOf(date) || 7, WeekOfMonth: Math.ceil(d.d / 7) };
     }
 
     function repeatPreview(rule, startDate, n) {
-        if (!PlanCore || !isObj(rule) || !ymd(startDate)) return [];
+        if (!PlanCore || !isObj(rule) || !PlanCore.parseDate(startDate)) return [];
         var r = Object.assign({}, rule, { Start: str(startDate) });
-        var to = addDays(startDate, 366);
+        var to = PlanCore.addDays(startDate, 366);
         if (str(rule.Until) !== '' && str(rule.Until) < to) to = str(rule.Until);
-        return PlanCore.occurrences(r, addDays(startDate, 1), to).slice(0, Math.max(0, n || 0)).map(function (d) {
+        return PlanCore.occurrences(r, PlanCore.addDays(startDate, 1), to).slice(0, Math.max(0, n || 0)).map(function (d) {
             return PlanCore.fmtWhen(d, '');
         });
     }
@@ -554,7 +540,7 @@
     var Core = root.ImpPlanItemCore;
     var Plan = root.ImpPlanCore;
     var Api = root.ImpApi;
-    var Shell = root.ImpShell || null;
+    var Shell = root.ImpShell;
     var FLASH = 'impl.item.flash';
 
     var rootEl = doc.getElementById('imp-plan-item');
@@ -570,8 +556,7 @@
     var viewerTz = '';
     try { viewerTz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { viewerTz = ''; }
 
-    if (Shell && typeof Shell.config === 'function') Api.configure(Shell.config());
-    else Api.configure({ uir: C.uir || '', csrf: C.csrf || '' });
+    Api.configure(Shell.config());
 
     function $(id) { return doc.getElementById(id); }
     function qa(sel, el) { return Array.prototype.slice.call((el || doc).querySelectorAll(sel)); }
@@ -602,8 +587,7 @@
     }
     function errText(e) { return (e && e.message) || 'Something went wrong. Please try again.'; }
     function planUrl() {
-        var u = Shell && typeof Shell.url === 'function' ? Shell.url('planner', item ? { date: item.Date } : null) : '';
-        return u || (String(C.uir || '') + 'ImpPlan/index/' + String(C.scope || ''));
+        return Shell.url('planner', item ? { date: item.Date } : null) || (String(C.uir || '') + 'ImpPlan/index/' + String(C.scope || ''));
     }
     function itemUrl(id, kit) {
         return String(C.uir || '') + 'ImpPlan/item/' + String(C.scope || '') + '&id=' + id + (kit ? '&kit=1' : '');
@@ -641,29 +625,8 @@
         if (flash) say(flash);
     } catch (e) { /* private mode */ }
 
-    /** Clipboard write with a textarea fallback; resolves when copied. */
-    function copyText(text) {
-        var t = String(text || '');
-        if (root.navigator && root.navigator.clipboard && typeof root.navigator.clipboard.writeText === 'function') {
-            return root.navigator.clipboard.writeText(t).catch(function () { return legacyCopy(t); });
-        }
-        return legacyCopy(t);
-    }
-    function legacyCopy(t) {
-        return new Promise(function (resolve, reject) {
-            var ta = el('textarea', 'rp-sr-only');
-            ta.value = t;
-            ta.setAttribute('readonly', '');
-            doc.body.appendChild(ta);
-            ta.select();
-            var ok = false;
-            try { ok = doc.execCommand('copy'); } catch (e) { ok = false; }
-            doc.body.removeChild(ta);
-            if (ok) resolve(); else reject(new Error("Couldn't copy. Select the text and copy it yourself."));
-        });
-    }
     function copied(button, text, spoken) {
-        return copyText(text).then(function () {
+        return root.ImpUi.copyText(text).then(function () {
             announce(spoken || 'Copied');
             root.ImpSave.copied(button);
         }, function (e) { fail(errText(e)); });
@@ -757,9 +720,7 @@
         if (!isNew) root.ImpSave.dirty(rootEl.querySelector('[data-act="save"]'), editing);
     }
     root.ImpPlanDirty = function () { return isDirty() ? 'plan item' : ''; };
-    if (Shell && typeof Shell.registerDirty === 'function') {
-        Shell.registerDirty('plan item', function () { return isDirty(); });
-    }
+    Shell.registerDirty('plan item', function () { return isDirty(); });
 
     // Dates (Flatpickr altInput, "Thu, Mar 5, 2026") and the time.
     qa('[data-date-field]', rootEl).forEach(function (f) {
@@ -2016,7 +1977,7 @@
         b.addEventListener('click', function () {
             var share = Core.shareState(slot, root.navigator) === 'share', p = null;
             // Both start inside this tap: an await between them would spend it (see kitShare).
-            var words = row.caption.trim() !== '' ? copyText(row.caption) : Promise.resolve();
+            var words = row.caption.trim() !== '' ? root.ImpUi.copyText(row.caption) : Promise.resolve();
             if (share) {
                 try { p = Core.kitShare(slot, root.navigator); } catch (e) { share = false; }
                 if (p && typeof p.then === 'function') p.then(null, function () { /* closed the share sheet */ });

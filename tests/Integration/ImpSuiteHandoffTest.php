@@ -51,7 +51,7 @@ final class ImpSuiteHandoffTest extends TestCase
         $this->kOfficer = $this->player('sHoKO', $this->Y, $this->K);
         $this->officer($this->kOfficer, AUTH_KINGDOM, $this->K, AUTH_CREATE);
         $this->memberY = $this->player('sHoMY', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
 
         $this->instagram = $this->planChannel($this->K, $this->Y, 'instagram', 'Instagram @shoy');
         $this->creditPhoto = $this->photoCredited($this->K, $this->Y, $this->memberY, 'Jo Smith');
@@ -227,13 +227,6 @@ final class ImpSuiteHandoffTest extends TestCase
         $st->execute([$id]);
         $this->planFx['photo'][$id] = (string) $st->fetchColumn();
         return $id;
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     private function itemAs(int $uid): ImpPlanItem

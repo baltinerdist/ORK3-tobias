@@ -93,27 +93,12 @@
 
     // ---- fonts ----
 
-    var FALLBACK_FACE = { key: 'open-sans', family: 'Open Sans', weight: '700' };
     function fontsLib() { return nodeFonts || (root && root.ImpFonts) || null; }
-    function faceFor(key) {
-        var F = fontsLib();
-        return F && typeof F.byKey === 'function' ? F.byKey(key) : FALLBACK_FACE;
-    }
-    function css(face, px, weight) {
-        var F = fontsLib();
-        if (F && typeof F.css === 'function') return F.css(face, px, weight);
-        return (weight || face.weight) + ' ' + px + 'px "' + face.family + '", "Open Sans", Helvetica, Arial, sans-serif';
-    }
-    function creditWeight(face) {
-        var F = fontsLib();
-        if (F && typeof F.creditWeight === 'function') return F.creditWeight(face);
-        return face.key === 'open-sans' ? '600' : face.weight;
-    }
+    function faceFor(key) { return fontsLib().byKey(key); }
+    function css(face, px, weight) { return fontsLib().css(face, px, weight); }
+    function creditWeight(face) { return fontsLib().creditWeight(face); }
     function capsCss(px) { return '700 ' + px + 'px "Open Sans", Helvetica, Arial, sans-serif'; }
-    function graphemes(text) {
-        var C = core();
-        return C && typeof C.graphemes === 'function' ? C.graphemes(text) : Array.from(String(text));
-    }
+    function graphemes(text) { return core().graphemes(text); }
     function glyphsWidth(c, g) {
         var w = 0;
         for (var i = 0; i < g.length; i++) w += c.measureText(g[i]).width;
@@ -244,8 +229,7 @@
 
     // The look on the photo's rectangle only (whole canvas pixels, inside the canvas and the strip).
     function applyLookTo(c, r, M, look) {
-        var C = core();
-        if (!C || typeof C.applyLook !== 'function' || typeof c.getImageData !== 'function' || typeof c.putImageData !== 'function') return;
+        if (typeof c.getImageData !== 'function' || typeof c.putImageData !== 'function') return;
         var x0 = Math.max(0, Math.round(r.x)), y0 = Math.max(0, Math.round(r.y));
         var x1 = Math.round(r.x + r.w), y1 = Math.round(r.y + r.h);
         if (c.canvas) { x1 = Math.min(x1, c.canvas.width); y1 = Math.min(y1, c.canvas.height); }
@@ -253,7 +237,7 @@
         if (x1 <= x0 || y1 <= y0) return;
         try {
             var data = c.getImageData(x0, y0, x1 - x0, y1 - y0);
-            C.applyLook(data.data, look);
+            core().applyLook(data.data, look);
             c.putImageData(data, x0, y0);
         } catch (e) { /* a tainted canvas: leave the photo as drawn */ }
     }
@@ -448,7 +432,7 @@
             c.strokeRect(r.x, r.y, r.w, r.h);
         } else if (it.style === 'mat') {
             // Paper everywhere outside the safe box, out to the bleed.
-            var B = num(L.bleed, 0), W = T.w + 2 * B, H = T.h + 2 * B;
+            var B = num(L.bleed, 0), W = T.w + 2 * B;
             var S = L.safe || { x: ins, y: ins, w: T.w - 2 * ins, h: T.h - 2 * ins };
             c.fillStyle = it.color || PAPER;
             [
@@ -485,8 +469,7 @@
         if (L.mono) return { kind: 'bw', tint: '', strength: 1, brightness: 0, contrast: 0, saturation: 0, warmth: 0, dark: '' };
         var lk = opts.look === true ? assets.look : opts.look;
         if (!isObj(lk)) return null;
-        var C = core();
-        if (C && typeof C.lookIsNeutral === 'function' && C.lookIsNeutral(lk)) return null;
+        if (core().lookIsNeutral(lk)) return null;
         if (lk.kind === 'duotone' && !lk.dark) {
             // The duotone's dark end is the design's fill, as in Image Studio.
             var band = (L.items || []).filter(function (i) { return i.kind === 'fill' && (i.role === 'band' || i.role === 'panel'); })[0];
@@ -507,7 +490,7 @@
         var P = pcore();
         var t = new Uint8Array(256);
         for (var y = 0; y < 256; y++) {
-            var tone = P && typeof P.copyTone === 'function' ? P.copyTone(y / 255) : (y >= 128 ? 1 : 0);
+            var tone = P.copyTone(y / 255);
             t[y] = Math.round(COPY_INK + tone * (255 - COPY_INK));
         }
         copyLut = t;
@@ -560,7 +543,7 @@
             X: function (x) { return (x - vx) * s; },
             Y: function (y) { return (y - vy) * s; },
             rect: function (x, y, w, h) { return { x: (x - vx) * s, y: (y - vy) * s, w: w * s, h: h * s }; },
-            pt1: (P && typeof P.pt === 'function' ? P.pt(1) : 300 / 72) * s,
+            pt1: P.pt(1) * s,
             clip: clip,
             clipPx: clip ? { y0: (clip.y - vy) * s, y1: (clip.y + clip.h - vy) * s } : null
         };

@@ -57,7 +57,7 @@ final class ImpPlanSuiteTest extends TestCase
         $this->impEnable($this->K);
         $this->impEnable($this->K2);
         $this->memberY = $this->player('plsYMem', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->yOfficer = $this->player('plsYOff', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y);
         $this->admin = $this->player('plsAdmin', $this->Y, $this->K);
@@ -550,13 +550,6 @@ final class ImpPlanSuiteTest extends TestCase
         $s = new ImpSuite();
         $s->setActor($uid);
         return $s;
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     /** The server-local date $days from today (the hub's "today", Ruling R30). */

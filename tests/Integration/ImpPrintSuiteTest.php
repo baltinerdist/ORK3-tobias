@@ -47,7 +47,7 @@ final class ImpPrintSuiteTest extends TestCase
         $this->impEnable($this->K);
         $this->impEnable($this->K2);
         $this->memberY = $this->player('prSM', $this->Y, $this->K);
-        $this->printMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->yOfficer = $this->player('prSO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->stranger = $this->player('prSS', $this->Y, $this->K);

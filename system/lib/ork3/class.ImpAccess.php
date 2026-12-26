@@ -815,9 +815,10 @@ class ImpAccess
         if ($from <= 0 || $to <= 0 || $from === $to) {
             return false;
         }
+        $have = $this->impTables();
         // A photo either account asked to be untagged from stays untagged for the merged player.
         $tags = DB_PREFIX . 'imp_photo_player';
-        if (in_array($tags, $this->impTables(), true) && !$this->exec(
+        if (in_array($tags, $have, true) && !$this->exec(
             "UPDATE {$tags} t JOIN {$tags} f ON f.imp_photo_id = t.imp_photo_id AND f.mundane_id = {$from} AND f.status = 'untagged'
                 SET t.status = 'untagged' WHERE t.mundane_id = {$to}"
         )) {
@@ -825,7 +826,7 @@ class ImpAccess
         }
         // On the same team twice, once as its lead: the merged player stays the lead.
         $team = DB_PREFIX . 'imp_member';
-        if (in_array($team, $this->impTables(), true) && !$this->exec(
+        if (in_array($team, $have, true) && !$this->exec(
             "UPDATE {$team} t JOIN {$team} f ON f.kingdom_id = t.kingdom_id AND f.park_id = t.park_id AND f.mundane_id = {$from} AND f.role = 'lead'
                 SET t.granted_by = f.granted_by, t.granted_at = f.granted_at, t.role = 'lead' WHERE t.mundane_id = {$to} AND t.role <> 'lead'"
         )) {
@@ -841,21 +842,25 @@ class ImpAccess
         }
         // "Never tag me" on either account holds for the merged player: the mark moved above, its photos follow.
         $marks = DB_PREFIX . 'imp_user_mark';
-        if (in_array($tags, $this->impTables(), true) && in_array($marks, $this->impTables(), true) && !$this->exec(
+        if (in_array($tags, $have, true) && in_array($marks, $have, true) && !$this->exec(
             "UPDATE {$tags} SET status = 'untagged' WHERE mundane_id = {$to}
                 AND EXISTS (SELECT 1 FROM {$marks} m WHERE m.mundane_id = {$to} AND m.mark = '" . ImpPhotoPlayer::OPT_OUT . "')"
         )) {
             return false;
         }
         self::forget();
-        return $this->mergeSeriesAssignee($from, $to);
+        return $this->mergeSeriesAssignee($from, $to, $have);
     }
 
-    /** Repeating planner items keep who they are assigned to in their JSON template. */
-    private function mergeSeriesAssignee(int $from, int $to): bool
+    /**
+     * Repeating planner items keep who they are assigned to in their JSON template.
+     *
+     * @param list<string> $have impTables()
+     */
+    private function mergeSeriesAssignee(int $from, int $to, array $have): bool
     {
         $table = DB_PREFIX . 'imp_plan_series';
-        if (!in_array($table, $this->impTables(), true)) {
+        if (!in_array($table, $have, true)) {
             return true;
         }
         foreach ($this->rows("SELECT imp_plan_series_id, template FROM {$table} WHERE template LIKE :hit", ['hit' => '%"AssigneeId":' . $from . '%']) as $r) {
@@ -1077,10 +1082,9 @@ class ImpAccess
         }
         $rank = $title !== '' ? $title : $fallback;
         // "Daemon Shire", "The Celestial Kingdom": the rank word is already in the name.
-        $words = $title !== '' ? preg_quote($title, '/') : self::WORDMARK_KINGDOM_RANKS;
         // A name ending in the title counts too ("Haranshire" under Shire).
-        if ($rank === '' || preg_match('/\b(?:' . $words . ')\b/iu', $name) === 1
-            || ($title !== '' && preg_match('/' . $words . '$/iu', $name) === 1)) {
+        if ($rank === '' || preg_match('/\b(?:' . $ranks . ')\b/iu', $name) === 1
+            || ($title !== '' && preg_match('/' . $ranks . '$/iu', $name) === 1)) {
             return ['Rank' => '', 'Name' => $name];
         }
         if (preg_match('/^(?:The|Þe)\s+(.+)$/iu', $name, $m) === 1) {

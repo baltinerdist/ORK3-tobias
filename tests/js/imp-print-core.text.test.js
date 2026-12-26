@@ -140,10 +140,9 @@ test('scheduleLine: online, alternate place, empty time, other with and without 
   assert.equal(P.scheduleLine(day({ purpose: 'other', weekDay: 'Tuesday', time: '19:00' })), 'Every Tuesday · 7 PM');
 });
 
-test('scheduleLine: 24-hour, and the server\'s PascalCase park-day rows', () => {
+test('scheduleLine: 24-hour, and a weekday that is not one', () => {
   assert.equal(P.scheduleLine(day({ time: '13:00' }), true), 'Every Saturday · 13:00');
   assert.equal(P.scheduleLine(day({ time: '12:00' }), true), 'Every Saturday · 12:00');
-  assert.equal(P.scheduleLine({ ParkDayId: 4, Recurrence: 'weekly', WeekDay: 'Saturday', Time: '13:00', Purpose: 'park-day', Online: false, Alternate: false, Place: '' }), 'Every Saturday · 1 PM');
   assert.equal(P.scheduleLine(day({ weekDay: 'Caturday' })), '');
 });
 
@@ -169,7 +168,6 @@ test('placeLines: name then the address line, at most two lines', () => {
   assert.deepEqual(P.placeLines({ name: 'Old Mill Park', address: '', city: '', province: '' }), ['Old Mill Park']);
   assert.deepEqual(P.placeLines({ name: '', address: '', city: 'Rivermoor', province: '' }), ['Rivermoor']);
   assert.deepEqual(P.placeLines(null), []);
-  assert.deepEqual(P.placeLines({ Name: 'Old Mill Park', Address: '12 Mill Rd', City: 'Rivermoor', Province: 'TX' }), ['Old Mill Park', '12 Mill Rd, Rivermoor, TX']);
 });
 
 test('placeLines: a pasted whole address does not get its city and state again', () => {

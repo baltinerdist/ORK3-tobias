@@ -74,6 +74,7 @@ final class ImpPrintPublishTplTest extends TestCase
     {
         $html = $this->impRender('ImpPrint_index.tpl', $this->printPageData('member'));
         $this->assertStringContainsString('imp-press-publish.js', $html);
+        $this->assertStringContainsString('imp-press.css', $html);
         $this->assertStringContainsString('id="impp-publish"', $html);
         $this->assertStringContainsString('Share on our Downloads page', $html);
         $this->assertStringContainsString('Save the design first.', $html);
@@ -84,6 +85,7 @@ final class ImpPrintPublishTplTest extends TestCase
         ImpSuite::setProviders(['press' => null]);
         $html = $this->impRender('ImpPrint_index.tpl', $this->printPageData('member'));
         $this->assertStringNotContainsString('imp-press-publish.js', $html);
+        $this->assertStringNotContainsString('imp-press.css', $html);
         $this->assertStringNotContainsString('id="impp-publish"', $html);
     }
 
@@ -105,7 +107,7 @@ final class ImpPrintPublishTplTest extends TestCase
         $this->assertMatchesRegularExpression('/\bdesignId:\s*/', $call);
         $this->assertStringContainsString('getPdf:', $call);
         // The enable rule reads the shell's dirty state.
-        $this->assertSame(1, preg_match('/function publishSaved\(\)\s*\{(.*?)\n    \}/s', $js, $m), 'publishSaved() is the enable rule');
+        $this->assertSame(1, preg_match('/function flyerSaved\(\)\s*\{(.*?)\n    \}/s', $js, $m), 'flyerSaved() is the enable rule');
         $this->assertStringContainsString('Shell.isDirty()', $m[1]);
         $this->assertStringContainsString('isDirty()', $m[1]);
         // The PDF is the home-mode PDF from the normal export path.

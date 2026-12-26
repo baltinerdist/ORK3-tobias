@@ -43,14 +43,13 @@
  *
  * Data: the shell data of ImpPage::impGate() and $Kit, $Checklist, $Items,
  * $Inherited, $ImpPressAttention, $PublicUrl, $DownloadsUrl,
- * $PressUseVersion, $Assets, $IsManager.
+ * $PressUseVersion, $Assets, $IsManager, $Attestation ({graphic, document}).
  *
  * window.ImpConfig = {uir, csrf, scope, scopeName, role, isAdmin, fontsUrl,
  * editBase, hasCalendar, attest:{graphic, document}, inherited, attention,
  * press:{kit, checklist, items, assets, publicUrl, downloadsUrl,
  * pressUseVersion, isManager}, plan: null}; script-safe (JSON_HEX_TAG,
- * invalid UTF-8 substituted). The attestation words are ImpPress::
- * attestationText()'s (ImpPressTeamTplTest pins the parity).
+ * invalid UTF-8 substituted).
  */
 $impShowRule = true;
 include __DIR__ . '/Imp_header.tpl';
@@ -70,17 +69,6 @@ $pkDate = static function ($ts): string {
     $s = is_scalar($ts) ? (string) $ts : '';
     $t = $s !== '' ? strtotime($s) : false;
     return $t === false ? '' : date('M j, Y', $t);
-};
-/** '812 KB', '2.4 MB' (1024-based, as ImpPressCore.formatBytes). */
-$pkBytes = static function (int $n): string {
-    if ($n < 1024) {
-        return $n . ($n === 1 ? ' byte' : ' bytes');
-    }
-    if ($n < 1048576) {
-        return (string) round($n / 1024) . ' KB';
-    }
-    $mb = round($n / 1048576, 1);
-    return rtrim(rtrim(number_format($mb, 1, '.', ''), '0'), '.') . ' MB';
 };
 
 $pkScope = is_array($ImpScope ?? null) ? $ImpScope : ['token' => 'a', 'name' => 'Amtgard', 'kingdom_id' => 0, 'park_id' => 0];
@@ -104,11 +92,6 @@ $pkHere = 'ImpPress/index/' . $pkToken;
 $pkEditBase = UIR . 'ImpPress/edit/' . $pkToken;
 $pkBrandUrl = (string) (($ImpShell['Urls'] ?? [])['brand'] ?? '');
 
-// The upload attestations, word for word ImpPress::attestationText('graphic' | 'document').
-$pkAttest = [
-    'graphic' => 'This is not a photograph of people. Photos go through the Photo Library.',
-    'document' => 'Any photos in this file follow the Photo Library rules: no one under 18, everyone pictured agreed, credits shown.',
-];
 // A checklist line whose route is this page jumps to the card that finishes it.
 $pkEditors = ['about' => '#edit-about', 'mark' => '#edit-primary_mark'];   // the Brand editor that finishes a line
 $pkAnchors = ['contact' => '#imppk-contact', 'handout' => '#imppk-materials'];
@@ -170,7 +153,7 @@ $pkConfig = [
     'fontsUrl' => HTTP_TEMPLATE . 'revised-frontend/style/fonts/',
     'editBase' => $pkEditBase,
     'hasCalendar' => $pkHasCalendar,
-    'attest' => $pkAttest,
+    'attest' => $Attestation,
     'inherited' => $pkInherited,
     'attention' => $pkAttention,
     'press' => [
@@ -485,8 +468,8 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
                 <input type="text" class="imp-input imppk-date" id="imppk-u-until" name="show_until" data-date autocomplete="off">
                 <label class="imp-check imppk-attest">
                     <input type="checkbox" name="attest" value="1" required>
-                    <span data-attest="graphic" hidden><?= $pkH($pkAttest['graphic']) ?></span>
-                    <span data-attest="document"><?= $pkH($pkAttest['document']) ?></span>
+                    <span data-attest="graphic" hidden><?= $pkH($Attestation['graphic']) ?></span>
+                    <span data-attest="document"><?= $pkH($Attestation['document']) ?></span>
                 </label>
                 <div class="imp-progress imppk-progress" hidden><span></span></div>
                 <div class="imp-msg imp-msg-error" role="alert" hidden></div>

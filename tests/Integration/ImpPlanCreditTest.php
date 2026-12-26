@@ -40,9 +40,9 @@ final class ImpPlanCreditTest extends TestCase
         $this->Y = $this->park($this->K, 'crdY');
         $this->impEnable($this->K);
         $this->memberY = $this->player('crdYMem', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->posterY = $this->player('crdYPost', $this->Y, $this->K);
-        $this->member($this->K, $this->Y, $this->posterY);
+        $this->impMember($this->K, $this->Y, $this->posterY);
         $this->admin = $this->player('crdAdmin', $this->Y, $this->K);
         $this->officer($this->admin, AUTH_ADMIN, 0, AUTH_ADMIN);
         $this->prevAccessActor = Ork3::$Lib->impaccess->actor();
@@ -305,13 +305,6 @@ final class ImpPlanCreditTest extends TestCase
         $i = new ImpPlanItem();
         $i->setActor($uid);
         return $i;
-    }
-
-    private function member(int $k, int $p, int $uid): void
-    {
-        $this->pdo->prepare(
-            'INSERT INTO ' . DB_PREFIX . "imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at) VALUES (?, ?, ?, 'member', 0, NOW())"
-        )->execute([$k, $p, $uid]);
     }
 
     private function assetRow(int $assetId): array

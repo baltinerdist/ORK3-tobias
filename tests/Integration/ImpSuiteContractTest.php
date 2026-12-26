@@ -140,9 +140,9 @@ final class ImpSuiteContractTest extends TestCase
         $this->yOfficer = $this->player('sCoYO', $this->Y, $this->K);
         $this->officer($this->yOfficer, AUTH_PARK, $this->Y, AUTH_CREATE);
         $this->memberK = $this->player('sCoMK', $this->Y, $this->K);
-        $this->pressMember($this->K, 0, $this->memberK);
+        $this->impMember($this->K, 0, $this->memberK);
         $this->memberY = $this->player('sCoMY', $this->Y, $this->K);
-        $this->pressMember($this->K, $this->Y, $this->memberY);
+        $this->impMember($this->K, $this->Y, $this->memberY);
         $this->admin = $this->player('sCoAdm', $this->Y, $this->K);
         $this->officer($this->admin, AUTH_ADMIN, 0, AUTH_ADMIN);
     }
@@ -446,7 +446,7 @@ final class ImpSuiteContractTest extends TestCase
         $c = $this->dispatch($this->memberY, 'Imp/studio/p' . $this->Y);
         $this->assertStringEndsWith('Imp_studio.tpl', (string) $c->template);
         $html = $this->impRender('Imp_studio.tpl', $c->data);
-        $cfg = $this->config($html);
+        $cfg = $this->impConfig($html);
         foreach (['uir', 'csrf', 'scope', 'scopeName', 'photo', 'badge', 'wordmark', 'phoenix', 'events', 'eventId', 'fontsUrl', 'uploadUrl', 'studioUrl'] as $key) {
             $this->assertArrayHasKey($key, $cfg, 'ImpConfig.' . $key);
         }
@@ -508,11 +508,11 @@ final class ImpSuiteContractTest extends TestCase
             $this->assertStringEndsWith($tpl, (string) $c->template, $route . ': ' . (string) ($c->data['Error'] ?? ''));
             $html = $this->impRender($tpl, $c->data);
             $this->assertStringNotContainsString(self::BAD, $html, $route . ' prints member text raw');
-            $this->assertIsArray($this->config($html), $route);
+            $this->assertIsArray($this->impConfig($html), $route);
         }
         // The text did reach the pages that show it (as data, escaped).
         $c = $this->dispatch($this->memberY, 'ImpPlan/item/' . $token . '&id=' . $item);
-        $this->assertStringContainsString(self::BAD, (string) json_encode($this->config($this->impRender('ImpPlan_item.tpl', $c->data)), JSON_UNESCAPED_SLASHES));
+        $this->assertStringContainsString(self::BAD, (string) json_encode($this->impConfig($this->impRender('ImpPlan_item.tpl', $c->data)), JSON_UNESCAPED_SLASHES));
     }
 
     // -----------------------------------------------------------------------
@@ -706,13 +706,6 @@ final class ImpSuiteContractTest extends TestCase
         }
         $c->data = ['ImpCsrf' => 'csrf-token-x'];
         return $c;
-    }
-
-    /** window.ImpConfig, decoded; fails when it is missing or not valid JSON. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
-        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
     }
 
     private function providerAs(string $lib, int $uid): object

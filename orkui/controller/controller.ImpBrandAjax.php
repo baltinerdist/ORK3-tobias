@@ -125,23 +125,10 @@ class Controller_ImpBrandAjax extends Controller
     public function markupload($p = null)
     {
         $uid = $this->requireLogin();
-        $file = $_FILES['mark'] ?? null;
-        // Over post_max_size PHP drops the whole body, scope included: say why first.
-        if (!is_array($file) && empty($_POST) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
-            $this->jsonOut(['status' => 1, 'error' => $this->ImpBrand->brand_mark_size_error()]);
-        }
+        $sizeError = $this->ImpBrand->brand_mark_size_error();
+        $this->bodyNotDropped('mark', $sizeError);
         $scope = $this->requireScope($uid, 'manage');
-
-        $err = is_array($file) ? (int) ($file['error'] ?? UPLOAD_ERR_OK) : UPLOAD_ERR_NO_FILE;
-        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
-            $this->jsonOut(['status' => 1, 'error' => $this->ImpBrand->brand_mark_size_error()]);
-        }
-        if ($err !== UPLOAD_ERR_OK && $err !== UPLOAD_ERR_NO_FILE) {
-            $this->jsonOut(['status' => 1, 'error' => 'The upload failed. Please try again.']);
-        }
-        if ($err === UPLOAD_ERR_NO_FILE || !is_array($file) || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
-            $this->jsonOut(['status' => 1, 'error' => 'Choose an image to upload.']);
-        }
+        $file = $this->uploadedFile('mark', $sizeError, 'Choose an image to upload.');
 
         [$k, $pk] = $this->kp($scope);
         $in = [
@@ -156,8 +143,8 @@ class Controller_ImpBrandAjax extends Controller
             $this->intPost('mark_id'),
             $this->strPost('version'),
             $in,
-            (string) $file['tmp_name'],
-            (string) ($file['type'] ?? '')
+            $file['tmp'],
+            $file['type']
         ));
         $this->jsonOut([
             'status'  => 0,

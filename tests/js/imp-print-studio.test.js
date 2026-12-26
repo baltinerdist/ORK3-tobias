@@ -24,19 +24,19 @@ test('draft keys are per scope and design', () => {
 });
 
 test('pickStart: a design wins, then a job, else the chooser', () => {
-  assert.equal(C.pickStart({ design: 44, job: 'recruit' }, null).mode, 'design');
-  assert.deepEqual(C.pickStart({ job: 'recruit', product: 'a5' }, null), { mode: 'job', job: 'recruit', product: 'a5' });
-  assert.equal(C.pickStart({}, null).mode, 'chooser');
+  assert.equal(C.pickStart({ design: 44, job: 'recruit' }).mode, 'design');
+  assert.deepEqual(C.pickStart({ job: 'recruit', product: 'a5' }), { mode: 'job', job: 'recruit', product: 'a5' });
+  assert.equal(C.pickStart({}).mode, 'chooser');
 });
 
 test('pickStart: a template opens like a design; an event alone starts an event poster; junk is the chooser', () => {
-  assert.equal(C.pickStart({ template: 9 }, brand).mode, 'design');
-  assert.deepEqual(C.pickStart({ event: 5 }, brand), { mode: 'job', job: 'event_poster', product: '' });
-  assert.deepEqual(C.pickStart({ event: 5, job: 'event_handbill' }, null), { mode: 'job', job: 'event_handbill', product: '' });
-  assert.deepEqual(C.pickStart({ job: 'nope', product: 'a5' }, null), { mode: 'chooser', job: '', product: '' });
-  assert.deepEqual(C.pickStart({ job: 'recruit', product: 'poster9' }, null), { mode: 'job', job: 'recruit', product: '' });
-  assert.equal(C.pickStart(null, null).mode, 'chooser');
-  assert.equal(C.pickStart({ design: '0', job: '' }, null).mode, 'chooser');
+  assert.equal(C.pickStart({ template: 9 }).mode, 'design');
+  assert.deepEqual(C.pickStart({ event: 5 }), { mode: 'job', job: 'event_poster', product: '' });
+  assert.deepEqual(C.pickStart({ event: 5, job: 'event_handbill' }), { mode: 'job', job: 'event_handbill', product: '' });
+  assert.deepEqual(C.pickStart({ job: 'nope', product: 'a5' }), { mode: 'chooser', job: '', product: '' });
+  assert.deepEqual(C.pickStart({ job: 'recruit', product: 'poster9' }), { mode: 'job', job: 'recruit', product: '' });
+  assert.equal(C.pickStart(null).mode, 'chooser');
+  assert.equal(C.pickStart({ design: '0', job: '' }).mode, 'chooser');
 });
 
 test('conflictText names who saved and when, and offers both ways out', () => {
@@ -213,7 +213,7 @@ test('opensAsCopy: a copy, a template, or a design the person may not save opens
 });
 
 test('a link that names only an occurrence starts an event poster and keeps the occurrence', () => {
-  assert.deepEqual(C.pickStart({ detail: 97 }, null), { mode: 'job', job: 'event_poster', product: '' });
+  assert.deepEqual(C.pickStart({ detail: 97 }), { mode: 'job', job: 'event_poster', product: '' });
   const p = C.planPrefill({ detail: 97 }, null, null);
   assert.deepEqual([p.eventId, p.detailId], [0, 97]);
   const both = C.planPrefill({ event: 5, detail: 97 }, null, null);

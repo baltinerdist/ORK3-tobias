@@ -271,13 +271,13 @@ trait ImpSuiteHub
     // -----------------------------------------------------------------------
 
     /**
-     * The scope's next events, soonest first, normalised as the studio
-     * controller does (a real date; the host park, else city, province).
+     * The scope's next published events, soonest first: the ones with a real
+     * date; place is the host park, else the occurrence's city and province.
      * [] for Amtgard, which has no calendar of its own.
      *
-     * @return list<array{EventId:int, Name:string, Date:string, DayLabel:string, Place:string}>
+     * @return list<array{id:int, name:string, date:string, place:string}>
      */
-    private function hubEvents(int $k, int $p): array
+    public function upcomingEvents(int $k, int $p, int $limit): array
     {
         if ($k <= 0 && $p <= 0) {
             return [];
@@ -288,7 +288,7 @@ trait ImpSuiteHub
             $p > 0 ? $p : null,
             null,
             null,
-            10,
+            $limit,
             null,
             true,
             date('Y-m-d')
@@ -296,21 +296,37 @@ trait ImpSuiteHub
         $out = [];
         foreach (is_array($found) ? $found : [] as $e) {
             $date = substr((string) ($e['NextDate'] ?? ''), 0, 10);
-            $label = self::dayLabel($date);
-            $id = (int) ($e['EventId'] ?? 0);
-            if ($label === '' || $id <= 0) {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
                 continue;
             }
             $place = trim((string) ($e['AtParkName'] ?? ''));
             if ($place === '') {
                 $place = implode(', ', array_filter([trim((string) ($e['City'] ?? '')), trim((string) ($e['Province'] ?? ''))], 'strlen'));
             }
+            $out[] = ['id' => (int) $e['EventId'], 'name' => (string) $e['Name'], 'date' => $date, 'place' => $place];
+        }
+        return $out;
+    }
+
+    /**
+     * upcomingEvents() as the hub shows them, each with its day label.
+     *
+     * @return list<array{EventId:int, Name:string, Date:string, DayLabel:string, Place:string}>
+     */
+    private function hubEvents(int $k, int $p): array
+    {
+        $out = [];
+        foreach ($this->upcomingEvents($k, $p, 10) as $e) {
+            $label = self::dayLabel($e['date']);
+            if ($label === '' || $e['id'] <= 0) {
+                continue;
+            }
             $out[] = [
-                'EventId' => $id,
-                'Name' => (string) ($e['Name'] ?? ''),
-                'Date' => $date,
+                'EventId' => $e['id'],
+                'Name' => $e['name'],
+                'Date' => $e['date'],
                 'DayLabel' => $label,
-                'Place' => $place,
+                'Place' => $e['place'],
             ];
         }
         return $out;
@@ -728,13 +744,7 @@ trait ImpSuiteHub
     private function photoContext(int $photo, int $k, int $p, string $targetModule, string $token): ?array
     {
         $photos = Ork3::$Lib->impphoto;
-        $prev = $photos->actor();
-        $photos->setActor($this->actor);
-        try {
-            $ph = $photos->get($photo, $k, $p);
-        } finally {
-            $photos->setActor($prev);
-        }
+        $ph = $this->asSuiteActor($photos, static fn (): ?array => $photos->get($photo, $k, $p));
         if (!is_array($ph) || empty($ph['CanPost'])) {
             return null;
         }

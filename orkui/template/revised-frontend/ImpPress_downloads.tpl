@@ -27,31 +27,7 @@ $dlCss = static function (string $rel): string {
     return HTTP_TEMPLATE . $rel . '?v=' . (is_file($file) ? filemtime($file) : 0);
 };
 $dlStr = static fn ($v): string => is_scalar($v) ? trim((string) $v) : '';
-$dlDate = static function ($ymd): string {
-    $s = is_scalar($ymd) ? substr((string) $ymd, 0, 10) : '';
-    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $s, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
-        return '';
-    }
-    return date('F j, Y', (int) mktime(12, 0, 0, (int) $m[2], (int) $m[3], (int) $m[1]));
-};
-/** 1024-based, as ImpPressCore.formatBytes. */
-$dlBytes = static function ($n): string {
-    $n = max(0, (int) $n);
-    $trim = static function (float $v): string {
-        $s = number_format($v, 1, '.', '');
-        return substr($s, -2) === '.0' ? substr($s, 0, -2) : $s;
-    };
-    if ($n < 1024) {
-        return $n . ($n === 1 ? ' byte' : ' bytes');
-    }
-    if ($n < 1048576) {
-        return (int) round($n / 1024) . ' KB';
-    }
-    if ($n < 1073741824) {
-        return $trim($n / 1048576) . ' MB';
-    }
-    return $trim($n / 1073741824) . ' GB';
-};
+include __DIR__ . '/_imp_press_format.tpl';
 
 $dl = is_array($Downloads ?? null) ? $Downloads : [];
 $dlScope = is_array($dl['Scope'] ?? null) ? $dl['Scope'] : [];
@@ -124,8 +100,8 @@ if ($dlShell) {
                                     <a href="<?= $dlH($dlUrl) ?>" download aria-label="<?= $dlH($dlTitle . ($dlStr($dlI['Summary'] ?? '') !== '' ? ': ' . $dlStr($dlI['Summary']) : '') . ($dlExt !== '' ? ', ' . $dlExt : '')) ?>"><?= $dlH($dlTitle) ?></a>
                                     <?php if ($dlStr($dlI['Summary'] ?? '') !== ''): ?><div class="impp-muted"><?= $dlH($dlI['Summary']) ?></div><?php endif; ?>
                                 </td>
-                                <td data-label="File" data-order="<?= (int) ($dlI['Bytes'] ?? 0) ?>"><?= $dlH($dlKind . ' · ' . $dlBytes($dlI['Bytes'] ?? 0)) ?></td>
-                                <td data-label="Updated" data-order="<?= $dlH($dlUpd) ?>"><?= $dlH($dlDate($dlUpd)) ?></td>
+                                <td data-label="File" data-order="<?= (int) ($dlI['Bytes'] ?? 0) ?>"><?= $dlH($dlKind . ' · ' . $impBytes($dlI['Bytes'] ?? 0)) ?></td>
+                                <td data-label="Updated" data-order="<?= $dlH($dlUpd) ?>"><?= $dlH($impLongDate($dlUpd)) ?></td>
                                 <?php if ($dlShowFrom): ?><td data-label="From"><?= $dlH($dlFrom !== '' ? $dlFrom : $dlName) ?></td><?php endif; ?>
                                 <td class="impp-dl-act" data-label="Download">
                                     <a class="impp-btn impp-btn-primary" href="<?= $dlH($dlUrl) ?>" download aria-label="<?= $dlH('Download ' . $dlTitle) ?>"><i class="fas fa-download" aria-hidden="true"></i><span>Download</span></a>

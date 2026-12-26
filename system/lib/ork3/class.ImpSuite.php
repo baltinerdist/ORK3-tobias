@@ -976,20 +976,11 @@ class ImpSuite
         if ($obj === null || !method_exists($obj, $method)) {
             return $default;
         }
-        $restore = method_exists($obj, 'actor') && method_exists($obj, 'setActor');
-        $prev = $restore ? (int) $obj->actor() : 0;
         try {
-            if (method_exists($obj, 'setActor')) {
-                $obj->setActor($this->actor);
-            }
-            return $obj->$method(...$args);
+            return $this->asSuiteActor($obj, static fn () => $obj->$method(...$args));
         } catch (Throwable $e) {
             error_log('ImpSuite: ' . self::MODULES[$key]['provider'] . '::' . $method . ' failed: ' . $e->getMessage());
             return $default;
-        } finally {
-            if ($restore) {
-                $obj->setActor($prev);
-            }
         }
     }
 }

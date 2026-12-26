@@ -86,13 +86,6 @@ final class ImpPrintIndexTplTest extends TestCase
         ];
     }
 
-    /** window.ImpConfig, decoded; fails when it is missing or not valid JSON. */
-    private function config(string $html): array
-    {
-        $this->assertSame(1, preg_match('#<script>window\.ImpConfig = (.*?);</script>#s', $html, $m), 'window.ImpConfig is printed once');
-        return json_decode($m[1], true, 512, JSON_THROW_ON_ERROR);
-    }
-
     // -----------------------------------------------------------------------
 
     public function testPageShowsTheNoMinorsLineAndLoadsTheEngineInOrder(): void
@@ -135,7 +128,7 @@ final class ImpPrintIndexTplTest extends TestCase
 
     public function testImpConfigCarriesThePrintDataAndNoPlan(): void
     {
-        $c = $this->config($this->impRender('ImpPrint_index.tpl', $this->printPageData('manager', ['kingdom_id' => 3, 'park_id' => 7, 'token' => 'p7'], ['job' => 'recruit', 'product' => 'a5'])));
+        $c = $this->impConfig($this->impRender('ImpPrint_index.tpl', $this->printPageData('manager', ['kingdom_id' => 3, 'park_id' => 7, 'token' => 'p7'], ['job' => 'recruit', 'product' => 'a5'])));
         $this->assertSame(UIR, $c['uir']);
         $this->assertSame('csrf-token-x', $c['csrf']);
         $this->assertSame('p7', $c['scope']);
@@ -151,7 +144,7 @@ final class ImpPrintIndexTplTest extends TestCase
 
     public function testAnUnknownRoleIsAMember(): void
     {
-        $c = $this->config($this->impRender('ImpPrint_index.tpl', $this->printPageData('admin-ish')));
+        $c = $this->impConfig($this->impRender('ImpPrint_index.tpl', $this->printPageData('admin-ish')));
         $this->assertSame('member', $c['role']);
     }
 
@@ -173,7 +166,7 @@ final class ImpPrintIndexTplTest extends TestCase
         $data['Print']['Wordmark']['Name'] = "</script><b>X \xC3\x28 Forest";
         $html = $this->impRender('ImpPrint_index.tpl', $data);
         $this->assertStringNotContainsString('</script><b>X', $html);
-        $c = $this->config($html);
+        $c = $this->impConfig($html);
         $this->assertStringContainsString('</script><b>X', $c['print']['Wordmark']['Name']);
     }
 
@@ -181,6 +174,6 @@ final class ImpPrintIndexTplTest extends TestCase
     {
         $html = $this->impRender('ImpPrint_index.tpl', $this->printPageData('manager', ['kingdom_id' => 0, 'park_id' => 0, 'token' => 'a']));
         $this->assertStringContainsString('Flyer or poster', $html);
-        $this->assertSame('amtgard', $this->config($html)['print']['Level']);
+        $this->assertSame('amtgard', $this->impConfig($html)['print']['Level']);
     }
 }

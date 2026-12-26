@@ -12,12 +12,12 @@
  *       preflight: any `block` rejects with its message. There is no way to
  *       a file that does not pass through here.
  *       ctx: {scope, api (ImpApi), fileUrl(id, size), level, wordmark,
- *             badgeImg, badgeFile, qr (the reply), fetchQr() -> Promise<reply>,
+ *             badgeImg, badgeFile, fetchQr() -> Promise<reply>,
  *             eventChanges, today, group, title, designId, fonts (ImpFonts)}
  *   pdf(job, {mode: 'home'|'shop', nup, cropMarks, maxBytes: 25e6}, onProgress) -> Promise<file>
  *       cropMarks (Print shop only): the page grows 18 pt a side past the
  *       bleed for eight 0.25 pt marks (ImpPrintCore.cropMarks).
- *   png(job, {mode: 'home'}, onProgress) -> Promise<file>
+ *   png(job, onProgress) -> Promise<file>
  *   screens(job, onProgress) -> Promise<file>   "For screens": one JPEG
  *       1080 px wide (quality 0.92), laid out again with the credit floor
  *       raised to Image Studio's (opts.creditFloorPx), so the credit reads in
@@ -75,7 +75,6 @@
     // Rough JPEG size at each step relative to 0.95, for the first estimate only.
     var REL_SIZE = { 0.95: 1, 0.9: 0.72, 0.85: 0.58, 0.8: 0.5, 0.72: 0.41 };
     var TARGET_BYTES = 22e6, MAX_BYTES = 25e6, PNG_MAX_PX = 16e6;
-    var MASTER_EDGE = 6000;
     var PT_PER_PX = 72 / 300;
     var CREATOR = 'ORK Flyers';
     var SCREENS_WIDTH = 1080, SCREENS_QUALITY = 0.92;
@@ -324,8 +323,8 @@
         var floor = C && C.CREDIT_FLOOR > 0 ? C.CREDIT_FLOOR : 26;
         return floor * (+trimW || 0) / SCREENS_WIDTH * (creditScale > 0 ? creditScale : 1);
     }
-    function creditScaleOf(style, fonts) {
-        var F = fonts || (root && root.ImpFonts) || null;
+    function creditScaleOf(style) {
+        var F = (root && root.ImpFonts) || null;
         if (!F || typeof F.byKey !== 'function') return 1;
         var face = F.byKey(isObj(style) ? style.bodyFont : '');
         return face && face.creditScale > 0 ? face.creditScale : 1;
@@ -340,7 +339,7 @@
         var P = pc();
         var d = P.normalizeDoc(job.doc);
         var g = P.pageGeom(d.product, d.orient);
-        var floorPx = screensFloorPx(g.trim.w, creditScaleOf(d.style, job.fonts));
+        var floorPx = screensFloorPx(g.trim.w, creditScaleOf(d.style));
         var L = P.layout(d, job.layoutCtx || {}, measure, { creditFloorPx: floorPx });
         var scale = SCREENS_WIDTH / L.trim.w;
         return { L: L, floorPx: floorPx, W: SCREENS_WIDTH, H: Math.max(1, Math.round(L.trim.h * scale)), scale: scale };
@@ -353,29 +352,7 @@
 
     // ---- the browser half ----
 
-    function todayIso() {
-        var d = new Date();
-        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    }
     function yieldUi() { return new Promise(function (r) { setTimeout(r, 0); }); }
-    function loadImage(url) {
-        return new Promise(function (resolve, reject) {
-            var img = new Image();
-            img.decoding = 'async';
-            img.onload = function () { resolve(img); };
-            img.onerror = function () { reject(new Error('image')); };
-            img.src = url;
-        });
-    }
-    function blobBytes(b) {
-        if (b.arrayBuffer) return b.arrayBuffer().then(function (buf) { return new Uint8Array(buf); });
-        return new Promise(function (resolve, reject) {
-            var fr = new FileReader();
-            fr.onload = function () { resolve(new Uint8Array(fr.result)); };
-            fr.onerror = reject;
-            fr.readAsArrayBuffer(b);
-        });
-    }
     function toBlob(canvas, type, q) {
         return new Promise(function (resolve, reject) {
             try {
@@ -397,27 +374,12 @@
         };
     }
 
-    // The master, decoded at a bounded size (as imp-studio.js decodeMaster).
     function decodeMaster(blob, rec) {
         if (!/^image\//i.test(blob.type || 'image/')) return Promise.reject(userError(PHOTO_GONE));
-        if (!root.createImageBitmap) {
-            var url = URL.createObjectURL(blob);
-            return loadImage(url).then(function (img) { URL.revokeObjectURL(url); return img; }, function () {
-                URL.revokeObjectURL(url);
-                throw userError(TOO_LARGE);
-            });
-        }
-        var long = Math.max(rec.Width, rec.Height);
-        var k = long > 0 ? Math.min(1, MASTER_EDGE / long) : 1;
-        var opts = k < 1 ? { resizeWidth: Math.max(1, Math.round(rec.Width * k)), resizeHeight: Math.max(1, Math.round(rec.Height * k)), resizeQuality: 'high' } : undefined;
-        var p;
-        try { p = opts ? root.createImageBitmap(blob, opts) : root.createImageBitmap(blob); } catch (e) { p = Promise.reject(e); }
-        return p.catch(function () {
-            return opts ? root.createImageBitmap(blob) : Promise.reject(new Error('decode'));
-        }).catch(function () { throw userError(TOO_LARGE); });
+        return root.ImpFile.decodeBounded(blob, rec.Width, rec.Height).catch(function () { throw userError(TOO_LARGE); });
     }
     function loadMaster(ctx, id, rec) {
-        var url = typeof ctx.fileUrl === 'function' ? ctx.fileUrl(id, 'master') : str(ctx.uir) + 'Imp/file/' + id + '.master';
+        var url = ctx.fileUrl(id, 'master');
         return fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
             if (!r.ok) throw userError(PHOTO_GONE, { gone: [id] });
             return r.blob();
@@ -426,21 +388,14 @@
         }).then(function (blob) { return decodeMaster(blob, rec); });
     }
     function loadFonts(d, ctx) {
-        var F = ctx.fonts || (root && root.ImpFonts) || null;
-        if (!F || typeof F.load !== 'function') return Promise.resolve();
+        var F = ctx.fonts;
+        if (!F) return Promise.resolve();
         var keys = [d.style.font, d.style.bodyFont, 'open-sans'].filter(function (k, i, a) { return k && a.indexOf(k) === i; });
         return Promise.all(keys.map(function (k) { return Promise.resolve(F.load(k)).catch(function () { return null; }); }));
     }
-    function loadBadge(ctx) {
-        if (ctx.badgeImg) return Promise.resolve(ctx.badgeImg);
-        if (!ctx.badgeUrl) return Promise.resolve(null);
-        return loadImage(ctx.badgeUrl).catch(function () { return null; });
-    }
     function loadQr(d, ctx) {
         if (d.qr.kind === 'none') return Promise.resolve(null);
-        if (ctx.qr) return Promise.resolve(ctx.qr);
-        if (typeof ctx.fetchQr !== 'function') return Promise.resolve(null);
-        return Promise.resolve(ctx.fetchQr()).catch(function () { return null; });
+        return ctx.fetchQr().catch(function () { return null; });
     }
 
     function release(job) {
@@ -452,7 +407,7 @@
         ctx = isObj(ctx) ? ctx : {};
         var P = pc(), Pt = painter(), C = core();
         if (!P || !Pt || !pdfLib() || !C) return Promise.reject(userError(BROKEN));
-        var api = ctx.api || (root && root.ImpApi);
+        var api = ctx.api;
         var d;
         try { d = P.normalizeDoc(JSON.parse(JSON.stringify(doc))); } catch (e) { return Promise.reject(userError(BROKEN)); }
         var ids = [];
@@ -476,14 +431,13 @@
             ids.forEach(function (id) { photos[id] = photoRec(fresh[id]); photos[id].PhotoId = id; });
             var first = d.photos.length ? d.photos[0].id : 0;
 
-            // 2. The master, the faces, the badge and the QR matrix.
+            // 2. The master, the faces and the QR matrix.
             return Promise.all([
                 first ? loadMaster(ctx, first, photos[first]) : Promise.resolve(null),
                 loadFonts(d, ctx),
-                loadBadge(ctx),
                 loadQr(d, ctx)
             ]).then(function (got) {
-                var master = got[0], badge = got[2], qr = got[3];
+                var master = got[0], badge = ctx.badgeImg || null, qr = got[2];
                 var job = {
                     doc: d, json: JSON.stringify(d), photos: photos, fresh: fresh, photoIds: ids,
                     master: master, masterFor: first,
@@ -498,7 +452,7 @@
                     job.L = P.layout(d, job.layoutCtx, Pt.measurer(mctx, d.style));
                     // 3. "Ready to print?": a block stops here.
                     job.findings = P.preflight(d, job.L, {
-                        today: ctx.today || todayIso(), photos: photos, qr: qr,
+                        today: ctx.today, photos: photos, qr: qr,
                         badge: ctx.badgeFile || bdims, eventChanges: ctx.eventChanges || []
                     });
                 } catch (e) {
@@ -516,7 +470,7 @@
                     .filter(function (c, i, a) { return a.indexOf(c) === i; });
                 var lead = placed.filter(function (r) { return P.creditFor(r, d); })[0];
                 job.credit = lead ? lead.Credit : '';
-                job.title = str(ctx.title).trim() || d.text.title.trim() || str(ctx.name).trim();
+                job.title = str(ctx.title).trim();
                 job.words = P.words(job.L);
                 var p0 = placed[0] || {};
                 job.alt = C.altText({ description: p0.Description, photoTitle: p0.Title, tags: p0.Tags || [], words: job.words });
@@ -573,9 +527,9 @@
             if (typeof onProgress === 'function') { try { onProgress({ done: done, total: total, text: text || '' }); } catch (e) { /* progress is a nicety */ } }
         }
         var info = pdfInfo(job);
-        var flatParts = [], flatBytes = 0;
+        var flatBytes = 0;
 
-        function encodeJpeg(q) { return toBlob(K.cv, 'image/jpeg', q).then(blobBytes); }
+        function encodeJpeg(q) { return toBlob(K.cv, 'image/jpeg', q).then(root.ImpFile.blobBytes); }
         function stripsOf(i) { return plan.strips.filter(function (s) { return s.region === i; }); }
 
         function renderFlat(region, i) {
@@ -680,7 +634,7 @@
         });
     }
 
-    function png(job, out, onProgress) {
+    function png(job, onProgress) {
         if (!job || !job.L) return Promise.reject(userError(BROKEN));
         var P = pc();
         var vp = P.viewport(geomOf(job.L), 'home');
@@ -704,7 +658,7 @@
             tick(1, 'Saving the PNG…');
             return toBlob(cv, 'image/png').then(function (b) {
                 cv.width = cv.height = 1;
-                return blobBytes(b);
+                return root.ImpFile.blobBytes(b);
             });
         }).then(function (bytes) {
             var dpi = 300 * s;
@@ -747,7 +701,7 @@
             tick(1, 'Saving the image…');
             return toBlob(cv, 'image/jpeg', SCREENS_QUALITY).then(function (b) {
                 cv.width = cv.height = 1;
-                return blobBytes(b);
+                return root.ImpFile.blobBytes(b);
             });
         }).then(function (bytes) {
             tick(2, 'Done.');

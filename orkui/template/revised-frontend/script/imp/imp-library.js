@@ -45,21 +45,10 @@
     ];
 
     function $(id) { return document.getElementById(id); }
-    function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
+    var esc = window.ImpUi.esc, niceDate = window.ImpUi.niceDate;
     function reasonLabel(v) {
         for (var i = 0; i < REASONS.length; i++) if (REASONS[i][0] === v) return REASONS[i][1];
         return v;
-    }
-    /** 'YYYY-MM-DD hh:mm:ss' -> 'Dec 7, 2026' */
-    function niceDate(s) {
-        var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
-        if (!m) return '';
-        var d = new Date(+m[1], +m[2] - 1, +m[3]);
-        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     }
     function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
@@ -776,10 +765,9 @@
      */
     function planUsesHtml(uses) {
         if (!uses || !uses.length) return '';
-        var canLink = window.ImpShell && typeof window.ImpShell.url === 'function';
         return '<dt>Used in the plan</dt><dd><ul class="imp-plan-uses">' + uses.map(function (u) {
             var label = esc(u.Title) + (u.Date ? ', ' + esc(niceDate(u.Date)) : '');
-            var href = canLink ? ImpShell.url('planner', { item: u.ItemId }) : '';
+            var href = ImpShell.url('planner', { item: u.ItemId });
             var where = u.ScopeName && u.Token !== C.scope ? ' <span class="imp-muted">(' + esc(u.ScopeName) + ')</span>' : '';
             return '<li>' + (href
                 ? '<a class="imp-link" data-imp-guard href="' + esc(href) + '">' + label + '</a>'
@@ -809,8 +797,7 @@
         }
         // Print Studio, through the Marketing shell only: no link when the shell
         // has no Print Studio here ('') or the photo can't go into a design.
-        var flyerUrl = (p.CanPost && window.ImpShell && typeof window.ImpShell.url === 'function')
-            ? ImpShell.url('print', { photo: p.PhotoId }) : '';
+        var flyerUrl = p.CanPost ? ImpShell.url('print', { photo: p.PhotoId }) : '';
         if (flyerUrl) {
             make += '<a class="imp-btn imp-btn-secondary" data-imp-guard href="' + esc(flyerUrl) + '">'
                 + '<i class="fas fa-print" aria-hidden="true"></i>Make a flyer</a>';

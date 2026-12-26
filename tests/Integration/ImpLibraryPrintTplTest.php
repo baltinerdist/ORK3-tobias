@@ -52,6 +52,12 @@ final class ImpLibraryPrintTplTest extends TestCase
     public function testTheLibraryPageStillLoadsTheShellBeforeTheLibraryScript(): void
     {
         $tpl = (string) file_get_contents(DIR_TEMPLATE . 'revised-frontend/Imp_index.tpl');
-        $this->assertStringContainsString("imp/imp-library.js", $tpl);
+        // The shared header prints imp-shell.js, so it has to come first.
+        $header = strpos($tpl, "include __DIR__ . '/Imp_header.tpl'");
+        $library = strpos($tpl, 'imp/imp-library.js');
+        $this->assertNotFalse($header);
+        $this->assertNotFalse($library);
+        $this->assertLessThan($library, $header);
+        $this->assertStringContainsString('imp/imp-shell.js', (string) file_get_contents(DIR_TEMPLATE . 'revised-frontend/Imp_header.tpl'));
     }
 }

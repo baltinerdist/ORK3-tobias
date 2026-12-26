@@ -13,6 +13,8 @@
  *     where the browser has no CompressionStream. The QR code is vector
  *     rectangles.
  *   logoZip(brand, {includeInternal}) -> Promise<Uint8Array>   store-only zip
+ *   save(kind, brand, opts) -> Promise<string>   makes the 'sheet' or the 'logos' with
+ *     the options above and downloads it; resolves to the file's name
  *   fileNames(brand) -> {sheet:'{slug}-brand-sheet.pdf', logos:'{slug}-logos.zip'}
  *
  * The pure tails, node-tested:
@@ -346,7 +348,25 @@
         });
     }
 
+    function save(kind, brand, opts) {
+        var sheet = kind === 'sheet';
+        return (sheet ? sheetPdf : logoZip)(brand, opts).then(function (bytes) {
+            var name = fileNames(brand)[sheet ? 'sheet' : 'logos'];
+            var url = G.URL.createObjectURL(new G.Blob([bytes], { type: sheet ? 'application/pdf' : 'application/zip' }));
+            var a = G.document.createElement('a');
+            a.href = url;
+            a.download = name;
+            a.className = 'rp-sr-only';
+            G.document.body.appendChild(a);
+            a.click();
+            G.document.body.removeChild(a);
+            setTimeout(function () { G.URL.revokeObjectURL(url); }, 30000);
+            return name;
+        });
+    }
+
     return {
+        save: save,
         fileNames: fileNames,
         sheetPdf: sheetPdf,
         logoZip: logoZip,

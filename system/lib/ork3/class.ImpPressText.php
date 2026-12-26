@@ -8,18 +8,17 @@
  * there is no About item type (the About text is Brand's About stack).
  *
  * effectiveState() and sqlLive() are the one definition of "live"; sqlUnblocked()
- * is the one definition of "not withheld" (presskit-design §4.1, §4.2). Both SQL
- * fragments are shared by ImpPressKit, ImpPress and ImpPressPublic.
+ * is the one definition of "not withheld" (presskit-design §4.1, §4.2). They and
+ * sqlScope(), whose item it is, are shared by ImpPressKit, ImpPress and ImpPressPublic.
  */
 class ImpPressText
 {
     public const CAPTION_MAX_WORDS = 40;
     public const TITLE_MAX = 160;
     public const SUMMARY_MAX = 240;
-    public const AMTGARD_SENTENCE = 'Amtgard is a live-action roleplaying and battle game, founded in 1983, in which players fight with safely padded weapons, play fantasy classes, and practice arts, crafts and service to their community.';
 
-    /** Text item types normalizeBody() accepts; document and graphic carry no body. */
-    public const TEXT_TYPES = ['factsheet', 'release', 'statement', 'photo'];
+    /** Item types with a body normalizeBody() accepts; document and graphic carry none. */
+    private const BODY_TYPES = ['factsheet', 'release', 'statement', 'photo'];
 
     private const CAPTION_MAX_CHARS = 600;
     private const STATEMENT_MAX = 4000;
@@ -112,14 +111,14 @@ class ImpPressText
      * only ImpPress::approveFacts writes facts, and the caller carries the
      * stored ones over.
      *
-     * @return array{Status:int, Error:string, Body?:array, Warnings?:list<string>}
+     * @return array{Status:int, Error:string, Body?:array}
      */
     public static function normalizeBody(string $type, array $in): array
     {
         if ($type === 'document' || $type === 'graphic') {
-            return ['Status' => 0, 'Error' => '', 'Body' => [], 'Warnings' => []];
+            return ['Status' => 0, 'Error' => '', 'Body' => []];
         }
-        if (!in_array($type, self::TEXT_TYPES, true)) {
+        if (!in_array($type, self::BODY_TYPES, true)) {
             return self::bad('Unknown item type.');
         }
 
@@ -279,21 +278,6 @@ class ImpPressText
     }
 
     /**
-     * A release ready to paste into an email: the headline as the subject (one
-     * line) and the plain text as the body, followed by "Press kit: {url}"
-     * when a press page link is given.
-     *
-     * @return array{Subject:string, Body:string}
-     */
-    public static function releaseEmail(array $release, string $plain, string $pressUrl): array
-    {
-        $head = $release['headline'] ?? '';
-        $subject = is_scalar($head) ? trim((string) preg_replace('/\s+/u', ' ', (string) $head)) : '';
-        $url = trim($pressUrl);
-        return ['Subject' => $subject, 'Body' => $plain . ($url !== '' ? "\n\nPress kit: " . $url : '')];
-    }
-
-    /**
      * A count as a number a person would say aloud, always rounded down so the
      * claim stays true: under 10 is "fewer than 10"; otherwise the count is
      * floored to a step (10 below 100, 50 below 1,000, 100 below 10,000, then
@@ -390,16 +374,12 @@ class ImpPressText
      * effectiveState() === 'live' as SQL over the item alias. publish_at is
      * stored in UTC, so it is compared with UTC_TIMESTAMP() (the database's
      * NOW() is in whatever zone the server runs). show_until is a local
-     * calendar date, so it is compared with $today: the PHP-local Y-m-d
-     * (date('Y-m-d') when empty or not a real date), quoted after validation.
+     * calendar date, so it is compared with the PHP-local today.
      */
-    public static function sqlLive(string $alias = 'i', string $today = ''): string
+    public static function sqlLive(string $alias = 'i'): string
     {
         $a = self::alias($alias);
-        $day = self::validDate(trim($today));
-        if ($day === '') {
-            $day = date('Y-m-d');
-        }
+        $day = date('Y-m-d');
         return "{$a}.status = 'live' AND ({$a}.publish_at IS NULL OR {$a}.publish_at <= UTC_TIMESTAMP())"
             . " AND ({$a}.show_until IS NULL OR {$a}.show_until >= '{$day}')";
     }
@@ -423,6 +403,13 @@ class ImpPressText
             . " JOIN {$p}imp_photo pu_ph2 ON pu_ph2.imp_photo_id = pu_vp.imp_photo_id"
             . " WHERE pu_v.imp_press_item_id = {$a}.imp_press_item_id AND pu_v.version_no = {$a}.current_version"
             . " AND pu_ph2.status <> 'active')";
+    }
+
+    /** "{a}.park_id = p" for a park, "{a}.kingdom_id = k AND {a}.park_id = 0" otherwise. */
+    public static function sqlScope(string $alias, int $k, int $p): string
+    {
+        $a = self::alias($alias);
+        return $p > 0 ? "{$a}.park_id = {$p}" : "{$a}.kingdom_id = {$k} AND {$a}.park_id = 0";
     }
 
     // ---- helpers ---------------------------------------------------------
@@ -486,7 +473,7 @@ class ImpPressText
 
     private static function good(array $body): array
     {
-        return ['Status' => 0, 'Error' => '', 'Body' => $body, 'Warnings' => []];
+        return ['Status' => 0, 'Error' => '', 'Body' => $body];
     }
 
     private static function bad(string $error): array

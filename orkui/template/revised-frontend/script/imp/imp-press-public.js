@@ -14,8 +14,8 @@
  *    iOS canvases hold), draw ImpPressCore.creditOverlay (fitted with
  *    ImpCore.fitCredit) in Open Sans 600, save as JPEG 0.92 under the
  *    full-size file's name with "-credited" before ".jpg".
- *  - #impp-brand-sheet / #impp-brand-logos: ImpBrandKit.sheetPdf /
- *    logoZip of window.ImpPressBrand with includeInternal: false (the sheet
+ *  - #impp-brand-sheet / #impp-brand-logos: ImpBrandKit.save of
+ *    window.ImpPressBrand with includeInternal: false (the sheet
  *    takes window.ImpPressBrandQr).
  *  - #impp-downloads becomes a DataTable when jQuery DataTables is loaded.
  */
@@ -257,8 +257,7 @@
             if (btn.getAttribute('aria-busy') === 'true') return;
             var K = root.ImpBrandKit;
             var brand = root.ImpPressBrand;
-            var fn = K && (kind === 'sheet' ? K.sheetPdf : K.logoZip);
-            if (!brand || typeof fn !== 'function') {
+            if (!brand || !K) {
                 inlineError(btn, 'Downloads aren’t ready. Reload the page and try again.');
                 return;
             }
@@ -266,13 +265,10 @@
             var opts = kind === 'sheet'
                 ? { includeInternal: false, qr: root.ImpPressBrandQr || null, fontsUrl: kit ? kit.getAttribute('data-impp-fonts') || undefined : undefined }
                 : { includeInternal: false };
-            var names = typeof K.fileNames === 'function' ? K.fileNames(brand) : { sheet: 'brand-sheet.pdf', logos: 'logos.zip' };
-            var name = kind === 'sheet' ? names.sheet : names.logos;
             busy(btn, true);
             clearError(btn);
             status(kind === 'sheet' ? 'Making the brand sheet…' : 'Gathering the logos…');
-            Promise.resolve().then(function () { return fn.call(K, brand, opts); }).then(function (bytes) {
-                saveBlob(new root.Blob([bytes], { type: kind === 'sheet' ? 'application/pdf' : 'application/zip' }), name);
+            Promise.resolve().then(function () { return K.save(kind, brand, opts); }).then(function (name) {
                 status('Downloaded ' + name + '.');
                 busy(btn, false);
             }, function () {
