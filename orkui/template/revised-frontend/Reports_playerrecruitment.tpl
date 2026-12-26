@@ -133,7 +133,7 @@ html[data-theme="dark"] .prr-later { border-color: #4a5568; }
 		<div class="rp-header-left">
 			<div class="rp-header-icon-title">
 				<i class="fas fa-seedling rp-header-icon"></i>
-				<h1 class="rp-header-title">Player Recruitment</h1>
+				<h1 class="rp-header-title">Player Recruitment</h1><button type="button" class="orkdoc-help-btn" data-tip="Learn more about Player Recruitment in the ORK help library." aria-label="Learn more about Player Recruitment in the ORK help library." onclick="if(window.orkDocOpen)orkDocOpen('player-recruitment')"><i class="fa-brands fa-readme" aria-hidden="true"></i></button>
 			</div>
 <?php if ($rr_scope_name !== '' && $rr_state !== 'no_access') : ?>
 			<div class="rp-header-scope">
