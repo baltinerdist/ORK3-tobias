@@ -345,7 +345,7 @@ Which button you see depends on your role.
 - **Remove my photo** is for the person who uploaded it, until it has been shared up to another
   group. After that, a manager of a group it belongs to takes it down.
 - **Report** is for everyone else who can see the photo, including the player who donated it and the
-  players tagged in it (**Ask for it to come down** on **My photos**), and officers of a group the
+  players tagged in it (**Ask to remove it** on **My photos**), and officers of a group the
   photo only reached by flowing down (a kingdom photo seen from a park, for example). It asks
   what's wrong:
   - a pictured person didn't consent;

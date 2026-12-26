@@ -102,6 +102,7 @@ trait ImpPage
             exit;
         }
         $this->data['ImpNoAccess'] = true;
+        $this->data['ImpCanDonate'] = $this->Imp->donation_groups($uid) !== [];
         $this->impDeny($back, 'Marketing tools are for officers of kingdoms and parks where they are turned on, '
             . 'and for the members they add. Ask an officer of your park or kingdom to add you.');
     }

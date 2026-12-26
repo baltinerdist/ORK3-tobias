@@ -47,8 +47,8 @@
  *   publish_at is stored in UTC (PublishAtUtc): the sentence shows it in the
  *   site's zone with the zone's abbreviation; the picker shows it in the
  *   browser's zone (tools.publishAtUtc) and Publish sends that zone as tz.
- * - A saved release: "Copy as email" (subject, blank line, body) and
- *   "Copy subject" from $Email (Model_ImpPress::item_email).
+ * - A live text item: "Copy the link". A saved release: "Copy the email
+ *   subject" and "Copy the email text" from $Email (Model_ImpPress::item_email).
  *
  * Data: the shell data of ImpPage::impGate() and $Item (ImpPress::get or
  * null), $Type, $IsNew, $Date, $Plan, $PlanHandoff, $IsManager,
@@ -464,7 +464,7 @@ $peRo = !$peCanEdit;
                     <label class="imp-label" for="imppk-s-summary">One-line description<?= $peType === 'factsheet' ? ' <span class="imp-label-opt">(optional)</span>' : '' ?></label>
                     <input type="text" class="imp-input" id="imppk-s-summary" data-field="summary" maxlength="240" value="<?= $peH($peSummary) ?>"<?= $peRo ? ' readonly' : '' ?>>
                     <p class="imp-hint">Shown under the title in lists, and when someone shares the link.</p>
-                    <p class="imp-hint" id="imppk-summary-auto" hidden>From your first sentence. Change anything.</p>
+                    <p class="imp-hint" id="imppk-summary-auto" hidden>We used your first sentence. Change it if you like.</p>
                     <p class="imppk-wc" data-wc-for="summary" data-soft="<?= (int) $peSoft['summary'] ?>"></p>
                 </div>
 
@@ -606,13 +606,13 @@ $peRo = !$peCanEdit;
                 <?php if ($peCanEdit) : ?>
                     <div class="imppk-actionbar" id="imppk-actionbar">
                         <?php if ($peIsText || !$peNew) : ?>
-                            <button type="button" class="imp-btn imp-btn-save" data-act="save"><i class="fas fa-floppy-disk" aria-hidden="true"></i><span><?= $peIsText ? 'Save draft' : 'Save changes' ?></span></button>
+                            <button type="button" class="imp-btn imp-btn-save" data-act="save"><i class="fas fa-floppy-disk" aria-hidden="true"></i><span><?= !$peIsText ? 'Save changes' : ($peStatus === 'live' ? 'Save without publishing' : 'Save draft') ?></span></button>
                         <?php endif; ?>
                         <?php if ($peCanPublish) : ?>
                             <button type="button" class="imp-btn imp-btn-primary" data-act="publish"><i class="fas fa-paper-plane" aria-hidden="true"></i><span data-publish-label><?= $peH($pePublishWords[$peAudience] ?? 'Publish') ?></span></button>
                         <?php endif; ?>
-                        <?php if ($peIsText && !$peNew) : ?>
-                            <a class="imp-btn imp-btn-secondary" href="<?= $peH(UIR . 'ImpPress/read/' . $peId . '&preview=1') ?>" target="_blank" rel="noopener"><i class="fas fa-eye" aria-hidden="true"></i><span>Preview</span></a>
+                        <?php if ($peIsText) : ?>
+                            <a class="imp-btn imp-btn-secondary" id="imppk-preview" href="<?= $peH(UIR . 'ImpPress/read/' . $peId . '&preview=1') ?>" target="_blank" rel="noopener"<?= $peNew ? ' hidden' : '' ?>><i class="fas fa-eye" aria-hidden="true"></i><span>Preview</span></a>
                         <?php endif; ?>
                         <?php if (!$peNew && !empty($peItem['ReviewDue'])) : ?>
                             <button type="button" class="imp-btn imp-btn-secondary" data-act="markreviewed" data-tip="It's still right: check it again in six months"><i class="fas fa-check" aria-hidden="true"></i><span>Still right</span></button>
@@ -658,10 +658,17 @@ $peRo = !$peCanEdit;
                     <?php endif; ?>
                 <?php endif; ?>
 
-                <?php if ($peEmail !== null) : ?>
-                    <div class="imppk-email-bar" id="imppk-email-bar">
-                        <button type="button" class="imp-btn imp-btn-secondary" data-act="copy-email" data-tip="The subject, a blank line, then the release as plain text, ready to paste into an email"><i class="fas fa-envelope" aria-hidden="true"></i><span>Copy as email</span></button>
-                        <button type="button" class="imp-btn imp-btn-secondary" data-act="copy-subject"><i class="fas fa-heading" aria-hidden="true"></i><span>Copy subject</span></button>
+                <?php $peLink = $peIsText && !$peNew && $peState === 'live'; ?>
+                <?php if ($peEmail !== null || $peLink) : ?>
+                    <div class="imppk-email-bar" id="imppk-email-bar" role="group" aria-labelledby="imppk-email-h">
+                        <h3 id="imppk-email-h"><?= $peEmail !== null ? 'Send it to a reporter' : 'Share it' ?></h3>
+                        <?php if ($peLink) : ?>
+                            <button type="button" class="imp-btn imp-btn-secondary" data-act="copy-link" data-link="<?= $peH(UIR . 'ImpPress/read/' . $peId) ?>"><i class="fas fa-link" aria-hidden="true"></i><span>Copy the link</span></button>
+                        <?php endif; ?>
+                        <?php if ($peEmail !== null) : ?>
+                        <button type="button" class="imp-btn imp-btn-secondary" data-act="copy-subject"><i class="fas fa-heading" aria-hidden="true"></i><span>Copy the email subject</span></button>
+                        <button type="button" class="imp-btn imp-btn-secondary" data-act="copy-email"><i class="fas fa-envelope" aria-hidden="true"></i><span>Copy the email text</span></button>
+                        <?php endif; ?>
                         <span class="imp-hint imppk-email-said" role="status" aria-live="polite"></span>
                     </div>
                 <?php endif; ?>

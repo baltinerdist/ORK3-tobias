@@ -533,4 +533,16 @@ final class ImpHomeTplTest extends TestCase
         $this->assertStringNotContainsString('Coming up', $html);
         $this->assertStringNotContainsString('imp-hub-actions', $html);
     }
+
+    public function testARefusalAlwaysOffersAWayOn(): void
+    {
+        $lost = $this->impRender('Imp_denied.tpl', ['Error' => 'This item is no longer available.']);
+        $this->assertStringContainsString('Go to Marketing home', $lost);
+        $this->assertStringNotContainsString('rp-btn-ghost', $lost, 'white on white here');
+        $player = $this->impRender('Imp_denied.tpl', ['Error' => 'Ask an officer.', 'ImpNoAccess' => true, 'ImpCanDonate' => true]);
+        $this->assertStringContainsString('Imp/donate', $player);
+        $this->assertStringNotContainsString('Go to Marketing home', $player);
+        $none = $this->impRender('Imp_denied.tpl', ['Error' => 'Ask an officer.', 'ImpNoAccess' => true, 'ImpCanDonate' => false]);
+        $this->assertStringNotContainsString('<a ', $none);
+    }
 }

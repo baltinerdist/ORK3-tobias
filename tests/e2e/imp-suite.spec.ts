@@ -327,6 +327,24 @@ test('a post made on its own: Add to the plan makes one draft; a new post makes 
   }
 });
 
+test('an officer sends a waiting post back from its own page, and the note stays on it', async () => {
+  const page = officer.page;
+  const at = `imp_plan_item_id = ${run.itemId}`;
+  sql(`UPDATE ork_imp_plan_item SET status = 'awaiting_ok', ok_requested_by = ${run.uid} WHERE ${at}`);
+  await page.goto(`./index.php?Route=ImpPlan/item/p${P}&id=${run.itemId}`);
+  const step = page.locator('#imp-plan-step');
+  await expect(step.getByRole('button', { name: 'Give the OK' })).toBeVisible();
+  await step.getByRole('button', { name: 'Send it back' }).click();
+  const form = page.locator('#imp-plan-sendback');
+  await form.getByRole('button', { name: 'Send it back' }).click();
+  await expect(form.getByRole('alert')).toContainText('Say what needs changing');
+  await form.getByLabel('What needs changing?').fill('Add the park address.');
+  await form.getByRole('button', { name: 'Send it back' }).click();
+  await expect(page.locator('#imp-plan-sentback')).toContainText('Add the park address.');
+  await expect(form).toBeHidden();
+  expect(sql(`SELECT status FROM ork_imp_plan_item WHERE ${at}`)).toBe('draft');
+});
+
 test('due today and Ready: Post now opens the kit, and Mark posted closes the item', async () => {
   const page = officer.page;
   const today = day(0);

@@ -63,8 +63,11 @@ Tap **Add to press kit** and choose:
 
 A text item keeps a draft while it is published, so you can work on changes without the public
 seeing them half done (**Unpublished changes**). **Upload new version** replaces a file and
-keeps its link: the link always serves the newest version. **Copy as email** copies a release
-ready to paste into an email.
+keeps its link: the link always serves the newest version. **Preview** shows how it will
+look, before and after you publish.
+
+Once it is published, **Copy the link** gives you the address to send. A release also has
+**Copy the email subject** and **Copy the email text**, ready to paste into an email to a reporter.
 
 ## Who sees what
 

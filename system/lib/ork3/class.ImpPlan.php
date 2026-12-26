@@ -177,7 +177,7 @@ class ImpPlan
     /**
      * The items of [k, p] waiting for a manager's OK, in the shell's Needs-you
      * shape, oldest request first: Id, What ('Post waiting for your OK:
-     * “{Title}”'), Who (who asked), Since (server-local, like every other
+     * “{Title}”'), Who (who asked), Since (the database's local time, like every other
      * provider's), Urgent (due within OK_URGENT_HOURS or past due) with
      * UrgentLabel, Route 'ImpPlan/item/<token>&id=<id>'. [] for anyone who
      * doesn't manage [k, p].
@@ -197,6 +197,8 @@ class ImpPlan
         }
         $soon = gmdate('Y-m-d H:i:s', time() + self::OK_URGENT_HOURS * 3600);
         $now = gmdate('Y-m-d H:i:s');
+        // UTC here, but every other provider stamps with the database's NOW(): shift by that clock, not PHP's zone.
+        $shift = (int) ($this->rows('SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS s')[0]['s'] ?? 0);
         $out = [];
         foreach ($rows as $r) {
             $id = (int) $r['ItemId'];
@@ -207,7 +209,7 @@ class ImpPlan
                 'Id' => $id,
                 'What' => 'Post waiting for your OK: “' . $r['Title'] . '”',
                 'Who' => (string) $r['WhoPersona'],
-                'Since' => $since === false ? (string) $r['Since'] : date('Y-m-d H:i:s', $since),
+                'Since' => $since === false ? (string) $r['Since'] : gmdate('Y-m-d H:i:s', $since + $shift),
                 'Urgent' => $urgent,
                 'UrgentLabel' => $urgent ? ($at < $now ? 'Past due' : 'Due within a day') : '',
                 'Route' => 'ImpPlan/item/' . (string) $r['Token'] . '&id=' . $id,

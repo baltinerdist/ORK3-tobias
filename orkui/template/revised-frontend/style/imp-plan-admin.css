@@ -226,7 +226,7 @@ a.impla-item-title:hover, a.impla-item-title:focus-visible { text-decoration: un
 .impla-item-meta { font-size: 12px; color: var(--ork-text-muted); }
 .impla-item-private .impla-item-title { font-weight: 400; color: var(--ork-text-muted); }
 .impla-item-empty { padding: 12px 0; font-size: 13px; color: var(--ork-text-muted); }
-.impla-pastdue { font-size: 12px; font-weight: 600; color: var(--ork-alert-warning-text); }
+.impla-pastdue { flex: none; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--ork-alert-warning-text); }
 
 .impla-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .impla-pair h2 { font-size: 16px; }

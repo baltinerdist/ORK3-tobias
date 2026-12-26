@@ -1298,11 +1298,12 @@
         statusNext.textContent = '';
         var next = isNew ? [] : Plan.nextStatuses(item.Type, key);
         next.forEach(function (n) {
-            var b = btn('imp-btn imp-btn-secondary imp-btn-sm impl-item-next', n.icon, n.key === 'posted' && item.Type === 'social' ? 'Mark posted' : n.key === 'skipped' ? 'Not doing it' : 'Mark as ' + n.label);
+            var b = btn('imp-btn imp-btn-secondary imp-btn-sm impl-item-next', n.icon, n.key === 'posted' && item.Type === 'social' ? 'Mark posted' : n.key === 'skipped' ? 'Not doing it' : n.key === 'ready' && P.needsOk ? 'Ask for the OK' : 'Mark as ' + n.label);
             b.setAttribute('data-to', n.key);
             var line = el('div', 'impl-item-next-row');
             line.appendChild(b);
-            if (Plan.STATUS_HINT[n.key]) line.appendChild(el('span', 'imp-hint', Plan.STATUS_HINT[n.key]));
+            var hint = n.key === 'ready' && P.needsOk ? 'Finished. An officer checks it before it goes out.' : Plan.STATUS_HINT[n.key];
+            if (hint) line.appendChild(el('span', 'imp-hint', hint));
             statusNext.appendChild(line);
         });
         if (statusMore) statusMore.hidden = !next.length;
@@ -1312,6 +1313,38 @@
     // ---- The next step: one button for the one thing this item needs now ----
 
     var stepEl = $('imp-plan-step');
+    // An officer's "send it back" (managers only), and the note it leaves for the person who made the post.
+    var sendbackForm = $('imp-plan-sendback'), sentBack = $('imp-plan-sentback');
+    function paintSentBack() {
+        if (sendbackForm && String(item.Status) !== 'awaiting_ok') sendbackForm.hidden = true;
+        if (!sentBack) return;
+        var note = String(item.SendbackNote || '');
+        sentBack.hidden = !note;
+        sentBack.querySelector('b').textContent = '“' + note + '”';
+    }
+    function toggleSendback(open) {
+        if (!sendbackForm) return;
+        sendbackForm.hidden = !open;
+        var b = stepEl.querySelector('[data-act="sendback"]');
+        if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) sendbackForm.elements.note.focus(); else if (b) b.focus();
+    }
+    if (sendbackForm) {
+        sendbackForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var ta = sendbackForm.elements.note, err = sendbackForm.querySelector('.imp-msg'), note = ta.value.trim();
+            err.textContent = note ? '' : 'Say what needs changing, so they know what to fix.';
+            err.hidden = !!note;
+            if (!note) { ta.focus(); return; }
+            var go = sendbackForm.querySelector('[type="submit"]');
+            busy(go, true);
+            Api.post('ImpPlanAjax/itemok', { item_id: itemId, ok: false, note: note }).then(function () {
+                ta.value = '';
+                say('Sent back with your note. It’s a draft again.');
+                return reloadQuiet();
+            }).then(null, function (x) { err.textContent = errText(x); err.hidden = false; }).then(function () { busy(go, false); });
+        });
+    }
     /** The item as it reads on the page, so the step follows the caption and channels as they change. */
     function liveItem() {
         var byId = {};
@@ -1324,11 +1357,12 @@
     }
     function paintStep() {
         if (!stepEl || !item || isNew) return;
+        paintSentBack();
         var S = {
             caption: ['Write the caption', 'fas fa-pen', 'Next: write the caption, or start from an idea.'],
             image: ['Make the image', 'fas fa-wand-magic-sparkles', 'Next: make the image.'],
-            ready: ['Mark it ready', 'fas fa-circle-check', P.needsOk ? 'All set. An officer gives the OK before it goes out.' : 'All set. Mark it ready and we’ll remind you when it’s time.'],
-            ok: P.isManager ? ['Give the OK', 'fas fa-circle-check', 'This post is waiting for an officer’s OK.'] : ['', '', 'Waiting for an officer’s OK. You’ll get a reminder when it’s time to post.'],
+            ready: P.needsOk ? ['Ask for the OK', 'fas fa-paper-plane', 'All set. An officer checks it before it goes out.'] : ['Mark it ready', 'fas fa-circle-check', 'All set. Mark it ready and we’ll remind you when it’s time.'],
+            ok: P.isManager ? ['Give the OK', 'fas fa-circle-check', 'Read it over. Give the OK, or send it back and say what to change.'] : ['', '', 'Waiting for an officer’s OK. There’s nothing to do until they answer. You’ll get a reminder when it’s time to post.'],
             post: ['Post now', 'fas fa-paper-plane', Plan.fmtWhen(item.Date, item.Time) ? 'Ready to go out ' + Plan.fmtWhen(item.Date, item.Time) + '.' : 'Ready to go out.'],
             'do': ['Mark it done', 'fas fa-check-double', 'Next: get it done, then mark it done here.']
         };
@@ -1352,6 +1386,13 @@
         var b = btn('imp-btn ' + (acts.childNodes.length ? 'imp-btn-secondary' : 'imp-btn-primary'), d[1], d[0]);
         b.setAttribute('data-act', 'step');
         acts.appendChild(b);
+        if (step === 'ok' && sendbackForm) {
+            var back = btn('imp-btn imp-btn-secondary', 'fas fa-reply', 'Send it back');
+            back.setAttribute('data-act', 'sendback');
+            back.setAttribute('aria-expanded', sendbackForm.hidden ? 'false' : 'true');
+            back.setAttribute('aria-controls', 'imp-plan-sendback');
+            acts.appendChild(back);
+        }
         stepEl.appendChild(acts);
     }
     // On a phone the foot is the thumb's bar: Save and the next step. What is rarely
@@ -1389,13 +1430,14 @@
     }
     /** Save what changed, move the item to `to`; a post that is now Ready shows its kit. */
     function setStatusTo(to, b) {
+        var was = String(item.Status);
         busy(b, true);
         var go = function () {
             return Api.post('ImpPlanAjax/itemstatus', { item_id: itemId, to: to, unlock: unlocked });
         };
         return (isDirty() ? save(false).then(function (ok) { if (!ok) throw new Error(''); return go(); }) : go()).then(function (r) {
             var now = String(r.item_status || to);
-            say(r.awaiting_ok ? 'Sent to an officer for their OK.' : 'Now ' + ((Plan.STATUS[now] || {}).label || now) + '.');
+            say(r.awaiting_ok ? 'Sent to an officer for their OK.' : was === 'awaiting_ok' && now === 'ready' ? 'You gave the OK. It’s ready to post.' : 'Now ' + ((Plan.STATUS[now] || {}).label || now) + '.');
             if (statusMore) statusMore.open = false;
             return reloadQuiet().then(function () { if (now === 'ready' && item.Type === 'social') { openKit(true); paintStep(); } });
         }, function (e) { if (e && e.message) fail(errText(e)); }).then(function () { busy(b, false); });
@@ -1494,6 +1536,8 @@
         else if (act === 'copy-link') copied(a, a.getAttribute('data-copy'), 'Download link copied');
         else if (act === 'postnow') openKitSaved(a);
         else if (act === 'step') takeStep(a);
+        else if (act === 'sendback') toggleSendback(sendbackForm.hidden);
+        else if (act === 'sendback-cancel') toggleSendback(false);
         else if (act === 'make-image') { e.preventDefault(); makeImage(a); }
         else if (act === 'ideas') toggleIdeas(a);
         else if (act === 'ideas-close') toggleIdeas(null, false);
@@ -1689,6 +1733,7 @@
                 stored = now;
             }
             item.Status = fresh.Status;
+            item.SendbackNote = fresh.SendbackNote;
             item.Locked = fresh.Locked;
             item.Channels = fresh.Channels;
             item.Assets = fresh.Assets;

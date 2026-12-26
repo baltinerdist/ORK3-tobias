@@ -1400,7 +1400,7 @@ html[data-theme] #theme_container .imp-root .imp-link { color: var(--ork-link); 
 }
 .imp-history li:first-child { border-top: 0; padding-top: 0; }
 .imp-history strong { color: var(--ork-text); font-size: 13px; }
-.imp-muted { color: var(--ork-text-muted); }
+.imp-muted { color: var(--ork-text-secondary); }
 
 /* Inline forms inside the panel (edit, report, take down) */
 .imp-inline-form {
@@ -2668,7 +2668,7 @@ html[data-theme="dark"] .imp-swatch { border-color: rgba(255, 255, 255, 0.35); }
 .imp-pop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .imp-pop-actions .imp-btn { flex: 1 1 auto; }
 .imp-pop .imp-hint { margin: -4px 0 10px; }
-.imp-muted { margin: 0; font-size: 13px; color: var(--ork-text-muted); }
+.imp-muted { margin: 0; font-size: 13px; color: var(--ork-text-secondary); }
 
 .imp-color {
     width: 44px;
@@ -3757,3 +3757,6 @@ html[data-theme="dark"] .imp-help-head h2 {
     .imp-saved-search { max-width: none; }
 }
 .imp-saved-pic .imp-img-missing { display: none; }   /* the words behind it show */
+
+/* Header buttons keep white words in dark; the site link blue is too faint on them. */
+html[data-theme="dark"] .imp-root .rp-header a.rp-btn-ghost { color: #fff; }

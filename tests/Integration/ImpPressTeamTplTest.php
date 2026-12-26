@@ -632,6 +632,22 @@ final class ImpPressTeamTplTest extends TestCase
         $this->assertMatchesRegularExpression('#imppk-sec-add" data-act="open-photo"#', $empty, 'an empty photo group opens the photo panel');
     }
 
+    public function testAPublishedReleaseHandsOverItsLinkAndADraftOffersItsPreview(): void
+    {
+        $mail = ['Email' => ['Subject' => 'Spring War', 'Body' => 'It happens in May.']];
+        $live = $this->impRender('ImpPress_edit.tpl', $this->editData('manager', $this->teamItem(['Status' => 'live', 'State' => 'live', 'Audience' => 'public']), '', $mail));
+        $this->assertMatchesRegularExpression('#data-act="copy-link" data-link="[^"]*ImpPress/read/32"#', $live);
+        foreach (['Send it to a reporter', 'Copy the email subject', 'Copy the email text', 'Save without publishing'] as $s) {
+            $this->assertStringContainsString($s, $live, $s);
+        }
+        $draft = $this->impRender('ImpPress_edit.tpl', $this->editData('manager', $this->teamItem(), '', $mail));
+        $this->assertStringNotContainsString('data-act="copy-link"', $draft, 'a draft has no link to give out');
+        $this->assertStringContainsString('Save draft', $draft);
+        $this->assertMatchesRegularExpression('#id="imppk-preview"[^>]*rel="noopener">#', $draft);
+        $new = $this->impRender('ImpPress_edit.tpl', $this->editData('manager', null, 'release'));
+        $this->assertMatchesRegularExpression('#id="imppk-preview"[^>]* hidden>#', $new, 'shown after the first save');
+    }
+
     public function testTheEditorIsADocumentColumnAndAPublishingRail(): void
     {
         $html = $this->impRender('ImpPress_edit.tpl', $this->editData('manager', $this->teamItem(['Status' => 'live', 'State' => 'live', 'Audience' => 'players'])));

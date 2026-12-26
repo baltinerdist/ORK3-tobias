@@ -393,8 +393,8 @@ $piSelect = static function (string $key, string $label, string $value, array $o
             <?php if (!$piNew && !empty($piItem['PastDue'])) : ?>
                 <p class="impl-item-pastdue"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>Past due</span></p>
             <?php endif; ?>
-            <?php if ($piStr($piItem['SendbackNote'] ?? '') !== '') : ?>
-                <p class="imp-msg imp-msg-info"><i class="fas fa-reply" aria-hidden="true"></i><span>Sent back: <?= $piH($piItem['SendbackNote']) ?></span></p>
+            <?php if (!$piNew) : ?>
+                <p class="imp-msg imp-msg-info" id="imp-plan-sentback"<?= $piStr($piItem['SendbackNote'] ?? '') === '' ? ' hidden' : '' ?>><i class="fas fa-reply" aria-hidden="true"></i><span>An officer asked for a change: <b>“<?= $piH($piItem['SendbackNote'] ?? '') ?>”</b></span></p>
             <?php endif; ?>
             <?php if ($piLocked) : ?>
                 <div class="imp-msg imp-msg-info impl-item-locked">
@@ -406,6 +406,18 @@ $piSelect = static function (string $key, string $label, string $value, array $o
 
             <?php if (!$piNew && !$piLocked) : ?>
                 <div class="impl-item-step" id="imp-plan-step" role="group" aria-label="Next step" hidden></div>
+                <?php if (!empty($IsManager)) : ?>
+                    <form class="imp-inline-form" id="imp-plan-sendback" novalidate hidden>
+                        <label class="imp-label" for="imp-plan-sendback-note">What needs changing?</label>
+                        <textarea class="imp-textarea" id="imp-plan-sendback-note" name="note" rows="3" maxlength="300" aria-required="true"></textarea>
+                        <p class="imp-hint">The person who made it gets your note, and the post goes back to a draft.</p>
+                        <div class="imp-msg imp-msg-error" role="alert" hidden></div>
+                        <div class="imp-form-actions">
+                            <button type="submit" class="imp-btn imp-btn-primary"><i class="fas fa-reply" aria-hidden="true"></i><span>Send it back</span></button>
+                            <button type="button" class="imp-btn imp-btn-secondary" data-act="sendback-cancel">Cancel</button>
+                        </div>
+                    </form>
+                <?php endif; ?>
             <?php endif; ?>
 
             <label class="imp-label impl-item-titlelabel" for="imp-plan-title"><span id="imp-plan-title-label">Title</span> <span class="imp-label-opt">(a name for your plan; it isn't posted)</span></label>

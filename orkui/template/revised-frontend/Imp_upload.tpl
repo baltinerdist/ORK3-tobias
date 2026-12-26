@@ -81,14 +81,14 @@ $impConfig = [
                     <ul class="imp-shots" id="imp-shots" aria-label="Photos to upload" hidden></ul>
                     <div class="imp-preview-wrap" id="imp-preview-wrap" hidden>
                         <div class="imp-preview" id="imp-preview" tabindex="0" role="group"
-                             aria-label="Focal point. Click or tap the subject, or use the arrow keys."
+                             aria-label="The most important part of the photo. Click or tap it, or use the arrow keys."
                              aria-describedby="imp-focal-readout">
                             <img id="imp-preview-img" alt="">
                             <span class="imp-focal" id="imp-focal" aria-hidden="true"></span>
                         </div>
                         <div class="imp-preview-bar">
                             <span><i class="fas fa-crosshairs" aria-hidden="true"></i>
-                                Tap the subject. Post crops start centered on it.
+                                Tap the most important part. Posts keep it in view.
                                 <span class="rp-sr-only" id="imp-focal-readout" aria-live="polite"></span></span>
                             <button type="button" class="imp-btn imp-btn-secondary" id="imp-remove">Remove this photo</button>
                         </div>
@@ -114,7 +114,7 @@ $impConfig = [
                 <div class="imp-card-head"><h2 id="imp-up-details-h">Details</h2></div>
                 <div class="imp-card-body">
                     <div class="imp-field">
-                        <label class="imp-label" for="imp-album"><?= $impDonate ? 'Event' : 'Album' ?> <span class="imp-label-opt">(optional)</span></label>
+                        <label class="imp-label" for="imp-album"><?= $impDonate ? 'Event' : 'Album' ?> <span class="imp-label-opt"><?= $impDonate ? '(or type a title below)' : '(optional)' ?></span></label>
                         <select class="imp-input" id="imp-album">
                             <option value=""><?= $impDonate ? 'Not from one of these events' : 'No album' ?></option>
                             <?php foreach (['Events' => 'Recent events', 'Albums' => 'Albums'] as $impKey => $impGroup): ?>

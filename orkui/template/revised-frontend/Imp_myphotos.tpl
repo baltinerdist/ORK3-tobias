@@ -18,15 +18,15 @@ $mpSent = is_scalar($_GET['sent'] ?? null) ? min(999, max(0, (int) $_GET['sent']
 $mpStates = [
     'waiting'  => ['Waiting for the team', 'imp-badge-wait'],
     'library'  => ['In the library', 'imp-badge-ok'],
-    'review'   => ['Hidden while a report is reviewed', 'imp-badge-wait'],
-    'declined' => ['Not kept', 'imp-badge-no'],
-    'down'     => ['Taken down', 'imp-badge-no'],
+    'review'   => ['Hidden while officers check it', 'imp-badge-wait'],
+    'declined' => ['Not used', 'imp-badge-no'],
+    'down'     => ['Removed', 'imp-badge-no'],
 ];
-$mpOutcomes = ['open' => 'Being reviewed', 'removed' => 'Taken down', 'reinstated' => 'Kept'];
+$mpOutcomes = ['open' => 'Officers are checking it', 'removed' => 'Removed', 'reinstated' => 'Kept'];
 
 $impPlainIcon = 'fa-images';
 $impPlainTitle = 'My photos';
-$impPlainLede = 'Photos you gave, and photos you’re tagged in';
+$impPlainLede = 'Photos you shared, and photos you’re tagged in';
 $impPlainActions = $mpCan ? '<a class="rp-btn-ghost" href="' . $impH(UIR . 'Imp/donate') . '"><i class="fas fa-camera" aria-hidden="true"></i> Share photos</a>' : '';
 include __DIR__ . '/Imp_plain_head.tpl';
 
@@ -55,7 +55,7 @@ $impConfig = ['uir' => UIR, 'csrf' => (string) ($ImpCsrf ?? '')];
 
         <section class="imp-section" aria-labelledby="imp-mine-given-h">
             <div class="imp-section-head">
-                <h2 id="imp-mine-given-h" tabindex="-1">Photos you gave</h2>
+                <h2 id="imp-mine-given-h" tabindex="-1">Photos you shared</h2>
                 <p>A group uses a photo only after its team accepts it. Until then you can take it back.</p>
             </div>
             <?php if ($mpDonated === []): ?>
@@ -70,9 +70,9 @@ $impConfig = ['uir' => UIR, 'csrf' => (string) ($ImpCsrf ?? '')];
                             $body .= '<p class="imp-pcard-note">' . $impH($ph['Reason']) . ($ph['Note'] !== '' ? ': “' . $impH($ph['Note']) . '”' : '') . '</p>';
                         }
                         $buttons = $ph['State'] === 'waiting' ? $mpBtn('withdraw', 'fa-rotate-left', 'Take it back')
-                            : ($ph['State'] === 'library' ? $mpBtn('report', 'fa-flag', 'Ask for it to come down') : '');
+                            : ($ph['State'] === 'library' ? $mpBtn('report', 'fa-flag', 'Ask to remove it') : '');
                         if ($ph['PressUse'] && in_array($ph['State'], ['waiting', 'library'], true)) {
-                            $buttons .= $mpBtn('press', 'fa-newspaper', 'Stop press use');
+                            $buttons .= $mpBtn('press', 'fa-newspaper', 'Stop news media using it');
                         }
                         echo $mpCard($ph, in_array($ph['State'], ['waiting', 'library'], true), '<span class="imp-badge ' . $class . '">' . $impH($label) . '</span>', $body, $buttons);
                         ?>
@@ -96,7 +96,7 @@ $impConfig = ['uir' => UIR, 'csrf' => (string) ($ImpCsrf ?? '')];
                 <ul class="imp-pcards" id="imp-mine-in">
                     <?php foreach ($mpTagged as $ph): ?>
                         <?= $mpCard($ph, true, '', '<p class="imp-pcard-sub">' . $impH($ph['Group']) . ' &middot; Photo: ' . $impH($ph['Credit']) . '</p>',
-                            $mpBtn('untag', 'fa-user-xmark', 'Take my name off') . $mpBtn('report', 'fa-flag', 'Ask for it to come down')) ?>
+                            $mpBtn('untag', 'fa-user-xmark', 'Take my name off') . $mpBtn('report', 'fa-flag', 'Ask to remove it')) ?>
                     <?php endforeach; ?>
                 </ul>
             <?php endif; ?>
@@ -104,7 +104,7 @@ $impConfig = ['uir' => UIR, 'csrf' => (string) ($ImpCsrf ?? '')];
 
         <?php if ($mpReports !== []): ?>
             <section class="imp-section" aria-labelledby="imp-mine-rep-h">
-                <div class="imp-section-head"><h2 id="imp-mine-rep-h">What you asked to come down</h2></div>
+                <div class="imp-section-head"><h2 id="imp-mine-rep-h">Photos you asked to remove</h2></div>
                 <ul class="imp-report-list">
                     <?php foreach ($mpReports as $r): ?>
                         <li>

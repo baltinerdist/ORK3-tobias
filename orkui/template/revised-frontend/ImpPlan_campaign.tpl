@@ -247,7 +247,7 @@ $cpConfig = [
             <div class="imp-note impla-copied">
                 <i class="fas fa-clone" aria-hidden="true"></i>
                 <div>
-                    <p>Copied from <strong><?= $cpH($cpC['CopiedFromName'] ?? '') ?></strong>.</p>
+                    <p>Copied from <strong><?= $cpH($cpC['CopiedFromName'] ?? '') ?></strong>.<?php if ($cpEdit && (string) ($cpC['StartDate'] ?? '') >= date('Y-m-d')) : ?> Everything is a draft on its new day. Check the words for old dates and names, then tick the events this one promotes.<?php endif; ?></p>
                     <?php if ((string) ($cpC['CopiedFromRetro'] ?? '') !== '') : ?>
                         <p class="impla-quote">Last time: “<?= $cpH($cpC['CopiedFromRetro']) ?>”</p>
                     <?php endif; ?>
@@ -385,6 +385,17 @@ $cpConfig = [
         </div>
 
         <?php if ($cpEdit) : ?>
+        <?php
+        // 52 weeks on, as often as it takes to be ahead of today: a Saturday campaign stays on Saturdays.
+        $cpNextStart = '';
+        $cpStartDay = DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($cpC['StartDate'] ?? ''));
+        if ($cpStartDay !== false) {
+            do {
+                $cpStartDay = $cpStartDay->modify('+364 days');
+            } while ($cpStartDay->format('Y-m-d') < date('Y-m-d'));
+            $cpNextStart = $cpStartDay->format('Y-m-d');
+        }
+        ?>
         <section class="imp-section impla-actions-row" id="impla-copy" aria-label="Copy or delete">
             <div class="imp-form-actions">
                 <button type="button" class="imp-btn imp-btn-secondary" id="impla-copy-open" aria-expanded="false" aria-controls="impla-copy-form"><i class="fas fa-clone" aria-hidden="true"></i><span>Copy campaign</span></button>
@@ -395,14 +406,15 @@ $cpConfig = [
 
             <form class="imp-inline-form impla-copy-form" id="impla-copy-form" novalidate hidden>
                 <h3>Copy campaign</h3>
-                <p class="impla-lede">For next year's edition: every item is copied as a draft and moved by the same number of days. The copies aren't tied to any event, so pick the new events afterwards.</p>
+                <p class="impla-lede">Run this campaign again. Every item is copied as a draft and moved to fit the new start date; this campaign stays as it is. The copies aren't tied to any event, so pick the new events afterwards.</p>
                 <?php if ($cpRetroNote !== '') : ?>
                     <p class="impla-quote">Notes from this campaign: “<?= $cpH($cpRetroNote) ?>”</p>
                 <?php endif; ?>
                 <div class="impla-fields">
                     <div class="imp-field">
                         <label class="imp-label" for="impla-copy-start">New start date</label>
-                        <input type="text" class="imp-input" id="impla-copy-start" autocomplete="off" required>
+                        <input type="text" class="imp-input" id="impla-copy-start" value="<?= $cpH($cpNextStart) ?>" autocomplete="off" required aria-describedby="impla-copy-start-hint">
+                        <p class="imp-hint" id="impla-copy-start-hint">Set to the same time of year, on the same weekday. Choose any day you like.</p>
                     </div>
                     <div class="imp-field impla-f-wide">
                         <label class="imp-label" for="impla-copy-name">Name <span class="imp-label-opt">(optional)</span></label>

@@ -79,8 +79,10 @@ image is ready but lives somewhere else entirely, tick **Our image is somewhere 
 - Posts: **Draft**, **Ready**, **Scheduled**, **Posted**, **Skipped** (you picked **Not doing it**).
 - Other work: **To do**, **In progress**, **Done**, **Skipped**.
 
-Only a person sets **Posted**. If your officers asked to check posts first, marking a post Ready
-sends it to them as **Waiting for OK**. They give the OK or send it back with a note.
+Only a person sets **Posted**. If your officers asked to check posts first, choose **Ask for the
+OK** when a post is finished. It becomes **Waiting for OK** until an officer opens it and picks
+**Give the OK** or **Send it back**. A post that comes back is a draft again, with the officer's
+note at the top.
 
 ## Posting it
 
@@ -115,7 +117,8 @@ A campaign is one push with a goal, like "Bring 15 new players to park days in A
 on **Campaigns**, then add posts to it. The campaign page shows gaps (a week or more with nothing
 planned), how many posts go to each place, and counts the ORK already has, such as who came to the linked
 events. Afterwards, write **How did it go?** for whoever runs it next. **Copy campaign** makes
-next year's edition as drafts.
+next year's edition: every item as a draft, on the same weekday a year later unless you pick
+another start.
 
 ## Repeating items
 

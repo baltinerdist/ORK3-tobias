@@ -40,7 +40,7 @@
  * - An audience the viewer may not choose (an officer's Players statement)
  *   is a read-only [data-audience-fixed] line; audience() answers it as
  *   stored, so nothing here narrows it.
- * - Copy as email / Copy subject (tools.email, a saved release): unsaved
+ * - Copy the link; Copy the email subject / text (tools.email, a saved release): unsaved
  *   work is saved first and the page reloads, so the copy matches the words.
  *
  * Opened for a plan item (ImpConfig.plan, Task 70): when
@@ -438,6 +438,10 @@
             if (root.history && root.history.replaceState) root.history.replaceState(null, '', editUrl(id));
         } catch (e) { /* a sandboxed frame */ }
         rootEl.setAttribute('data-item', String(id));
+        var preview = $('imppk-preview');
+        if (preview) { preview.href = String(C.uir || '') + 'ImpPress/read/' + id + '&preview=1'; preview.hidden = false; }
+        var heading = $('imppk-edit-title');
+        if (heading && titleNow()) heading.textContent = titleNow();
         var detail = { itemId: id, type: type, title: titleNow(), scope: C.scope || '', plan: C.plan || null };
         var ev;
         try { ev = new root.CustomEvent('imp:press-item-saved', { detail: detail }); } catch (e) { ev = null; }
@@ -478,7 +482,8 @@
                 return next.then(function () {
                     dirty = edits !== at;
                     var w = Array.isArray(r.warnings) ? r.warnings.filter(Boolean) : [];
-                    say(w.length ? 'Draft saved. ' + w.join(' ') : 'Draft saved.');
+                    var done = item && item.Status === 'live' ? 'Saved. People still see the published version until you publish your changes.' : 'Draft saved.';
+                    say(w.length ? done + ' ' + w.join(' ') : done);
                     return itemId;
                 });
             }, function (e) {
@@ -571,7 +576,7 @@
                         var where = { team: 'for your team', players: 'for signed-in players', public: live ? 'on your public press page' : 'for anyone with the link' }[audience()] || '';
                         var later = at && r && r.item && r.item.State === 'scheduled';
                         goWith((later ? 'Scheduled ' + where + ' for ' + whenText(at) + '.' : 'Published ' + where + '.')
-                            + (audience() === 'public' && !live ? ' Finish setting up your press page to list it there.' : ''), editUrl(id));
+                            + (audience() === 'public' && !live ? ' Use Copy the link to send it. To list it on your press page, finish setting that page up.' : ''), editUrl(id));
                     });
                 }).then(null, function (e) { busy(btn, false); fail(errText(e)); });
                 return;
@@ -596,6 +601,7 @@
                 return;
             case 'plan-attach': planAttach(btn); return;
             case 'publish-now': clearPublishAt(); return;
+            case 'copy-link': copyLink(btn); return;
             case 'copy-email': copyEmail(btn, false); return;
             case 'copy-subject': copyEmail(btn, true); return;
             case 'facts-check': factsCheck(btn); return;
@@ -639,6 +645,15 @@
         });
     }
 
+    // Who can open the link: the audience it was published for, not a choice that is still unsaved.
+    var OPENS = { team: 'Only your Marketing team can open it.', players: 'Anyone signed in to the ORK can open it.', public: 'Anyone can open it.' };
+    function copyLink(btn) {
+        var said = rootEl.querySelector('.imppk-email-said'), url = btn.getAttribute('data-link');
+        copyText(url).then(function () {
+            if (said) said.textContent = 'Link copied. ' + (OPENS[String((item && item.Audience) || '')] || '');
+        }, function () { if (said) said.textContent = 'Couldn’t copy here. The link is ' + url; });
+    }
+
     function copyEmail(btn, subjectOnly) {
         var mail = T.email || null;
         var said = rootEl.querySelector('.imppk-email-said');
@@ -647,13 +662,13 @@
             // The email is made from the saved words: save, then come back to copy.
             busy(btn, true);
             save().then(function (id) {
-                goWith('Saved. Copy as email now has your latest words.', editUrl(id));
+                goWith('Saved. Copy it again and you’ll get your latest words.', editUrl(id));
             }, function (e) { busy(btn, false); fail(errText(e)); });
             return;
         }
-        var text = subjectOnly ? String(mail.Subject || '') : String(mail.Subject || '') + '\n\n' + String(mail.Body || '');
+        var text = subjectOnly ? String(mail.Subject || '') : String(mail.Body || '');
         copyText(text).then(function () {
-            if (said) said.textContent = subjectOnly ? 'Subject copied.' : 'Copied. Paste it into a new email.';
+            if (said) said.textContent = subjectOnly ? 'Subject copied. Paste it into the subject line of your email.' : 'Text copied. Paste it into your email.';
         }, function () {
             if (said) said.textContent = "Couldn't copy here. Open Preview and copy the text from there.";
         });
@@ -925,6 +940,15 @@
             columnDefs: [{ targets: 'imp-col-actions', orderable: false, searchable: false }]
         });
     }
+
+    // The headline and subheading grow to fit but are one line each: Enter moves on instead of breaking them.
+    rootEl.addEventListener('keydown', function (ev) {
+        var id = ev.target && ev.target.id;
+        if (ev.key !== 'Enter' || ev.isComposing || (id !== 'imppk-f-headline' && id !== 'imppk-f-subhead')) return;
+        ev.preventDefault();
+        var next = $(id === 'imppk-f-headline' ? 'imppk-f-subhead' : 'imppk-f-city');
+        if (next) next.focus();
+    });
 
     doc.addEventListener('keydown', function (ev) {
         if (ev.key !== 'Escape') return;

@@ -29,7 +29,7 @@
     var ACTS = {
         withdraw: { ask: 'Take this photo back? It’s deleted from the ORK, and the group never gets it.', go: 'Take it back', ajax: 'donationwithdraw', done: 'You took the photo back.' },
         untag: { ask: 'Take your name off this photo? Nobody can add it again.', go: 'Take my name off', ajax: 'untagme', done: 'Your name is off that photo.' },
-        press: { ask: 'Stop news media from using this photo? Amtgard groups can still use it.', go: 'Stop press use', ajax: 'ImpPressAjax/consent', done: 'News media can no longer use that photo.' },
+        press: { ask: 'Stop news media from using this photo? Amtgard groups can still use it.', go: 'Stop news media using it', ajax: 'ImpPressAjax/consent', done: 'News media can no longer use that photo.' },
         report: { go: 'Send request', ajax: 'takedownrequest', done: 'Your request was sent. You can follow it at the bottom of this page.' }
     };
     var REASONS = [

@@ -405,6 +405,8 @@ final class ImpPlanSuiteTest extends TestCase
         $this->assertStringContainsString('Needs an OK', $rows[0]['What']);
         $this->assertNotSame('', $rows[0]['Who']);
         $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $rows[0]['Since']);
+        // On the database's clock, like the other providers': asked a moment ago is not "6 hours" where PHP's zone differs.
+        $this->assertLessThan(120, abs(strtotime($rows[0]['Since'] . ' UTC') - strtotime($this->pdo->query('SELECT NOW()')->fetchColumn() . ' UTC')));
         $this->assertFalse($rows[0]['Urgent']);                              // a week out
         $this->assertSame('ImpPlan/item/p' . $this->Y . '&id=' . $post, $rows[0]['Route']);
         $this->assertSame([], $this->planAs($this->memberY)->suitePendingItems($this->K, $this->Y, 10));

@@ -362,7 +362,7 @@
                 draw();
                 setWaiting(rest());
                 var bad = d.failed || [];
-                note(msg, (d.done.length ? plural(d.done.length, 'photo ', 'photos ') + (fields.accept ? 'added to the library.' : 'declined and deleted.') + ' ' : '')
+                note(msg, (d.done.length ? plural(d.done.length, 'photo ', 'photos ') + (fields.accept ? 'added to your library. Find ' + (d.done.length === 1 ? 'it' : 'them') + ' under Photos.' : 'declined and deleted.') + ' ' : '')
                     + (bad.length ? plural(bad.length, 'photo', 'photos') + ' couldn’t be decided: ' + bad[0].error : ''), !d.done.length);
                 var next = root.querySelectorAll('.imp-pcard [data-act="accept"]')[Math.min(Math.max(at, 0), C.donations.length - 1)];
                 if (next) next.focus(); else { heading.setAttribute('tabindex', '-1'); heading.focus(); }

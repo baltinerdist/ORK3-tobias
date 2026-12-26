@@ -388,6 +388,17 @@ final class ImpPlanAdminTplTest extends TestCase
         $this->assertStringContainsString('Copy campaign', $due);
     }
 
+    public function testACopyStartsOnTheSameWeekdayInTheFuture(): void
+    {
+        foreach (['2020-04-04', date('Y-m-d')] as $start) {
+            $html = $this->impRender('ImpPlan_campaign.tpl', $this->campaignData('member', $this->campaign(['StartDate' => $start])));
+            $this->assertSame(1, preg_match('#id="impla-copy-start" value="(\d{4}-\d{2}-\d{2})"#', $html, $m));
+            $this->assertGreaterThanOrEqual(date('Y-m-d'), $m[1]);
+            $this->assertNotSame($start, $m[1]);
+            $this->assertSame(date('D', strtotime($start)), date('D', strtotime($m[1])));
+        }
+    }
+
     public function testASavedRetroIsShownAndTheCopyFormCarriesItForward(): void
     {
         $c = $this->campaign(['EndDate' => '2020-04-30', 'RetroNote' => 'Flyers at the game store worked best.', 'ResultValue' => 11, 'ResultAt' => '2020-05-02 10:00:00']);

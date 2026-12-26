@@ -129,6 +129,21 @@ final class ImpPlanItemTplTest extends TestCase
         ];
     }
 
+    public function testAnOfficerCanSendAPostBackFromItsOwnPageAndTheNoteShows(): void
+    {
+        $waiting = $this->item(['Status' => 'awaiting_ok']);
+        $officer = $this->impRender('ImpPlan_item.tpl', $this->itemData('manager', $waiting));
+        $this->assertStringContainsString('id="imp-plan-sendback"', $officer);
+        $this->assertStringContainsString('What needs changing?', $officer);
+        $this->assertStringContainsString(' hidden', $this->openTag($officer, 'imp-plan-sentback'), 'no note, no notice');
+        $member = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $waiting));
+        $this->assertStringNotContainsString('id="imp-plan-sendback"', $member);
+
+        $back = $this->impRender('ImpPlan_item.tpl', $this->itemData('member', $this->item(['Status' => 'draft', 'SendbackNote' => 'Add the <address>.'])));
+        $this->assertStringNotContainsString(' hidden', $this->openTag($back, 'imp-plan-sentback'));
+        $this->assertStringContainsString('An officer asked for a change: <b>“Add the &lt;address&gt;.”</b>', $back);
+    }
+
     /** window.ImpConfig, decoded; fails when it is missing or not valid JSON. */
     private function config(string $html): array
     {
