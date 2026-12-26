@@ -562,7 +562,16 @@ class Controller_ImpAjax extends Controller
     {
         $uid = $this->requireLogin();
         $scope = $this->requireScope($uid, 'membership');
-        $this->ok($this->Imp->access_grant((int) $scope['kingdom_id'], (int) $scope['park_id'], $this->intPost('mundane_id')));
+        $this->ok($this->Imp->access_grant((int) $scope['kingdom_id'], (int) $scope['park_id'], $this->intPost('mundane_id'), $this->strPost('role') ?: 'member'));
+        $this->jsonOut(['status' => 0]);
+    }
+
+    /** Make a team member a lead, or a lead a member (officers; ImpAccess::setRole checks). */
+    public function memberrole($p = null)
+    {
+        $uid = $this->requireLogin();
+        $scope = $this->requireScope($uid, 'membership');
+        $this->ok($this->Imp->access_set_role((int) $scope['kingdom_id'], (int) $scope['park_id'], $this->intPost('mundane_id'), $this->strPost('role')));
         $this->jsonOut(['status' => 0]);
     }
 

@@ -81,7 +81,7 @@ class ImpPressKit
      */
     public function saveContact(int $k, int $p, array $in): array
     {
-        $chk = $this->manageCheck($k, $p);
+        $chk = $this->officerCheck($k, $p);
         if ($chk !== null) {
             return $chk;
         }
@@ -134,7 +134,7 @@ class ImpPressKit
     /** Managers. "Still right": restamps the confirm of a saved contact. */
     public function confirmContact(int $k, int $p): array
     {
-        $chk = $this->manageCheck($k, $p);
+        $chk = $this->officerCheck($k, $p);
         if ($chk !== null) {
             return $chk;
         }
@@ -186,7 +186,7 @@ class ImpPressKit
     /** ORK admins only; 1 MB to 10 GB. */
     public function setQuota(int $k, int $p, int $bytes): array
     {
-        if (!Ork3::$Lib->impaccess->isManager($this->actor, 0, 0)) {
+        if (!Ork3::$Lib->impaccess->isOrkAdmin($this->actor)) {
             return $this->denied(self::E_QUOTA_ADMIN);
         }
         if (!$this->scopeExists($k, $p)) {
@@ -681,6 +681,13 @@ class ImpPressKit
             'phone' => $row === null ? '' : (string) $row['contact_phone'],
             'reply' => $row === null ? '' : (string) $row['contact_reply'],
         ];
+    }
+
+    /** manageCheck(), for officers only: the confirmed contact is what lets the public press page open. */
+    private function officerCheck(int $k, int $p): ?array
+    {
+        return $this->manageCheck($k, $p)
+            ?? (Ork3::$Lib->impaccess->isOfficer($this->actor, $k, $p) ? null : $this->denied('Only an officer can set the press contact.'));
     }
 
     /** Refusal envelope, or null when the actor manages the (enabled) scope. */

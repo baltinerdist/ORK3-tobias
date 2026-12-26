@@ -809,6 +809,9 @@ class ImpBrand
         if ($chk !== null) {
             return $chk;
         }
+        if (!$this->access()->isOfficer($this->actor, $k, $p)) {
+            return $this->denied('Only an officer can share the brand page with the public.');
+        }
         $listed = $on && $listed;
         $d = self::decodeRow($this->brandRows([[$k, $p]])[self::key($k, $p)] ?? null);
         $before = ['on' => $d['public_on'], 'listed' => $d['public_listed']];
@@ -881,7 +884,7 @@ class ImpBrand
             return false;
         }
         if ($uid > 0) {
-            if ($access->isManager($uid, 0, 0) || $access->roleFor($uid, $k, $p) !== null) {
+            if ($access->isOrkAdmin($uid) || $access->roleFor($uid, $k, $p) !== null) {
                 return true;
             }
             foreach ($access->myScopes($uid) as $s) {

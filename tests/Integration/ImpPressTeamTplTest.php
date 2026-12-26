@@ -37,6 +37,7 @@ final class ImpPressTeamTplTest extends TestCase
             'ImpScope' => ['kingdom_id' => 7, 'park_id' => 0, 'token' => 'k7', 'name' => 'Kingdom of the Wetlands', 'enabled' => true],
             'ImpRole' => $role,
             'ImpIsAdmin' => false,
+            'ImpIsOfficer' => $role === 'manager',
             'ImpShell' => [
                 'Module' => ['key' => 'press', 'label' => 'Press Kit', 'title' => 'Press Kit & Downloads', 'icon' => 'fa-newspaper'],
                 'Page' => 'kit', 'PageTitle' => 'Press Kit & Downloads · Marketing', 'Nav' => $nav,
@@ -320,6 +321,9 @@ final class ImpPressTeamTplTest extends TestCase
         $this->assertStringContainsString('Still right', $manager);
 
         $data['Kit']['Contact']['StaleReason'] = 'officers';
+        $data['ImpIsOfficer'] = false;
+        $lead = $this->block($this->impRender('ImpPress_index.tpl', $data), 'section', 'imppk-contact');
+        $this->assertStringNotContainsString('data-act="contact-', $lead, 'a Marketing lead reads the contact, an officer sets it');
         $data['ImpRole'] = 'member';
         $data['IsManager'] = false;
         $member = $this->block($this->impRender('ImpPress_index.tpl', $data), 'section', 'imppk-contact');

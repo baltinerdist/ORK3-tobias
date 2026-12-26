@@ -3760,3 +3760,11 @@ html[data-theme="dark"] .imp-help-head h2 {
 
 /* Header buttons keep white words in dark; the site link blue is too faint on them. */
 html[data-theme="dark"] .imp-root .rp-header a.rp-btn-ghost { color: #fff !important; }
+
+/* Team page: the role picker beside the player search, and the lead badge. */
+.imp-add-role { flex: 0 0 auto; width: auto; min-width: 150px; }
+.imp-badge-lead { background: var(--ork-link); color: #fff; }
+html[data-theme="dark"] .imp-badge-lead { color: #10203a; }
+@media (max-width: 640px) { .imp-add-role { width: 100%; } }
+.imp-lead-hint { max-width: 90ch; margin: 0 0 14px; }
+#imp-members .imp-badge-lead { justify-self: start; }

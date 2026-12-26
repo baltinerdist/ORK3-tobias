@@ -161,7 +161,7 @@ class ImpPhoto
      */
     public function addDefault(string $name, array $in, string $path): array
     {
-        if (!Ork3::$Lib->impaccess->isManager($this->actor, 0, 0)) {
+        if (!Ork3::$Lib->impaccess->isOrkAdmin($this->actor)) {
             return $this->denied('Only an ORK admin can load the default photos.');
         }
         $key = md5('imp-default:' . $name);
@@ -298,7 +298,7 @@ class ImpPhoto
         $canEdit = $canManage || ($this->actor > 0 && (int) $r['uploader_id'] === $this->actor);
         // canTakeDown()'s rule, from the placements already in hand.
         $canTakeDown = $this->actor > 0
-            && (Ork3::$Lib->impaccess->isManager($this->actor, 0, 0) || $this->placementRole($this->actor, $placements, true));
+            && (Ork3::$Lib->impaccess->isOrkAdmin($this->actor) || $this->placementRole($this->actor, $placements, true));
         $album = Ork3::$Lib->impalbum->ofPhoto($photoId);
         $placed = $this->placedIn($placements, $viewerK, $viewerP)
             // A manager of [t,0] reviewing a pending share to t sees the active photo from [t,0].
@@ -369,7 +369,7 @@ class ImpPhoto
         if ($r === null || $r['status'] === 'removed') {
             return false;
         }
-        return Ork3::$Lib->impaccess->isManager($uid, 0, 0) || $this->placementRole($uid, $this->placementsOf($r), true);
+        return Ork3::$Lib->impaccess->isOrkAdmin($uid) || $this->placementRole($uid, $this->placementsOf($r), true);
     }
 
     /**
@@ -449,7 +449,7 @@ class ImpPhoto
             return false;
         }
         $access = Ork3::$Lib->impaccess;
-        if ($access->isManager($uid, 0, 0)) {
+        if ($access->isOrkAdmin($uid)) {
             return true;
         }
         $placements = $this->placementsOf($r);
@@ -796,7 +796,7 @@ class ImpPhoto
         // role at a placement where IMP is on (ORK admins: always).
         $placements = $this->placementsOf($r);
         $isUploader = $this->actor > 0 && (int) $r['uploader_id'] === $this->actor;
-        $allowed = Ork3::$Lib->impaccess->isManager($this->actor, 0, 0)
+        $allowed = Ork3::$Lib->impaccess->isOrkAdmin($this->actor)
             || $this->placementRole($this->actor, $placements, true)
             || ($isUploader && $this->placementRole($this->actor, $placements, false));
         if (!$allowed) {
@@ -980,7 +980,7 @@ class ImpPhoto
      */
     public function fileSweep(bool $apply): array
     {
-        if (PHP_SAPI !== 'cli' && !Ork3::$Lib->impaccess->isManager($this->actor, 0, 0)) {
+        if (PHP_SAPI !== 'cli' && !Ork3::$Lib->impaccess->isOrkAdmin($this->actor)) {
             return $this->denied();
         }
         $media = Ork3::$Lib->impmedia;

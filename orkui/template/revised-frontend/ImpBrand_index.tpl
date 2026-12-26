@@ -62,6 +62,7 @@ $bpP = (int) ($bpScope['park_id'] ?? 0);
 $bpToken = (string) ($bpScope['token'] ?? 'a');
 $bpRole = (string) ($ImpRole ?? 'member') === 'manager' ? 'manager' : 'member';
 $bpIsManager = $bpRole === 'manager';
+$bpIsOfficer = !empty($ImpIsOfficer);   // the public switches: not for a Marketing lead
 $bpBrand = is_array($Brand ?? null) ? $Brand : null;
 $bpUrls = is_array($ImpShell['Urls'] ?? null) ? $ImpShell['Urls'] : [];
 $bpPress = is_scalar($bpUrls['press'] ?? null) && (string) $bpUrls['press'] !== '' ? UIR . (string) $bpUrls['press'] : '';
@@ -239,7 +240,7 @@ $bpLevelWord = $bpP > 0 ? 'park' : ($bpK > 0 ? 'kingdom' : 'group');
                             <span class="imp-brand-switch-hint">The sheet is then headed “Internal: not for distribution” and internal logos join the zip.</span>
                         </span>
                     </label>
-<?php if ($bpIsManager): ?>
+<?php if ($bpIsOfficer): ?>
                     <div class="imp-brand-public" id="imp-brand-public" role="group" aria-labelledby="imp-brand-public-h">
                         <h3 class="imp-brand-public-h" id="imp-brand-public-h">Public brand page</h3>
                         <label class="imp-brand-switch" for="imp-brand-public-on">
@@ -257,6 +258,8 @@ $bpLevelWord = $bpP > 0 ? 'park' : ($bpK > 0 ? 'kingdom' : 'group');
                             </span>
                         </label>
                     </div>
+<?php elseif ($bpIsManager): ?>
+                    <p class="imp-hint">The public brand page is <?= $bpPublic['on'] ? 'on' : 'off' ?>. Only an officer can turn it <?= $bpPublic['on'] ? 'off' : 'on' ?>.</p>
 <?php endif; ?>
                 </div>
                 <div class="imp-brand-sec-body"></div>

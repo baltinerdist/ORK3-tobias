@@ -63,6 +63,7 @@ final class ImpBrandPageTplTest extends TestCase
             'ImpScope' => $scope + ['name' => 'Ambient Forest', 'enabled' => true],
             'ImpRole' => $role,
             'ImpIsAdmin' => false,
+            'ImpIsOfficer' => $role === 'manager',
             'ImpShell' => [
                 'Module' => ['key' => 'brand', 'label' => 'Brand', 'title' => 'Brand Guidelines', 'icon' => 'fa-palette'],
                 'Page' => 'main', 'PageTitle' => 'Brand Guidelines · Marketing', 'Nav' => $nav, 'Subnav' => [],

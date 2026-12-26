@@ -10,7 +10,7 @@
  * The Marketing shell (ImpShell, from Imp_header.tpl) owns the waiting counts
  * in the nav; setWaiting() goes through it. Queues: ImpConfig.focusShare /
  * focusReport / focusDonation bring that row or card into view and focus it. Access: ImpConfig.staleIds
- * badge members added by a former officer, and #imp-team-reviewed confirms
+ * badge members added by a former officer or lead, and #imp-team-reviewed confirms
  * the list (ImpAjax/teamreviewed).
  *
  * Needs ImpApi (imp-api.js), jQuery + DataTables 1.13, and revised.js
@@ -585,9 +585,10 @@
             },
             {
                 cls: 'imp-col-actions', sortable: false,
-                html: function () {
+                html: function (r) {
                     return '<div class="imp-row-actions">'
-                        + '<button type="button" class="imp-btn imp-btn-secondary" data-act="reinstate" aria-expanded="false"><i class="fas fa-rotate-left" aria-hidden="true"></i>Put it back</button>'
+                        + (r.CanReinstate === false ? '<span class="imp-sub">Only an officer can put it back</span>'
+                            : '<button type="button" class="imp-btn imp-btn-secondary" data-act="reinstate" aria-expanded="false"><i class="fas fa-rotate-left" aria-hidden="true"></i>Put it back</button>')
                         + '<button type="button" class="imp-btn imp-btn-danger-quiet" data-act="remove" aria-expanded="false"><i class="fas fa-trash-can" aria-hidden="true"></i>Remove</button>'
                         + '</div>';
                 }
@@ -876,16 +877,25 @@
                 cls: 'imp-col-member',
                 html: function (r) {
                     return '<a class="imp-member-link" href="' + esc(C.uir + 'Player/profile/' + r.mundane_id) + '">' + esc(r.persona) + '</a>'
-                        + (isStale(r.mundane_id) ? ' <span class="imp-badge imp-badge-req">Added by a former officer</span>' : '');
+                        + (isStale(r.mundane_id) ? ' <span class="imp-badge imp-badge-req">Added by a former officer or lead</span>' : '');
                 },
                 sort: function (r) { return String(r.persona).toLowerCase(); }
+            },
+            {
+                cls: 'imp-col-role', label: 'Role',
+                html: function (r) { return r.role === 'lead' ? '<span class="imp-badge imp-badge-lead">Marketing lead</span>' : 'Member'; },
+                sort: function (r) { return r.role === 'lead' ? 0 : 1; }
             },
             { cls: 'imp-col-by', label: 'Added by', html: function (r) { return r.granted_by_persona ? esc(r.granted_by_persona) : '<span class="imp-muted">Unknown</span>'; } },
             { cls: 'imp-col-when', label: 'Added', html: function (r) { return esc(niceDate(r.granted_at)); }, sort: function (r) { return r.granted_at; } },
             {
                 cls: 'imp-col-actions', sortable: false,
-                html: function () {
-                    return '<div class="imp-row-actions"><button type="button" class="imp-btn imp-btn-danger-quiet" data-act="revoke" aria-expanded="false">'
+                html: function (r) {
+                    if (!r.can_remove) return '<span class="imp-muted">Officers manage leads</span>';
+                    return '<div class="imp-row-actions">'
+                        + (C.isOfficer ? '<button type="button" class="imp-btn imp-btn-secondary" data-act="role" aria-expanded="false">'
+                            + (r.role === 'lead' ? 'Change to member' : 'Make lead') + '</button>' : '')
+                        + '<button type="button" class="imp-btn imp-btn-danger-quiet" data-act="revoke" aria-expanded="false">'
                         + '<i class="fas fa-user-minus" aria-hidden="true"></i>Remove access</button></div>';
                 }
             }
@@ -918,22 +928,33 @@
             var act = btn.getAttribute('data-act');
             if (act === 'cancel') {
                 var tr0 = rows.close();
-                var opener = tr0 && tr0.querySelector('[data-act="revoke"]');
+                var opener = rows.opener || (tr0 && tr0.querySelector('[data-act="revoke"]'));
                 if (opener) opener.focus();
                 return;
             }
             var tr = closest(btn, 'tr[data-id]');
-            if (!tr || act !== 'revoke') return;
-            if (rows.isOpenFor(tr)) { rows.close(); btn.focus(); return; }
+            if (!tr || (act !== 'revoke' && act !== 'role')) return;
+            var wasOpen = rows.isOpenFor(tr) && btn.getAttribute('aria-expanded') === 'true';
+            rows.close();
+            if (wasOpen) { btn.focus(); return; }
             var r = dt.row(tr).data();
+            var toLead = r.role !== 'lead';
+            var ask = act === 'revoke'
+                ? { cls: 'imp-confirm', text: 'Remove ' + esc(r.persona) + '’s access to the Marketing tools for ' + esc(C.scopeName) + '? Photos and work they made stay.',
+                    go: 'Remove access', goCls: 'imp-btn-danger', stay: 'Keep access', wait: 'Removing…',
+                    done: r.persona + ' no longer has access to the Marketing tools for ' + C.scopeName + '.' }
+                : { cls: 'imp-confirm imp-confirm-info', text: toLead
+                        ? 'Make ' + esc(r.persona) + ' a Marketing lead for ' + esc(C.scopeName) + '? They can approve and take down photos, OK posts, publish to the public, change the brand and add members.'
+                        : 'Change ' + esc(r.persona) + ' back to a member? They keep every Marketing tool, but can no longer approve, publish to the public or add members.',
+                    go: toLead ? 'Make lead' : 'Change to member', goCls: 'imp-btn-primary', stay: 'Cancel', wait: 'Saving…',
+                    done: toLead ? r.persona + ' is now a Marketing lead for ' + C.scopeName + '.' : r.persona + ' is a member again.' };
             var child = rows.open(tr,
                 '<form class="imp-inline-form imp-child-form">'
-                + '<div class="imp-confirm"><p>Remove ' + esc(r.persona) + '’s access to the Marketing tools for ' + esc(C.scopeName)
-                + '? Photos and work they made stay.</p>'
+                + '<div class="' + ask.cls + '"><p>' + ask.text + '</p>'
                 + '<div class="imp-msg imp-msg-error" role="alert" hidden></div>'
                 + '<div class="imp-form-actions">'
-                + '<button type="submit" class="imp-btn imp-btn-danger">Remove access</button>'
-                + '<button type="button" class="imp-btn imp-btn-secondary" data-act="cancel">Keep access</button>'
+                + '<button type="submit" class="imp-btn ' + ask.goCls + '">' + ask.go + '</button>'
+                + '<button type="button" class="imp-btn imp-btn-secondary" data-act="cancel">' + ask.stay + '</button>'
                 + '</div></div></form>');
             btn.setAttribute('aria-expanded', 'true');
             if (!child) return;
@@ -941,10 +962,12 @@
             var submit = form.querySelector('[type="submit"]');
             form.addEventListener('submit', function (ev) {
                 ev.preventDefault();
-                busy(submit, true, 'Removing…');
-                var after = { dt: dt, idx: rowIndex(dt, tr), act: 'revoke', heading: $('imp-members-title'), msg: status };
-                Api.post('revoke', { scope: C.scope, mundane_id: r.mundane_id }).then(function () {
-                    note(status, r.persona + ' no longer has access to the Marketing tools for ' + C.scopeName + '.');
+                busy(submit, true, ask.wait);
+                var after = { dt: dt, idx: rowIndex(dt, tr), act: act, heading: $('imp-members-title'), msg: status };
+                var send = act === 'revoke' ? Api.post('revoke', { scope: C.scope, mundane_id: r.mundane_id })
+                    : Api.post('memberrole', { scope: C.scope, mundane_id: r.mundane_id, role: toLead ? 'lead' : 'member' });
+                send.then(function () {
+                    note(status, ask.done);
                     say(error, '');
                     return refresh(after);
                 }, function (e2) {
@@ -959,6 +982,7 @@
         var form = $('imp-add-form');
         var input = $('imp-add-q');
         var addBtn = $('imp-add-btn');
+        var roleEl = $('imp-add-role');   // officers only
         var addErr = $('imp-add-error');
         var list = document.createElement('div');
         list.className = 'kn-ac-results imp-ac';
@@ -1020,7 +1044,7 @@
                 return '<div class="kn-ac-item' + (already ? ' imp-ac-disabled' : '') + '" role="option" tabindex="-1"'
                     + ' data-id="' + id + '" data-name="' + esc(p.Persona) + '"' + (already ? ' aria-disabled="true"' : '') + '>'
                     + '<span>' + esc(p.Persona) + '</span>'
-                    + '<span class="imp-ac-uses">' + (already ? 'Already a member' : esc(where)) + '</span></div>';
+                    + '<span class="imp-ac-uses">' + (already ? 'Already on the team' : esc(where)) + '</span></div>';
             }).join('');
             openList();
         }
@@ -1074,15 +1098,18 @@
             e.preventDefault();
             if (!picked) { say(addErr, 'Pick a player from the list.'); return; }
             var who = picked;
-            if (isMember(who.id)) { say(addErr, who.name + ' is already a member.'); return; }
+            if (isMember(who.id)) { say(addErr, who.name + ' is already on the team.'); return; }
             busy(addBtn, true, 'Adding…');
-            Api.post('grant', { scope: C.scope, mundane_id: who.id }).then(function () {
+            var asLead = !!roleEl && roleEl.value === 'lead';
+            Api.post('grant', { scope: C.scope, mundane_id: who.id, role: asLead ? 'lead' : 'member' }).then(function () {
+                if (roleEl) roleEl.value = 'member';
                 busy(addBtn, false);
                 addBtn.disabled = true;
                 picked = null;
                 input.value = '';
                 say(addErr, '');
-                note(status, who.name + ' can now use the Marketing tools for ' + C.scopeName + '.');
+                note(status, asLead ? who.name + ' is now a Marketing lead for ' + C.scopeName + '.'
+                    : who.name + ' can now use the Marketing tools for ' + C.scopeName + '.');
                 say(error, '');
                 // Focus stays in the add field for the next name.
                 return refresh().then(function () { input.focus(); });

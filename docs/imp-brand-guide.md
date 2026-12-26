@@ -86,6 +86,8 @@ or kingdom profile while the page is shared. Turn the switch off and the page is
 
 ## What officers can do that members cannot
 
+**Marketing leads** count as officers here. They can do all of this except turn the public brand page on or off.
+
 Every member of the team can read the brand, copy from it, use the quick panel and download the
 brand sheet and logos. Officers (and ORK admins) also can:
 

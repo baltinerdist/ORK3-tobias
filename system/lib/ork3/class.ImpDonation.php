@@ -106,7 +106,7 @@ class ImpDonation
         $k = (int) $r['owner_kingdom_id'];
         $p = (int) $r['owner_park_id'];
         $access = Ork3::$Lib->impaccess;
-        return $access->isManager($uid, 0, 0) || ($access->isEnabled($k, $p) && $access->isManager($uid, $k, $p));
+        return $access->isOrkAdmin($uid) || ($access->isEnabled($k, $p) && $access->isManager($uid, $k, $p));
     }
 
     // -----------------------------------------------------------------------

@@ -71,6 +71,8 @@ trait ImpPage
         $this->data['ImpScope']   = $scope;
         $this->data['ImpRole']    = $role;
         $this->data['ImpIsAdmin'] = $isAdmin;
+        // Role 'manager' covers officers and Marketing leads; this is officers (and ORK admins) only.
+        $this->data['ImpIsOfficer'] = !empty($check['IsOfficer']);
         $this->data['ImpShell']   = $shell;
         $this->data['ImpScopes']  = $shell['Scopes'];
         $this->data['ImpPending'] = $shell['Pending'];

@@ -10,9 +10,17 @@ require_once __DIR__ . '/imp_db.php';
  * principality = (k,0), park = (k,p) with the park's own kingdom_id. Route
  * token: 'a', 'k{id}' or 'p{id}'.
  *
- * A manager is an AUTH_CREATE officer of the scope (HasAuthority, which walks
+ * An officer is an AUTH_CREATE officer of the scope (HasAuthority, which walks
  * park -> kingdom -> parent kingdom), or an ORK admin anywhere. A member holds
- * an exact-scope row in ork_imp_member.
+ * an exact-scope row in ork_imp_member; a row with role 'lead' makes them a
+ * Marketing lead: someone officers trust to run Marketing there without an
+ * office. A manager is an officer or a lead.
+ *
+ * Ask isManager() (or role 'manager') for day-to-day Marketing decisions,
+ * isOfficer() for what only an officer may do (the switch, appointing leads,
+ * opening public pages, bringing back a photo reported for a hide reason,
+ * unpublished ORK events) and isOrkAdmin() for ORK admins. Never use
+ * isManager($uid, 0, 0) to mean an ORK admin: an Amtgard lead passes it.
  */
 class ImpAccess
 {
@@ -156,7 +164,7 @@ class ImpAccess
     // Roles
     // -----------------------------------------------------------------------
 
-    private function isAdmin(int $uid): bool
+    public function isOrkAdmin(int $uid): bool
     {
         return $uid > 0 && $this->once(
             'admin:' . $uid,
@@ -164,30 +172,51 @@ class ImpAccess
         );
     }
 
+    /** Runs Marketing at [k,p]: an officer there, or its Marketing lead. */
     public function isManager(int $uid, int $k, int $p): bool
+    {
+        return $this->isOfficer($uid, $k, $p) || $this->isLead($uid, $k, $p);
+    }
+
+    /**
+     * A Marketing lead of exactly [k,p], while Marketing is on there and the
+     * player is not suspended or banned. Never climbs: a kingdom's lead has no
+     * role in its parks, and an Amtgard lead none in the kingdoms.
+     */
+    public function isLead(int $uid, int $k, int $p): bool
+    {
+        return $uid > 0 && $this->isEnabled($k, $p) && $this->once('lead:' . $uid . ':' . $k . ':' . $p, fn (): bool => $this->row(
+            'SELECT 1 AS hit FROM ' . DB_PREFIX . 'imp_member im JOIN ' . DB_PREFIX . "mundane m ON m.mundane_id = im.mundane_id
+              WHERE im.kingdom_id = {$k} AND im.park_id = {$p} AND im.mundane_id = {$uid} AND im.role = 'lead'
+                AND m.suspended = 0 AND m.penalty_box = 0"
+        ) !== null);
+    }
+
+    /** An officer of [k,p] with create authority, or an ORK admin. At [0,0] ORK admins only. */
+    public function isOfficer(int $uid, int $k, int $p): bool
     {
         if ($uid <= 0) {
             return false;
         }
-        if ($this->isAdmin($uid)) {
+        if ($this->isOrkAdmin($uid)) {
             return true;
         }
         if ($p > 0) {
             return $this->once(
-                'manager:' . $uid . ':p' . $p,
+                'officer:' . $uid . ':p' . $p,
                 static fn (): bool => (bool) Ork3::$Lib->authorization->HasAuthority($uid, AUTH_PARK, $p, AUTH_CREATE)
             );
         }
         if ($k > 0) {
             return $this->once(
-                'manager:' . $uid . ':k' . $k,
+                'officer:' . $uid . ':k' . $k,
                 static fn (): bool => (bool) Ork3::$Lib->authorization->HasAuthority($uid, AUTH_KINGDOM, $k, AUTH_CREATE)
             );
         }
         return false;
     }
 
-    /** 'manager' | 'member' | null. Membership is an exact-scope row. */
+    /** 'manager' (officers and Marketing leads) | 'member' | null. Membership is an exact-scope row. */
     public function roleFor(int $uid, int $k, int $p): ?string
     {
         if ($uid <= 0) {
@@ -225,13 +254,13 @@ class ImpAccess
 
     /**
      * May $uid flip the enable switch for [k,p], whatever its current state?
-     * Only at kingdom level ([k,0]; [0,0] = Amtgard) and only for its managers
+     * Only at kingdom level ([k,0]; [0,0] = Amtgard) and only for its officers
      * (ORK admins included). Controllers use this to open the access page and
      * setenabled on a scope that is still off; nothing else opens there.
      */
     public function canToggle(int $uid, int $k, int $p): bool
     {
-        return $uid > 0 && $p === 0 && $k >= 0 && $this->isManager($uid, $k, 0);
+        return $uid > 0 && $p === 0 && $k >= 0 && $this->isOfficer($uid, $k, 0);
     }
 
     public function setEnabled(int $k, bool $on): array
@@ -239,7 +268,7 @@ class ImpAccess
         if ($k < 0 || ($k > 0 && !$this->kingdomExists($k))) {
             return $this->fail('Unknown kingdom.');
         }
-        if (!$this->isManager($this->actor, $k, 0)) {
+        if (!$this->isOfficer($this->actor, $k, 0)) {
             return $this->denied();
         }
         $was = $this->isEnabled($k, 0);
@@ -293,15 +322,15 @@ class ImpAccess
      * May $uid use the scope named by route token $token for $need (a NEED_*
      * constant)? Status 1 for an unknown token or need, 3 when refused; on
      * success the payload carries Scope (the resolved scope plus 'enabled'
-     * and 'role'), Role, Enabled and IsAdmin.
+     * and 'role'), Role, Enabled, IsAdmin and IsOfficer.
      *
      * The disabled-scope exceptions, by need:
      *   view, manage     nobody
-     *   access-page      ORK admins, and managers of [k,0] who may switch it on (canToggle)
+     *   access-page      ORK admins, and officers of [k,0] who may switch it on (canToggle)
      *   membership       ORK admins (grant()/revoke() refuse the same way)
-     *   toggle           ORK admins, and managers who may switch it on (canToggle)
+     *   toggle           ORK admins, and officers who may switch it on (canToggle); never leads
      *
-     * @return array{Status:int, Error:string, Scope?:array, Role?:string, Enabled?:bool, IsAdmin?:bool}
+     * @return array{Status:int, Error:string, Scope?:array, Role?:string, Enabled?:bool, IsAdmin?:bool, IsOfficer?:bool}
      */
     public function checkScope(int $uid, string $token, string $need): array
     {
@@ -339,7 +368,7 @@ class ImpAccess
             return $this->denied('You do not have access to the Marketing tools for ' . $name . '.');
         }
         $enabled = $this->isEnabled($k, $p);
-        $isAdmin = $this->isAdmin($uid);
+        $isAdmin = $this->isOrkAdmin($uid);
         if (!$enabled) {
             $opens = match ($need) {
                 self::NEED_ACCESS_PAGE, self::NEED_TOGGLE => $isAdmin || $this->canToggle($uid, $k, $p),
@@ -350,14 +379,19 @@ class ImpAccess
                 return $this->denied('Marketing tools are not turned on for ' . $name . '.');
             }
         }
-        if ($need !== self::NEED_VIEW && $role !== 'manager') {
+        $isOfficer = $this->isOfficer($uid, $k, $p);
+        if ($need === self::NEED_TOGGLE && !$isOfficer) {
             return $this->denied('Only officers of ' . $name . ' can do that.');
+        }
+        if ($need !== self::NEED_VIEW && $role !== 'manager') {
+            return $this->denied('Only officers and Marketing leads of ' . $name . ' can do that.');
         }
         return $this->ok([
             'Scope' => $scope + ['enabled' => $enabled, 'role' => $role],
             'Role' => $role,
             'Enabled' => $enabled,
             'IsAdmin' => $isAdmin,
+            'IsOfficer' => $isOfficer,
         ]);
     }
 
@@ -377,7 +411,7 @@ class ImpAccess
         if ($uid <= 0) {
             return [];
         }
-        $isAdmin = $this->isAdmin($uid);
+        $isAdmin = $this->isOrkAdmin($uid);
         $p = DB_PREFIX;
 
         $candidates = [];
@@ -429,8 +463,18 @@ class ImpAccess
     // Memberships
     // -----------------------------------------------------------------------
 
-    public function grant(int $k, int $p, int $mundaneId): array
+    /** ork_imp_member.role */
+    public const ROLES = ['member', 'lead'];
+
+    /**
+     * Add a player to the team as a 'member' or, by an officer only, a 'lead'.
+     * Someone already on the team keeps the role they have (setRole() changes it).
+     */
+    public function grant(int $k, int $p, int $mundaneId, string $role = 'member'): array
     {
+        if (!in_array($role, self::ROLES, true)) {
+            return $this->fail('Unknown role.');
+        }
         $scope = $this->validScope($k, $p);
         if ($scope !== true) {
             return $scope;
@@ -438,25 +482,90 @@ class ImpAccess
         if (!$this->isManager($this->actor, $k, $p)) {
             return $this->denied();
         }
-        if (!$this->isEnabled($k, $p) && !$this->isAdmin($this->actor)) {
+        if (!$this->isEnabled($k, $p) && !$this->isOrkAdmin($this->actor)) {
             return $this->denied('Marketing tools are not turned on here.');
         }
         if ($mundaneId <= 0 || $this->row('SELECT mundane_id FROM ' . DB_PREFIX . 'mundane WHERE mundane_id = ' . $mundaneId) === null) {
             return $this->fail('Unknown player.');
+        }
+        if ($role === 'lead') {
+            $no = $this->leadRefusal($k, $p, $mundaneId);
+            if ($no !== null) {
+                return $no;
+            }
         }
         if ($this->isMember($mundaneId, $k, $p)) {
             return $this->ok();
         }
         $ok = $this->exec(
             'INSERT IGNORE INTO ' . DB_PREFIX . 'imp_member (kingdom_id, park_id, mundane_id, role, granted_by, granted_at)
-             VALUES (' . $k . ', ' . $p . ', ' . $mundaneId . ", 'member', " . $this->actor . ', NOW())'
+             VALUES (' . $k . ', ' . $p . ', ' . $mundaneId . ", '" . $role . "', " . $this->actor . ', NOW())'
         );
         self::forget();
         if (!$ok) {
             return $this->fail('Could not add the member.');
         }
-        $this->audit('grant', ['kingdom_id' => $k, 'park_id' => $p, 'mundane_id' => $mundaneId], 'imp_member', $mundaneId, null, ['role' => 'member']);
+        $this->audit('grant', ['kingdom_id' => $k, 'park_id' => $p, 'mundane_id' => $mundaneId], 'imp_member', $mundaneId, null, ['role' => $role]);
         return $this->ok();
+    }
+
+    /**
+     * Make a team member a lead, or a lead a member again. Officers only (ORK
+     * admins for Amtgard). The row then names the officer who decided, so the
+     * team review asks about it once they leave office.
+     */
+    public function setRole(int $k, int $p, int $mundaneId, string $role): array
+    {
+        $scope = $this->validScope($k, $p);
+        if ($scope !== true) {
+            return $scope;
+        }
+        if (!in_array($role, self::ROLES, true)) {
+            return $this->fail('Unknown role.');
+        }
+        $no = $this->leadRefusal($k, $p, $role === 'lead' ? $mundaneId : 0);
+        if ($no !== null) {
+            return $no;
+        }
+        if (!$this->isEnabled($k, $p) && !$this->isOrkAdmin($this->actor)) {
+            return $this->denied('Marketing tools are not turned on here.');
+        }
+        $was = $this->memberRole($mundaneId, $k, $p);
+        if ($was === null) {
+            return $this->fail('They are not on this team any more. Add them first.');
+        }
+        if ($was === $role) {
+            return $this->ok();
+        }
+        $ok = $this->exec(
+            'UPDATE ' . DB_PREFIX . 'imp_member SET role = :role, granted_by = :actor, granted_at = NOW()
+              WHERE kingdom_id = :k AND park_id = :p AND mundane_id = :uid',
+            ['role' => $role, 'actor' => $this->actor, 'k' => $k, 'p' => $p, 'uid' => $mundaneId]
+        );
+        self::forget();
+        if (!$ok) {
+            return $this->fail('Could not change their role.');
+        }
+        $this->audit('setRole', ['kingdom_id' => $k, 'park_id' => $p, 'mundane_id' => $mundaneId], 'imp_member', $mundaneId, ['role' => $was], ['role' => $role]);
+        return $this->ok();
+    }
+
+    /** The team row's role at exactly [k,p], or null when there is no row. */
+    private function memberRole(int $uid, int $k, int $p): ?string
+    {
+        $r = $uid > 0 ? $this->row('SELECT role FROM ' . DB_PREFIX . "imp_member WHERE kingdom_id = {$k} AND park_id = {$p} AND mundane_id = {$uid}") : null;
+        return $r === null ? null : (string) $r['role'];
+    }
+
+    /** Why the actor may not change leads here (or make $mundaneId one, when > 0); null when they may. */
+    private function leadRefusal(int $k, int $p, int $mundaneId): ?array
+    {
+        if (!$this->isOfficer($this->actor, $k, $p)) {
+            return $this->denied($k === 0 ? 'Only an ORK administrator can choose Marketing leads for Amtgard.' : 'Only an officer can choose Marketing leads.');
+        }
+        $m = $mundaneId > 0 ? $this->row('SELECT suspended, penalty_box FROM ' . DB_PREFIX . 'mundane WHERE mundane_id = ' . $mundaneId) : null;
+        return $m !== null && ((int) $m['suspended'] !== 0 || (int) $m['penalty_box'] !== 0)
+            ? $this->fail('A suspended player can’t be a Marketing lead.') : null;
     }
 
     public function revoke(int $k, int $p, int $mundaneId): array
@@ -468,14 +577,18 @@ class ImpAccess
         if (!$this->isManager($this->actor, $k, $p)) {
             return $this->denied();
         }
-        if (!$this->isEnabled($k, $p) && !$this->isAdmin($this->actor)) {
+        if (!$this->isEnabled($k, $p) && !$this->isOrkAdmin($this->actor)) {
             return $this->denied('Marketing tools are not turned on here.');
         }
         if ($mundaneId <= 0) {
             return $this->fail('Unknown player.');
         }
-        if (!$this->isMember($mundaneId, $k, $p)) {
+        $was = $this->memberRole($mundaneId, $k, $p);
+        if ($was === null) {
             return $this->ok();
+        }
+        if ($was === 'lead' && !$this->isOfficer($this->actor, $k, $p)) {
+            return $this->denied('Only an officer can remove a Marketing lead.');
         }
         $ok = $this->exec(
             'DELETE FROM ' . DB_PREFIX . 'imp_member
@@ -485,7 +598,7 @@ class ImpAccess
         if (!$ok) {
             return $this->fail('Could not remove the member.');
         }
-        $this->audit('revoke', ['kingdom_id' => $k, 'park_id' => $p, 'mundane_id' => $mundaneId], 'imp_member', $mundaneId, ['role' => 'member'], null);
+        $this->audit('revoke', ['kingdom_id' => $k, 'park_id' => $p, 'mundane_id' => $mundaneId], 'imp_member', $mundaneId, ['role' => $was], null);
         return $this->ok();
     }
 
@@ -494,7 +607,7 @@ class ImpAccess
      * scope only for ORK admins and managers who may switch it on); [] for
      * anyone else.
      *
-     * @return list<array{mundane_id:int, persona:string, granted_by_persona:string, granted_at:string}>
+     * @return list<array{mundane_id:int, persona:string, role:string, can_remove:bool, granted_by_persona:string, granted_at:string}>
      */
     public function members(int $k, int $p): array
     {
@@ -503,16 +616,19 @@ class ImpAccess
         }
         $px = DB_PREFIX;
         $rows = $this->rows(
-            "SELECT im.mundane_id, m.persona, COALESCE(g.persona, '') AS granted_by_persona, im.granted_at
+            "SELECT im.mundane_id, m.persona, im.role, COALESCE(g.persona, '') AS granted_by_persona, im.granted_at
                FROM {$px}imp_member im
                JOIN {$px}mundane m ON m.mundane_id = im.mundane_id
                LEFT JOIN {$px}mundane g ON g.mundane_id = im.granted_by
               WHERE im.kingdom_id = " . $k . ' AND im.park_id = ' . $p . '
               ORDER BY m.persona'
         );
+        $officer = $this->isOfficer($this->actor, $k, $p);
         return array_map(static fn (array $r): array => [
             'mundane_id' => (int) $r['mundane_id'],
             'persona' => (string) $r['persona'],
+            'role' => (string) $r['role'],
+            'can_remove' => $officer || (string) $r['role'] !== 'lead',
             'granted_by_persona' => (string) $r['granted_by_persona'],
             'granted_at' => (string) $r['granted_at'],
         ], $rows);
@@ -694,6 +810,14 @@ class ImpAccess
         if (in_array($tags, $this->impTables(), true) && !$this->exec(
             "UPDATE {$tags} t JOIN {$tags} f ON f.imp_photo_id = t.imp_photo_id AND f.mundane_id = {$from} AND f.status = 'untagged'
                 SET t.status = 'untagged' WHERE t.mundane_id = {$to}"
+        )) {
+            return false;
+        }
+        // On the same team twice, once as its lead: the merged player stays the lead.
+        $team = DB_PREFIX . 'imp_member';
+        if (in_array($team, $this->impTables(), true) && !$this->exec(
+            "UPDATE {$team} t JOIN {$team} f ON f.kingdom_id = t.kingdom_id AND f.park_id = t.park_id AND f.mundane_id = {$from} AND f.role = 'lead'
+                SET t.granted_by = f.granted_by, t.granted_at = f.granted_at, t.role = 'lead' WHERE t.mundane_id = {$to} AND t.role <> 'lead'"
         )) {
             return false;
         }

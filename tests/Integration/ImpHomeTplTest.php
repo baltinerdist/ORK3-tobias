@@ -438,7 +438,7 @@ final class ImpHomeTplTest extends TestCase
         $this->assertStringContainsString('href="' . UIR . 'Imp/index/' . $this->tok() . '&amp;reports=1"', $html);
         // Team review
         $this->assertStringContainsString('Review who has Marketing access', $html);
-        $this->assertStringContainsString('2 members were added by officers who no longer hold office.', $html);
+        $this->assertStringContainsString('2 members were added by people who no longer run Marketing here.', $html);
         $this->assertStringContainsString('Review the team', $html);
         // Checklist
         $this->assertStringContainsString('Getting started', $html);

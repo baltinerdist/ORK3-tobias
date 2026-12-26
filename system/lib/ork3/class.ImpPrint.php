@@ -75,7 +75,7 @@ class ImpPrint
         $limit = max(1, min($limit, self::EVENT_LIST_LIMIT));
         $px = DB_PREFIX;
         $where = $p > 0 ? 'e.park_id = :scope' : 'e.kingdom_id = :scope';
-        $drafts = Ork3::$Lib->impaccess->isManager($this->actor, $k, $p) ? '' : " AND e.status <> 'draft'";
+        $drafts = Ork3::$Lib->impaccess->isOfficer($this->actor, $k, $p) ? '' : " AND e.status <> 'draft'";
         $rows = $this->rows(
             "SELECT e.event_id, e.name, e.status, cd.event_calendardetail_id, cd.event_start, cd.event_end,
                     cd.at_park_id, cd.city, cd.province, ap.name AS at_park_name
@@ -151,7 +151,7 @@ class ImpPrint
         if ($isDraft) {
             $ep = (int) $e['park_id'];
             $ek = (int) $e['host_kingdom_id'];
-            if (!Ork3::$Lib->impaccess->isManager($this->actor, $ek, $ep)) {
+            if (!Ork3::$Lib->impaccess->isOfficer($this->actor, $ek, $ep)) {
                 return $this->denied(self::E_DRAFT);
             }
         }

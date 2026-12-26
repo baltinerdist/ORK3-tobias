@@ -86,6 +86,7 @@ $pkBytes = static function (int $n): string {
 $pkScope = is_array($ImpScope ?? null) ? $ImpScope : ['token' => 'a', 'name' => 'Amtgard', 'kingdom_id' => 0, 'park_id' => 0];
 $pkToken = (string) ($pkScope['token'] ?? 'a');
 $pkManager = !empty($IsManager);
+$pkOfficer = !empty($ImpIsOfficer);   // the media contact and the switch: not for a Marketing lead
 $pkAdmin = !empty($ImpIsAdmin);
 $pkKit = is_array($Kit ?? null) ? $Kit : [];
 $pkContact = is_array($pkKit['Contact'] ?? null) ? $pkKit['Contact'] : [];
@@ -186,7 +187,7 @@ $pkConfig = [
 ];
 
 /** One checklist line's markup. */
-$pkLine = static function (array $l) use ($pkH, $pkManager, $pkHere, $pkAnchors, $pkEditors): string {
+$pkLine = static function (array $l) use ($pkH, $pkManager, $pkOfficer, $pkHere, $pkAnchors, $pkEditors): string {
     $label = (string) ($l['Label'] ?? '');
     $done = !empty($l['Done']);
     $tag = !empty($l['Required']) ? '<span class="imppk-tag">Required</span>' : '<span class="imppk-tag imppk-tag-opt">Recommended</span>';
@@ -196,7 +197,7 @@ $pkLine = static function (array $l) use ($pkH, $pkManager, $pkHere, $pkAnchors,
         . '<span class="rp-sr-only">' . ($done ? 'Done: ' : 'To do: ') . '</span>';
     if ($done) {
         $out .= '<span class="imppk-check-label">' . $pkH($label) . '</span>';
-    } elseif (!empty($l['ManagerOnly']) && !$pkManager) {
+    } elseif (!empty($l['ManagerOnly']) && !(in_array($l['Key'] ?? '', ['on', 'contact'], true) ? $pkOfficer : $pkManager)) {
         $out .= '<span class="imppk-check-label imppk-check-officer">An officer needs to: ' . $pkH($label) . '</span>';
     } else {
         $route = (string) ($l['Route'] ?? '');
@@ -219,10 +220,10 @@ $pkOpen = [];
 foreach ($pkLines as $pkL) {
     $pkOpen[(string) ($pkL['Key'] ?? '')] = empty($pkL['Done']);
 }
-$pkSetContact = $pkManager && !$pkLive && empty($pkOpen['on']) && !empty($pkOpen['contact']);
+$pkSetContact = $pkOfficer && !$pkLive && empty($pkOpen['on']) && !empty($pkOpen['contact']);
 $pkSetAbout = $pkManager && !$pkLive && empty($pkOpen['on']) && !empty($pkOpen['about']);
 $pkSetup = $pkSetContact || $pkSetAbout;
-$pkSetupLast = $pkSetup && empty($pkOpen['mark']);   // saving opens the page
+$pkSetupLast = $pkSetup && empty($pkOpen['mark']) && ($pkSetContact || empty($pkOpen['contact']));   // saving opens the page
 
 $pkPlayerFile = static fn (array $i): bool => in_array((string) ($i['Type'] ?? ''), ['document', 'graphic'], true)
     && (string) ($i['State'] ?? '') === 'live' && empty($i['Blocked'])
@@ -332,7 +333,7 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
                 <?php if ($pkStaleText !== '') : ?>
                     <div class="imp-msg imp-msg-warning imppk-stale" role="note">
                         <span><?= $pkH($pkStaleText) ?></span>
-                        <?php if ($pkManager) : ?>
+                        <?php if ($pkOfficer) : ?>
                             <button type="button" class="imp-btn imp-btn-secondary" data-act="contact-confirm"><i class="fas fa-check" aria-hidden="true"></i><span>Still right</span></button>
                         <?php endif; ?>
                     </div>
@@ -358,16 +359,16 @@ $pkDownloadsRow = static function () use ($pkH, $pkDownloadsUrl, $pkHasPlayerFil
                         <?php if ($pkNote !== []) : ?>
                             <p class="imp-hint imppk-contact-note"><?= implode(' · ', $pkNote) ?></p>
                         <?php endif; ?>
-                    <?php elseif ($pkManager) : ?>
+                    <?php elseif ($pkOfficer) : ?>
                         <p class="imp-hint">Use a role address, like press@yourkingdom.org. Don't use a personal email you wouldn't want in a newspaper.</p>
                     <?php else : ?>
                         <p class="imp-hint">No media contact yet. An officer needs to add one before the press page can open.</p>
                     <?php endif; ?>
-                    <?php if ($pkManager) : ?>
+                    <?php if ($pkOfficer) : ?>
                         <button type="button" class="imp-btn imp-btn-secondary" data-act="contact-edit" aria-expanded="false" aria-controls="imppk-contact-form"><i class="fas fa-pen" aria-hidden="true"></i><span><?= $pkHasContact ? 'Edit' : 'Add the media contact' ?></span></button>
                     <?php endif; ?>
                 </div>
-                <?php if ($pkManager) : ?>
+                <?php if ($pkOfficer) : ?>
                     <form class="imp-inline-form imppk-contact-form" id="imppk-contact-form" novalidate hidden>
                         <label class="imp-label" for="imppk-c-name">Name or title</label>
                         <input type="text" class="imp-input" id="imppk-c-name" name="name" maxlength="120" value="<?= $pkH($pkContact['Name'] ?? '') ?>" placeholder="Kingdom Communications" required>

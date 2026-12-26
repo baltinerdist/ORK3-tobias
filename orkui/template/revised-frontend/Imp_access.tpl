@@ -30,6 +30,7 @@ $aPark      = (int) $ImpScope['park_id'];
 $aIsAmtgard = $aKingdom === 0 && $aPark === 0;
 $aEnabled   = !empty($Enabled);
 $aToggle    = !empty($ShowEnableToggle);
+$aOfficer   = !empty($ImpIsOfficer);
 $aMembers   = is_array($Members ?? null) ? array_values($Members) : [];
 $aReview    = is_array($TeamReview ?? null) ? $TeamReview : null;
 $aStale     = $aReview !== null && is_array($aReview['Stale'] ?? null) ? $aReview['Stale'] : [];
@@ -38,8 +39,8 @@ $aShowReview = $aEnabled && $aReview !== null && (!empty($aReview['Due']) || !em
 if (($aReview['Reason'] ?? '') === 'officers_changed' && $aStaleIds !== []) {
     $aN = count($aStaleIds);
     $aReviewWhy = $aN === 1
-        ? '1 member was added by an officer who no longer holds office.'
-        : $aN . ' members were added by officers who no longer hold office.';
+        ? '1 member was added by someone who no longer runs Marketing here.'
+        : $aN . ' members were added by people who no longer run Marketing here.';
 } elseif (($aReview['Reason'] ?? '') === 'six_months') {
     $aReviewWhy = 'It has been six months since anyone checked this list.';
 } else {
@@ -71,6 +72,7 @@ $impConfig = [
     'members'    => $aEnabled ? $aMembers : [],
     'staleIds'   => $aEnabled ? $aStaleIds : [],
     'review'     => $aShowReview,
+    'isOfficer'  => $aOfficer,
 ];
 ?>
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.8/css/jquery.dataTables.min.css">
@@ -153,8 +155,9 @@ $impConfig = [
             <section class="imp-section" aria-labelledby="imp-members-title">
                 <div class="imp-section-head">
                     <h2 id="imp-members-title">Team members <span class="imp-count-pill" id="imp-members-n"><?= count($aMembers) ?></span></h2>
-                    <p>Team members can use every Marketing tool for <?= $impH($aName) ?>. Officers have access already, so you don’t need to add them. They also approve things, manage this team and set the official brand.</p>
+                    <p>Team members can use every Marketing tool for <?= $impH($aName) ?>. <?= $aIsAmtgard ? 'ORK administrators' : 'Officers' ?> have access already, so you don’t need to add them.</p>
                 </div>
+                <p class="imp-hint imp-lead-hint">A <strong>Marketing lead</strong> runs Marketing here without holding an office: they approve photos and posts, publish to the public, set the brand and add members. It gives them nothing else in the ORK<?= $aPark > 0 ? '' : ($aIsAmtgard ? ', and nothing in the kingdoms' : ', and nothing in its parks') ?>.<?= $aOfficer ? '' : ($aIsAmtgard ? ' Only an ORK administrator can choose leads.' : ' Only an officer can choose leads.') ?></p>
                 <div class="imp-msg imp-msg-ok imp-section-msg" id="imp-a-status" role="status" hidden></div>
 
                 <form class="imp-add-member" id="imp-add-form" autocomplete="off">
@@ -166,8 +169,15 @@ $impConfig = [
                                    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="imp-add-results"
                                    aria-describedby="imp-add-hint" autocapitalize="none" spellcheck="false">
                         </div>
+                        <?php if ($aOfficer): ?>
+                            <label class="rp-sr-only" for="imp-add-role">Their role</label>
+                            <select class="imp-input imp-add-role" id="imp-add-role">
+                                <option value="member" selected>Member</option>
+                                <option value="lead">Marketing lead</option>
+                            </select>
+                        <?php endif; ?>
                         <button type="submit" class="imp-btn imp-btn-primary" id="imp-add-btn" disabled>
-                            <i class="fas fa-user-plus" aria-hidden="true"></i>Add member
+                            <i class="fas fa-user-plus" aria-hidden="true"></i>Add to team
                         </button>
                     </div>
                     <p class="imp-hint" id="imp-add-hint"><?= $impH($aSearchHint) ?> Pick a name from the list.</p>
@@ -179,6 +189,7 @@ $impConfig = [
                         <thead>
                             <tr>
                                 <th class="imp-col-member">Member</th>
+                                <th class="imp-col-role">Role</th>
                                 <th class="imp-col-by">Added by</th>
                                 <th class="imp-col-when">Added</th>
                                 <th class="imp-col-actions"><span class="rp-sr-only">Actions</span></th>

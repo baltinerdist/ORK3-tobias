@@ -152,6 +152,8 @@ combined view, and the calendar link shows only "Private item".
 
 ## What officers can do that members cannot
 
+**Marketing leads** count as officers here.
+
 Every member of the team can add and change any item or campaign, change status, mark posted,
 move items, choose who they're assigned to and attach images. Officers (and ORK admins) also can:
 

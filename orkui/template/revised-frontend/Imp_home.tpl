@@ -369,8 +369,8 @@ $hubConfig = [
             $hubStale = is_array($hubTeam['Stale'] ?? null) ? count($hubTeam['Stale']) : (int) ($hubTeam['Stale'] ?? 0);
             if ($hubReason === 'officers_changed') {
                 $hubWhy = $hubStale === 1
-                    ? '1 member was added by an officer who no longer holds office.'
-                    : $hubStale . ' members were added by officers who no longer hold office.';
+                    ? '1 member was added by someone who no longer runs Marketing here.'
+                    : $hubStale . ' members were added by people who no longer run Marketing here.';
             } elseif ($hubReason === 'six_months') {
                 $hubWhy = 'It has been six months since anyone checked this list.';
             } else {

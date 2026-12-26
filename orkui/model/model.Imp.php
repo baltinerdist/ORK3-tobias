@@ -22,10 +22,10 @@ class Model_Imp extends Model
         return $this->access()->resolveScope($token);
     }
 
-    /** ORK admins manage every scope; isManager(uid, 0, 0) is true for them alone. */
+    /** ORK admins manage every scope. */
     public function access_is_admin(int $uid): bool
     {
-        return $this->access()->isManager($uid, 0, 0);
+        return $this->access()->isOrkAdmin($uid);
     }
 
     public function access_role_for(int $uid, int $k, int $p): ?string
@@ -36,7 +36,7 @@ class Model_Imp extends Model
     /**
      * The scope gate (ImpAccess::checkScope): may $uid use scope $token for
      * $need ('view'|'manage'|'access-page'|'membership'|'toggle')? A lib envelope;
-     * on success Scope, Role, Enabled, IsAdmin.
+     * on success Scope, Role, Enabled, IsAdmin, IsOfficer.
      */
     public function access_check_scope(int $uid, string $token, string $need): array
     {
@@ -63,9 +63,14 @@ class Model_Imp extends Model
         return $this->access()->myScopes($uid);
     }
 
-    public function access_grant(int $k, int $p, int $mundaneId): array
+    public function access_grant(int $k, int $p, int $mundaneId, string $role = 'member'): array
     {
-        return $this->access()->grant($k, $p, $mundaneId);
+        return $this->access()->grant($k, $p, $mundaneId, $role);
+    }
+
+    public function access_set_role(int $k, int $p, int $mundaneId, string $role): array
+    {
+        return $this->access()->setRole($k, $p, $mundaneId, $role);
     }
 
     public function access_revoke(int $k, int $p, int $mundaneId): array

@@ -107,6 +107,8 @@ counted) and never say who downloaded anything.
 
 ## What officers can do that members cannot
 
+**Marketing leads** count as officers here. They can do all of this except set or confirm the media contact.
+
 Every member of the team can draft text items, upload documents and graphics, add press photos,
 and publish for **Players** or the **Marketing team**. They can archive or delete only the
 items they created. A member who wants an item public taps

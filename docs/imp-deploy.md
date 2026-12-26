@@ -73,6 +73,7 @@ mariadb -u<user> -p <database> < db-migrations/2026-12-26c-imp-link.sql
 mariadb -u<user> -p <database> < db-migrations/2026-12-26e-imp-press-first-public.sql
 mariadb -u<user> -p <database> < db-migrations/2026-12-26f-imp-donation.sql
 mariadb -u<user> -p <database> < db-migrations/2026-12-26g-imp-photographer.sql
+mariadb -u<user> -p <database> < db-migrations/2026-12-26h-imp-lead.sql
 ```
 
 **Reload php-fpm after each one** (step 2), or once after the last if you run them together
@@ -85,9 +86,9 @@ so it is safe to run again, and a database that ran an earlier copy picks up the
 `ork_imp_takedown`, `ork_imp_member` and `ork_imp_enabled`. It does not turn IMP on anywhere.
 
 The other files are the same kind: `CREATE TABLE IF NOT EXISTS`, no foreign keys, so each is safe to run
-again. Three change a table an earlier file made, so they must run after it: `2026-12-26e` adds a
-column to a press table (`2026-12-08d`), and `2026-12-26f` and `2026-12-26g` change the photo
-table (the foundation file). Otherwise the order is a convention.
+again. Four change a table an earlier file made, so they must run after it: `2026-12-26e` adds a
+column to a press table (`2026-12-08d`), `2026-12-26f` and `2026-12-26g` change the photo
+table and `2026-12-26h` the member table (the foundation file). Otherwise the order is a convention.
 
 | File | Module | Tables |
 |---|---|---|
@@ -101,6 +102,7 @@ table (the foundation file). Otherwise the order is a convention.
 | `2026-12-26e-imp-press-first-public.sql` | Press | adds `first_public_at` to `ork_imp_press_item` (run after `2026-12-08d`) |
 | `2026-12-26f-imp-donation.sql` | Photos | `ork_imp_donation`, `ork_imp_photo_player`; adds `pending` to `ork_imp_photo.status` (run after the foundation file) |
 | `2026-12-26g-imp-photographer.sql` | Photos | adds `photographer_url` to `ork_imp_photo` (run after the foundation file) |
+| `2026-12-26h-imp-lead.sql` | Team | adds the `lead` role to `ork_imp_member` (run after the foundation file) |
 
 ## 2. Reload php-fpm after each migration
 
@@ -321,8 +323,8 @@ define('IMP_TAKEDOWN_CONTACT', 'takedowns@example.org');   // the real role addr
 - [ ] `db-migrations/2026-12-07-imp-foundation.sql` run on the production database
 - [ ] The five suite migrations run after it, in order (`2026-12-08a` … `2026-12-08e`), then
       `2026-12-26a-imp-album.sql`, `2026-12-26c-imp-link.sql`,
-      `2026-12-26e-imp-press-first-public.sql`, `2026-12-26f-imp-donation.sql` and
-      `2026-12-26g-imp-photographer.sql`, before the new code is served
+      `2026-12-26e-imp-press-first-public.sql`, `2026-12-26f-imp-donation.sql`,
+      `2026-12-26g-imp-photographer.sql` and `2026-12-26h-imp-lead.sql`, before the new code is served
 - [ ] App image rebuilt and container recreated (nginx config and php.ini baked in)
 - [ ] php-fpm reloaded after each migration (or the container recreated afterwards)
 - [ ] `IMP_PUBLIC_URL` defined in production `config.php`

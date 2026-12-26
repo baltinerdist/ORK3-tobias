@@ -57,6 +57,7 @@ final class ImpBrandEditTplTest extends TestCase
             'ImpScope' => ['kingdom_id' => 3, 'park_id' => 7, 'token' => 'p7', 'name' => 'Ambient Forest', 'enabled' => true],
             'ImpRole' => $role,
             'ImpIsAdmin' => false,
+            'ImpIsOfficer' => $role === 'manager',
             'ImpShell' => [
                 'Module' => ['key' => 'brand', 'label' => 'Brand', 'title' => 'Brand Guidelines', 'icon' => 'fa-palette'],
                 'Page' => 'main', 'PageTitle' => 'Brand Guidelines · Marketing', 'Nav' => $nav, 'Subnav' => [],

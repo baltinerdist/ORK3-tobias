@@ -24,16 +24,35 @@ photo is hidden everywhere the moment you send the report.
 
 ## Who can use Marketing
 
-Marketing has two roles at each kingdom, principality and park. They are the same in every tool:
+Marketing has three roles at each kingdom, principality and park, and for Amtgard. They are the same in every tool:
 
 | Role | Who | What they can do |
 |---|---|---|
-| **Manager** | Officers of that kingdom or park with create authority (the same authority that adds players); ORK admins everywhere | Everything members can do, plus: add and remove members, work the approvals, take down photos, set the official brand, publish to the public press page, and run the Planner's channels and sign-off |
-| **Member** | Players a manager has added on the **Team** page, such as your social media volunteer | Use every tool: browse and upload photos, make posts and flyers, plan, draft press items, read and copy the brand, report a photo |
+| **Officer** | Officers of that kingdom or park with create authority (the same authority that adds players); ORK admins everywhere | Everything members can do, plus: add and remove members, work the approvals, take down photos, set the official brand, publish to the public press page, and run the Planner's channels and sign-off |
+| **Marketing lead** | A player an officer has chosen on the **Team** page to run Marketing, who doesn't need to hold an office. For Amtgard, an ORK admin chooses | Everything an officer can do in Marketing, in that one group, except the officer-only things below |
+| **Member** | Players an officer or lead has added on the **Team** page, such as your social media volunteer | Use every tool: browse and upload photos, make posts and flyers, plan, draft press items, read and copy the brand, report a photo |
 | **Every other player** | Anyone signed in to the ORK who isn't suspended | Give photos to a group that has Marketing on (**Share your photos**), and see what became of them, and the photos they're tagged in, under **My photos**. They don't see the Marketing button or the library |
 
-A member never sees a button that leads to a refusal: manager-only things are simply not shown.
-Each tool's guide lists what only managers can do there.
+These guides say **manager** for officers and Marketing leads together. Where a tool's guide says
+officers can do something, a lead can too, except for the list below. A member never sees a button
+that leads to a refusal: manager-only things are simply not shown.
+
+### What a Marketing lead can't do
+
+A lead has no authority anywhere else in the ORK, and none in other groups: a kingdom's lead has no
+role in its parks, and Amtgard's lead has none in the kingdoms. Only officers (for Amtgard, ORK
+admins) can:
+
+- turn Marketing on or off;
+- choose or remove Marketing leads, and review the team list;
+- set or confirm the press contact, which the public press page needs before it can open;
+- turn the public brand page on or off;
+- put back a photo that was reported for a minor, consent or the photographer's permission (a lead can remove it);
+- use an ORK event that isn't published yet.
+
+To choose a lead, open **Team**, find the player and pick **Marketing lead**, or tap **Make lead**
+beside someone already on the team. Leads stay when officers change, and the new officers are asked
+to check the list. A suspended player loses the lead's extra powers while they are suspended.
 
 ### Working for: switching groups
 
@@ -54,7 +73,7 @@ If you have unsaved work and tap a link that would leave it, a bar asks
 
 Marketing is **off** until someone turns it on. One switch covers every tool:
 
-- a kingdom's or principality's managers turn it on for their kingdom from **Admin Tasks →
+- a kingdom's or principality's officers turn it on for their kingdom from **Admin Tasks →
   Turn on Marketing tools** on the kingdom page, which opens the **Team** page with the switch;
 - parks follow their kingdom (or principality): when it turns Marketing on, its parks have it
   too, and a park can't turn it on by itself;
@@ -131,14 +150,14 @@ permission before they show in public. Open Help inside Press for the full guide
 Brand is where your group sets its colors, logos and heraldry, fonts, hashtags, accounts and
 About text. Every other tool starts from it, and the **Logo & colors** button in the header copies a
 color or downloads a logo from any page. Your group's own value always wins; nothing from your
-kingdom is ever forced on you. Managers edit it, and can turn on a public brand page. Open Help
+kingdom is ever forced on you. Managers edit it, and officers can turn on a public brand page. Open Help
 inside Brand for the full guide.
 
 ### Team & approvals
 
 Managers only, from the button beside **Help** in the header. **Approvals** lists everything waiting for a decision: donated photos,
 requests to share photos, reported photos and the other tools' sign-offs; tick several donated photos or
-sharing requests to approve them together. **Team** is where you turn Marketing on and add or
+sharing requests to approve them together. **Team** is where officers turn Marketing on and choose Marketing leads, and where managers add or
 remove members. **Tags** (ORK admins) tidies the library's photo tags. The red number on the
 Marketing button and in the header counts everything in Approvals and Needs your decision. *Who can use
 Marketing* above, and *Taking a photo down or reporting it* below, cover how it works.
@@ -307,7 +326,7 @@ Going **up** takes approval, one rung at a time:
 
 The uploader, or a manager of the highest place the photo has reached, opens the photo and
 chooses **Ask to share with more groups**. The request goes to the **Approvals** page of the place it's
-entering, where that place's managers approve or reject it; ORK admins approve Amtgard-wide
+entering, where that place's managers approve or reject it; ORK admins and Amtgard's Marketing leads approve Amtgard-wide
 shares. A rejection carries a reason the uploader can see, and the photo can be put forward again later.
 
 While a request waits, the photo stays usable everywhere it has already reached. Once approved,
@@ -371,6 +390,7 @@ other tools are waiting on a manager for.
 
 Some extra care applies to the three reasons that hide a photo (consent, photographer, minor):
 
+- **Only an officer can put it back.** A Marketing lead can remove the photo, or leave the report for an officer.
 - **A note is required to put it back.** Say how you checked; the person who reported it sees
   your note under **Photos I reported**.
 - **You can't put it back if you uploaded the photo or filed the report yourself.** Another

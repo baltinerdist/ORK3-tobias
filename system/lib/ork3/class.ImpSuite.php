@@ -675,7 +675,7 @@ class ImpSuite
 
     /**
      * The actor's mark on [k, p] (SCOPE_MARKS). Needs a role there while the
-     * scope is on; 'team_reviewed' needs a manager. Status 1 for an unknown mark.
+     * scope is on; 'team_reviewed' needs an officer. Status 1 for an unknown mark.
      */
     public function setScopeMark(int $k, int $p, string $mark, string $detail = ''): array
     {
@@ -686,6 +686,9 @@ class ImpSuite
         $gate = $this->access()->checkScopeAt($this->actor, $k, $p, $need);
         if ((int) $gate['Status'] !== 0) {
             return ['Status' => (int) $gate['Status'], 'Error' => (string) $gate['Error']];
+        }
+        if ($mark === 'team_reviewed' && !$this->access()->isOfficer($this->actor, $k, $p)) {
+            return $this->denied('Only an officer can review the team.');
         }
         $ok = $this->exec(
             'INSERT INTO ' . DB_PREFIX . 'imp_scope_mark (kingdom_id, park_id, mundane_id, mark, detail, marked_at)
@@ -741,11 +744,11 @@ class ImpSuite
      * was granted by a person who no longer manages the scope and the last
      * review saw a different stale set; else 'six_months' when the last review
      * (or the oldest grant, never reviewed) is older than TEAM_REVIEW_DAYS.
-     * Status 3 unless the actor manages [k, p].
+     * Officers only (Status 3 for anyone else): leads are on the list themselves.
      */
     public function teamReview(int $k, int $p): array
     {
-        if ($k < 0 || $p < 0 || !$this->access()->isManager($this->actor, $k, $p)) {
+        if ($k < 0 || $p < 0 || !$this->access()->isOfficer($this->actor, $k, $p)) {
             return $this->denied();
         }
         $state = $this->teamState($k, $p);
@@ -778,7 +781,7 @@ class ImpSuite
     /** The actor confirms the member list: a team_reviewed mark carrying the stale-set signature. */
     public function teamReviewed(int $k, int $p): array
     {
-        if ($k < 0 || $p < 0 || !$this->access()->isManager($this->actor, $k, $p)) {
+        if ($k < 0 || $p < 0 || !$this->access()->isOfficer($this->actor, $k, $p)) {
             return $this->denied();
         }
         $sig = $this->teamState($k, $p)['Sig'];
@@ -795,7 +798,7 @@ class ImpSuite
     {
         $px = DB_PREFIX;
         $rows = $this->rows(
-            "SELECT im.mundane_id, im.granted_by, im.granted_at, COALESCE(m.persona, '') AS persona,
+            "SELECT im.mundane_id, im.role, im.granted_by, im.granted_at, COALESCE(m.persona, '') AS persona,
                     COALESCE(g.persona, '') AS granted_by_persona
                FROM {$px}imp_member im
                LEFT JOIN {$px}mundane m ON m.mundane_id = im.mundane_id
@@ -817,10 +820,11 @@ class ImpSuite
             if ($by <= 0) {
                 continue;
             }
-            if (!isset($managing[$by])) {
-                $managing[$by] = $access->isManager($by, $k, $p);
-            }
-            if (!$managing[$by]) {
+            // A lead was an officer's choice; a member may also have been added by a lead.
+            $lead = (string) $r['role'] === 'lead';
+            $key = $by . ($lead ? ':lead' : '');
+            $managing[$key] ??= $lead ? $access->isOfficer($by, $k, $p) : $access->isManager($by, $k, $p);
+            if (!$managing[$key]) {
                 $stale[] = [
                     'mundane_id' => (int) $r['mundane_id'],
                     'persona' => (string) $r['persona'],

@@ -418,7 +418,7 @@ test('ImpAjax gates: CSRF token, logged out, IMP off, member on an officer actio
     for (const action of ['queue', 'members']) {
       const r = await impAjax(player!.page, action, { scope: `p${P}` });
       expect(r.status, action).toBe(3);
-      expect(r.error, action).toMatch(/^Only officers of .+ can do that\.$/);
+      expect(r.error, action).toMatch(/^Only officers and Marketing leads of .+ can do that\.$/);
     }
   } finally {
     await player?.ctx.close();

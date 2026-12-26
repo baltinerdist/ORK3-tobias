@@ -20,7 +20,7 @@ final class ImpPagesTplTest extends TestCase
 
     private const NOT_SHIPPED = ['planner' => null, 'print' => null, 'press' => null, 'brand' => null];
 
-    private const LEDE = 'They also approve things, manage this team and set the official brand.';
+    private const LEDE = 'runs Marketing here without holding an office';
 
     private const PARK_MOVE = "This park's Marketing data is still filed under its old kingdom. Reload this page to try again. If this stays, tell an ORK administrator.";
 
@@ -82,6 +82,7 @@ final class ImpPagesTplTest extends TestCase
             'ImpScope' => $scope,
             'ImpRole' => $role,
             'ImpIsAdmin' => false,
+            'ImpIsOfficer' => $role === 'manager',
             'ImpShell' => $shell,
             'ImpScopes' => $shell['Scopes'],
             'ImpPending' => $shell['Pending'],
@@ -289,6 +290,12 @@ final class ImpPagesTplTest extends TestCase
         $this->assertStringNotContainsString('IMP is', $html);
         $this->assertStringNotContainsString('Turn IMP', $html);
         $this->assertStringNotContainsString(' title=', $html);
+        // An officer picks the role; a Marketing lead only adds members.
+        $this->assertStringContainsString('<option value="lead">Marketing lead</option>', $html);
+        $lead = $this->impRender('Imp_access.tpl', ['ImpIsOfficer' => false] + $this->accessData());
+        $this->assertStringNotContainsString('id="imp-add-role"', $lead);
+        $this->assertStringContainsString('id="imp-add-form"', $lead);
+        $this->assertStringContainsString('Only an officer can choose leads.', $lead);
     }
 
     public function testTheSwitchSaysMarketingTools(): void
@@ -315,7 +322,7 @@ final class ImpPagesTplTest extends TestCase
         $html = $this->impRender('Imp_access.tpl', $this->accessData(['TeamReview' => $review]));
         $this->assertSame(1, substr_count($html, 'id="imp-team-reviewed"'));
         $this->assertStringContainsString('Access looks right', $html);
-        $this->assertStringContainsString('1 member was added by an officer who no longer holds office.', $html);
+        $this->assertStringContainsString('1 member was added by someone who no longer runs Marketing here.', $html);
         $this->assertSame([$this->memberY], $this->config($html)['staleIds']);
         $this->assertLessThan(strpos($html, 'id="imp-members"'), strpos($html, 'id="imp-team-reviewed"'));
 

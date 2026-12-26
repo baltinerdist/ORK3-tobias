@@ -168,7 +168,7 @@ class ImpPress
             return false;
         }
         $access = Ork3::$Lib->impaccess;
-        if ($access->isManager($uid, 0, 0)) {
+        if ($access->isOrkAdmin($uid)) {
             return true;
         }
         $ladder = $access->ancestors($k, $p);
@@ -1955,7 +1955,7 @@ class ImpPress
      */
     public function fileSweep(bool $apply, string $onlyPrefix = ''): array
     {
-        if (PHP_SAPI !== 'cli' && !Ork3::$Lib->impaccess->isManager($this->actor, 0, 0)) {
+        if (PHP_SAPI !== 'cli' && !Ork3::$Lib->impaccess->isOrkAdmin($this->actor)) {
             return $this->denied();
         }
         if (preg_match('/^[0-9a-f]{0,32}$/', $onlyPrefix) !== 1) {

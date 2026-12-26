@@ -248,6 +248,7 @@ class ImpTakedown
             return $this->denied();
         }
         $rows = $this->queueRows($k, $p);
+        $officer = $access->isOfficer($this->actor, $k, $p);
         $base = defined('UIR') ? UIR : '';
         $out = [];
         $names = [];
@@ -275,6 +276,8 @@ class ImpTakedown
                 'PhotoStatus' => (string) $r['photo_status'],
                 // Sent up from one of the kingdom's parks: the park's officer uploaded the photo and can't reinstate it.
                 'Escalated' => !empty($r['escalated']),
+                // Bringing back a photo reported for a hide reason is an officer's call; a lead can only remove it.
+                'CanReinstate' => $officer || !in_array((string) $r['reason'], self::HIDE_REASONS, true),
                 'OwnerToken' => $ownerToken,
                 'OwnerName' => $names[$ownerToken],
             ];
@@ -318,7 +321,7 @@ class ImpTakedown
             $hide = "'" . implode("','", self::HIDE_REASONS) . "'";
             foreach ($this->rows("{$select} AND t.reason IN ({$hide}) AND ph.owner_kingdom_id = :k AND ph.owner_park_id > 0", ['k' => $k]) as $r) {
                 $id = (int) $r['imp_takedown_id'];
-                if (!isset($rows[$id]) && $access->isManager((int) $r['uploader_id'], $k, (int) $r['owner_park_id'])) {
+                if (!isset($rows[$id]) && $access->isOfficer((int) $r['uploader_id'], $k, (int) $r['owner_park_id'])) {
                     $rows[$id] = $r + ['escalated' => true];
                 }
             }
@@ -330,13 +333,14 @@ class ImpTakedown
 
     /**
      * Photos placed exactly at [k,p]: owned there, or (kingdom level) shared
-     * in. [0,0] is the ORK admins' queue: every open report.
+     * in. For an ORK admin [0,0] is every open report; an Amtgard lead there
+     * sees only the reports on Amtgard's own library.
      *
      * @return array{0:string, 1:array<string, int>}
      */
     private function queueWhere(int $k, int $p): array
     {
-        if ($k === 0 && $p === 0) {
+        if ($k === 0 && $p === 0 && Ork3::$Lib->impaccess->isOrkAdmin($this->actor)) {
             return ['1 = 1', []];
         }
         $where = '(ph.owner_kingdom_id = :k AND ph.owner_park_id = :p)';
@@ -358,7 +362,8 @@ class ImpTakedown
      * 'reinstate' or 'remove' an open report. Managers of any placement; ORK
      * admins. A hide-reason report (minor, no consent, photographer) can't be
      * reinstated by the photo's uploader or the report's filer unless they are
-     * an ORK admin (the refusal is audited), and its reinstate needs a note.
+     * an ORK admin, nor by a Marketing lead who is not an officer (refusals are
+     * audited), and its reinstate needs a note.
      */
     public function decide(int $takedownId, string $outcome, string $note): array
     {
@@ -385,8 +390,17 @@ class ImpTakedown
         }
         $note = $this->clip($note, self::NOTE_MAX);
         if ($outcome === 'reinstate' && in_array((string) $t['reason'], self::HIDE_REASONS, true)) {
+            if (!$this->managesPlacement($photoId, true)) {
+                $this->audit(
+                    'takedownReinstateRefused',
+                    ['imp_takedown_id' => $takedownId, 'imp_photo_id' => $photoId, 'reason' => (string) $t['reason'], 'actor_is' => 'lead'],
+                    'imp_takedown',
+                    $takedownId
+                );
+                return $this->denied('Only an officer can put this photo back. You can remove it, or leave the report for an officer.');
+            }
             $self = $this->actor === (int) $t['uploader_id'] ? 'uploader' : ($this->actor === (int) $t['filed_by'] ? 'filer' : '');
-            if ($self !== '' && !Ork3::$Lib->impaccess->isManager($this->actor, 0, 0)) {
+            if ($self !== '' && !Ork3::$Lib->impaccess->isOrkAdmin($this->actor)) {
                 $this->audit(
                     'takedownReinstateRefused',
                     ['imp_takedown_id' => $takedownId, 'imp_photo_id' => $photoId, 'reason' => (string) $t['reason'], 'actor_is' => $self],
@@ -612,7 +626,7 @@ class ImpTakedown
         }
         $access = Ork3::$Lib->impaccess;
         $photos = Ork3::$Lib->impphoto;
-        if ($access->isManager($this->actor, 0, 0)) {
+        if ($access->isOrkAdmin($this->actor)) {
             $r = $this->photoRow($photoId);
             return $r !== null && $r['status'] !== 'removed';
         }
@@ -633,17 +647,18 @@ class ImpTakedown
         return false;
     }
 
-    private function managesPlacement(int $photoId): bool
+    /** The actor runs Marketing at one of the photo's placements; with $officer, holds office at one. */
+    private function managesPlacement(int $photoId, bool $officer = false): bool
     {
         if ($this->actor <= 0) {
             return false;
         }
         $access = Ork3::$Lib->impaccess;
-        if ($access->isManager($this->actor, 0, 0)) {
+        if ($access->isOrkAdmin($this->actor)) {
             return true;
         }
         foreach (Ork3::$Lib->impphoto->placements($photoId) as [$k, $p]) {
-            if ($access->isManager($this->actor, (int) $k, (int) $p)) {
+            if ($officer ? $access->isOfficer($this->actor, (int) $k, (int) $p) : $access->isManager($this->actor, (int) $k, (int) $p)) {
                 return true;
             }
         }
