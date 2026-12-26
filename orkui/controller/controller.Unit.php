@@ -227,6 +227,8 @@ class Controller_Unit extends Controller
         $_uid = isset($this->session->user_id) ? (int)$this->session->user_id : 0;
         $_canEdit = $_uid > 0 && $this->Authorization->has_authority($_uid, AUTH_UNIT, (int)$unit_id, AUTH_EDIT);
         $this->data['CanEdit'] = $_canEdit;
+        $this->load_model('Player');
+        $this->data['UnitNotes'] = $this->Player->subject_notes($_uid, 'unit', $unit_id_int);
 
         // ── Retire / Claim / Transfer state ───────────────────────────────
         // Whether this unit is currently active (vs. retired/soft-deleted).

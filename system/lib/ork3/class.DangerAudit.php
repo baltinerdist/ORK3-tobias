@@ -104,6 +104,7 @@ class Dangeraudit extends Ork3
      *   ByWhomId?: int,
      *   EntityId?: int,
      *   EntityType?: string,
+     *   ViewerId?: int,
      *   Page?: int,
      *   PerPage?: int
      * } $filters
@@ -124,7 +125,7 @@ class Dangeraudit extends Ork3
         $byWhomFilter = (int) ($filters['ByWhomId'] ?? 0);
         $entityFilter = (int) ($filters['EntityId'] ?? 0);
         $entityTypeFilter = trim($filters['EntityType'] ?? '');
-        if (!in_array($entityTypeFilter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit'], true)) {
+        if (!in_array($entityTypeFilter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit', 'Discipline', 'Suspension'], true)) {
             $entityTypeFilter = '';
         }
 
@@ -154,6 +155,14 @@ class Dangeraudit extends Ork3
         }
         if ($entityFilter > 0 && $entityTypeFilter !== '') {
             $where .= " AND da.entity = '" . mysql_real_escape_string($entityTypeFilter) . "'";
+        }
+
+        // What each of these keeps from the viewer, an ORK admin included.
+        $viewerId = (int) ($filters['ViewerId'] ?? 0);
+        if ($viewerId > 0) {
+            $where .= ' AND NOT (' . Note::hiddenAuditRows($viewerId) . ')';
+            $where .= " AND NOT (da.entity = 'Discipline' AND da.entity_id IN (" . Discipline::hiddenFrom($viewerId) . '))';
+            $where .= " AND NOT (da.entity = 'Suspension' AND da.entity_id IN (" . Suspension::hiddenFrom($viewerId) . '))';
         }
 
         $this->db->Clear();

@@ -17,7 +17,17 @@ $_actionLabels = [
 	'Player::MergePlayer'          => 'Players Merged',
 	'Player::MovePlayer'           => 'Player Moved',
 	'Player::SetPlayerSuspension'  => 'Suspension Changed',
+	'Suspension::Cite'             => 'Suspension Officer Details Set',
+	'Discipline::Create'           => 'Disciplinary Record Opened',
+	'Discipline::AddEntry'         => 'Disciplinary Entry Added',
+	'Discipline::Update'           => 'Disciplinary Record Changed',
+	'Discipline::Involve'          => 'Involved Person Named',
+	'Discipline::Uninvolve'        => 'Involved Person Removed',
+	'Discipline::Remove'           => 'Disciplinary Record Removed',
+	'Player::AddNote'              => 'Note Added',
+	'Player::EditNote'             => 'Note Edited',
 	'Player::RemoveNote'           => 'Note Deleted',
+	'Player::ClearNotes'           => 'Notes Cleared',
 	'Attendance::SetAttendance'         => 'Attendance Modified',
 	'Attendance::RemoveAttendance'      => 'Attendance Removed',
 	'Attendance::UpdateSelfSigninClass' => 'Sign-In Class Changed',
@@ -256,6 +266,12 @@ function _auditSummary($method, $params, $prior, $post, $kawardMap = [], $parkMa
 			$_actorTag = !empty($p['AdminAction']) ? ' (by Admin)'
 				: (!empty($p['OfficerAction']) ? ' (by Officer)' : '');
 			return ($_self ? 'Withdrew own second' : 'Removed second') . $_who . ($name ? ' on ' . htmlspecialchars($name . $rank) : '') . $_actorTag;
+		case 'Player::AddNote':
+		case 'Player::EditNote':
+			$_snippet = mb_strimwidth(strip_tags((string)($a['note'] ?? '')), 0, 60, '…');
+			return ($method === 'Player::AddNote' ? 'Added note' : 'Edited note') . ($_snippet !== '' ? ': "' . htmlspecialchars($_snippet) . '"' : '');
+		case 'Player::ClearNotes':
+			return 'Cleared ' . (int)($b['count'] ?? 0) . ' note(s)';
 		case 'Player::RemoveNote':
 			$_noteText = $b['note'] ?? $b['Note'] ?? '';
 			$_snippet = $_noteText ? mb_strimwidth(strip_tags($_noteText), 0, 60, '…') : '';
@@ -867,6 +883,26 @@ function _auditDetail($method, $params, $prior, $post, $parkMap, $kingdomMap, $m
 			$html .= '<tr><td class="al-diff-field">Actor</td><td colspan="2">' . htmlspecialchars($_actor) . '</td></tr>';
 			$html .= '</tbody></table>';
 			return $html;
+
+		case 'Player::AddNote':
+		case 'Player::EditNote':
+			$html = '<table class="al-diff-table"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>';
+			foreach (['note' => 'Title', 'description' => 'Description', 'about' => 'About', 'level' => 'Visible To', 'origin' => 'From', 'date' => 'Date', 'date_complete' => 'Date Complete'] as $_k => $_lbl) {
+				$_old = (string)($b[$_k] ?? '');
+				$_new = (string)($a[$_k] ?? '');
+				if ($_old === '' && $_new === '') continue;
+				$html .= '<tr' . ($_old !== $_new ? ' class="al-diff-changed"' : '') . '><td class="al-diff-field">' . $_lbl . '</td>'
+				       . '<td class="al-diff-old">' . nl2br(htmlspecialchars($_old)) . '</td><td class="al-diff-new">' . nl2br(htmlspecialchars($_new)) . '</td></tr>';
+			}
+			return $html . '</tbody></table>';
+
+		case 'Player::ClearNotes':
+			$html = '<table class="al-diff-table"><thead><tr><th>Date</th><th>Title</th><th>Description</th></tr></thead><tbody>';
+			foreach ((array)($b['notes'] ?? []) as $_n) {
+				$html .= '<tr><td>' . htmlspecialchars((string)($_n['date'] ?? '')) . '</td><td>' . htmlspecialchars((string)($_n['note'] ?? ''))
+				       . '</td><td>' . nl2br(htmlspecialchars((string)($_n['description'] ?? ''))) . '</td></tr>';
+			}
+			return $html . '</tbody></table>';
 
 		case 'Player::RemoveNote':
 			$html = '<table class="al-diff-table"><tbody>';
@@ -1692,6 +1728,8 @@ html[data-theme="dark"] .al-table         { color:#e2e8f0; }
 							<option value="Park"    <?=$_etf==='Park'    ? 'selected' : ''?>>Park</option>
 							<option value="Kingdom" <?=$_etf==='Kingdom' ? 'selected' : ''?>>Kingdom</option>
 							<option value="Unit"    <?=$_etf==='Unit'    ? 'selected' : ''?>>Unit</option>
+							<option value="Discipline" <?=$_etf==='Discipline' ? 'selected' : ''?>>Disciplinary record</option>
+							<option value="Suspension" <?=$_etf==='Suspension' ? 'selected' : ''?>>Suspension</option>
 						</select>
 						<input class="al-form-input al-player-text" id="alEntityText" type="text" autocomplete="off"
 						       placeholder="Search name or paste ID…"
@@ -1769,11 +1807,14 @@ html[data-theme="dark"] .al-table         { color:#e2e8f0; }
 								$_awardState = @json_decode($_r['PostState'], true) ?: (@json_decode($_r['PriorState'], true) ?: []);
 								if (!empty($_awardState['mundane_id'])) $_displayEntityId = (int)$_awardState['mundane_id'];
 							}
+							// Filed under the suspension; link the player it is on.
+							if ($_displayEntity === 'Suspension') $_displayEntityId = (int)((@json_decode($_r['PostState'], true) ?: [])['mundane_id'] ?? 0);
 							// Pick the right profile URL + name map based on the audit row's entity type.
 							switch ($_displayEntity) {
 								case 'Park':    $_eMap = $_parkMap;    $_eUrl = UIR . 'Park/profile/';    break;
 								case 'Kingdom': $_eMap = $_kingdomMap; $_eUrl = UIR . 'Kingdom/profile/'; break;
 								case 'Event':   $_eMap = $_eventMap;   $_eUrl = UIR . 'Event/view/';      break;
+								case 'Discipline': $_eMap = [];       $_eUrl = UIR . 'Discipline/record/';  break;
 								case 'Unit':    $_eMap = $_unitMap;    $_eUrl = UIR . 'Unit/index/';       break;
 								default:        $_eMap = $_mundaneMap; $_eUrl = UIR . 'Player/profile/';  break;
 							}

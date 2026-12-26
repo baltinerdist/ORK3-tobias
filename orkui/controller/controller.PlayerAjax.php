@@ -477,11 +477,13 @@ class Controller_PlayerAjax extends Controller
             $r = $this->Player->add_note([
                 'Token'        => $this->session->token,
                 'MundaneId'    => $player_id,
+                'SubjectType'  => (string)($_POST['SubjectType'] ?? ''),
+                'SubjectId'    => (int)($_POST['SubjectId'] ?? 0),
                 'Note'         => $note,
                 'Description'  => $desc,
                 'Date'         => $date,
                 'DateComplete' => $dateComp,
-                'GivenBy'      => (int)$this->session->user_id,
+                'Level'        => $_POST['Level'] ?? null,
             ]);
             echo ($r['Status'] == 0)
                 ? json_encode(['status' => 0, 'notesId' => (int)($r['Detail'] ?? 0)])
@@ -516,10 +518,6 @@ class Controller_PlayerAjax extends Controller
                 echo json_encode(['status' => 1, 'error' => 'Note title is required.']);
                 exit;
             }
-            if (!strlen($date)) {
-                echo json_encode(['status' => 1, 'error' => 'Date is required.']);
-                exit;
-            }
             $r = $this->Player->edit_note([
                 'Token'        => $this->session->token,
                 'NotesId'      => $notes_id,
@@ -528,6 +526,7 @@ class Controller_PlayerAjax extends Controller
                 'Description'  => $desc,
                 'Date'         => $date,
                 'DateComplete' => $dateComp,
+                'Level'        => $_POST['Level'] ?? null,
             ]);
             echo ($r['Status'] == 0)
                 ? json_encode(['status' => 0])
@@ -539,7 +538,7 @@ class Controller_PlayerAjax extends Controller
                 'MundaneId' => $player_id,
             ]);
             echo ($r['Status'] == 0)
-                ? json_encode(['status' => 0])
+                ? json_encode(['status' => 0, 'remaining' => (int)($r['Detail'] ?? 0)])
                 : json_encode(['status' => $r['Status'], 'error' => rtrim(($r['Error'] ?? 'Error') . ': ' . ($r['Detail'] ?? ''), ': ')]);
 
         } elseif ($action === 'moveplayer') {
@@ -930,6 +929,7 @@ class Controller_PlayerAjax extends Controller
             'status'               => 0,
             'attendance'           => $attendance,
             'parkEditAuth'         => $parkEditAuth,
+            'noteButtons'          => (object)$this->Player->attendance_note_buttons((int)($this->session->user_id ?? 0), array_column($attendance, 'AttendanceId'), true),
             'canEditAnyAttendance' => !empty(array_filter($parkEditAuth)),
             'total'                => count($attendance),
             'lastClass'            => !empty($attendance[0]['ClassName']) ? $attendance[0]['ClassName'] : '',
@@ -958,14 +958,22 @@ class Controller_PlayerAjax extends Controller
     public function notes($p = null)
     {
         header('Content-Type: application/json');
+        if (!isset($this->session->user_id)) {
+            echo json_encode(['status' => 5, 'error' => 'Not logged in']);
+            exit;
+        }
         $mundane_id = (int)($p ?? 0);
         if (!valid_id($mundane_id)) {
             echo json_encode(['status' => 1, 'error' => 'Invalid player ID']);
             exit;
         }
         $this->load_model('Player');
-        $notes = $this->Player->get_notes($mundane_id);
-        echo json_encode(['status' => 0, 'notes' => is_array($notes) ? $notes : []]);
+        $notes = $this->Player->get_notes($mundane_id, $this->session->token ?? '');
+        if (isset($notes['Status'])) {
+            echo json_encode(['status' => 3, 'error' => 'You are not authorized to view these notes.']);
+            exit;
+        }
+        echo json_encode(['status' => 0, 'notes' => $notes]);
         exit;
     }
 
@@ -996,7 +1004,68 @@ class Controller_PlayerAjax extends Controller
             $this->load_model('Scrollery');
             $info['CanPrint'] = $this->Scrollery->award_is_printable($awards_id, $viewer);
         }
+        // Whether the modal has an officer notes section for this viewer (note-panel.js fills it).
+        $this->load_model('Player');
+        $info['ShowNotes'] = $viewer > 0 && $this->Player->subject_notes($viewer, 'award', $awards_id)['Show'];
         echo json_encode(['status' => 0, 'info' => $info]);
+        exit;
+    }
+
+    /** Officer notes on one record: PlayerAjax/subject_notes/{award|recommendation|attendance|park|unit}/{id}. */
+    public function subject_notes($p = null)
+    {
+        header('Content-Type: application/json');
+        if (!isset($this->session->user_id)) {
+            echo json_encode(['status' => 5, 'error' => 'Not logged in']);
+            exit;
+        }
+        $parts = explode('/', (string)($p ?? ''));
+        $this->load_model('Player');
+        $panel = $this->Player->subject_notes((int)$this->session->user_id, $parts[0], (int)($parts[1] ?? 0));
+        echo json_encode($panel['Show'] ? ['status' => 0] + $panel : ['status' => 3, 'error' => 'You are not authorized to view these notes.']);
+        exit;
+    }
+
+    /** Write a note on a park or company: PlayerAjax/place_note/{park|unit}/{id}/{addnote|editnote|deletenote}. */
+    public function place_note($p = null)
+    {
+        header('Content-Type: application/json');
+        if (!isset($this->session->user_id)) {
+            echo json_encode(['status' => 5, 'error' => 'Not logged in']);
+            exit;
+        }
+        [$type, $id, $action] = array_pad(explode('/', (string)($p ?? '')), 3, '');
+        $note = trim($_POST['Note'] ?? '');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !in_array($type, ['park', 'unit'], true) || !in_array($action, ['addnote', 'editnote', 'deletenote'], true)) {
+            echo json_encode(['status' => 1, 'error' => 'Invalid request.']);
+            exit;
+        }
+        if ($action !== 'deletenote' && $note === '') {
+            echo json_encode(['status' => 1, 'error' => 'Note title is required.']);
+            exit;
+        }
+        $request = [
+            'Token'           => $this->session->token,
+            'SubjectType'     => $type,
+            'SubjectId'       => (int)$id,
+            'NotesId'         => (int)($_POST['NotesId'] ?? 0),
+            'Note'            => $note,
+            'Description'     => trim($_POST['Description'] ?? ''),
+            'Date'            => trim($_POST['Date'] ?? ''),
+            'DateComplete'    => trim($_POST['DateComplete'] ?? ''),
+            'Level'           => $_POST['Level'] ?? null,
+            'OriginParkId'    => (int)($_POST['OriginParkId'] ?? 0),
+            'OriginKingdomId' => (int)($_POST['OriginKingdomId'] ?? 0),
+        ];
+        $this->load_model('Player');
+        $r = match ($action) {
+            'addnote'  => $this->Player->add_note($request),
+            'editnote' => $this->Player->edit_note($request),
+            default    => $this->Player->remove_note($request),
+        };
+        echo json_encode($r['Status'] == 0
+            ? ['status' => 0]
+            : ['status' => $r['Status'], 'error' => rtrim(($r['Error'] ?? 'Error') . ': ' . ($r['Detail'] ?? ''), ': ')]);
         exit;
     }
 
@@ -1019,7 +1088,13 @@ class Controller_PlayerAjax extends Controller
             'RequestedBy' => (int)$this->session->user_id,
             'Token' => $this->session->token,
         ]);
-        echo json_encode(['status' => 0, 'recs' => is_array($recs) ? $recs : []]);
+        $recs = is_array($recs) ? $recs : [];
+        $this->load_model('Player');
+        echo json_encode([
+            'status'     => 0,
+            'recs'       => $recs,
+            'noteCounts' => (object)$this->Player->recommendation_note_counts((int)$this->session->user_id, array_column($recs, 'RecommendationsId')),
+        ]);
         exit;
     }
 

@@ -941,10 +941,11 @@ class Controller_KingdomAjax extends Controller
             'SuspendedUntil'       => $until,
             'Suspension'           => $reason,
             'SuspensionPropagates' => $propagates,
+            'Cites'                => array_intersect_key($_POST, array_flip(Suspension::CITE_FIELDS)),
         ]);
         echo ($r === null || (isset($r['Status']) && $r['Status'] == 0))
             ? json_encode(['status' => 0])
-            : json_encode(['status' => $r['Status'] ?? 1, 'error' => rtrim(($r['Error'] ?? 'Error') . ': ' . ($r['Detail'] ?? ''), ': ')]);
+            : json_encode(['status' => $r['Status'] ?? 1, 'error' => ($r['Detail'] ?? '') ?: ($r['Error'] ?? 'Error')]);
         exit;
     }
 

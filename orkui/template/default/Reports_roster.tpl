@@ -247,7 +247,7 @@ $_canRemoveMap = is_array($RosterCanRemoveMap ?? null) ? $RosterCanRemoveMap : [
 					</div>
 					<div class="rp-col-guide-item">
 						<span class="rp-col-guide-name">Suspended By</span>
-						<span class="rp-col-guide-desc">The player responsible for the suspension — may differ from the admin who entered the record.</span>
+						<span class="rp-col-guide-desc">The one person answerable for the suspension. It may not be who entered it, or everyone who decided on it.</span>
 					</div>
 					<div class="rp-col-guide-item">
 						<span class="rp-col-guide-name">Comments</span>
@@ -455,9 +455,9 @@ $(function() {
 
 <?php if ($_canRemoveAny) : ?>
 <!-- Remove suspension overlay -->
-<div id="rm-susp-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;">
+<div id="rm-susp-overlay" data-keep-focus role="dialog" aria-modal="true" aria-labelledby="rm-susp-title" style="display:none;position:fixed;inset:0;z-index:var(--z-modal,10100);background:rgba(0,0,0,0.45);align-items:center;justify-content:center;">
 	<div id="rm-susp-box" style="background:var(--ork-card-bg);color:var(--ork-text);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,0.22);max-width:440px;width:90%;padding:28px 28px 22px;">
-		<div style="font-size:1.08em;font-weight:600;color:var(--ork-text);margin-bottom:10px"><i class="fas fa-ban" style="color:#e53e3e;margin-right:7px"></i>Remove Suspension</div>
+		<div id="rm-susp-title" style="font-size:1.08em;font-weight:600;color:var(--ork-text);margin-bottom:10px"><i class="fas fa-ban" style="color:#e53e3e;margin-right:7px"></i>Remove Suspension</div>
 		<div id="rm-susp-body" style="color:var(--ork-text-secondary);font-size:.97em;margin-bottom:20px">You are about to remove a suspension, this cannot be undone. Are you sure you want to proceed?</div>
 		<div style="display:flex;justify-content:flex-end;gap:10px">
 			<button id="rm-susp-cancel" style="padding:7px 18px;border:1px solid var(--ork-input-border);background:var(--ork-card-bg);color:var(--ork-text-secondary);border-radius:6px;cursor:pointer;font-size:.95em">Cancel</button>
@@ -474,9 +474,11 @@ $(function() {
 		_pendingMid = mid;
 		var overlay = document.getElementById('rm-susp-overlay');
 		overlay.style.display = 'flex';
+		orkDialog.open(overlay, document.getElementById('rm-susp-cancel'));
 	}
 	function hideOverlay() {
 		document.getElementById('rm-susp-overlay').style.display = 'none';
+		orkDialog.close(document.getElementById('rm-susp-overlay'));
 		_pendingMid = null;
 	}
 
@@ -506,13 +508,74 @@ $(function() {
 </script>
 
 <!-- Edit suspension overlay -->
+<?php include DIR_TEMPLATE . 'revised-frontend/_conduct_assets.tpl'; ?>
+<script>
+/* Say that a suspension was saved, in the overlay it was saved from (es or sp), and offer
+   to open a disciplinary record on it. Any way out reloads the list. */
+function orkSuspensionSaved(id, player, message) {
+	var overlay = document.getElementById(id + '-overlay'), box = document.getElementById(id + '-box');
+	var body = document.createElement('div'), foot = document.createElement('div'), p = document.createElement('p'), more = document.createElement('p');
+	var btns = document.createElement('div'), done = document.createElement('button'), own = Number(player) === <?= (int)$this->__session->user_id ?>;
+	function leave() { overlay.style.display = 'none'; window.location.reload(); }
+	box.setAttribute('aria-labelledby', id + '-saved');
+	body.className = 'dr-modal-body dr-saved';
+	foot.className = 'dr-modal-foot';
+	btns.className = 'ork-note-btns';
+	p.id = id + '-saved';
+	p.setAttribute('role', 'status');
+	p.innerHTML = '<i class="fas fa-check-circle" aria-hidden="true" style="color:#38a169;margin-right:7px"></i>';
+	p.append(message);
+	body.append(p);
+	done.type = 'button';
+	done.textContent = 'Done';
+	done.addEventListener('click', leave);
+	btns.append(done);
+	if (!own) {
+		more.textContent = 'Keep the details, such as what happened and what was decided, in a disciplinary record. Only officers can see it.';
+		body.append(more);
+		var link = document.createElement('a');
+		link.className = 'ork-note-primary';
+		link.textContent = 'Open a disciplinary record';
+		link.href = '<?= UIR ?>Discipline/player/' + Number(player) + '#new-record';
+		btns.append(link);
+	}
+	foot.append(btns);
+	box.replaceChildren(body, foot);
+	overlay.addEventListener('click', function(e) { if (e.target === overlay) leave(); });
+	done.focus();
+}
+/* Send the form in the overlay id (es or sp). A refusal is shown beside what it is about, and
+   the button gets its label back. saved() gives the message for when it went through. */
+function orkSuspensionSend(id, url, fd, label, saved) {
+	var btn = document.getElementById(id + '-submit'), error = document.getElementById(id + '-error');
+	function refuse(message) {
+		error.textContent = message;
+		error.style.display = 'block';
+		btn.innerHTML = label;
+		btn.disabled = false;
+	}
+	var problem = orkConduct.read(document.getElementById(id + '-conduct'), fd);
+	if (problem) { refuse(problem); return; }
+	fetch(url, { method: 'POST', body: fd, redirect: 'follow' })
+		.then(function(r) { return r.json(); })
+		.then(function(d) {
+			if (d.status !== 0) { throw { shown: d.error }; }
+			orkSuspensionSaved(id, fd.get('MundaneId'), saved());
+		})
+		.catch(function(e) {
+			var shown = (e && e.shown) || 'An error occurred. Please try again.';
+			var placed = orkConduct.place(document.getElementById(id + '-body'), shown);
+			refuse(placed ? 'Not saved yet. See what is marked in red above.' : shown);
+			if (!placed) btn.focus();
+		});
+}
+</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-<div id="es-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;">
-	<div id="es-box" style="background:var(--ork-card-bg);color:var(--ork-text);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,0.22);max-width:520px;width:95%;padding:28px 28px 22px;max-height:90vh;max-height:90dvh;overflow-y:auto;">
-		<div style="font-size:1.08em;font-weight:600;color:var(--ork-text);margin-bottom:18px"><i class="fas fa-pencil-alt" style="color:var(--ork-text-secondary);margin-right:7px"></i>Edit Suspension</div>
-
-		<div id="es-error" style="display:none;background:var(--ork-alert-danger-bg);border:1px solid var(--ork-alert-danger-border);color:var(--ork-alert-danger-text);border-radius:6px;padding:8px 12px;margin-bottom:14px;font-size:.93em"></div>
+<div id="es-overlay" class="dr-modal" data-keep-focus style="display:none">
+	<div id="es-box" class="dr-modal-box" role="dialog" aria-modal="true" aria-labelledby="es-title">
+		<div class="dr-modal-head" id="es-title"><i class="fas fa-pencil-alt" style="color:var(--ork-text-secondary);margin-right:7px"></i>Edit Suspension</div>
+		<div class="dr-modal-body" id="es-body">
 
 		<div style="margin-bottom:14px">
 			<label style="display:block;font-size:.88em;font-weight:600;color:var(--ork-text-secondary);margin-bottom:4px">Player</label>
@@ -528,6 +591,7 @@ $(function() {
 				<div id="es-by-results" style="display:none;position:absolute;left:0;right:0;top:100%;background:var(--ork-card-bg);border:1px solid var(--ork-input-border);border-top:none;box-shadow:var(--ork-shadow-dropdown);border-radius:0 0 6px 6px;z-index:10;max-height:180px;overflow-y:auto"></div>
 			</div>
 			<input type="hidden" id="es-by-id">
+			<p class="ork-note-hint" style="margin:4px 0 0">The one person answerable for the suspension. Who decided on it goes under Disciplinary Authority.</p>
 		</div>
 
 		<div style="display:flex;gap:14px;margin-bottom:14px">
@@ -548,9 +612,14 @@ $(function() {
 
 		<div style="margin-bottom:14px">
 			<label style="display:block;font-size:.88em;font-weight:600;color:var(--ork-text-secondary);margin-bottom:4px">Public comment</label>
-			<textarea id="es-comment" maxlength="100" rows="3" placeholder="Public comment (visible to everyone, max 100 characters)"
+			<textarea id="es-comment" maxlength="100" rows="3" placeholder="Visible to everyone, including the player (max 100 characters). Put details in Disciplinary Records."
 				style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--ork-input-border);background:var(--ork-input-bg);border-radius:6px;font-size:.95em;resize:vertical"></textarea>
 			<div id="es-char-count" style="text-align:right;font-size:.8em;color:#a0aec0;margin-top:2px">0 / 100</div>
+		</div>
+
+		<div class="ork-note-form" id="es-conduct">
+			<?php $conductItems = []; $conductOther = ''; $conductHint = 'For officers only; the player is never shown this.'; include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl'; ?>
+			<?php $authorityForm = null; $authorityHint = 'For officers only.'; include DIR_TEMPLATE . 'revised-frontend/_authority_field.tpl'; ?>
 		</div>
 
 		<div style="margin-bottom:20px">
@@ -560,9 +629,13 @@ $(function() {
 			</label>
 		</div>
 
+		</div>
+		<div class="dr-modal-foot">
+		<div role="alert" id="es-error" style="display:none;background:var(--ork-alert-danger-bg);border:1px solid var(--ork-alert-danger-border);color:var(--ork-alert-danger-text);border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:.93em"></div>
 		<div style="display:flex;justify-content:flex-end;gap:10px">
 			<button id="es-cancel" style="padding:7px 18px;border:1px solid var(--ork-input-border);background:var(--ork-card-bg);color:var(--ork-text-secondary);border-radius:6px;cursor:pointer;font-size:.95em">Cancel</button>
 			<button id="es-submit" style="padding:7px 18px;background:#4a5568;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:.95em;font-weight:600"><i class="fas fa-save"></i> Save Changes</button>
+		</div>
 		</div>
 	</div>
 </div>
@@ -660,13 +733,18 @@ $(function() {
 		document.getElementById('es-char-count').textContent  = comment.length + ' / 100';
 
 		document.getElementById('es-propagates').checked = data.propagates === '1';
+		orkConduct.reset(document.querySelector('#es-conduct'));
+		orkConduct.load(document.querySelector('#es-conduct'), '<?= UIR ?>', data.mundaneId, <?= (int)$this->__session->user_id ?>);
 
 		document.getElementById('es-overlay').style.display = 'flex';
+		orkDialog.open(document.getElementById('es-overlay'), document.getElementById('es-by-text'));
 	}
 
 	function closeOverlay() {
 		document.getElementById('es-overlay').style.display = 'none';
+		orkDialog.close(document.getElementById('es-overlay'));
 		var btn = document.getElementById('es-submit');
+		if (!btn) return; // saved already
 		btn.innerHTML = '<i class="fas fa-save"></i> Save Changes';
 		btn.disabled  = false;
 	}
@@ -694,11 +772,10 @@ $(function() {
 		var propagates = document.getElementById('es-propagates').checked ? '1' : '0';
 
 		document.getElementById('es-error').style.display = 'none';
+		orkConduct.clearErrors(document.getElementById('es-body'));
 
 		if (!from) {
-			var err = document.getElementById('es-error');
-			err.textContent = 'Please select a Suspended From date.';
-			err.style.display = 'block';
+			orkConduct.showError(document.getElementById('es-from'), 'Choose the date it starts.');
 			return;
 		}
 
@@ -714,16 +791,9 @@ $(function() {
 		fd.append('Suspension',        comment);
 		fd.append('SuspensionPropagates', propagates);
 		fd.append('Suspended', '1'); // 1 = suspend/update
-
-		fetch(_suspUrl, { method: 'POST', body: fd, redirect: 'follow' })
-			.then(function() { window.location.reload(); })
-			.catch(function() {
-				var err = document.getElementById('es-error');
-				err.textContent = 'An error occurred. Please try again.';
-				err.style.display = 'block';
-				btn.innerHTML = '<i class="fas fa-save"></i> Save Changes';
-				btn.disabled  = false;
-			});
+		orkSuspensionSend('es', _suspUrl, fd, '<i class="fas fa-save"></i> Save Changes', function() {
+			return 'The suspension of ' + document.getElementById('es-player-name').textContent + ' was updated.';
+		});
 	});
 
 	$(document).on('click', '.rp-edit-suspension', function(e) {
@@ -748,11 +818,10 @@ $(function() {
 <!-- Suspend Player overlay -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-<div id="sp-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;">
-	<div id="sp-box" style="background:var(--ork-card-bg);color:var(--ork-text);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,0.22);max-width:520px;width:95%;padding:28px 28px 22px;max-height:90vh;max-height:90dvh;overflow-y:auto;">
-		<div style="font-size:1.08em;font-weight:600;color:var(--ork-text);margin-bottom:18px"><i class="fas fa-ban" style="color:#e53e3e;margin-right:7px"></i>Suspend Player</div>
-
-		<div id="sp-error" style="display:none;background:var(--ork-alert-danger-bg);border:1px solid var(--ork-alert-danger-border);color:var(--ork-alert-danger-text);border-radius:6px;padding:8px 12px;margin-bottom:14px;font-size:.93em"></div>
+<div id="sp-overlay" class="dr-modal" data-keep-focus style="display:none">
+	<div id="sp-box" class="dr-modal-box" role="dialog" aria-modal="true" aria-labelledby="sp-title">
+		<div class="dr-modal-head" id="sp-title"><i class="fas fa-ban" style="color:#e53e3e;margin-right:7px"></i>Suspend Player</div>
+		<div class="dr-modal-body" id="sp-body">
 
 		<div style="margin-bottom:14px">
 			<label style="display:block;font-size:.88em;font-weight:600;color:var(--ork-text-secondary);margin-bottom:4px">Park</label>
@@ -779,6 +848,7 @@ $(function() {
 				<div id="sp-by-results" style="display:none;position:absolute;left:0;right:0;top:100%;background:var(--ork-card-bg);border:1px solid var(--ork-input-border);border-top:none;box-shadow:var(--ork-shadow-dropdown);border-radius:0 0 6px 6px;z-index:10;max-height:180px;overflow-y:auto"></div>
 			</div>
 			<input type="hidden" id="sp-by-id">
+			<p class="ork-note-hint" style="margin:4px 0 0">The one person answerable for the suspension. Who decided on it goes under Disciplinary Authority.</p>
 		</div>
 
 		<div style="display:flex;gap:14px;margin-bottom:14px">
@@ -799,9 +869,14 @@ $(function() {
 
 		<div style="margin-bottom:14px">
 			<label style="display:block;font-size:.88em;font-weight:600;color:var(--ork-text-secondary);margin-bottom:4px">Public comment</label>
-			<textarea id="sp-comment" maxlength="100" rows="3" placeholder="Public comment (visible to everyone, max 100 characters)"
+			<textarea id="sp-comment" maxlength="100" rows="3" placeholder="Visible to everyone, including the player (max 100 characters). Put details in Disciplinary Records."
 				style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--ork-input-border);background:var(--ork-input-bg);border-radius:6px;font-size:.95em;resize:vertical"></textarea>
 			<div id="sp-char-count" style="text-align:right;font-size:.8em;color:#a0aec0;margin-top:2px">0 / 100</div>
+		</div>
+
+		<div class="ork-note-form" id="sp-conduct">
+			<?php $conductItems = []; $conductOther = ''; $conductHint = 'For officers only; the player is never shown this.'; include DIR_TEMPLATE . 'revised-frontend/_conduct_field.tpl'; ?>
+			<?php $authorityForm = null; $authorityHint = 'For officers only.'; include DIR_TEMPLATE . 'revised-frontend/_authority_field.tpl'; ?>
 		</div>
 
 		<div style="margin-bottom:20px">
@@ -811,9 +886,13 @@ $(function() {
 			</label>
 		</div>
 
+		</div>
+		<div class="dr-modal-foot">
+		<div role="alert" id="sp-error" style="display:none;background:var(--ork-alert-danger-bg);border:1px solid var(--ork-alert-danger-border);color:var(--ork-alert-danger-text);border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:.93em"></div>
 		<div style="display:flex;justify-content:flex-end;gap:10px">
 			<button id="sp-cancel" style="padding:7px 18px;border:1px solid var(--ork-input-border);background:var(--ork-card-bg);color:var(--ork-text-secondary);border-radius:6px;cursor:pointer;font-size:.95em">Cancel</button>
 			<button id="sp-submit" style="padding:7px 18px;background:#c53030;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:.95em;font-weight:600"><i class="fas fa-ban"></i> Suspend Player</button>
+		</div>
 		</div>
 	</div>
 </div>
@@ -972,7 +1051,7 @@ $(function() {
 			var parkId = document.getElementById('sp-park').value;
 			return _searchUrl + (parkId ? '&park_id=' + encodeURIComponent(parkId) : '');
 		},
-		onSelect: function() { updateSubmitBtn(); }
+		onSelect: function(p) { document.getElementById('sp-error').style.display = 'none'; orkConduct.load(document.querySelector('#sp-conduct'), '<?= UIR ?>', p ? p.MundaneId : 0, <?= (int)$this->__session->user_id ?>); updateSubmitBtn(); }
 	});
 
 	// Suspended By search
@@ -993,6 +1072,9 @@ $(function() {
 		document.getElementById('sp-char-count').textContent = '0 / 100';
 		document.getElementById('sp-indefinite').checked = false;
 		document.getElementById('sp-propagates').checked = true;
+		orkConduct.reset(document.querySelector('#sp-conduct'));
+		orkConduct.load(document.querySelector('#sp-conduct'), '<?= UIR ?>', 0, <?= (int)$this->__session->user_id ?>);
+		orkConduct.clearErrors(document.getElementById('sp-body'));
 		var untilInput = document.getElementById('sp-until');
 		untilInput.disabled = false;
 		untilInput.style.opacity = '1';
@@ -1001,10 +1083,13 @@ $(function() {
 		updateSubmitBtn();
 		var overlay = document.getElementById('sp-overlay');
 		overlay.style.display = 'flex';
+		orkDialog.open(overlay, document.getElementById('sp-player-text'));
 	}
 	function closeOverlay() {
 		document.getElementById('sp-overlay').style.display = 'none';
+		orkDialog.close(document.getElementById('sp-overlay'));
 		var btn = document.getElementById('sp-submit');
+		if (!btn) return; // saved already
 		btn.textContent = 'Suspend Player';
 		btn.innerHTML   = '<i class="fas fa-ban"></i> Suspend Player';
 		btn.disabled    = false;
@@ -1027,17 +1112,14 @@ $(function() {
 		var comment   = document.getElementById('sp-comment').value.trim();
 
 		document.getElementById('sp-error').style.display = 'none';
+		orkConduct.clearErrors(document.getElementById('sp-body'));
 
 		if (!mundaneId) {
-			var err = document.getElementById('sp-error');
-			err.textContent = 'Please select a player.';
-			err.style.display = 'block';
+			orkConduct.showError(document.getElementById('sp-player-text').parentNode, 'Choose a player.');
 			return;
 		}
 		if (!from) {
-			var err = document.getElementById('sp-error');
-			err.textContent = 'Please select a Suspended From date.';
-			err.style.display = 'block';
+			orkConduct.showError(document.getElementById('sp-from'), 'Choose the date it starts.');
 			return;
 		}
 
@@ -1053,16 +1135,9 @@ $(function() {
 		fd.append('Suspension',   comment);
 		fd.append('SuspensionPropagates', document.getElementById('sp-propagates').checked ? '1' : '0');
 		fd.append('Suspended', '1'); // 1 = suspend
-
-		fetch(_suspUrl, { method: 'POST', body: fd, redirect: 'follow' })
-			.then(function() { window.location.reload(); })
-			.catch(function() {
-				var err = document.getElementById('sp-error');
-				err.textContent = 'An error occurred. Please try again.';
-				err.style.display = 'block';
-				btn.innerHTML = '<i class="fas fa-ban"></i> Suspend Player';
-				btn.disabled  = false;
-			});
+		orkSuspensionSend('sp', _suspUrl, fd, '<i class="fas fa-ban"></i> Suspend Player', function() {
+			return document.getElementById('sp-player-text').value + ' is now suspended.';
+		});
 	});
 })();
 </script>

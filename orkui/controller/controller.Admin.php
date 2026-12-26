@@ -1371,7 +1371,8 @@ class Controller_Admin extends Controller
         $this->data['PronounOptions'] = $this->Pronoun->fetch_pronoun_option_list($this->data['Player']['PronounId']);
         $this->data['PronounList'] = $this->Pronoun->fetch_pronoun_list();
         $this->data['Details'] = $this->Player->fetch_player_details($id);
-        $this->data['Notes'] = $this->Player->get_notes($id);
+        $_notes = $this->Player->get_notes($id, $this->session->token ?? '');
+        $this->data['Notes'] = isset($_notes['Status']) ? [] : $_notes;
         $this->data['Dues'] = $this->Player->get_dues($id);
         $this->data['Units'] = $this->Unit->get_unit_list(array( 'MundaneId' => $id, 'IncludeCompanies' => 1, 'IncludeHouseHolds' => 1, 'IncludeEvents' => 1, 'ActiveOnly' => 1, 'Lightweight' => 1 ));
         if ($this->data['LoggedIn']) {
@@ -1500,18 +1501,26 @@ class Controller_Admin extends Controller
                         'SuspendedUntil' => $this->request->Admin_suspendplayer->SuspendedUntil,
                         'Suspension' => $this->request->Admin_suspendplayer->Suspension,
                     'SuspensionPropagates' => $this->request->Admin_suspendplayer->SuspensionPropagates,
+                        'Cites' => array_intersect_key($_POST, array_flip(Suspension::CITE_FIELDS)),
                     ));
                 if ($r['Status'] == 0) {
                     $this->data['Message'] = "Player has been <b><a href='" . UIR . "Reports/suspended/Kingdom&id=" . $this->session->kingdom_id . "'>" .
                         ($suspended ?
                          "suspended" :
                          "UNsuspended") . "</a></b>";
+                    $suspendedId = (int)$this->request->Admin_suspendplayer->MundaneId;
+                    if ($suspended && $suspendedId !== (int)$this->session->user_id) {
+                        $this->data['Message'] .= ". <a href='" . UIR . "Discipline/player/" . $suspendedId . "#new-record'>Open a disciplinary record</a> to keep the details, for officers only.";
+                    }
                     $this->request->clear('Admin_suspendplayer');
                 } elseif ($r['Status'] == 5) {
                     header('Location: '.UIR.'Login');
                     exit;
                 } else {
-                    $this->data['Error'] = trim($r['Detail']) === '' ? $r['Error'] : ($r['Error'].':<p>'.$r['Detail']);
+                    $this->data['Error'] = trim($r['Detail']) === '' ? $r['Error'] : $r['Detail'];
+                    $this->load_model('Discipline');
+                    $cites = $this->Discipline->suspension_cites((int)$this->session->user_id, (int)$this->request->Admin_suspendplayer->MundaneId, $_POST);
+                    $this->data['AuthorityForm'] = $cites['authority'] ?? null;
                 }
             } else {
                 $this->request->clear('Admin_suspendplayer');
@@ -2152,7 +2161,7 @@ class Controller_Admin extends Controller
         $bywhom_filter = (int)($this->request->ByWhomId ?? 0);
         $entity_filter = (int)($this->request->EntityId ?? 0);
         $entity_type_filter = trim($this->request->EntityType ?? '');
-        if (!in_array($entity_type_filter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit'], true)) {
+        if (!in_array($entity_type_filter, ['Player', 'Park', 'Kingdom', 'Event', 'Unit', 'Discipline', 'Suspension'], true)) {
             $entity_type_filter = '';
         }
 
@@ -2164,6 +2173,7 @@ class Controller_Admin extends Controller
             'ByWhomId' => $bywhom_filter,
             'EntityId' => $entity_filter,
             'EntityType' => $entity_type_filter,
+            'ViewerId' => $_uid,
             'Page' => $page,
             'PerPage' => $per_page,
         ]);
@@ -2350,11 +2360,12 @@ class Controller_Admin extends Controller
                 'SuspendedUntil'       => $until,
                 'Suspension'           => $reason,
                 'SuspensionPropagates' => $propagates,
+                'Cites'                => array_intersect_key($_POST, array_flip(Suspension::CITE_FIELDS)),
             ]);
             // SetPlayerSuspension returns null on success (no explicit return Success() in service layer)
             echo ($r === null || $r['Status'] == 0)
                 ? json_encode(['status' => 0])
-                : json_encode(['status' => $r['Status'] ?? 1, 'error' => rtrim(($r['Error'] ?? 'Error') . ': ' . ($r['Detail'] ?? ''), ': ')]);
+                : json_encode(['status' => $r['Status'] ?? 1, 'error' => ($r['Detail'] ?? '') ?: ($r['Error'] ?? 'Error')]);
 
         } elseif ($action === 'banplayer') {
             $this->load_model('Player');

@@ -145,7 +145,9 @@
         if (info.IsLadder && info.Rank > 0) {
             gid('pn-award-info-name').textContent = (name || info.AwardName) + ' · Rank ' + info.Rank;
         }
-        gid('pn-award-info-body').innerHTML = renderRecs(info) + renderCourt(info) + renderInternalNote(info) + renderScroll(info);
+        gid('pn-award-info-body').innerHTML = renderRecs(info) + renderCourt(info) + renderInternalNote(info)
+            + (info.ShowNotes ? section('fa-sticky-note', 'Officer Notes', '<div id="pn-award-info-notes"></div>') : '') + renderScroll(info);
+        if (info.ShowNotes && window.ornNotes) ornNotes.mount(gid('pn-award-info-notes'), 'award', info.AwardsId);
         setScrollLinks(info);
     }
     function isOpen() { return ov.classList.contains('pn-open'); }
@@ -181,7 +183,7 @@
             });
     }
     function close() {
-        if (!isOpen()) return;
+        if (!isOpen() || (window.ornNotes && !ornNotes.mayClose(ov))) return;
         ov.classList.remove('pn-open');
         if (toggleHidden) ov.hidden = true;
         ov.setAttribute('aria-hidden', 'true');

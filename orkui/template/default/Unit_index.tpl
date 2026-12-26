@@ -521,6 +521,11 @@ html[data-theme="dark"] .un-btn-danger { color: #fc8181 !important; border-color
 				<i class="fas fa-pen"></i><span class="un-btn-label"> Edit Details</span>
 			</button>
 <?php endif; ?>
+<?php if (!empty($UnitNotes['Show'])): ?>
+			<button type="button" class="pn-btn pn-btn-outline ork-note-btn" aria-label="Officer notes" data-note-subject="unit" data-note-id="<?= (int)$Unit['Details']['Unit']['UnitId'] ?>" data-note-name="<?= htmlspecialchars($_name, ENT_QUOTES) ?>">
+				<i class="fas fa-sticky-note" aria-hidden="true"></i><span class="un-btn-label"> Officer Notes</span><span class="ork-note-n"><?= count($UnitNotes['Notes']) ?: '' ?></span>
+			</button>
+<?php endif; ?>
 		</div>
 
 	</div>
@@ -1936,3 +1941,4 @@ html[data-theme="dark"] .un-retire-note {
   color: var(--ork-text-secondary);
 }
 </style>
+<?php if (!empty($UnitNotes['Show'])) { include DIR_TEMPLATE . 'revised-frontend/_note_dialog.tpl'; } ?>

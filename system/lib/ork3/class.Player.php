@@ -7,11 +7,12 @@ class Player extends Ork3
     public const REC_RESOLUTION_GRANTED   = 'granted';
     public const REC_RESOLUTION_DISMISSED = 'dismissed';
 
+    private const SUSPENSION_NOT_SAVED = 'The suspension could not be saved. Nothing was changed. Please try again.';
+
     public function __construct()
     {
         parent::__construct();
         $this->mundane = new yapo($this->db, DB_PREFIX . 'mundane');
-        $this->notes = new yapo($this->db, DB_PREFIX . 'mundane_note');
         $this->dues = new yapo($this->db, DB_PREFIX . 'dues');
         $this->pronoun = new yapo($this->db, DB_PREFIX . 'pronoun');
         $this->selfreg_link = new yapo($this->db, DB_PREFIX . 'selfreg_link');
@@ -33,22 +34,6 @@ class Player extends Ork3
             $this->_customTitleAwardId = (int)$r->award_id;
         }
         return $this->_customTitleAwardId;
-    }
-
-    /**
-     * @return bool True when the player has at least one note (T-PLR-02).
-     */
-    public function GetNotesCount($mundaneId)
-    {
-        if (!valid_id($mundaneId)) {
-            return false;
-        }
-        $this->db->Clear();
-        $rs = $this->db->DataSet(
-            'SELECT COUNT(*) AS n FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_id = ' . (int) $mundaneId
-        );
-
-        return ($rs && $rs->Next()) ? ((int) $rs->n > 0) : false;
     }
 
     /**
@@ -736,181 +721,61 @@ class Player extends Ork3
         return $facedetails;
     }
 
-    public function GetNotes($request)
+    // Notes. These are the public (JSON API) names; every rule about who may see
+    // or change a note lives in class.Note.php. The viewer is always the token's
+    // owner, never a field of the request.
+
+    private function _noteViewer(array $request): int
     {
-        if (valid_id($request['MundaneId'])) {
-            $this->notes->clear();
-            $this->notes->mundane_id = $request['MundaneId'];
-            $notes = array();
-            if ($this->notes->find()) {
-                do {
-                    $notes[] = array(
-                            'NoteId' => $this->notes->mundane_note_id,
-                            'Note' => $this->notes->note,
-                            'Description' => $this->notes->description,
-                            'GivenBy' => $this->notes->given_by,
-                            'Date' => $this->notes->date,
-                            'DateComplete' => $this->notes->date_complete,
-                        );
-                } while ($this->notes->next());
-            }
-        }
-        return $notes;
+        return (int) Ork3::$Lib->authorization->IsAuthorized($request['Token'] ?? '');
     }
 
+    /**
+     * The notes on a player that the caller may read.
+     *
+     * @return array list of notes, or an error response (has a 'Status' key)
+     */
+    public function GetNotes($request)
+    {
+        $viewer = $this->_noteViewer($request);
+
+        return $viewer > 0 ? Ork3::$Lib->note->forPlayer($viewer, (int) ($request['MundaneId'] ?? 0)) : BadToken();
+    }
+
+    /**
+     * Level: 0 shared with the player (default), 1 park officers, 2 kingdom officers, 3 ORK Admin.
+     * SubjectType 'award', 'recommendation' or 'attendance' with SubjectId puts the note on
+     * one of the player's records; a recommendation's note cannot be shared. 'park' or 'unit'
+     * is on that park or company instead, with no MundaneId; Edit and Remove take the same two.
+     */
     public function AddNote($request)
     {
-        if (Legend::blocksEdit((int) Ork3::$Lib->authorization->IsAuthorized($request['Token']), (int) $request['MundaneId'])) {
-            return NoAuthorization(Legend::REFUSED);
-        }
-        $thePlayer = $this->player_info($request['MundaneId']);
+        $viewer = $this->_noteViewer($request);
 
-        if (($mundane_id = Ork3::$Lib->authorization->IsAuthorized($request['Token'])) > 0
-                && Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_PARK, $thePlayer['ParkId'], AUTH_EDIT)) {
-            // Notes are an officer-facing record: they are how a park's monarchy
-            // documents a player. The guard used to also accept
-            // "|| $mundane_id == $request['MundaneId']", which let any
-            // non-officer author, edit and delete notes on their own profile
-            // through the endpoint even though the UI never offers the
-            // controls ($canEditNotes is officer-only). Self-service is
-            // limited to ClearNotes, which is a deliberate, advertised feature
-            // for closing out historically imported notes.
-            $this->notes->clear();
-            $this->notes->mundane_id = $request['MundaneId'];
-            $this->notes->note = $request['Note'];
-            $this->notes->description = $request['Description'];
-            $this->notes->given_by = $request['GivenBy'];
-            // strtotime('') is false, and date('Y-m-d', false) is 1969-12-31 -- a
-            // blank completion date was being stored as the epoch and shown to
-            // users in the notes table (16,550 rows already carry it). EditNote
-            // already guarded this correctly; the two paths now agree.
-            $this->notes->date = $request['Date'] ? date('Y-m-d', strtotime($request['Date'])) : '';
-            $this->notes->date_complete = $request['DateComplete'] ? date('Y-m-d', strtotime($request['DateComplete'])) : '';
-            $this->notes->save();
-            return Success($this->notes->mundane_note_id);
-        } else {
-            return NoAuthorization();
-        }
+        return $viewer > 0 ? Ork3::$Lib->note->add($viewer, $request) : NoAuthorization();
     }
 
     public function RemoveNote($request)
     {
-        $note = new stdClass();
+        $viewer = $this->_noteViewer($request);
 
-        logtrace("RemoveNote", $request);
-        if (valid_id($request['NotesId'])) {
-            $this->notes->clear();
-            $this->notes->mundane_note_id = $request['NotesId'];
-            $this->notes->mundane_id = $request['MundaneId'];
-            if ($this->notes->find()) {
-                $thePlayer = $this->player_info($this->notes->mundane_id);
-                if (Legend::blocksEdit((int) Ork3::$Lib->authorization->IsAuthorized($request['Token']), (int) $this->notes->mundane_id)) {
-                    return NoAuthorization(Legend::REFUSED);
-                }
-
-                // Officer-only: see AddNote.
-                if (($mundane_id = Ork3::$Lib->authorization->IsAuthorized($request['Token'])) > 0
-                        && Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_PARK, $thePlayer['ParkId'], AUTH_EDIT)) {
-
-                    $note->mundane_note_id = $this->notes->mundane_note_id;
-                    $note->mundane_id = $this->notes->mundane_id;
-                    $note->note = $this->notes->note;
-                    $note->description = $this->notes->description;
-                    $note->given_by = $this->notes->given_by;
-                    $note->date = $this->notes->date;
-                    $note->date_complete = $this->notes->date_complete;
-
-                    Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $note->mundane_id, $note);
-
-                    $this->notes->delete();
-                    return Success();
-                }
-                return NoAuthorization();
-            }
-            return InvalidParameter('Cannot find Note.');
-        }
-        return InvalidParameter('A note must be selected.');
+        return $viewer > 0 ? Ork3::$Lib->note->remove($viewer, $request) : NoAuthorization();
     }
 
+    /** Leaves the note's level alone when Level is not sent. */
     public function EditNote($request)
     {
-        if (!valid_id($request['NotesId'])) {
-            return InvalidParameter('A note must be selected.');
-        }
-        $this->notes->clear();
-        $this->notes->mundane_note_id = $request['NotesId'];
-        $this->notes->mundane_id      = $request['MundaneId'];
-        if (!$this->notes->find()) {
-            return InvalidParameter('Cannot find Note.');
-        }
-        $thePlayer = $this->player_info($this->notes->mundane_id);
-        if (Legend::blocksEdit((int) Ork3::$Lib->authorization->IsAuthorized($request['Token']), (int) $this->notes->mundane_id)) {
-            return NoAuthorization(Legend::REFUSED);
-        }
-        // Officer-only: see AddNote.
-        if (($mundane_id = Ork3::$Lib->authorization->IsAuthorized($request['Token'])) > 0
-            && Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_PARK, $thePlayer['ParkId'], AUTH_EDIT)) {
-            $this->notes->note         = $request['Note'];
-            $this->notes->description  = $request['Description'];
-            // Same epoch trap AddNote guards against: strtotime('') is false and
-            // date('Y-m-d', false) is 1969-12-31. date_complete was already
-            // guarded here, but `date` was not, so clearing a note's date in the
-            // edit form still stamped the epoch. The two fields -- and the two
-            // methods -- now agree.
-            $this->notes->date         = ($request['Date'] ? date('Y-m-d', strtotime($request['Date'])) : '');
-            $this->notes->date_complete = ($request['DateComplete'] ? date('Y-m-d', strtotime($request['DateComplete'])) : '');
-            $this->notes->save();
-            return Success($this->notes->mundane_note_id);
-        }
-        return NoAuthorization();
+        $viewer = $this->_noteViewer($request);
+
+        return $viewer > 0 ? Ork3::$Lib->note->edit($viewer, $request) : NoAuthorization();
     }
 
+    /** Your own tab: historical imports only. An officer: every note they may change. */
     public function ClearNotes($request)
     {
-        if (Legend::blocksEdit((int) Ork3::$Lib->authorization->IsAuthorized($request['Token']), (int) $request['MundaneId'])) {
-            return NoAuthorization(Legend::REFUSED);
-        }
-        if (!valid_id($request['MundaneId'])) {
-            return InvalidParameter('Invalid player ID.');
-        }
-        $uid = Ork3::$Lib->authorization->IsAuthorized($request['Token']);
-        if ($uid <= 0) {
-            return NoAuthorization();
-        }
-        $thePlayer = $this->player_info($request['MundaneId']);
-        $isOwn  = $uid === (int)$request['MundaneId'];
-        $isAdmin = Ork3::$Lib->authorization->HasAuthority($uid, AUTH_PARK, $thePlayer['ParkId'], AUTH_EDIT);
-        if (!$isOwn && !$isAdmin) {
-            return NoAuthorization();
-        }
+        $viewer = $this->_noteViewer($request);
 
-        // Capture what is about to be wiped. RemoveNote audits a single-note
-        // deletion; ClearNotes -- a bulk wipe of officer-visible history -- wrote
-        // nothing at all, which was the sharpest asymmetry in the audit trail.
-        $_mid = (int)$request['MundaneId'];
-        $prior_notes = array();
-        $this->db->Clear();
-        $rs = $this->db->DataSet('SELECT * FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_id = ' . $_mid);
-        if ($rs) {
-            while ($rs->Next()) {
-                $prior_notes[] = $rs->CurrentFieldSet();
-            }
-        }
-        // Without this Clear() the leftover bind params from the SELECT above are
-        // handed to the placeholder-free DELETE, which then fails silently under
-        // PDO's ERRMODE_WARNING and the notes are never removed.
-        $this->db->Clear();
-        $this->db->query('DELETE FROM ' . DB_PREFIX . 'mundane_note WHERE mundane_id = ' . $_mid);
-
-        Ork3::$Lib->dangeraudit->audit(
-            __CLASS__ . '::' . __FUNCTION__,
-            $request,
-            'Player',
-            $_mid,
-            ['notes' => $prior_notes, 'count' => count($prior_notes)],
-            null
-        );
-        return Success();
+        return $viewer > 0 ? Ork3::$Lib->note->clear($viewer, $request) : NoAuthorization();
     }
 
     public function SetPlayerReconciledCredits($request)
@@ -2721,6 +2586,11 @@ class Player extends Ork3
                     return ProcessingError('The merge was stopped before the player was removed: memories could not be moved.');
                 }
             }
+            if (!$this->together(fn () => Ork3::$Lib->suspension->mergePlayer($_lf, $_lt)
+                && Ork3::$Lib->discipline->mergePlayer($_lf, $_lt)
+                && Ork3::$Lib->note->mergePlayer($_lf, $_lt))) {
+                return ProcessingError('The merge was stopped before the player was removed: officer notes and disciplinary records could not be moved.');
+            }
 
             $sql = "DELETE FROM
 						" . DB_PREFIX . "attendance
@@ -2949,10 +2819,9 @@ class Player extends Ork3
         }
     }
 
-    public function _ClearSuspensions()
+    public function _ClearSuspensions(): bool
     {
-        $sql = "update " . DB_PREFIX . "mundane set suspended = 0, suspended_by_id = null, suspended_at = null, suspended_until = null, suspension = null, suspension_propagates = 1 where suspended_until < curdate() and suspended_until is not null and suspended_until != '0000-00-00'";
-        $this->db->query($sql);
+        return Ork3::$Lib->suspension->expire();
     }
 
     /**
@@ -2978,15 +2847,25 @@ class Player extends Ork3
         return $isSuspended ? ($existingById ?: 0) : $sessionUserId;
     }
 
+    /**
+     * $request['Cites'] is what the suspension form chose from the Code of Conduct
+     * (ConductItems, ConductOther) and as Disciplinary Authority (AuthorityBodies,
+     * AuthorityOfficers, AuthorityOther). It is for officers only and never for the player suspended, so it is
+     * taken out before $request reaches the audit log or a message.
+     */
     public function SetPlayerSuspension($request)
     {
+        $cites = $request['Cites'] ?? null;
+        unset($request['Cites']);
         $this->mundane->clear();
         $this->mundane->mundane_id = $request['MundaneId'];
         if (!$this->mundane->find()) {
             return InvalidParameter();
         }
 
-        $this->_ClearSuspensions();
+        if (!$this->_ClearSuspensions()) {
+            return ProcessingError(self::SUSPENSION_NOT_SAVED);
+        }
 
         if ($request['MundaneId'] == 1) {
             Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $request['MundaneId'], null);
@@ -3008,24 +2887,50 @@ class Player extends Ork3
         if (($mundane_id = Ork3::$Lib->authorization->IsAuthorized($request['Token'])) > 0
                 && (Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_KINGDOM, $this->mundane->kingdom_id, AUTH_EDIT)
                     || Ork3::$Lib->authorization->HasAuthority($mundane_id, AUTH_ADMIN, 0, AUTH_ADMIN))) {
-            $this->mundane->suspended = $request['Suspended'];
+            // Someone editing their own suspension is not shown these and cannot set them.
+            $cited = [];
+            if ($request['Suspended'] && is_array($cites) && (int)$mundane_id !== (int)$request['MundaneId']) {
+                $cited = Ork3::$Lib->suspension->citedFrom((int)$request['MundaneId'], $cites);
+                if (isset($cited['Status'])) {
+                    return $cited;
+                }
+            }
             if (!$request['Suspended']) {
                 $mid_safe = (int)$this->mundane->mundane_id;
-                $this->db->query("UPDATE " . DB_PREFIX . "mundane SET suspended = 0, suspended_by_id = NULL, suspended_at = NULL, suspended_until = NULL, suspension = NULL, suspension_propagates = 1 WHERE mundane_id = {$mid_safe}");
+                $lifted = $this->together(fn () => $this->write('UPDATE ' . DB_PREFIX . 'mundane SET ' . Suspension::NONE . " WHERE mundane_id = {$mid_safe}")
+                    && Ork3::$Lib->suspension->sync($mid_safe, (int)$mundane_id));
+                if (!$lifted) {
+                    return ProcessingError(self::SUSPENSION_NOT_SAVED);
+                }
                 Ork3::$Lib->dangeraudit->audit(__CLASS__ . "::" . __FUNCTION__, $request, 'Player', $request['MundaneId'], $prior_suspension);
                 return;
-            } else {
-                $this->mundane->suspended_by_id = $request['SuspendedById'];
-                $this->mundane->suspended_at = $request['SuspendedAt'];
-                if (isset($request['SuspendedUntil'])) {
-                    $this->mundane->suspended_until = $request['SuspendedUntil'];
-                }
-                if (isset($request['Suspension'])) {
-                    $this->mundane->suspension = $request['Suspension'];
-                }
-                $this->mundane->suspension_propagates = isset($request['SuspensionPropagates']) ? (int)(bool)$request['SuspensionPropagates'] : 1;
             }
-            $this->mundane->save();
+            // Blank dates are NULL: '' is not a date, and a strict database refuses it. Written
+            // here because Yapo's save() leaves NULLs out, and says nothing when it fails.
+            $set = [
+                'suspended'             => 1,
+                'suspended_at'          => ($request['SuspendedAt'] ?? '') ?: null,
+                'suspension_propagates' => isset($request['SuspensionPropagates']) ? (int)(bool)$request['SuspensionPropagates'] : 1,
+            ];
+            if ((int)($request['SuspendedById'] ?? 0) > 0) {
+                $set['suspended_by_id'] = (int)$request['SuspendedById'];
+            }
+            if (isset($request['SuspendedUntil'])) {
+                $set['suspended_until'] = $request['SuspendedUntil'] ?: null;
+            }
+            if (isset($request['Suspension'])) {
+                $set['suspension'] = mb_substr((string)$request['Suspension'], 0, 100);
+            }
+            // The player, the history and what was cited are saved together, or not at all.
+            $saved = $this->together(fn () => $this->updateRow('mundane', $set, 'mundane_id = ' . (int)$request['MundaneId'])
+                && Ork3::$Lib->suspension->sync((int)$request['MundaneId'], (int)$mundane_id)
+                && ($cited === [] || Ork3::$Lib->suspension->cite((int)$request['MundaneId'], $cited, (int)$mundane_id)));
+            if (!$saved) {
+                return ProcessingError(self::SUSPENSION_NOT_SAVED);
+            }
+            $this->mundane->clear();
+            $this->mundane->mundane_id = $request['MundaneId'];
+            $this->mundane->find();
             $post_suspension = [
                 'Suspended'            => (int)$this->mundane->suspended,
                 'SuspendedById'        => $this->mundane->suspended_by_id,

@@ -70,6 +70,9 @@ class Unit extends Ork3
                     throw new Exception($label . ' failed');
                 }
             }
+            if (!Ork3::$Lib->note->mergePlace(Note::ON_UNIT, $from, $to)) {
+                throw new Exception('note update failed');
+            }
             $this->db->CommitTrans();
         } catch (Exception $e) {
             $this->db->RollbackTrans();

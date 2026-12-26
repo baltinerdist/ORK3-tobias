@@ -24,9 +24,10 @@ class Model_Player extends Model
         return $this->_player()->EditNote($request);
     }
 
-    public function get_notes($id)
+    /** The player's notes, or an error response (has a 'Status' key) when $token may not read them. */
+    public function get_notes($id, $token)
     {
-        return $this->Player->GetNotes(array('MundaneId' => $id));
+        return $this->Player->GetNotes(array('MundaneId' => $id, 'Token' => (string)$token));
     }
 
     public function update_class_reconciliation($request)
@@ -407,9 +408,28 @@ class Model_Player extends Model
         return $this->_player()->getCustomTitleAwardId();
     }
 
-    public function has_notes($mundane_id)
+    /** The officer notes panel for an 'award', 'recommendation', 'attendance', 'park' or 'unit': ['Show', 'MundaneId', 'CanAdd', 'Levels', 'Notes']. */
+    public function subject_notes($viewer, $type, $id)
     {
-        return $this->_player()->GetNotesCount($mundane_id);
+        return Ork3::$Lib->note->forSubject((int)$viewer, (string)$type, (int)$id);
+    }
+
+    /** Recommendation id => notes $viewer may read; ids with none are absent. */
+    public function recommendation_note_counts($viewer, array $rec_ids)
+    {
+        return Ork3::$Lib->note->recommendationCounts((int)$viewer, $rec_ids);
+    }
+
+    /** Attendance id => note count, for the records $viewer gets a notes button on. See Note::attendanceButtons. */
+    public function attendance_note_buttons($viewer, array $attendance_ids, $check_home = false)
+    {
+        return Ork3::$Lib->note->attendanceButtons((int)$viewer, $attendance_ids, (bool)$check_home);
+    }
+
+    /** What the profile's Notes tab offers $viewer: ['Show', 'Officer', 'CanAdd', 'Levels']. */
+    public function note_access($viewer, $mundane_id)
+    {
+        return Ork3::$Lib->note->access((int)$viewer, (int)$mundane_id);
     }
 
     public function get_officer_roles($mundane_id)

@@ -1,4 +1,5 @@
 <?php
+include_once DIR_TEMPLATE . 'revised-frontend/_attendance_note_button.tpl';
 global $Session;
 
 /* ── Pre-compute stats & chart data ───────────────── */
@@ -439,6 +440,7 @@ html[data-theme="dark"] .att-edit-btn-cancel { background: var(--ork-bg-secondar
 					<td><?=(int)($row['Online'] ?? 0) === 1 ? 'Yes' : ''?></td>
 <?php if ($CanAddAttendance) : ?>
 					<td style="text-align:center;white-space:nowrap;">
+						<?= ork_attendance_note_button($row, $NoteButtons ?? null, $AttendanceDate ?? '') ?>
 						<button class="att-edit-btn" title="Edit class &amp; credits" style="background:none;border:none;cursor:pointer;color:#9ca3af;font-size:0.8rem;margin-right:4px;" onclick="attOpenEdit(this)"><i class="fas fa-pencil-alt"></i></button>
 						<a class="att-del-link" href="<?=UIR?>Attendance/kingdom/<?=$Id?>/delete/<?=$row['AttendanceId']?>&AttendanceDate=<?=$AttendanceDate?>" title="Remove">&times;</a>
 					</td>
@@ -453,6 +455,7 @@ html[data-theme="dark"] .att-edit-btn-cancel { background: var(--ork-bg-secondar
 	</div><!-- /rp-body -->
 
 </div><!-- /rp-root -->
+<?php include DIR_TEMPLATE . 'revised-frontend/_note_dialog.tpl'; ?>
 
 <?php if ($CanAddAttendance) : ?>
 <!-- ── Edit Attendance Modal ──────────────────────────── -->

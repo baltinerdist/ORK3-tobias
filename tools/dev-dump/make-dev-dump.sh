@@ -117,6 +117,12 @@ verify)
       union all select 'ork_idp_auth (oauth)', count(*) from ork_idp_auth
       union all select 'ork_attendance_link', count(*) from ork_attendance_link
       union all select 'ork_selfreg_link', count(*) from ork_selfreg_link;\""
+    # Newer tables, which an older backup does not have.
+    for t in ork_discipline ork_discipline_entry ork_discipline_involved ork_suspension ork_note; do
+        [ -n "$(dsh "$MYSQL -N -e \"show tables like '$t'\"")" ] || continue
+        only=""; [ "$t" = ork_note ] && only="where legacy_note_id is null or editor_id<>0 or deleted_at is not null"
+        dsh "$MYSQL -t -e \"select '$t (officers only)' as check_, count(*) as should_be_zero from $t $only\""
+    done
     ;;
 
 logins)

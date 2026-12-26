@@ -162,6 +162,8 @@ include_once __DIR__ . '/_monarchy_only_badge.tpl';
           <?php } else { ?><span class="rm-empty">&mdash;</span><?php } ?>
         </td>
         <td class="rm-col-act">
+          <?php $rmNotes = (int)($NoteCounts[(int)$group['RepRecId']] ?? 0); ?>
+          <button type="button" class="rm-act ork-note-btn" data-note-subject="recommendation" data-note-id="<?= (int)$group['RepRecId'] ?>" data-note-name="<?= $rowLabelEsc ?>" data-tip="Officer notes" aria-label="Officer notes for <?= $rowLabelEsc ?>"><i class="fas fa-sticky-note" aria-hidden="true"></i><span class="ork-note-n"><?= $rmNotes ?: '' ?></span></button>
           <?php if ($granted) {
               // Granted is history, but not a dead end: the recipient's profile, the
               // award it was granted as (Award Info modal) and, where this viewer may

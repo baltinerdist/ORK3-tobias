@@ -563,6 +563,8 @@ class Controller_Event extends Controller
         $this->data['IsUpcoming']      = strtotime($cd['EventStart'] ?? '') > $now;
         $this->data['IsOngoing']       = !$this->data['IsUpcoming'] && strtotime($cd['EventEnd'] ?? $cd['EventStart'] ?? '') > $now;
         $this->data['AttendanceCount'] = count($this->data['AttendanceReport']['Attendance'] ?? []);
+        $this->load_model('Player');
+        $this->data['NoteButtons'] = $this->Player->attendance_note_buttons((int)($this->session->user_id ?? 0), array_column($this->data['AttendanceReport']['Attendance'] ?? [], 'AttendanceId'));
 
         $this->data['CanManageEvent'] = $uid > 0
             && ($this->Authorization->has_authority($uid, AUTH_EVENT, $event_id, AUTH_EDIT) || $uid_staff_can_manage);

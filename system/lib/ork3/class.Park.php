@@ -128,6 +128,11 @@ class Park extends Ork3
                 throw new Exception('statement failed: ' . $sql);
             }
 
+            if (!Ork3::$Lib->note->mergePark((int) $from_park_id, (int) $to_park_id, (int) $to_kingdom_id)
+                || !Ork3::$Lib->discipline->mergePark((int) $from_park_id, (int) $to_park_id, (int) $to_kingdom_id)) {
+                throw new Exception('the notes and disciplinary records could not be moved');
+            }
+
             $this->db->CommitTrans();
         } catch (Exception $e) {
             $this->db->RollbackTrans();
