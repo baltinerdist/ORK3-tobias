@@ -132,11 +132,7 @@ function findFieldFocusRules(root) {
             const declarations = splitTop(m.body, /;/).filter((d) => HIGHLIGHT.test(d.split(':')[0].trim()));
             if (!declarations.length || !(fields.length || within.length)) continue;
             const start = m.index + cut + (head.slice(cut).length - head.slice(cut).trimStart().length);
-            found.push({
-                file, selector, declarations, list, drop: fields.concat(within),
-                start, bodyStart: m.index + head.length + 1, end: m.index + head.length + m.body.length + 2,
-                line: css.slice(0, start).split('\n').length,
-            });
+            found.push({ file, selector, line: css.slice(0, start).split('\n').length });
         }
     }
     return found;
@@ -162,4 +158,4 @@ function findForcedOutlines(root) {
     return found;
 }
 
-module.exports = { findFieldFocusRules, findForcedOutlines, splitTop, HIGHLIGHT };
+module.exports = { findFieldFocusRules, findForcedOutlines };

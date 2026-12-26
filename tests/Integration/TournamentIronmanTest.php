@@ -2,14 +2,16 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../Support/TournamentHarness.php';
+
 use PHPUnit\Framework\TestCase;
 
 /**
- * Ironman (readiness assessment 2026-12-05):
- *  IM1    "Change winner" fixes a past fight in its place in the log, so the streaks replay in
- *         the order the fights happened (Undo + re-tap appended it at the end: wrong champion);
- *  IM-F6  turning the time limit off and on again never revives an old clock run.
- * Owner rules (Task 2c): a current streak ends when another fighter beats the holder in that
+ * Ironman:
+ *  - "Change winner" fixes a past fight in its place in the log, so the streaks replay in
+ *    the order the fights happened (Undo + re-tap appended it at the end: wrong champion);
+ *  - turning the time limit off and on again never revives an old clock run.
+ * Owner rules: a current streak ends when another fighter beats the holder in that
  * ring, and on withdrawal; the best streak is never reduced. No losses are recorded, counted
  * or ranked: standings are total wins, then best streak, and fighters still level share the
  * place. A withdrawn holder leaves the ring; set back to Active they join the line again and
@@ -17,63 +19,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class TournamentIronmanTest extends TestCase
 {
-    private LegendFixture $fixture;
-    private int $park = 0;
-    private int $kingdom = 0;
-    private string $token = '';
-    private int $tournament = 0;
-
-    protected function setUp(): void
-    {
-        if (!ork3_test_db_available()) {
-            $this->markTestSkipped('Test database is not available.');
-        }
-        unset($_SESSION['is_authorized_mundane_id']);
-        Legend::clearMemo();
-        $this->fixture    = LegendFixture::create();
-        $this->park       = $this->fixture->firstParkId();
-        $this->kingdom    = $this->fixture->kingdomIdForPark($this->park);
-        $this->token      = $this->fixture->addSession($this->fixture->addOrkAdmin($this->park));
-        $this->tournament = $this->fixture->addTournament($this->kingdom, $this->park, date('Y-m-d H:i:s', strtotime('+2 days')));
-    }
-
-    protected function tearDown(): void
-    {
-        if (isset($this->fixture)) {
-            $pdo = $this->fixture->pdo();
-            $tid = (int) $this->tournament;
-            foreach (['match', 'tournament_event', 'tournament_seq', 'bracket'] as $table) {
-                $pdo->exec('DELETE FROM ' . DB_PREFIX . $table . ' WHERE tournament_id = ' . $tid);
-            }
-            $this->fixture->cleanup();
-        }
-    }
-
-    /** @param array<string, mixed> $req */
-    private function call(string $method, array $req): array
-    {
-        return (new Tournament())->$method($req + ['Token' => $this->token, 'TournamentId' => $this->tournament]);
-    }
-
-    /** @param array<string, mixed> $req */
-    private function ok(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertSame(0, (int) $r['Status'], $method . ': ' . json_encode($r));
-
-        return $r;
-    }
-
-    private function refused(string $method, array $req, string $needle = ''): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertNotSame(0, (int) $r['Status'], $method . ' should be refused: ' . json_encode($r));
-        if ($needle !== '') {
-            $this->assertStringContainsString($needle, (string) ($r['Detail'] ?? '') . ' ' . (string) ($r['Error'] ?? ''));
-        }
-
-        return $r;
-    }
+    use TournamentHarness;
 
     /** @return array{0: int, 1: array<string, int>} bracket, alias => participant id */
     private function ironman(array $aliases, array $extra = []): array
@@ -123,17 +69,6 @@ final class TournamentIronmanTest extends TestCase
         return $r['Detail'];
     }
 
-    /** @return array<int, array<string, mixed>> participant id => standings row */
-    private function standings(int $b): array
-    {
-        $out = [];
-        foreach ((new Tournament())->GetStandings(['BracketId' => $b])['Detail'] as $row) {
-            $out[(int) $row['ParticipantId']] = $row;
-        }
-
-        return $out;
-    }
-
     /** @return array<string, string> alias => "rank/wins/best/current" */
     private function table(int $b, array $p): array
     {
@@ -167,9 +102,9 @@ final class TournamentIronmanTest extends TestCase
         return $onRing[$nth - 1];
     }
 
-    // ── IM1: change the winner of a past fight in place ─────────────────────
+    // ── Changing the winner of a past fight in place ────────────────────────
 
-    /** The assessment's case (v_im2.php): ring 1 A, A, then C beats A but D is tapped; A wins on ring 2. */
+    /** Ring 1 A, A, then C beats A but D is tapped; A wins on ring 2. */
     private function playIm1(bool $misTap): array
     {
         [$b, $p] = $this->ironman(['A', 'B', 'C', 'D', 'E'], ['Rings' => 2]);
@@ -489,7 +424,7 @@ final class TournamentIronmanTest extends TestCase
         $this->assertSame(1, (int) ($again['Duplicate'] ?? 0));
     }
 
-    // ── IM-F6: the time limit edited off and on ─────────────────────────────
+    // ── The time limit edited off and on ────────────────────────────────────
 
     public function testTimeLimitOffAndOnNeverRevivesAnOldClock(): void
     {

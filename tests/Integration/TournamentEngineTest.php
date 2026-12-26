@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../Support/TournamentHarness.php';
+
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -16,58 +18,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class TournamentEngineTest extends TestCase
 {
-    private LegendFixture $fixture;
-    private int $park = 0;
-    private int $kingdom = 0;
-    private string $token = '';
-    private int $tournament = 0;
-
-    protected function setUp(): void
-    {
-        if (!ork3_test_db_available()) {
-            $this->markTestSkipped('Test database is not available.');
-        }
-        unset($_SESSION['is_authorized_mundane_id']);
-        Legend::clearMemo();
-        $this->fixture    = LegendFixture::create();
-        $this->park       = $this->fixture->firstParkId();
-        $this->kingdom    = $this->fixture->kingdomIdForPark($this->park);
-        $this->token      = $this->fixture->addSession($this->fixture->addOrkAdmin($this->park));
-        $this->tournament = $this->fixture->addTournament($this->kingdom, $this->park, date('Y-m-d H:i:s', strtotime('+2 days')));
-    }
-
-    protected function tearDown(): void
-    {
-        if (isset($this->fixture)) {
-            $pdo = $this->fixture->pdo();
-            $tid = (int) $this->tournament;
-            $pdo->exec('DELETE FROM ' . DB_PREFIX . 'point_score WHERE bracket_id IN (SELECT bracket_id FROM ' . DB_PREFIX . 'bracket WHERE tournament_id = ' . $tid . ')');
-            foreach (['match', 'tournament_event', 'tournament_seq', 'bracket'] as $table) {
-                $pdo->exec('DELETE FROM ' . DB_PREFIX . $table . ' WHERE tournament_id = ' . $tid);
-            }
-            $this->fixture->cleanup();
-        }
-    }
-
-    private function lib(): Tournament
-    {
-        return new Tournament();
-    }
-
-    /** @param array<string, mixed> $req */
-    private function call(string $method, array $req): array
-    {
-        return $this->lib()->$method($req + ['Token' => $this->token, 'TournamentId' => $this->tournament]);
-    }
-
-    /** @param array<string, mixed> $req */
-    private function ok(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertSame(0, (int) $r['Status'], $method . ': ' . json_encode($r));
-
-        return $r;
-    }
+    use TournamentHarness;
 
     /**
      * A bracket with $n fighters F1..Fn seeded in that order.
@@ -91,23 +42,6 @@ final class TournamentEngineTest extends TestCase
         return [$b, $p];
     }
 
-    /** @return list<array<string, mixed>> */
-    private function matchList(int $bracket): array
-    {
-        return $this->lib()->GetMatches(['BracketId' => $bracket])['Detail'];
-    }
-
-    private function findMatch(int $bracket, string $side, int $round, int $num): ?array
-    {
-        foreach ($this->matchList($bracket) as $m) {
-            if ($m['BracketSide'] === $side && (int) $m['Round'] === $round && (int) $m['Match'] === $num) {
-                return $m;
-            }
-        }
-
-        return null;
-    }
-
     private function win(array $m, int $winner): array
     {
         return $this->call('PostMatchResult', [
@@ -116,45 +50,15 @@ final class TournamentEngineTest extends TestCase
         ]);
     }
 
-    /** Records every playable match, the lower participant id winning, until none is left. */
-    private function playOut(int $bracket, ?callable $skip = null): void
-    {
-        for ($guard = 0; $guard < 200; $guard++) {
-            $next = null;
-            foreach ($this->matchList($bracket) as $m) {
-                if ($m['Result'] || $m['Voided'] || !$m['Participant1Id'] || !$m['Participant2Id'] || ($skip && $skip($m))) {
-                    continue;
-                }
-                $next = $m;
-                break;
-            }
-            if ($next === null) {
-                return;
-            }
-            $r = $this->win($next, min((int) $next['Participant1Id'], (int) $next['Participant2Id']));
-            $this->assertSame(0, (int) $r['Status'], json_encode($r));
-        }
-    }
-
-    private function bracketStatus(int $bracket): string
-    {
-        return (string) $this->fixture->value('bracket', 'status', 'bracket_id = ' . $bracket);
-    }
-
     /** @return array<int, array{rank: int, placed: bool}> participant id => rank/placed */
     private function places(int $bracket): array
     {
         $out = [];
-        foreach ($this->lib()->GetStandings(['BracketId' => $bracket])['Detail'] as $row) {
+        foreach ((new Tournament())->GetStandings(['BracketId' => $bracket])['Detail'] as $row) {
             $out[(int) $row['ParticipantId']] = ['rank' => (int) $row['Rank'], 'placed' => (bool) $row['Placed']];
         }
 
         return $out;
-    }
-
-    private function setStatus(int $bracket, int $pid, string $status): array
-    {
-        return $this->call('UpdateParticipantStatus', ['BracketId' => $bracket, 'ParticipantId' => $pid, 'Status' => $status, 'Mode' => '']);
     }
 
     public function test_result_against_a_changed_or_half_empty_match_is_refused_as_stale(): void

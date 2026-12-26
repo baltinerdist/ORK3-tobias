@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../Support/TournamentHarness.php';
+
 use PHPUnit\Framework\TestCase;
 
 /**
- * Fix round 2, server half (final click-test findings):
+ * Withdrawals, resets, reactivation, match counts, points and ironman guards:
  *  A. a withdrawal that finished a bracket is undone by Reopen + Active, in every format;
  *  B. roster Withdraw / Reactivate never touches a bracket disqualification;
  *  C. resets: automatic results downstream cascade, withdrawn fighters' fought results and
@@ -19,68 +21,11 @@ use PHPUnit\Framework\TestCase;
  */
 final class TournamentServer2Test extends TestCase
 {
-    private LegendFixture $fixture;
-    private int $park = 0;
-    private int $kingdom = 0;
-    private string $token = '';
-    private int $tournament = 0;
-
-    protected function setUp(): void
-    {
-        if (!ork3_test_db_available()) {
-            $this->markTestSkipped('Test database is not available.');
-        }
-        unset($_SESSION['is_authorized_mundane_id']);
-        Legend::clearMemo();
-        $this->fixture    = LegendFixture::create();
-        $this->park       = $this->fixture->firstParkId();
-        $this->kingdom    = $this->fixture->kingdomIdForPark($this->park);
-        $this->token      = $this->fixture->addSession($this->fixture->addOrkAdmin($this->park));
-        $this->tournament = $this->fixture->addTournament($this->kingdom, $this->park, date('Y-m-d H:i:s', strtotime('+2 days')));
-    }
-
-    protected function tearDown(): void
-    {
-        if (isset($this->fixture)) {
-            $pdo = $this->fixture->pdo();
-            $tid = (int) $this->tournament;
-            $pdo->exec('DELETE FROM ' . DB_PREFIX . 'point_score WHERE bracket_id IN (SELECT bracket_id FROM ' . DB_PREFIX . 'bracket WHERE tournament_id = ' . $tid . ')');
-            foreach (['match', 'tournament_event', 'tournament_seq', 'bracket'] as $table) {
-                $pdo->exec('DELETE FROM ' . DB_PREFIX . $table . ' WHERE tournament_id = ' . $tid);
-            }
-            $this->fixture->cleanup();
-        }
-    }
+    use TournamentHarness;
 
     private function lib(): Tournament
     {
         return new Tournament();
-    }
-
-    /** @param array<string, mixed> $req */
-    private function call(string $method, array $req): array
-    {
-        return $this->lib()->$method($req + ['Token' => $this->token, 'TournamentId' => $this->tournament]);
-    }
-
-    /** @param array<string, mixed> $req */
-    private function ok(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertSame(0, (int) $r['Status'], $method . ': ' . json_encode($r));
-
-        return $r;
-    }
-
-    private function refused(string $method, array $req, string $needle = ''): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertNotSame(0, (int) $r['Status'], $method . ' should be refused: ' . json_encode($r));
-        if ($needle !== '') {
-            $this->assertStringContainsString($needle, (string) ($r['Detail'] ?? '') . ' ' . (string) ($r['Error'] ?? ''));
-        }
-
-        return $r;
     }
 
     /**
@@ -105,76 +50,9 @@ final class TournamentServer2Test extends TestCase
         return [$b, $p];
     }
 
-    /** @return list<array<string, mixed>> */
-    private function matchList(int $bracket): array
-    {
-        return $this->lib()->GetMatches(['BracketId' => $bracket])['Detail'];
-    }
-
-    private function findMatch(int $bracket, string $side, int $round, int $num): ?array
-    {
-        foreach ($this->matchList($bracket) as $m) {
-            if ($m['BracketSide'] === $side && (int) $m['Round'] === $round && (int) $m['Match'] === $num) {
-                return $m;
-            }
-        }
-
-        return null;
-    }
-
-    /** The (non-void) match holding both fighters, in any round. */
-    private function between(int $bracket, int $a, int $b, string $side = ''): ?array
-    {
-        foreach ($this->matchList($bracket) as $m) {
-            $pair = [(int) $m['Participant1Id'], (int) $m['Participant2Id']];
-            if (!$m['Voided'] && in_array($a, $pair, true) && in_array($b, $pair, true) && ($side === '' || $m['BracketSide'] === $side)) {
-                return $m;
-            }
-        }
-
-        return null;
-    }
-
-    private function win(array $m, int $winner): void
-    {
-        $r = $this->call('PostMatchResult', [
-            'MatchId' => $m['MatchId'], 'Result' => ((int) $m['Participant1Id'] === $winner) ? '1-wins' : '2-wins',
-            'Participant1Id' => $m['Participant1Id'], 'Participant2Id' => $m['Participant2Id'],
-        ]);
-        $this->assertSame(0, (int) $r['Status'], json_encode($r));
-    }
-
-    /** Plays every open two-sided match, the lower participant id winning. */
-    private function playOut(int $bracket, ?callable $skip = null): void
-    {
-        for ($guard = 0; $guard < 500; $guard++) {
-            $next = null;
-            foreach ($this->matchList($bracket) as $m) {
-                if (!$m['Result'] && !$m['Voided'] && $m['Participant1Id'] && $m['Participant2Id'] && !($skip && $skip($m))) {
-                    $next = $m;
-                    break;
-                }
-            }
-            if ($next === null) {
-                return;
-            }
-            $this->win($next, min((int) $next['Participant1Id'], (int) $next['Participant2Id']));
-        }
-    }
-
-    private function bracketStatus(int $bracket): string
-    {
-        return (string) $this->fixture->value('bracket', 'status', 'bracket_id = ' . $bracket);
-    }
-
     private function pstatus(int $pid): string
     {
         return (string) $this->fixture->value('participant', 'status', 'participant_id = ' . $pid);
-    }
-
-    private function setStatus(int $bracket, int $pid, string $status, string $mode = ''): array
-    {
-        return $this->call('UpdateParticipantStatus', ['BracketId' => $bracket, 'ParticipantId' => $pid, 'Status' => $status, 'Mode' => $mode]);
     }
 
     private function openTwoSided(int $bracket): int

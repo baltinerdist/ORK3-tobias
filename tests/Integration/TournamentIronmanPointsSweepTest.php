@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Ironman and Points across field sizes, through the real library, against an oracle
- * written from the owner's rules (plan, Task 2c):
+ * written from the owner's rules:
  *  - Ironman: king of the hill per ring. A win by the ring's holder extends their current
  *    streak; a win by anyone else gives them the ring with a streak of 1 and ends the old
  *    holder's current streak; a withdrawal ends the current streak and empties the ring; the

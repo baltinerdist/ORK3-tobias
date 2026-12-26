@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../Support/TournamentHarness.php';
+
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -15,68 +17,11 @@ use PHPUnit\Framework\TestCase;
  */
 final class TournamentFormatsTest extends TestCase
 {
-    private LegendFixture $fixture;
-    private int $park = 0;
-    private int $kingdom = 0;
-    private string $token = '';
-    private int $tournament = 0;
-
-    protected function setUp(): void
-    {
-        if (!ork3_test_db_available()) {
-            $this->markTestSkipped('Test database is not available.');
-        }
-        unset($_SESSION['is_authorized_mundane_id']);
-        Legend::clearMemo();
-        $this->fixture    = LegendFixture::create();
-        $this->park       = $this->fixture->firstParkId();
-        $this->kingdom    = $this->fixture->kingdomIdForPark($this->park);
-        $this->token      = $this->fixture->addSession($this->fixture->addOrkAdmin($this->park));
-        $this->tournament = $this->fixture->addTournament($this->kingdom, $this->park, date('Y-m-d H:i:s', strtotime('+2 days')));
-    }
-
-    protected function tearDown(): void
-    {
-        if (isset($this->fixture)) {
-            $pdo = $this->fixture->pdo();
-            $tid = (int) $this->tournament;
-            $pdo->exec('DELETE FROM ' . DB_PREFIX . 'point_score WHERE bracket_id IN (SELECT bracket_id FROM ' . DB_PREFIX . 'bracket WHERE tournament_id = ' . $tid . ')');
-            foreach (['match', 'tournament_event', 'tournament_seq', 'bracket'] as $table) {
-                $pdo->exec('DELETE FROM ' . DB_PREFIX . $table . ' WHERE tournament_id = ' . $tid);
-            }
-            $this->fixture->cleanup();
-        }
-    }
+    use TournamentHarness;
 
     private function lib(): Tournament
     {
         return new Tournament();
-    }
-
-    /** @param array<string, mixed> $req */
-    private function call(string $method, array $req): array
-    {
-        return $this->lib()->$method($req + ['Token' => $this->token, 'TournamentId' => $this->tournament]);
-    }
-
-    /** @param array<string, mixed> $req */
-    private function ok(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertSame(0, (int) $r['Status'], $method . ': ' . json_encode($r));
-
-        return $r;
-    }
-
-    private function refused(string $method, array $req, string $needle = ''): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertNotSame(0, (int) $r['Status'], $method . ' should be refused');
-        if ($needle !== '') {
-            $this->assertStringContainsString($needle, (string) ($r['Detail'] ?? '') . ' ' . (string) ($r['Error'] ?? ''));
-        }
-
-        return $r;
     }
 
     /**
@@ -99,12 +44,6 @@ final class TournamentFormatsTest extends TestCase
         }
 
         return [$b, $p];
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function matchList(int $bracket): array
-    {
-        return $this->lib()->GetMatches(['BracketId' => $bracket])['Detail'];
     }
 
     /** @return list<array<string, mixed>> two-sided rows of one round */
@@ -132,54 +71,6 @@ final class TournamentFormatsTest extends TestCase
         }
 
         return null;
-    }
-
-    private function post(array $m, string $result): array
-    {
-        return $this->call('PostMatchResult', [
-            'MatchId' => $m['MatchId'], 'Result' => $result,
-            'Participant1Id' => $m['Participant1Id'], 'Participant2Id' => $m['Participant2Id'],
-        ]);
-    }
-
-    private function win(array $m, int $winner): void
-    {
-        $r = $this->post($m, ((int) $m['Participant1Id'] === $winner) ? '1-wins' : '2-wins');
-        $this->assertSame(0, (int) $r['Status'], json_encode($r));
-    }
-
-    /** Plays every open two-sided match, the lower participant id winning. */
-    private function playOut(int $bracket): void
-    {
-        for ($guard = 0; $guard < 500; $guard++) {
-            $next = null;
-            foreach ($this->matchList($bracket) as $m) {
-                if (!$m['Result'] && !$m['Voided'] && $m['Participant1Id'] && $m['Participant2Id']) {
-                    $next = $m;
-                    break;
-                }
-            }
-            if ($next === null) {
-                return;
-            }
-            $this->win($next, min((int) $next['Participant1Id'], (int) $next['Participant2Id']));
-        }
-    }
-
-    private function bracketStatus(int $bracket): string
-    {
-        return (string) $this->fixture->value('bracket', 'status', 'bracket_id = ' . $bracket);
-    }
-
-    /** @return array<int, array<string, mixed>> participant id => standings row */
-    private function standings(int $bracket): array
-    {
-        $out = [];
-        foreach ($this->lib()->GetStandings(['BracketId' => $bracket])['Detail'] as $row) {
-            $out[(int) $row['ParticipantId']] = $row;
-        }
-
-        return $out;
     }
 
     // ── Swiss ───────────────────────────────────────────────────────────────

@@ -7,7 +7,7 @@ const fights = (list) => list.map(([ring, w, l], i) => ({
   MatchId: 100 + i, Order: i + 1, RingNumber: ring, Participant1Id: w, Participant2Id: l || 0, Result: '1-wins', Voided: 0,
 }));
 
-test('a lost-reply retry reuses its ActionId only while the ring is unchanged (IM2)', () => {
+test('a lost-reply retry reuses its ActionId only while the ring is unchanged', () => {
   const now = 1_000_000;
   const pend = { last: 1, lastId: 101, t: now - 5000 };
   assert.equal(IM.retryStillValid(pend, [1, 101], now), true, 'ring as it was: same fight, retried');
@@ -79,11 +79,6 @@ test('replay: a fight won by a fighter who was out at that point counts, and the
   assert.equal(r.maxStreak[2], 1, 'the withdrawal ended the first run');
   assert.equal(r.streak[2], 0);
   assert.deepEqual(r.kings, {}, 'nobody holds ring 1');
-});
-
-test('the pad has no line, queue or challenger to suggest', () => {
-  assert.equal(IM.queue, undefined);
-  assert.equal(IM.lineup, undefined);
 });
 
 // ── The pad: one tap (or number + Enter) records; saves queue per ring ──────

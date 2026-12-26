@@ -255,7 +255,7 @@ final class TournamentEliminationSweepTest extends TestCase
 
     // ── helpers ────────────────────────────────────────────────────────────
 
-    /** Earliest losers round in which v3 allows a rematch (Task 3 proof; 64 is the normal ceiling). */
+    /** Earliest losers round in which v3 allows a rematch (64 is the normal ceiling). */
     private static function v3Bound(int $n): int
     {
         return $n <= 4 ? 2 : ($n <= 8 ? 3 : ($n <= 16 ? 4 : ($n <= 32 ? 5 : 7)));

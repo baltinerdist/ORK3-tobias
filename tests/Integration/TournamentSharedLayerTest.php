@@ -489,7 +489,7 @@ final class TournamentSharedLayerTest extends TestCase
         $this->assertSame('active', $this->bracketStatus($t), 'the source is untouched');
     }
 
-    // ── Concurrent team adds (L1) ──────────────────────────────────────────
+    // ── Concurrent team adds ────────────────────────────────────────────────
 
     public function testTeamsAddedAtTheSameMomentToOneBracketAreAllSavedOnce(): void
     {

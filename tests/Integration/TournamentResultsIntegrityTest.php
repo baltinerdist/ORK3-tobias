@@ -2,87 +2,24 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../Support/TournamentHarness.php';
+
 use PHPUnit\Framework\TestCase;
 
 /**
- * Results integrity (readiness assessment 2026-12-05):
- *  S1   a fighter the standings leave unplaced has no place in their profile history;
- *  RR1  correcting a tiebreaker result removes the unplayed tiebreaker rounds after it;
- *  RR2  a status change that alters the tie a fought tiebreaker settled is refused (with the
- *       way forward), and is allowed once the tiebreaker is reset;
- *  PT2  a score saved while the last round is being removed is refused, not hidden;
- *  L1   simultaneous team adds never report success for a row that is not there;
- *  TD3a copying a team bracket keeps every team and its roster;
- *  TD2  Pools to Brackets leaves out a fighter withdrawn on the roster; the next one moves up.
+ * Results integrity:
+ *  - a fighter the standings leave unplaced has no place in their profile history;
+ *  - correcting a tiebreaker result removes the unplayed tiebreaker rounds after it;
+ *  - a status change that alters the tie a fought tiebreaker settled is refused (with the
+ *    way forward), and is allowed once the tiebreaker is reset;
+ *  - a score saved while the last round is being removed is refused, not hidden;
+ *  - simultaneous team adds never report success for a row that is not there;
+ *  - copying a team bracket keeps every team and its roster;
+ *  - Pools to Brackets leaves out a fighter withdrawn on the roster; the next one moves up.
  */
 final class TournamentResultsIntegrityTest extends TestCase
 {
-    private LegendFixture $fixture;
-    private int $park = 0;
-    private int $kingdom = 0;
-    private string $token = '';
-    private int $tournament = 0;
-    /** @var list<int> extra tournaments made by a test */
-    private array $extraTournaments = [];
-
-    protected function setUp(): void
-    {
-        if (!ork3_test_db_available()) {
-            $this->markTestSkipped('Test database is not available.');
-        }
-        unset($_SESSION['is_authorized_mundane_id']);
-        Legend::clearMemo();
-        $this->fixture    = LegendFixture::create();
-        $this->park       = $this->fixture->firstParkId();
-        $this->kingdom    = $this->fixture->kingdomIdForPark($this->park);
-        $this->token      = $this->fixture->addSession($this->fixture->addOrkAdmin($this->park));
-        $this->tournament = $this->fixture->addTournament($this->kingdom, $this->park, date('Y-m-d H:i:s', strtotime('+2 days')));
-    }
-
-    protected function tearDown(): void
-    {
-        if (isset($this->fixture)) {
-            $pdo = $this->fixture->pdo();
-            foreach (array_merge([$this->tournament], $this->extraTournaments) as $tid) {
-                $tid = (int) $tid;
-                $pdo->exec('DELETE FROM ' . DB_PREFIX . 'point_score WHERE bracket_id IN (SELECT bracket_id FROM ' . DB_PREFIX . 'bracket WHERE tournament_id = ' . $tid . ')');
-                $pdo->exec('DELETE ptm FROM ' . DB_PREFIX . 'participant_team_members ptm JOIN ' . DB_PREFIX . 'participant_teams pt ON pt.team_id = ptm.team_id WHERE pt.tournament_id = ' . $tid);
-                $pdo->exec('DELETE FROM ' . DB_PREFIX . 'participant_team_members WHERE tournament_id = ' . $tid);
-                foreach (['participant_teams', 'match', 'tournament_event', 'tournament_seq', 'bracket'] as $table) {
-                    $pdo->exec('DELETE FROM ' . DB_PREFIX . $table . ' WHERE tournament_id = ' . $tid);
-                }
-            }
-            $this->fixture->cleanup();
-        }
-    }
-
-    /** @param array<string, mixed> $req */
-    private function call(string $method, array $req): array
-    {
-        return (new Tournament())->$method($req + ['Token' => $this->token, 'TournamentId' => $this->tournament]);
-    }
-
-    /** @param array<string, mixed> $req */
-    private function ok(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertSame(0, (int) $r['Status'], $method . ': ' . json_encode($r));
-
-        return $r;
-    }
-
-    private function refused(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertNotSame(0, (int) $r['Status'], $method . ' should be refused: ' . json_encode($r));
-
-        return $r;
-    }
-
-    private static function text(array $r): string
-    {
-        return (is_string($r['Detail'] ?? null) ? $r['Detail'] : '') . ' ' . (string) ($r['Error'] ?? '');
-    }
+    use TournamentHarness;
 
     private function addBracket(string $method, string $participants = 'individual', array $extra = []): int
     {
@@ -102,24 +39,6 @@ final class TournamentResultsIntegrityTest extends TestCase
         $this->ok('ReorderSeeds', ['BracketId' => $bracket, 'Order' => array_values($p)]);
 
         return $p;
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function matchList(int $bracket): array
-    {
-        return (new Tournament())->GetMatches(['BracketId' => $bracket])['Detail'];
-    }
-
-    private function open(int $bracket, int $a, int $b, string $side): ?array
-    {
-        foreach ($this->matchList($bracket) as $m) {
-            $pair = [(int) $m['Participant1Id'], (int) $m['Participant2Id']];
-            if ($m['BracketSide'] === $side && (string) $m['Result'] === '' && !(int) $m['Voided'] && in_array($a, $pair, true) && in_array($b, $pair, true)) {
-                return $m;
-            }
-        }
-
-        return null;
     }
 
     private function beat(int $bracket, int $winner, int $loser, string $side = 'winners'): void
@@ -153,28 +72,12 @@ final class TournamentResultsIntegrityTest extends TestCase
         }
     }
 
-    /** @return array<int, array<string, mixed>> participant id => standings row */
-    private function standings(int $bracket): array
-    {
-        $out = [];
-        foreach ((new Tournament())->GetStandings(['BracketId' => $bracket])['Detail'] as $row) {
-            $out[(int) $row['ParticipantId']] = $row;
-        }
-
-        return $out;
-    }
-
     private function pendingTiebreakers(int $bracket): int
     {
         return $this->fixture->count('match', "bracket_id = $bracket AND bracket_side = 'tiebreaker' AND voided = 0 AND (result IS NULL OR result = '')");
     }
 
-    private function bracketStatus(int $bracket): string
-    {
-        return (string) $this->fixture->value('bracket', 'status', 'bracket_id = ' . $bracket);
-    }
-
-    // ── S1 ───────────────────────────────────────────────────────────────────
+    // ── Unplaced fighters in the profile history ────────────────────────────
 
     public function testProfileHistoryGivesNoPlaceToAFighterTheStandingsLeaveUnplaced(): void
     {
@@ -197,7 +100,7 @@ final class TournamentResultsIntegrityTest extends TestCase
         $this->assertNull($row['Placement'], 'no "4 of 4" for an unplaced fighter');
     }
 
-    // ── RR1 ──────────────────────────────────────────────────────────────────
+    // ── Correcting a tiebreaker result ──────────────────────────────────────
 
     public function testCorrectingATiebreakerResultRemovesTheUnplayedLaterTiebreakerRound(): void
     {
@@ -271,7 +174,7 @@ final class TournamentResultsIntegrityTest extends TestCase
         $this->assertSame(2, $this->pendingTiebreakers($b), 'nothing removed by a refused reset');
     }
 
-    // ── RR2 ──────────────────────────────────────────────────────────────────
+    // ── Status changes after a fought tiebreaker ────────────────────────────
 
     public function testAStatusChangeThatAltersTheTieAFoughtTiebreakerSettledIsRefusedUntilItIsReset(): void
     {
@@ -373,7 +276,7 @@ final class TournamentResultsIntegrityTest extends TestCase
         $this->assertSame('active', $this->bracketStatus($b));
     }
 
-    // ── PT2 ──────────────────────────────────────────────────────────────────
+    // ── Scores while a round is removed ─────────────────────────────────────
 
     public function testAScoreSavedWhileItsRoundIsRemovedIsRefusedNotHidden(): void
     {
@@ -434,7 +337,7 @@ final class TournamentResultsIntegrityTest extends TestCase
         $this->assertSame(3, (int) $this->fixture->value('bracket', 'point_rounds', 'bracket_id = ' . $b));
     }
 
-    // ── L1 ───────────────────────────────────────────────────────────────────
+    // ── Simultaneous team adds ──────────────────────────────────────────────
 
     public function testSimultaneousTeamAddsNeverReportSuccessForAMissingRow(): void
     {
@@ -495,7 +398,7 @@ echo json_encode(["ok" => (int) ($r["Status"] ?? 1) === 0, "pid" => (int) ($r["D
         }
     }
 
-    // ── TD3a ─────────────────────────────────────────────────────────────────
+    // ── Copying a team bracket ──────────────────────────────────────────────
 
     public function testCopyingATeamBracketKeepsEveryTeamAndRoster(): void
     {
@@ -532,7 +435,7 @@ echo json_encode(["ok" => (int) ($r["Status"] ?? 1) === 0, "pid" => (int) ($r["D
         $this->assertSame(3, $this->fixture->count('participant_team_members', "team_id IN (SELECT team_id FROM " . DB_PREFIX . "participant_teams WHERE bracket_id = $new)"));
     }
 
-    // ── TD2 ──────────────────────────────────────────────────────────────────
+    // ── Pools to Brackets after a roster withdrawal ─────────────────────────
 
     public function testPoolsToBracketsLeavesOutAFighterWithdrawnOnTheRoster(): void
     {
@@ -556,7 +459,7 @@ echo json_encode(["ok" => (int) ($r["Status"] ?? 1) === 0, "pid" => (int) ($r["D
         $this->assertSame([['ParticipantId' => $bb, 'Name' => 'B', 'Reason' => 'withdrawn']], $r['LeftOut']);
     }
 
-    // ── L1 audit: every write moved into the checked transaction still works ──────
+    // ── Every write in the checked transaction works ────────────────────────
 
     public function testRosterAndSetupWritesStillSaveInTheCheckedTransaction(): void
     {

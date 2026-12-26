@@ -2,80 +2,25 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../Support/TournamentHarness.php';
+
 use PHPUnit\Framework\TestCase;
 
 /**
- * Fix round 3, server half (acceptance click test of 4b2d51226):
- *  2. a tiebreaker only makes active fighters fight; a withdrawn fighter in the tie forfeits,
- *     and the only active one wins outright; an older unplayable tiebreaker is repaired;
- *     automatic tiebreaker cards never demand a Reset they do not have;
- *  4. Finish on a round robin / Swiss tied for first keeps the joint-winners / tiebreaker
- *     choice; an all-void round robin can be finished;
- *  5. a refused reactivation names the matches to reset;
- *  6. ironman: a tap from a screen that missed an undo + re-record is refused, and a retry
- *     of a fight that was undone since says so;
- *  7. points: 3 decimals and over 999.99 get a message.
+ * Tiebreakers, finishing, refusals, ironman retries and points input:
+ *  - a tiebreaker only makes active fighters fight; a withdrawn fighter in the tie forfeits,
+ *    and the only active one wins outright; an older unplayable tiebreaker is repaired;
+ *    automatic tiebreaker cards never demand a Reset they do not have;
+ *  - Finish on a round robin / Swiss tied for first keeps the joint-winners / tiebreaker
+ *    choice; an all-void round robin can be finished;
+ *  - a refused reactivation names the matches to reset;
+ *  - ironman: a tap from a screen that missed an undo + re-record is refused, and a retry
+ *    of a fight that was undone since says so;
+ *  - points: 3 decimals and over 999.99 get a message.
  */
 final class TournamentRound3Test extends TestCase
 {
-    private LegendFixture $fixture;
-    private int $park = 0;
-    private int $kingdom = 0;
-    private string $token = '';
-    private int $tournament = 0;
-
-    protected function setUp(): void
-    {
-        if (!ork3_test_db_available()) {
-            $this->markTestSkipped('Test database is not available.');
-        }
-        unset($_SESSION['is_authorized_mundane_id']);
-        Legend::clearMemo();
-        $this->fixture    = LegendFixture::create();
-        $this->park       = $this->fixture->firstParkId();
-        $this->kingdom    = $this->fixture->kingdomIdForPark($this->park);
-        $this->token      = $this->fixture->addSession($this->fixture->addOrkAdmin($this->park));
-        $this->tournament = $this->fixture->addTournament($this->kingdom, $this->park, date('Y-m-d H:i:s', strtotime('+2 days')));
-    }
-
-    protected function tearDown(): void
-    {
-        if (isset($this->fixture)) {
-            $pdo = $this->fixture->pdo();
-            $tid = (int) $this->tournament;
-            $pdo->exec('DELETE FROM ' . DB_PREFIX . 'point_score WHERE bracket_id IN (SELECT bracket_id FROM ' . DB_PREFIX . 'bracket WHERE tournament_id = ' . $tid . ')');
-            foreach (['match', 'tournament_event', 'tournament_seq', 'bracket'] as $table) {
-                $pdo->exec('DELETE FROM ' . DB_PREFIX . $table . ' WHERE tournament_id = ' . $tid);
-            }
-            $this->fixture->cleanup();
-        }
-    }
-
-    /** @param array<string, mixed> $req */
-    private function call(string $method, array $req): array
-    {
-        return (new Tournament())->$method($req + ['Token' => $this->token, 'TournamentId' => $this->tournament]);
-    }
-
-    /** @param array<string, mixed> $req */
-    private function ok(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertSame(0, (int) $r['Status'], $method . ': ' . json_encode($r));
-
-        return $r;
-    }
-
-    private function refused(string $method, array $req, string $needle = ''): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertNotSame(0, (int) $r['Status'], $method . ' should be refused: ' . json_encode($r));
-        if ($needle !== '') {
-            $this->assertStringContainsString($needle, (string) ($r['Detail'] ?? '') . ' ' . (string) ($r['Error'] ?? ''));
-        }
-
-        return $r;
-    }
+    use TournamentHarness;
 
     /** @return array{0: int, 1: array<int, int>} */
     private function bracket(string $method, int $n, array $extra = []): array
@@ -94,35 +39,12 @@ final class TournamentRound3Test extends TestCase
         return [$b, $p];
     }
 
-    /** @return list<array<string, mixed>> */
-    private function matchList(int $bracket): array
-    {
-        return (new Tournament())->GetMatches(['BracketId' => $bracket])['Detail'];
-    }
-
-    private function between(int $bracket, int $a, int $b, string $side = ''): ?array
-    {
-        foreach ($this->matchList($bracket) as $m) {
-            $pair = [(int) $m['Participant1Id'], (int) $m['Participant2Id']];
-            if (!$m['Voided'] && in_array($a, $pair, true) && in_array($b, $pair, true) && ($side === '' || $m['BracketSide'] === $side)) {
-                return $m;
-            }
-        }
-
-        return null;
-    }
-
     private function win(array $m, int $winner): array
     {
         return $this->ok('PostMatchResult', [
             'MatchId' => $m['MatchId'], 'Result' => ((int) $m['Participant1Id'] === $winner) ? '1-wins' : '2-wins',
             'Participant1Id' => $m['Participant1Id'], 'Participant2Id' => $m['Participant2Id'],
         ]);
-    }
-
-    private function bracketStatus(int $bracket): string
-    {
-        return (string) $this->fixture->value('bracket', 'status', 'bracket_id = ' . $bracket);
     }
 
     private function setStatus(int $b, int $pid, string $status, string $mode = ''): array
@@ -167,11 +89,11 @@ final class TournamentRound3Test extends TestCase
         return count(array_filter($this->matchList($bracket), fn ($m) => !$m['Result'] && !$m['Voided'] && $m['Participant1Id'] && $m['Participant2Id']));
     }
 
-    // ── 2. Tiebreaker with withdrawn fighters ────────────────────────────────
+    // ── Tiebreaker with withdrawn fighters ──────────────────────────────────
 
     public function test_round_robin_tiebreaker_with_one_active_tied_fighter_wins_outright(): void
     {
-        // Click path D2: F1>F4, F2>F3, F1>F3, F4>F2; F1 withdrawn (forfeit); F3>F4.
+        // F1>F4, F2>F3, F1>F3, F4>F2; F1 withdrawn (forfeit); F3>F4.
         [$b, $p] = $this->bracket('round-robin', 4);
         $this->win($this->between($b, $p[1], $p[4]), $p[1]);
         $this->win($this->between($b, $p[2], $p[3]), $p[2]);
@@ -256,7 +178,7 @@ final class TournamentRound3Test extends TestCase
         $this->assertSame(1, $this->openCount($b), 'F1 v F2 tiebreaker left');
     }
 
-    // ── 4. Finish ─────────────────────────────────────────────────────────────
+    // ── Finish ──────────────────────────────────────────────────────────────
 
     public function test_finish_on_a_reopened_tied_round_robin_keeps_the_choice(): void
     {
@@ -292,7 +214,7 @@ final class TournamentRound3Test extends TestCase
         $this->assertSame('finalized', $this->bracketStatus($b));
     }
 
-    // ── 5. Refusals name what to act on ──────────────────────────────────────
+    // ── Refusals name what to act on ────────────────────────────────────────
 
     public function test_refused_reactivation_names_the_match_to_reset(): void
     {
@@ -309,7 +231,7 @@ final class TournamentRound3Test extends TestCase
         $this->assertStringContainsString('F4', $msg);
     }
 
-    // ── 6. Ironman retries ───────────────────────────────────────────────────
+    // ── Ironman retries ─────────────────────────────────────────────────────
 
     public function test_ironman_tap_after_undo_and_rerecord_is_refused_and_an_undone_retry_says_so(): void
     {
@@ -332,7 +254,7 @@ final class TournamentRound3Test extends TestCase
         $this->assertCount(0, $this->matchList($b), 'nothing recorded again');
     }
 
-    // ── 7. Points messages ───────────────────────────────────────────────────
+    // ── Points messages ─────────────────────────────────────────────────────
 
     public function test_points_three_decimals_and_over_the_limit_get_a_message(): void
     {

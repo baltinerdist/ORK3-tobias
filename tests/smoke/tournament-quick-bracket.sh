@@ -19,15 +19,13 @@ curl -s -c "$JAR" "${BASE}Login/login" --data "username=admin&password=x" -o /de
 echo "Tournament $TID"
 check "session warm" "$(post "TournamentAjax/tournament/$TID/reeves" | J status)" "0"
 
-echo "Task 1: DrawSize exposed"
+echo "DrawSize is exposed"
 FIRST_DS=$(post "TournamentAjax/tournament/$TID/brackets" | php -r '$d=json_decode(stream_get_contents(STDIN),true); $b=$d["brackets"][0]??null; echo $b===null?"nobracket":(array_key_exists("DrawSize",$b)?"present":"missing");')
-if [ "$FIRST_DS" = "nobracket" ]; then echo "  (no brackets yet — DrawSize key checked in Task 2)"; else check "DrawSize key present" "$FIRST_DS" "present"; fi
+if [ "$FIRST_DS" = "nobracket" ]; then echo "  (no brackets yet: DrawSize key not checked)"; else check "DrawSize key present" "$FIRST_DS" "present"; fi
 COL=$(DB "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='ork' AND TABLE_NAME='ork_bracket' AND COLUMN_NAME='draw_size'")
 check "draw_size column exists" "$COL" "1"
 
-# --- Task 2 and Task 3 sections are appended below this line ---
-
-echo "Task 2: create / place / start"
+echo "Create, place, start"
 read -r M1 M2 M3 <<<"$(DB "SELECT GROUP_CONCAT(mundane_id SEPARATOR ' ') FROM (SELECT mundane_id FROM ork_mundane WHERE persona <> '' AND active = 1 AND park_id > 0 ORDER BY mundane_id LIMIT 3) x")"
 QB=$(post "TournamentAjax/tournament/$TID/quickbracket" --data "Method=single&DrawSize=8")
 BID=$(echo "$QB" | J bracketId)
@@ -116,12 +114,12 @@ check "team add status" "$(echo "$TR" | J status)" "0"
 check "team record with number" "$(DB "SELECT COUNT(*) FROM ork_participant_teams WHERE bracket_id=$TB AND team_number>0")" "1"
 check "team has 2 members" "$(DB "SELECT COUNT(*) FROM ork_participant_team_members tm JOIN ork_participant_teams t ON t.team_id=tm.team_id WHERE t.bracket_id=$TB")" "2"
 
-echo "Final fixes: individual-only placement, persona-only alias fallback"
-# m3: a team bracket carrying draw_size is still not quick-placeable.
+echo "Placement rules: individual brackets only, persona or typed name only"
+# A team bracket carrying draw_size is still not quick-placeable.
 DB "UPDATE ork_bracket SET draw_size=8 WHERE bracket_id=$TB"
 TQ=$(post "TournamentAjax/bracket/$TB/quickplace" --data-urlencode "Alias=QB$$ teamq" --data "TournamentId=$TID&Seed=2")
 check "team draft quickplace rejected" "$(echo "$TQ" | J error)" "Quick placement is for individual brackets."
-# m4: a player with no persona and no typed name is rejected (never their legal name).
+# A player with no persona and no typed name is rejected (never their legal name).
 BNP=$(post "TournamentAjax/tournament/$TID/quickbracket" --data "Method=single&DrawSize=4" | J bracketId)
 NP=$(DB "SELECT mundane_id FROM ork_mundane WHERE (persona IS NULL OR TRIM(persona)='') AND park_id > 0 ORDER BY mundane_id LIMIT 1")
 if [ -n "$NP" ]; then
@@ -129,12 +127,12 @@ if [ -n "$NP" ]; then
   check "no-persona player rejected" "$(echo "$NR" | J error)" "Player has no persona — type a name instead."
   check "no-persona: nothing entered" "$(DB "SELECT COUNT(*) FROM ork_participant WHERE bracket_id=$BNP")" "0"
 else
-  echo "  (no persona-less player in this DB — m4 check skipped)"
+  echo "  (no persona-less player in this DB — check skipped)"
 fi
 P5=$(post "TournamentAjax/bracket/$BNP/quickplace" --data "TournamentId=$TID&Seed=1&MundaneId=$M1")
 check "persona fallback still fills alias" "$(DB "SELECT p.alias = m.persona FROM ork_participant p JOIN ork_mundane m ON m.mundane_id=$M1 WHERE p.participant_id=$(echo "$P5" | J participantId)")" "1"
 
-echo "Task 3: realtime on remove/reorder"
+echo "Realtime events on remove and reorder"
 BRT=$(post "TournamentAjax/tournament/$TID/quickbracket" --data "Method=single&DrawSize=4" | J bracketId)
 RA=$(post "TournamentAjax/bracket/$BRT/quickplace" --data-urlencode "Alias=QB$$ r1" --data "TournamentId=$TID&Seed=1" | J participantId)
 RB=$(post "TournamentAjax/bracket/$BRT/quickplace" --data-urlencode "Alias=QB$$ r2" --data "TournamentId=$TID&Seed=2" | J participantId)

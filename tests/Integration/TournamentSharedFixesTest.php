@@ -2,30 +2,29 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../Support/TournamentHarness.php';
+
 use PHPUnit\Framework\TestCase;
 
 /**
- * Points and shared-layer fixes (readiness assessment 2026-12-05, Task 4):
- *  PT-F4   a lone "." is not a score;
- *  PT-F5   a withdrawn fighter's scores are locked (kept, not changed);
- *  PT-F3   a late entrant joins a running Points bracket with empty scores;
- *  SW-F4   a late entrant joins a running Swiss from the next unpaired round, byes stay fair;
- *  TD-F7   setup changes advance the realtime change feed;
- *  TD-F8   a duplicate add says the fighter is already in the bracket;
- *  TD-F9   a full Quick draw takes one more fighter;
- *  TD-F12  only scope editors may delete a tournament (organizer reeves may not);
- *  TD-F13  an alias-only entrant can be linked to an ORK player;
- *  TD-F16  renaming to a name another entrant uses is refused;
- *  team adds keep the team name on the bracket team row; a repeat team add names the bracket.
+ * Points and shared-layer fixes:
+ *  - a lone "." is not a score;
+ *  - a withdrawn fighter's scores are locked (kept, not changed);
+ *  - a late entrant joins a running Points bracket with empty scores;
+ *  - a late entrant joins a running Swiss from the next unpaired round, byes stay fair;
+ *  - setup changes advance the realtime change feed;
+ *  - a duplicate add says the fighter is already in the bracket;
+ *  - a full Quick draw takes one more fighter;
+ *  - only scope editors may delete a tournament (organizer reeves may not);
+ *  - an alias-only entrant can be linked to an ORK player;
+ *  - renaming to a name another entrant uses is refused;
+ *  - team adds keep the team name on the bracket team row; a repeat team add names the bracket.
  */
 final class TournamentSharedFixesTest extends TestCase
 {
-    private LegendFixture $fixture;
-    private int $park = 0;
-    private int $kingdom = 0;
+    use TournamentHarness;
+
     private int $admin = 0;
-    private string $token = '';
-    private int $tournament = 0;
 
     protected function setUp(): void
     {
@@ -42,54 +41,10 @@ final class TournamentSharedFixesTest extends TestCase
         $this->tournament = $this->fixture->addTournament($this->kingdom, $this->park, date('Y-m-d H:i:s', strtotime('+2 days')));
     }
 
-    protected function tearDown(): void
-    {
-        if (isset($this->fixture)) {
-            $pdo = $this->fixture->pdo();
-            $tid = $this->tournament;
-            $pdo->exec('DELETE FROM ' . DB_PREFIX . 'point_score WHERE bracket_id IN (SELECT bracket_id FROM ' . DB_PREFIX . 'bracket WHERE tournament_id = ' . $tid . ')');
-            $pdo->exec('DELETE ptm FROM ' . DB_PREFIX . 'participant_team_members ptm JOIN ' . DB_PREFIX . 'participant_teams pt ON pt.team_id = ptm.team_id WHERE pt.tournament_id = ' . $tid);
-            foreach (['participant_teams', 'match', 'tournament_event', 'tournament_seq', 'tournament_reeve', 'bracket'] as $table) {
-                $pdo->exec('DELETE FROM ' . DB_PREFIX . $table . ' WHERE tournament_id = ' . $tid);
-            }
-            $this->fixture->cleanup();
-        }
-    }
-
     /** @param array<string, mixed> $req */
     private function call(string $method, array $req, ?string $token = null): array
     {
         return (new Tournament())->$method($req + ['Token' => $token ?? $this->token, 'TournamentId' => $this->tournament]);
-    }
-
-    /** @param array<string, mixed> $req */
-    private function ok(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertSame(0, (int) $r['Status'], $method . ': ' . json_encode($r));
-
-        return $r;
-    }
-
-    private function refused(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertNotSame(0, (int) $r['Status'], $method . ' should be refused: ' . json_encode($r));
-
-        return $r;
-    }
-
-    private static function text(array $r): string
-    {
-        return (is_string($r['Detail'] ?? null) ? $r['Detail'] : '') . ' ' . (string) ($r['Error'] ?? '');
-    }
-
-    private function addBracket(string $method, array $extra = []): int
-    {
-        return (int) $this->ok('AddBracket', $extra + [
-            'Style' => 'Single Sword', 'StyleNote' => '', 'Method' => $method, 'Rings' => 1,
-            'Participants' => 'individual', 'Seeding' => 'manual', 'DurationMinutes' => 0, 'BestOf' => 1,
-        ])['Detail'];
     }
 
     private function add(int $bracket, string $alias, int $mundane = 0): array
@@ -109,12 +64,6 @@ final class TournamentSharedFixesTest extends TestCase
         $this->ok('ReorderSeeds', ['BracketId' => $bracket, 'Order' => array_values($p)]);
 
         return $p;
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function matchList(int $bracket): array
-    {
-        return (new Tournament())->GetMatches(['BracketId' => $bracket])['Detail'];
     }
 
     /** Live (not voided) winners-side rows of one round. @return list<array<string, mixed>> */
@@ -218,7 +167,7 @@ final class TournamentSharedFixesTest extends TestCase
         $this->assertSame([null, null, null], $row['RoundScores'], 'empty score cells');
         $this->assertFalse($row['Placed']);
         $seeds = (int) $this->fixture->pdo()->query('SELECT MAX(seed) FROM ' . DB_PREFIX . "participant WHERE bracket_id = $b AND participant_id <> $dee")->fetchColumn();
-        $this->assertSame($seeds + 1,(int) $this->fixture->value('participant', 'seed', "participant_id = $dee"), 'seeded last');
+        $this->assertSame($seeds + 1, (int) $this->fixture->value('participant', 'seed', "participant_id = $dee"), 'seeded last');
 
         $this->ok('SavePointScore', ['BracketId' => $b, 'ParticipantId' => $dee, 'Round' => 1, 'Points' => '2']);
         $this->assertSame(0, (int) $this->call('GetPointStandings', ['BracketId' => $b])['Status']);
@@ -555,7 +504,13 @@ final class TournamentSharedFixesTest extends TestCase
             '$p = new PDO("mysql:host=%s;port=%d;dbname=%s", "%s", "%s"); $p->beginTransaction();'
             . ' $p->query("SELECT last_seq FROM %stournament_seq WHERE tournament_id = %d FOR UPDATE")->fetchAll();'
             . ' echo "locked\n"; usleep(1600000); $p->commit();',
-            DB_HOSTNAME, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD, DB_PREFIX, $this->tournament
+            DB_HOSTNAME,
+            DB_PORT,
+            DB_DATABASE,
+            DB_USERNAME,
+            DB_PASSWORD,
+            DB_PREFIX,
+            $this->tournament
         );
         $proc = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         try {

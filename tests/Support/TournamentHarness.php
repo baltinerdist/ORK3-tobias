@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Shared set-up for the tournament sweep and shared-layer tests (ork_test only).
+ * Shared set-up and helpers for the tournament integration tests (ork_test only).
  *
  * Each test gets its own tournament (and any extra ones it asks for) run by a fresh ORK
  * admin; tearDown removes every row those tournaments own. Fighters are alias-only
@@ -148,6 +148,43 @@ trait TournamentHarness
         return array_values(array_filter($this->matchList($bracket), [self::class, 'isOpen']));
     }
 
+    private function findMatch(int $bracket, string $side, int $round, int $num): ?array
+    {
+        foreach ($this->matchList($bracket) as $m) {
+            if ($m['BracketSide'] === $side && (int) $m['Round'] === $round && (int) $m['Match'] === $num) {
+                return $m;
+            }
+        }
+
+        return null;
+    }
+
+    /** The (non-void) match holding both fighters, in any round. */
+    private function between(int $bracket, int $a, int $b, string $side = ''): ?array
+    {
+        foreach ($this->matchList($bracket) as $m) {
+            $pair = [(int) $m['Participant1Id'], (int) $m['Participant2Id']];
+            if (!$m['Voided'] && in_array($a, $pair, true) && in_array($b, $pair, true) && ($side === '' || $m['BracketSide'] === $side)) {
+                return $m;
+            }
+        }
+
+        return null;
+    }
+
+    /** The open match of $side holding both fighters. */
+    private function open(int $bracket, int $a, int $b, string $side): ?array
+    {
+        foreach ($this->matchList($bracket) as $m) {
+            $pair = [(int) $m['Participant1Id'], (int) $m['Participant2Id']];
+            if ($m['BracketSide'] === $side && (string) $m['Result'] === '' && !(int) $m['Voided'] && in_array($a, $pair, true) && in_array($b, $pair, true)) {
+                return $m;
+            }
+        }
+
+        return null;
+    }
+
     private function post(array $m, string $result): array
     {
         return $this->call('PostMatchResult', [
@@ -161,6 +198,26 @@ trait TournamentHarness
         $this->assertContains($winner, [(int) $m['Participant1Id'], (int) $m['Participant2Id']]);
         $r = $this->post($m, ((int) $m['Participant1Id'] === $winner) ? '1-wins' : '2-wins');
         $this->assertSame(0, (int) $r['Status'], 'win: ' . json_encode($r));
+    }
+
+    /** Plays every open two-sided match except those $skip accepts, the lower participant id winning. */
+    private function playOut(int $bracket, ?callable $skip = null): void
+    {
+        for ($guard = 0; $guard < 500; $guard++) {
+            $next = null;
+            foreach ($this->openMatches($bracket) as $m) {
+                if ($skip === null || !$skip($m)) {
+                    $next = $m;
+                    break;
+                }
+            }
+            if ($next === null) {
+                return;
+            }
+            // Through post(), not win(): a test may override win() with one that asserts nothing.
+            $r = $this->post($next, (int) $next['Participant1Id'] < (int) $next['Participant2Id'] ? '1-wins' : '2-wins');
+            $this->assertSame(0, (int) $r['Status'], json_encode($r));
+        }
     }
 
     /** @return array<int, array<string, mixed>> participant id => standings row */

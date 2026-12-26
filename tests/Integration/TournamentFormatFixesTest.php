@@ -2,91 +2,26 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../Support/TournamentHarness.php';
+
 use PHPUnit\Framework\TestCase;
 
 /**
- * Round robin, Swiss, single and double elimination fixes (readiness assessment 2026-12-05):
- *  RR-F9        a tie the bouts contradict is refused;
- *  SE-F2/DE-F6  a best-of win must agree with its bouts (a win with no bouts stays allowed);
- *  RR-F3        a tiebreaker Reset the button offers is never refused by the server;
- *  RR-F5/TD-F4  a tie at the Pools to Brackets cut can be broken by a tiebreaker, then promoted;
- *  SW-F1        a Swiss can end after the current round;
- *  SW-F3        two withdrawals give the same next round whatever order they are clicked in;
- *  SW-F5        a running bracket refuses format changes instead of saying "updated";
- *  SE-F1        an automatic 3rd place result does not block a semifinal reset;
- *  DE-F1        new double brackets use the later-rematch drop mapping; old ones keep theirs;
- *  Swiss status after a status change removes the only thing left to play.
+ * Round robin, Swiss, single and double elimination fixes:
+ *  - a tie the bouts contradict is refused;
+ *  - a best-of win must agree with its bouts (a win with no bouts stays allowed);
+ *  - a tiebreaker Reset the button offers is never refused by the server;
+ *  - a tie at the Pools to Brackets cut can be broken by a tiebreaker, then promoted;
+ *  - a Swiss can end after the current round;
+ *  - two withdrawals give the same next round whatever order they are clicked in;
+ *  - a running bracket refuses format changes instead of saying "updated";
+ *  - an automatic 3rd place result does not block a semifinal reset;
+ *  - new double brackets use the later-rematch drop mapping; old ones keep theirs;
+ *  - Swiss status after a status change removes the only thing left to play.
  */
 final class TournamentFormatFixesTest extends TestCase
 {
-    private LegendFixture $fixture;
-    private int $park = 0;
-    private int $kingdom = 0;
-    private string $token = '';
-    private int $tournament = 0;
-
-    protected function setUp(): void
-    {
-        if (!ork3_test_db_available()) {
-            $this->markTestSkipped('Test database is not available.');
-        }
-        unset($_SESSION['is_authorized_mundane_id']);
-        Legend::clearMemo();
-        $this->fixture    = LegendFixture::create();
-        $this->park       = $this->fixture->firstParkId();
-        $this->kingdom    = $this->fixture->kingdomIdForPark($this->park);
-        $this->token      = $this->fixture->addSession($this->fixture->addOrkAdmin($this->park));
-        $this->tournament = $this->fixture->addTournament($this->kingdom, $this->park, date('Y-m-d H:i:s', strtotime('+2 days')));
-    }
-
-    protected function tearDown(): void
-    {
-        if (isset($this->fixture)) {
-            $pdo = $this->fixture->pdo();
-            $tid = $this->tournament;
-            $pdo->exec('DELETE ptm FROM ' . DB_PREFIX . 'participant_team_members ptm JOIN ' . DB_PREFIX . 'participant_teams pt ON pt.team_id = ptm.team_id WHERE pt.tournament_id = ' . $tid);
-            foreach (['participant_teams', 'match', 'tournament_event', 'tournament_seq', 'bracket'] as $table) {
-                $pdo->exec('DELETE FROM ' . DB_PREFIX . $table . ' WHERE tournament_id = ' . $tid);
-            }
-            $this->fixture->cleanup();
-        }
-    }
-
-    /** @param array<string, mixed> $req */
-    private function call(string $method, array $req): array
-    {
-        return (new Tournament())->$method($req + ['Token' => $this->token, 'TournamentId' => $this->tournament]);
-    }
-
-    /** @param array<string, mixed> $req */
-    private function ok(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertSame(0, (int) $r['Status'], $method . ': ' . json_encode($r));
-
-        return $r;
-    }
-
-    private function refused(string $method, array $req): array
-    {
-        $r = $this->call($method, $req);
-        $this->assertNotSame(0, (int) $r['Status'], $method . ' should be refused: ' . json_encode($r));
-
-        return $r;
-    }
-
-    private static function text(array $r): string
-    {
-        return (is_string($r['Detail'] ?? null) ? $r['Detail'] : '') . ' ' . (string) ($r['Error'] ?? '');
-    }
-
-    private function addBracket(string $method, array $extra = []): int
-    {
-        return (int) $this->ok('AddBracket', $extra + [
-            'Style' => 'Single Sword', 'StyleNote' => '', 'Method' => $method, 'Rings' => 1,
-            'Participants' => 'individual', 'Seeding' => 'manual', 'DurationMinutes' => 0, 'BestOf' => 1,
-        ])['Detail'];
-    }
+    use TournamentHarness;
 
     /** @return array<string, int> alias => participant id, seeded in the order given */
     private function fighters(int $bracket, array $aliases): array
@@ -112,24 +47,6 @@ final class TournamentFormatFixesTest extends TestCase
         return [$b, $this->fighters($b, $names)];
     }
 
-    /** @return list<array<string, mixed>> */
-    private function matchList(int $bracket): array
-    {
-        return (new Tournament())->GetMatches(['BracketId' => $bracket])['Detail'];
-    }
-
-    private function open(int $bracket, int $a, int $b, string $side): ?array
-    {
-        foreach ($this->matchList($bracket) as $m) {
-            $pair = [(int) $m['Participant1Id'], (int) $m['Participant2Id']];
-            if ($m['BracketSide'] === $side && (string) $m['Result'] === '' && !(int) $m['Voided'] && in_array($a, $pair, true) && in_array($b, $pair, true)) {
-                return $m;
-            }
-        }
-
-        return null;
-    }
-
     private function post(array $m, string $result, array $bouts = []): array
     {
         return $this->call('PostMatchResult', [
@@ -146,7 +63,7 @@ final class TournamentFormatFixesTest extends TestCase
         $this->assertSame(0, (int) $r['Status'], json_encode($r));
     }
 
-    /** Records 1-wins on every open two-fighter match that $keep accepts, until none is left. */
+    /** Records 1-wins on every open two-fighter match except those $skip accepts, until none is left. */
     private function playOut(int $bracket, ?callable $skip = null): void
     {
         for ($guard = 0; $guard < 400; $guard++) {
@@ -180,22 +97,6 @@ final class TournamentFormatFixesTest extends TestCase
         }
     }
 
-    /** @return array<int, array<string, mixed>> participant id => standings row */
-    private function standings(int $bracket): array
-    {
-        $out = [];
-        foreach ((new Tournament())->GetStandings(['BracketId' => $bracket])['Detail'] as $row) {
-            $out[(int) $row['ParticipantId']] = $row;
-        }
-
-        return $out;
-    }
-
-    private function bracketStatus(int $bracket): string
-    {
-        return (string) $this->fixture->value('bracket', 'status', 'bracket_id = ' . $bracket);
-    }
-
     private function findMatch(int $bracket, string $side, int $round, int $match): ?array
     {
         foreach ($this->matchList($bracket) as $m) {
@@ -207,7 +108,7 @@ final class TournamentFormatFixesTest extends TestCase
         return null;
     }
 
-    // ── RR-F9 / SE-F2 / DE-F6 ────────────────────────────────────────────────
+    // ── Results that must agree with their bouts ────────────────────────────
 
     public function testATieTheBoutsContradictIsRefused(): void
     {
@@ -243,7 +144,7 @@ final class TournamentFormatFixesTest extends TestCase
         }
     }
 
-    // ── RR-F3 ────────────────────────────────────────────────────────────────
+    // ── Tiebreaker Reset ────────────────────────────────────────────────────
 
     public function testATiebreakerResetTheButtonOffersIsNeverRefused(): void
     {
@@ -279,7 +180,7 @@ final class TournamentFormatFixesTest extends TestCase
         $this->assertSame(1, $checked);
     }
 
-    // ── RR-F5 / TD-F4 ────────────────────────────────────────────────────────
+    // ── A tie at the Pools to Brackets cut ──────────────────────────────────
 
     /** A beats everyone; B, C and D beat each other in a circle: tied for 2nd. */
     private function cutTieRoundRobin(): array
@@ -358,7 +259,7 @@ final class TournamentFormatFixesTest extends TestCase
         $this->assertSame(1, (int) $this->standings($b)[$p['B']]['Rank'], 'B won the tiebreaker');
     }
 
-    // ── SW-F1 ────────────────────────────────────────────────────────────────
+    // ── Ending a Swiss after the current round ──────────────────────────────
 
     public function testASwissEndsAfterTheRoundJustFinished(): void
     {
@@ -451,7 +352,7 @@ final class TournamentFormatFixesTest extends TestCase
         $this->assertSame([10, 6, 3.5, 2, 1, 0, 0, 0], (new Tournament())->GetStandingsPoints($this->tournament)['Detail'], 'what was saved is what is used');
     }
 
-    // ── SW-F3 ────────────────────────────────────────────────────────────────
+    // ── Withdrawals in any order ────────────────────────────────────────────
 
     public function testTwoWithdrawalsGiveTheSameNextRoundWhateverTheOrder(): void
     {
@@ -496,7 +397,7 @@ final class TournamentFormatFixesTest extends TestCase
         $this->assertSame($outcome['X first'], $outcome['Z first']);
     }
 
-    // ── SW-F5 ────────────────────────────────────────────────────────────────
+    // ── Format changes in a running bracket ─────────────────────────────────
 
     public function testARunningBracketRefusesFormatChangesInsteadOfIgnoringThem(): void
     {
@@ -513,7 +414,7 @@ final class TournamentFormatFixesTest extends TestCase
         $this->assertSame('Pool A', (string) $this->fixture->value('bracket', 'style_note', 'bracket_id = ' . $b), 'the note still saves');
     }
 
-    // ── SE-F1 ────────────────────────────────────────────────────────────────
+    // ── Semifinal reset with an automatic 3rd place result ──────────────────
 
     public function testAnAutomaticThirdPlaceResultDoesNotBlockASemifinalReset(): void
     {
@@ -542,7 +443,7 @@ final class TournamentFormatFixesTest extends TestCase
         $this->ok('CreateTiebreakerMatch', ['BracketId' => $b]);
     }
 
-    // ── DE-F1 ────────────────────────────────────────────────────────────────
+    // ── Double elimination drop mapping ─────────────────────────────────────
 
     /** Losers-round match a winners-round loser dropped into: [round, match]. */
     private function dropOf(int $b, int $loser, int $lbRound): int
