@@ -54,14 +54,41 @@ off unless you mean to use them.
 | `ork_get_player` | Profile, with awards, classes, attendance, ladders or milestones |
 | `ork_get_kingdom`, `ork_get_park` | The record with its officers; and its parks, or park days and average attendance |
 | `ork_list_events`, `ork_get_event` | The calendar between two dates; an event and its occurrences |
+| `ork_list_award_holders` | Everyone with an award, by name, in all of Amtgard or one kingdom or park |
+| `ork_attendance_by_park` | Sign-ins or players per park per month, week, quarter or year |
+| `ork_list_recommendations` | Open award recommendations of a kingdom or park, to plan a court from |
 | `ork_whoami` | The player, scopes and grants behind the key |
 | `ork_find_operations`, `ork_describe_operation` | Look up any other API operation |
 | `ork_read` | Call an operation that changes nothing |
-| `ork_write` | Call one that does. Only with `ORK_MCP_ENABLE_WRITES=1` |
+| `ork_sign_in` * | Take attendance for several players at a park day or event |
+| `ork_plan_court` * | Create a draft court with its running order, or add to one |
+| `ork_create_survey` * | Create a draft survey with its pages, questions and conditions |
+| `ork_write` * | Call an operation that changes something |
 
-The last four reach most of the API without a tool for each operation, which would crowd out everything else
+\* Only with `ORK_MCP_ENABLE_WRITES=1`.
+
+`ork_find_operations`, `ork_describe_operation`, `ork_read` and `ork_write` reach most of the API without a tool for each operation, which would crowd out everything else
 in the assistant's context. They are driven by the committed `openapi.v2.json`, so a new endpoint appears after a
 rebuild with no code here.
+
+### What to say, and what the key needs
+
+| Say | Scopes |
+|---|---|
+| "Sign in Andy as Barbarian, Atheris as Color and Tobi as Warrior" | `attendance:read`, `attendance:write`, `players:read` |
+| "Draft a park survey about moving to Sundays" | `surveys:read`, `surveys:write` |
+| "Plan coronation court from our open recommendations" | `courts:read`, `courts:write`, `recommendations:read` |
+| "Everyone with a Paragon Color" | `explorers:run` |
+| "Sign-ins per park per month for the last year" | none |
+
+All but the last need an acting key. Taking attendance, surveys and courts also need its owner to be an officer (or
+event staff) with that authority in the ORK. `account` lets the assistant see who it acts for, and so your home park.
+
+- **Attendance** records nobody until every name is certain. Only the exact persona of one player seen at that park in
+  the last 90 days counts as certain; nicknames and misheard names come back as a question. Whoever is already signed in
+  that day is skipped, so repeating a call is safe.
+- **Surveys and courts** are saved as drafts with a link to review them. Opening the survey or running the court is a
+  separate step.
 
 **Never available**, whatever the key allows: signing in and sessions, anything that takes a password, `admin:write`
 operations, the identity provider, answering surveys, file uploads and binary exports. The rules are in
@@ -74,12 +101,13 @@ npm test            # a fake API; no database or network
 npm run typecheck
 ```
 
-`src/catalog.ts` reads the API document, `src/client.ts` makes the calls, `src/server.ts` defines the tools.
+`src/catalog.ts` reads the API document, `src/client.ts` makes the calls, `src/server.ts` defines the general tools.
+The tools for one task are in `attendance.ts`, `surveys.ts`, `courts.ts` and `reports.ts`.
 `READ_ONLY_POSTS` mirrors a list in `PolicySupport.php`; a test fails when they differ.
 
 ## Not built yet
 
-- **A hosted server.** claude.ai and the phone apps connect to a URL, not a local program. That needs Streamable HTTP
+- **A hosted server.** claude.ai and the phone apps, voice mode included, connect to a URL, not a local program. That needs Streamable HTTP
   and OAuth sign-in, with each player acting as themself. `createServer` does not depend on the transport, but it
   takes one set of credentials, so a host must create one per player.
 - **An npm package**, so that players can run it without this repository.

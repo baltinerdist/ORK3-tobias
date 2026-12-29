@@ -19,8 +19,19 @@ export interface Answer {
   idempotencyKey?: string;
 }
 
+/** CallError.status when the ORK may or may not have done what was asked. */
+export const NO_ANSWER = -1;
+
 /** A refusal, worded for the model that made the call. */
-export class CallError extends Error {}
+export class CallError extends Error {
+  /** The HTTP status of the ORK's refusal, 0 when this server refused, or NO_ANSWER. */
+  readonly status: number;
+
+  constructor(message: string, status = 0) {
+    super(message);
+    this.status = status;
+  }
+}
 
 const HINTS: Record<string, string> = {
   key_required: 'Set ORK_API_KEY for this server. An ORK administrator issues keys.',
@@ -71,9 +82,9 @@ export class OrkClient {
       });
       text = await response.text();
     } catch (error) {
-      throw new CallError(noAnswer(op, error, idempotencyKey));
+      throw new CallError(noAnswer(op, error, idempotencyKey), NO_ANSWER);
     }
-    if (!response.ok) throw new CallError(refusal(op, response, text, idempotencyKey));
+    if (!response.ok) throw new CallError(refusal(op, response, text, idempotencyKey), response.status);
 
     if (!text) return { body: null, idempotencyKey };
     const json = response.headers.get('content-type')?.includes('json');
