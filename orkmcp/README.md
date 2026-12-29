@@ -1,7 +1,7 @@
 # ORK MCP server
 
 Lets an AI assistant (Claude Desktop, Claude Code or any other MCP client) look things up in the ORK, and change
-records if you turn that on. It runs on your own computer and calls [ORK API v2](../orkservice/Api/README.md) over
+records if you turn that on. It runs on your own computer, or [hosted](#the-hosted-server) for everyone, and calls [ORK API v2](../orkservice/Api/README.md) over
 HTTPS. It has no database access and adds no authority: the API decides what your key may see and do.
 
 ## Set up
@@ -120,40 +120,55 @@ npm run typecheck
 ```
 
 `src/catalog.ts` reads the API document, `src/client.ts` makes the calls, `src/server.ts` defines the general tools.
+`src/hosted/` is the hosted server: `app.ts` routes, `oauth.ts` signs players in, `store.ts` keeps them signed in.
 The tools for one task are in `attendance.ts`, `surveys.ts`, `courts.ts` and `reports.ts`.
 `READ_ONLY_POSTS` mirrors a list in `PolicySupport.php`; a test fails when they differ.
 
+
+## The hosted server
+
+claude.ai and the phone apps, voice mode included, connect to a URL, not a local program. The hosted server is the same
+tools behind a sign-in, in a container beside the ORK on AWS. Players add `https://<its host name>/mcp` as a connector.
+
+1. The app is told to sign in, and opens this server in the player's browser.
+2. The player is asked which app they are letting in, and whether it may make changes or only read.
+3. They sign in at idp.amtgard.com. This server passes the ID token to `POST /v2/idp/sessions`, gets an ORK session for
+   that player, and keeps nothing from the identity provider.
+4. The app gets tokens of this server's own. Every call it makes goes to the ORK with that player's session, so the ORK
+   applies the player's own authority.
+
+Good to know:
+
+- Sign-ins return only to Claude or to a program on the player's own computer. `MCP_REDIRECT_URIS` adds others.
+- An access token lasts an hour, and a connection ends after 30 days without use. The ORK ends any session after
+  180 days. The player then signs in again.
+- Players see the session among their ORK devices ("ORK MCP: Claude ...") and can end it there. Suspended players are
+  refused by the ORK at once.
+- One process, one SQLite file. The file holds digests of tokens and encrypted ORK sessions. Losing it, or changing
+  `MCP_SECRET`, only means that everyone signs in again.
+- Each player may make 120 requests a minute. All of them share the key's allowance at the ORK (600 a minute by
+  default), so ask for more if the server is popular.
+
+### Deploy
+
+1. **DNS and certificate** for a host name of its own.
+2. **idp.amtgard.com**: a confidential client with the `openid` scope and the callback `https://<host name>/callback`.
+3. **ORK configuration**: that client's id in `ORK_API_IDP_CLIENTS`. Until then sign-ins fail with "try again".
+4. **ORK API key**: a secret key owned by an ORK admin, not an acting key, limited to the host's outbound address, with
+   `idp:sign_in`, `account` and the scopes in [the table above](#what-to-say-and-what-the-key-needs).
+5. **Settings**: copy `deploy/mcp.env.example` to `deploy/mcp.env` and fill it in.
+6. **Container**, from the repository root:
+
+   ```bash
+   docker compose -f orkmcp/deploy/docker-compose.yml up -d --build
+   ```
+
+7. **nginx**: `deploy/nginx.conf` as a site of its own, which the blue/green swap leaves alone.
+8. **Cloudflare**: no browser challenge for this host name, nor for its calls to `ork.amtgard.com/api/v2/*` and
+   `idp.amtgard.com/oauth/token`. Neither end can solve one.
+
+`GET /healthz` answers when the server is up. The log names a player only by number.
+
 ## Not built yet
 
-- **An npm package**, so that players can run it without this repository.
-
-### The hosted server
-
-claude.ai and the phone apps, voice mode included, connect to a URL, not a local program. The plan is a container beside
-the ORK on AWS, at a host name of its own. Only the ORK's side of it exists so far: `POST /v2/idp/sessions`.
-
-1. Claude opens the server's URL and is sent to sign in.
-2. The server sends the player to idp.amtgard.com (authorization code with PKCE, the `openid` scope, a random `nonce`).
-3. It posts the ID token it gets back to `POST /v2/idp/sessions` and receives an ORK session for that player.
-4. Every tool call carries the server's key and that player's session, so the ORK applies the player's own authority.
-
-The server still to build:
-
-- Streamable HTTP in place of stdio. `createServer` does not depend on the transport, but holds one player's credentials,
-  so make one per player.
-- The OAuth sign-in that Claude expects of a remote server. idp.amtgard.com cannot give it directly: its discovery document
-  offers no client registration, and its tokens are not meant for this server.
-- A store for the players' ORK sessions, encrypted at rest, that never holds an identity provider token.
-
-What someone with access has to set up:
-
-| Where | What |
-|---|---|
-| idp.amtgard.com | A confidential client for the server, with its callback address and the `openid` scope |
-| ORK configuration | `ORK_API_IDP_CLIENTS` set to that client's id. Until then the route answers 503 |
-| ORK API keys | A secret key owned by an ORK admin, with `idp:sign_in`, `account` and the scopes of the tools, limited to the server's outbound address |
-| Host nginx | A site for the server's host name in **both** colour files (see `ops/nginx/README.md`) |
-
-Call the ORK at its public `https` address even from the same machine: the key's allowed address is then the machine's own
-public address, and nothing depends on which colour is live. All players share the key's allowance (600 requests a minute
-by default), so ask for more if the server is popular.
+- **An npm package**, so that players can run the local server without this repository.

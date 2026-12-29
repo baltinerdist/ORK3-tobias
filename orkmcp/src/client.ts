@@ -41,6 +41,14 @@ const HINTS: Record<string, string> = {
   idempotency_outcome_unknown: 'The first attempt may have been saved. Read the record before sending it again with a new key.',
 };
 
+/** For players of a hosted server, who hold no key. */
+const HOSTED_HINTS: Record<string, string> = {
+  ...HINTS,
+  insufficient_scope: 'This server is not set up for that.',
+  invalid_token: 'The sign-in to the ORK has ended. The user connects the ORK again in their app, then asks once more.',
+};
+HOSTED_HINTS.token_expired = HOSTED_HINTS.invalid_token!;
+
 export class OrkClient {
   readonly #config: Config;
 
@@ -51,7 +59,7 @@ export class OrkClient {
   async call(op: Operation, call: Call = {}): Promise<Answer> {
     if (op.blocked) throw new CallError(`${op.id} is not available through this server: ${op.blocked}.`);
     if (!op.readOnly && !this.#config.writes) {
-      throw new CallError(`${op.id} changes ORK records, and this server is read-only (ORK_MCP_ENABLE_WRITES is not set).`);
+      throw new CallError(`${op.id} changes ORK records, and this server may only read (${this.#config.readOnlyBecause}).`);
     }
 
     const url = this.#config.baseUrl + buildPath(op, call.params ?? {});
@@ -84,7 +92,11 @@ export class OrkClient {
     } catch (error) {
       throw new CallError(noAnswer(op, error, idempotencyKey), NO_ANSWER);
     }
-    if (!response.ok) throw new CallError(refusal(op, response, text, idempotencyKey), response.status);
+    if (!response.ok) {
+      const { message, code } = refusal(op, response, text, this.#config.hosted ? HOSTED_HINTS : HINTS, idempotencyKey);
+      if (response.status === 401 && ['invalid_token', 'token_expired'].includes(code)) this.#config.onSignedOut?.();
+      throw new CallError(message, response.status);
+    }
 
     if (!text) return { body: null, idempotencyKey };
     const json = response.headers.get('content-type')?.includes('json');
@@ -134,7 +146,7 @@ function noAnswer(op: Operation, error: unknown, idempotencyKey?: string): strin
   return `${op.id}: no answer from the ORK (${reason}).${next}`;
 }
 
-function refusal(op: Operation, response: Response, text: string, idempotencyKey?: string): string {
+function refusal(op: Operation, response: Response, text: string, hints: Record<string, string>, idempotencyKey?: string) {
   let problem: { code?: string; title?: string; detail?: string; errors?: unknown; request_id?: string } | undefined;
   try {
     problem = JSON.parse(text);
@@ -143,15 +155,15 @@ function refusal(op: Operation, response: Response, text: string, idempotencyKey
   }
   if (!problem?.code) {
     const front = response.status === 403 ? ' Something in front of the API (such as Cloudflare) may be blocking this client.' : '';
-    return `${op.id}: ${response.status}, and not from the ORK API.${front} Check ORK_API_BASE_URL.`;
+    return { message: `${op.id}: ${response.status}, and not from the ORK API.${front} Check ORK_API_BASE_URL.`, code: '' };
   }
 
   const lines = [`${op.id}: ${response.status} ${problem.code}. ${problem.detail ?? problem.title ?? ''}`.trim()];
   if (problem.errors) lines.push(`Errors: ${JSON.stringify(problem.errors)}`);
-  const hint = HINTS[problem.code];
+  const hint = hints[problem.code];
   if (hint) lines.push(hint);
   const wait = response.headers.get('retry-after');
   if (wait) lines.push(`Retry after ${wait} seconds.${idempotencyKey ? ` Use idempotency_key ${idempotencyKey}.` : ''}`);
   if (problem.request_id) lines.push(`Request id: ${problem.request_id}`);
-  return lines.join('\n');
+  return { message: lines.join('\n'), code: problem.code };
 }

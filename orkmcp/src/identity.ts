@@ -101,7 +101,7 @@ export class Identity {
       const missing = scopes.filter((scope) => !me.key_scopes.includes(scope));
       const blocks = [
         ...(missing.length ? [`the key lacks ${missing.join(', ')}`] : []),
-        ...(writes && !this.#kit.config.writes ? ['ORK_MCP_ENABLE_WRITES is not set'] : []),
+        ...(writes && !this.#kit.config.writes ? [this.#kit.config.readOnlyBecause] : []),
       ];
       return [task, blocks.length ? `no: ${blocks.join('; ')}` : 'yes'];
     });

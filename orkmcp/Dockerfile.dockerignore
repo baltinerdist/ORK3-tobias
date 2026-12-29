@@ -1,0 +1,8 @@
+*
+!orkmcp/package.json
+!orkmcp/package-lock.json
+!orkmcp/tsconfig.json
+!orkmcp/tsconfig.build.json
+!orkmcp/scripts
+!orkmcp/src
+!orkservice/Api/spec/openapi.v2.json
