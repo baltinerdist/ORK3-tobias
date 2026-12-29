@@ -148,7 +148,7 @@ If you do need a real key locally, there is no separate override file: edit `con
 
 ### ORK MCP server
 
-[`orkmcp/`](orkmcp/README.md) lets AI assistants read the ORK, and optionally change it, through API v2.
+[amtgard/ork-mcp](https://github.com/amtgard/ork-mcp) lets AI assistants read the ORK, and optionally change it, through API v2. It keeps a copy of `orkservice/Api/spec/openapi.v2.json` and checks weekly that the copy is current.
 
 ### API v2 settings
 
