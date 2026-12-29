@@ -22,7 +22,9 @@ class ApiKey extends Ork3
 {
     /** The identity provider's scope: an ORK admin owns such a key, and it always carries allowed IP ranges. */
     public const IDP_SCOPE = 'idp:integration';
-    /** Widest allowed range of an idp:integration key: a /16 for IPv4, a /48 site for IPv6. */
+    /** Exchanges a player's identity-provider sign-in for an ORK session: held under the same two rules. */
+    public const SIGN_IN_SCOPE = 'idp:sign_in';
+    /** Widest allowed range of a key with either scope: a /16 for IPv4, a /48 site for IPv6. */
     public const IDP_MIN_PREFIX_V4 = 16;
     public const IDP_MIN_PREFIX_V6 = 48;
 
@@ -721,7 +723,7 @@ class ApiKey extends Ork3
     /** A scope that works only while the key's owner is an ORK admin. */
     private static function is_admin_scope(string $scope): bool
     {
-        return strpos($scope, 'admin:') === 0 || $scope === self::IDP_SCOPE;
+        return strpos($scope, 'admin:') === 0 || $scope === self::IDP_SCOPE || $scope === self::SIGN_IN_SCOPE;
     }
 
     /** @param bool $defer_audit the caller owns a transaction: it audits (key.requested) after commit */
@@ -889,7 +891,7 @@ class ApiKey extends Ork3
             $owner = (int)$existing['owner_mundane_id'];
         }
         foreach ($scopes as $sc) {
-            // Idp:integration links players to identity-provider accounts, so it is held like an admin scope.
+            // Idp:integration links players to identity-provider accounts and idp:sign_in opens their sessions, so both are held like an admin scope.
             if (self::is_admin_scope($sc)) {
                 $isNew = $existing === null || !in_array($sc, $existing['scopes'], true);
                 if ($isNew && !$this->is_admin($owner)) {
@@ -897,10 +899,11 @@ class ApiKey extends Ork3
                 }
             }
         }
-        if (in_array(self::IDP_SCOPE, $scopes, true)) {
-            // The identity provider calls from known servers: the key works only from them (W-24 gate note).
+        $server = array_values(array_intersect($scopes, [self::IDP_SCOPE, self::SIGN_IN_SCOPE]));
+        if ($server) {
+            // The identity provider and sign-in apps call from known servers: the key works only from them (W-24 gate note).
             if (!$ips) {
-                return $bad('allowed_ips', 'A key with ' . self::IDP_SCOPE . ' needs at least one allowed IP range');
+                return $bad('allowed_ips', 'A key with ' . $server[0] . ' needs at least one allowed IP range');
             }
             // A range that covers a large part of the internet (0.0.0.0/0, ::/0, a /8) meets "has a
             // range" while defeating it. Every range must be at least as narrow as a /16 (IPv4) or a /48 (IPv6 site).
@@ -908,7 +911,7 @@ class ApiKey extends Ork3
                 [$addr, $prefix] = explode('/', $cidr, 2);
                 $min = strpos($addr, ':') !== false ? self::IDP_MIN_PREFIX_V6 : self::IDP_MIN_PREFIX_V4;
                 if ((int)$prefix < $min) {
-                    return $bad('allowed_ips', 'A key with ' . self::IDP_SCOPE . ' allows IPv4 ranges of /' . self::IDP_MIN_PREFIX_V4
+                    return $bad('allowed_ips', 'A key with ' . $server[0] . ' allows IPv4 ranges of /' . self::IDP_MIN_PREFIX_V4
                         . ' or narrower and IPv6 ranges of /' . self::IDP_MIN_PREFIX_V6 . ' or narrower');
                 }
             }

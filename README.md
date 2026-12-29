@@ -165,6 +165,7 @@ The v2 REST API (`orkservice/Api/`) reads these constants. Each is defined in `c
 | `ORK_API_GEOCODE_DAILY_GLOBAL`, `ORK_API_WEATHER_ARCHIVE_DAILY_GLOBAL` | Site-wide daily caps on paid upstreams. | `500` / `1000` |
 | `ORK_API_V2_ENABLED` | Kill switch; `0` answers 503. | `1` |
 | `ORK_API_DOCS_KEY` | Publishable docs key shown to the explorer. | empty |
+| `ORK_API_IDP_CLIENTS` | Identity-provider client ids, comma-separated, whose sign-ins `POST /api/v2/idp/sessions` accepts; empty answers 503. | empty |
 | `ORK_API_V1_DEPRECATION_DATE` | `Deprecation` header on v1; empty = off. | empty |
 
 The three dev strings are defined once, in `system/lib/ork3/api_dev_defaults.php`.

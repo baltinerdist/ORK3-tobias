@@ -125,10 +125,35 @@ The tools for one task are in `attendance.ts`, `surveys.ts`, `courts.ts` and `re
 
 ## Not built yet
 
-- **A hosted server.** claude.ai and the phone apps, voice mode included, connect to a URL, not a local program. That
-  needs Streamable HTTP and a sign-in for each player. The plan: the player signs in with their Amtgard account at
-  idp.amtgard.com, as on the website, and the server calls the ORK with that player's own session. The website can turn
-  that sign-in into an ORK session, but API v2 cannot (`createSession` takes only a password), so v2 needs an operation
-  for it first. `createServer` does not depend on the transport, but holds one player's credentials: a host must create
-  one per player.
 - **An npm package**, so that players can run it without this repository.
+
+### The hosted server
+
+claude.ai and the phone apps, voice mode included, connect to a URL, not a local program. The plan is a container beside
+the ORK on AWS, at a host name of its own. Only the ORK's side of it exists so far: `POST /v2/idp/sessions`.
+
+1. Claude opens the server's URL and is sent to sign in.
+2. The server sends the player to idp.amtgard.com (authorization code with PKCE, the `openid` scope, a random `nonce`).
+3. It posts the ID token it gets back to `POST /v2/idp/sessions` and receives an ORK session for that player.
+4. Every tool call carries the server's key and that player's session, so the ORK applies the player's own authority.
+
+The server still to build:
+
+- Streamable HTTP in place of stdio. `createServer` does not depend on the transport, but holds one player's credentials,
+  so make one per player.
+- The OAuth sign-in that Claude expects of a remote server. idp.amtgard.com cannot give it directly: its discovery document
+  offers no client registration, and its tokens are not meant for this server.
+- A store for the players' ORK sessions, encrypted at rest, that never holds an identity provider token.
+
+What someone with access has to set up:
+
+| Where | What |
+|---|---|
+| idp.amtgard.com | A confidential client for the server, with its callback address and the `openid` scope |
+| ORK configuration | `ORK_API_IDP_CLIENTS` set to that client's id. Until then the route answers 503 |
+| ORK API keys | A secret key owned by an ORK admin, with `idp:sign_in`, `account` and the scopes of the tools, limited to the server's outbound address |
+| Host nginx | A site for the server's host name in **both** colour files (see `ops/nginx/README.md`) |
+
+Call the ORK at its public `https` address even from the same machine: the key's allowed address is then the machine's own
+public address, and nothing depends on which colour is live. All players share the key's allowance (600 requests a minute
+by default), so ask for more if the server is popular.

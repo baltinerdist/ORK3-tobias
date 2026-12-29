@@ -10,6 +10,8 @@ use Ork\Api\Kernel\ErrorCodes;
 use Ork\Api\Kernel\Problem;
 use Ork\Api\Kernel\Request;
 use Ork\Api\Kernel\Result;
+use Ork\Api\Kernel\Subject;
+use Ork\Api\V2\Support\SessionIssue;
 
 /**
  * The identity provider's claim flow (catalog section 2): the Amtgard IdP links one of its accounts
@@ -32,6 +34,13 @@ use Ork\Api\Kernel\Result;
  *                 IdP account is linked to another player) -> 409; 4 (any refusal of the code, including an id that differs only in case and a player
  *                 suspended or banned since the code was sent) -> 422 on body.code, one fixed
  *                 text; Busy -> 503; 1 -> 500.
+ *
+ * The third operation, createIdpSession, serves an app rather than the provider: scope `idp:sign_in` (held under the same rules),
+ * for an app whose client id is in ORK_API_IDP_CLIENTS. The provider's ID token names the player's account and the app it
+ * was issued to, so a token given to any other Amtgard app opens nothing here.
+ *   sign_in       ApiDataIdp: 0 -> 201; 5 (any fault in the token) -> one fixed 401, the reason in the server log; 3 (no linked
+ *                 player) -> 409; 4 (suspended, banned, a Legend) -> 403 account_restricted; Unavailable -> 503.
+ *
  * Domain request keys sent: BeginClaimOrkMail `SendNonce`; ValidateClaimOrkCode `IdpUserId`, `MundaneId`, `Code`, each
  * from the validated body (the IdP names its own account, the player and the code by design). The domain's `Email`
  * is never returned: a key-only route has no viewer tier that may see it, and the idempotency record would keep it.
@@ -114,6 +123,75 @@ final class IdpResource
         throw new Problem(500, ErrorCodes::INTERNAL_ERROR, 'Internal error');
     }
 
+    #[OA\Post(
+        path: '/v2/idp/sessions',
+        operationId: 'createIdpSession',
+        summary: 'Sign a player in with their Amtgard account',
+        description: 'For apps the ORK trusts to sign players in through the Amtgard identity provider, so that nobody types an ORK password into them. '
+            . 'Your app sends the player to the identity provider (authorization code with PKCE, the `openid` scope and a random `nonce`), then posts the ID token it '
+            . 'gets back. The ORK checks the provider\'s signature, that the token was issued to your app within the last 5 minutes, and the nonce, then opens a session '
+            . 'for the player linked to that account and returns the token as `POST /sessions` does. '
+            . 'Every fault in the token is the same `401 invalid_credentials`. 409 when the account is linked to no ORK player: the player signs in once on the ORK website '
+            . 'with it, then tries again. 403 `account_restricted` when the player is suspended, banned or a Legend. No link is ever created here. '
+            . 'Needs a secret key with `idp:sign_in`, without an actor, and your identity provider client id on the ORK\'s list (503 while the list is empty or the provider\'s keys '
+            . 'cannot be read). The answer is never stored or cached.',
+        security: [['orkKey' => []]],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/IdpSessionCreate')),
+        responses: [
+            new OA\Response(
+                response: 201,
+                description: 'The session',
+                headers: [new OA\Header(header: 'Location', description: 'The current-session path, `/api/v2/me/sessions/current`.', schema: new OA\Schema(type: 'string'))],
+                content: new OA\JsonContent(ref: '#/components/schemas/SessionEnvelope')
+            ),
+            new OA\Response(response: 401, ref: '#/components/responses/Problem401'),
+            new OA\Response(response: 403, ref: '#/components/responses/Problem403'),
+            new OA\Response(response: 409, ref: '#/components/responses/Problem409'),
+            new OA\Response(response: 422, ref: '#/components/responses/Problem422'),
+            new OA\Response(response: 429, ref: '#/components/responses/Problem429'),
+            new OA\Response(response: 503, ref: '#/components/responses/Problem503'),
+        ],
+        x: ['ork-scope' => 'idp:sign_in', 'ork-policy' => ['name' => 'key'], 'ork-person-level' => false, 'ork-cost' => 5, 'ork-max-body' => 12288]
+    )]
+    public function signIn(Request $request, Context $ctx): Result
+    {
+        return self::signInVia($request, $ctx, $ctx->domain(\ApiDataIdp::class));
+    }
+
+    /** The sign-in handler's body, with the wrapper as an argument (tests give it keys of their own). */
+    private static function signInVia(Request $request, Context $ctx, \ApiDataIdp $idp): Result
+    {
+        self::refuseActor($ctx);
+        $in = $request->input['body'];
+        $r = $idp->sign_in((string) $in['id_token'], (string) $in['nonce'], SessionIssue::label($request, $ctx));
+        switch ((int) $r['Status']) {
+            case 0:
+                $data = SessionIssue::data($ctx, (string) $r['Detail']['token'], (int) $r['Detail']['player_id']);
+                return Result::created($data, 'Session', '/api/v2/me/sessions/current', Subject::player($data['player_id']));
+            case 3:
+                throw new Problem(409, ErrorCodes::CONFLICT, 'Conflict', 'This Amtgard account is not linked to an ORK player. Sign in once on the ORK website with it, then try again.');
+            case 4:
+                throw new Problem(403, ErrorCodes::ACCOUNT_RESTRICTED, 'account restricted', 'The account is restricted.');
+            case 5:
+                $keyId = $ctx->principal->keyId();
+                $crossed = $ctx->limiter()->loginFailed('', $keyId);
+                $ctx->domain(\ApiAudit::class)->write_event('auth.login_failed', [
+                    'api_key_id' => $keyId,
+                    'operation' => 'createIdpSession',
+                    'request_id' => $request->requestId,
+                    'ip' => $request->clientIp,
+                    'status' => 401,
+                    'bucket' => 'key:' . $keyId,
+                    'detail' => ['bucket' => 'key:' . $keyId] + ($crossed['key_threshold'] ? ['threshold' => 'key'] : []),
+                ]);
+                throw new Problem(401, ErrorCodes::INVALID_CREDENTIALS, 'invalid credentials', 'The ID token was not accepted.');
+        }
+        if (!empty($r['Unavailable'])) {
+            throw new Problem(503, ErrorCodes::UNAVAILABLE, 'Service unavailable', 'Amtgard account sign-in is not available at the moment.', [], ['Retry-After' => '30']);
+        }
+        throw new Problem(500, ErrorCodes::INTERNAL_ERROR, 'Internal error');
+    }
+
     /** The claim handler's body, with the wrapper as an argument (tests reach it by reflection with a stubbed domain). */
     private static function claimVia(Request $request, Context $ctx, \ApiDataIdp $idp): Result
     {
@@ -132,14 +210,14 @@ final class IdpResource
     }
 
     /**
-     * Only the identity provider's own key, with no actor, may claim or link (fails closed for any actor source).
+     * Only a server's own key, with no actor, may claim, link or sign players in (fails closed for any actor source).
      *
      * @throws Problem 403
      */
     private static function refuseActor(Context $ctx): void
     {
         if ($ctx->principal->actorVia !== 'none' || $ctx->actorId() > 0) {
-            throw new Problem(403, ErrorCodes::FORBIDDEN, 'Forbidden', 'Identity provider claims take the identity provider\'s own secret key, without a Bearer token or a key that acts as its owner.');
+            throw new Problem(403, ErrorCodes::FORBIDDEN, 'Forbidden', 'This operation takes the app\'s own secret key, without a Bearer token or a key that acts as its owner.');
         }
     }
 

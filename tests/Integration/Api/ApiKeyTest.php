@@ -324,6 +324,16 @@ final class ApiKeyTest extends TestCase
         $this->assertFalse($this->api->issue_key($this->spec(['acts_as_owner' => true, 'allowed_ips' => ['10.0.0.0/8'], 'expires_at' => gmdate('Y-m-d H:i:s', time() + 3600)]), $this->admin)['ok']);
     }
 
+    /** A key that opens players' sessions is held like the identity provider's: an admin's, and only from narrow IP ranges. */
+    public function testASignInKeyNeedsAnAdminOwnerAndNarrowRanges(): void
+    {
+        $spec = fn (array $more): array => $this->spec($more + ['owner_mundane_id' => $this->admin, 'scopes' => ['idp:sign_in', 'account'], 'allowed_ips' => ['203.0.113.7']]);
+        $this->assertSame('scopes', $this->api->issue_key($spec(['owner_mundane_id' => $this->owner]), $this->admin)['field'] ?? null);
+        $this->assertSame('allowed_ips', $this->api->issue_key($spec(['allowed_ips' => []]), $this->admin)['field'] ?? null);
+        $this->assertSame('allowed_ips', $this->api->issue_key($spec(['allowed_ips' => ['0.0.0.0/0']]), $this->admin)['field'] ?? null);
+        $this->issue(['owner_mundane_id' => $this->admin, 'scopes' => ['idp:sign_in', 'account'], 'allowed_ips' => ['203.0.113.7']]);
+    }
+
     /**
      * CL-P3D item 4 (W-24 gate note): an idp:integration key links players to IdP accounts, so it needs an ORK admin owner and
      * at least one allowed IP range, at creation and for as long as it holds the scope.
@@ -375,6 +385,7 @@ final class ApiKeyTest extends TestCase
         $this->issue(['allowed_ips' => ['0.0.0.0/0']]);
         // The request-time rule (PrincipalFactory) names the same scope.
         $this->assertSame(ApiKey::IDP_SCOPE, \Ork\Api\Auth\PrincipalFactory::IDP_SCOPE);
+        $this->assertSame(ApiKey::SIGN_IN_SCOPE, \Ork\Api\Auth\PrincipalFactory::SIGN_IN_SCOPE);
     }
 
     public function testAdminScopeNeedsAdminOwner(): void

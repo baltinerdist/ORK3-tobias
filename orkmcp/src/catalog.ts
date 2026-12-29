@@ -192,7 +192,7 @@ export class Catalog {
 
   /** What a language model should not do for a player, and what text tools cannot carry. */
   #blocked(op: Operation): string | undefined {
-    if (op.scopes.includes('idp:integration')) return 'it belongs to the Amtgard identity provider';
+    if (op.scopes.some((scope) => scope.startsWith('idp:'))) return 'it is for sign-in servers';
     if (op.scopes.includes('admin:write')) return 'ORK administrator changes are made on the website';
     if (/^\/v2\/(me\/)?sessions(\/|$)/.test(op.path)) return 'sign-in sessions are managed outside this server';
     if (op.raw['x-ork-audit'] === 'respondent' && !op.readOnly) return 'survey answers are given by the player, on the website';

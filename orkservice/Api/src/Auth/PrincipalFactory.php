@@ -7,8 +7,9 @@ namespace Ork\Api\Auth;
 /** Builds Principals and their effective scope set (overview 5.2). No I/O. */
 final class PrincipalFactory
 {
-    /** Same value as \ApiKey::IDP_SCOPE; repeated here because this class does no I/O and never loads the domain. */
+    /** Same values as in \ApiKey; repeated here because this class does no I/O and never loads the domain. */
     public const IDP_SCOPE = 'idp:integration';
+    public const SIGN_IN_SCOPE = 'idp:sign_in';
 
     public static function anonymous(): Principal
     {
@@ -17,7 +18,7 @@ final class PrincipalFactory
 
     /**
      * Key-only principal. Effective scopes are the stored scopes restricted to the known list,
-     * minus what the key's type may never hold, minus admin:* and idp:integration unless the key's
+     * minus what the key's type may never hold, minus admin:* and idp:* unless the key's
      * owner is an admin on this request (the owner losing admin drops the scope's effect).
      */
     public static function forKey(array $key, bool $ownerIsAdmin): Principal
@@ -63,11 +64,11 @@ final class PrincipalFactory
     /**
      * Scopes held like an admin scope: they work only while the key's owner is an ORK admin and not
      * restricted, read fresh on every request. idp:integration links players to identity-provider
-     * accounts, so it is one of them.
+     * accounts and idp:sign_in opens players' sessions, so both are among them.
      */
     public static function isAdminHeld(string $scope): bool
     {
-        return strncmp($scope, 'admin:', 6) === 0 || $scope === self::IDP_SCOPE;
+        return strncmp($scope, 'admin:', 6) === 0 || $scope === self::IDP_SCOPE || $scope === self::SIGN_IN_SCOPE;
     }
 
     /** True when the key stores any admin-held scope, so its owner's state must be read on each request. */

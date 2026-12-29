@@ -33,7 +33,7 @@ test('credentials, sessions, administration, uploads and survey answers are out 
   ]) {
     assert.ok(catalog.get(id).blocked, id);
   }
-  assert.equal(operations.filter((op) => op.scopes.some((s) => s === 'admin:write' || s === 'idp:integration') && !op.blocked).length, 0);
+  assert.equal(operations.filter((op) => op.scopes.some((s) => s === 'admin:write' || s.startsWith('idp:')) && !op.blocked).length, 0);
 });
 
 test('ordinary reads and writes stay in reach', () => {

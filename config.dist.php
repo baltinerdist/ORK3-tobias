@@ -170,5 +170,7 @@ define('ORK_API_WEATHER_ARCHIVE_DAILY_GLOBAL', (int) (getenv('ORK_API_WEATHER_AR
 define('ORK_API_V2_ENABLED', (int) (getenv('ORK_API_V2_ENABLED') === false || getenv('ORK_API_V2_ENABLED') === '' ? 1 : getenv('ORK_API_V2_ENABLED')));
 // Publishable docs key shown to the explorer; empty = keyless Try-it for public calls.
 define('ORK_API_DOCS_KEY', getenv('ORK_API_DOCS_KEY') ?: '');
+// Identity-provider client ids, comma-separated, whose sign-ins POST /v2/idp/sessions accepts; empty = none.
+define('ORK_API_IDP_CLIENTS', getenv('ORK_API_IDP_CLIENTS') ?: '');
 // Phase 5 Deprecation header on v1; empty = header off.
 define('ORK_API_V1_DEPRECATION_DATE', getenv('ORK_API_V1_DEPRECATION_DATE') ?: '');

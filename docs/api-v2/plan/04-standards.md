@@ -187,7 +187,7 @@ The normal build (`php tools/api-spec/build.php`) runs every rule before it writ
 
 1. `grep -rnE '\$DB|DB_PREFIX|->DataSet\(|->Execute\(|SELECT |INSERT |UPDATE |DELETE FROM' orkservice/Api/src` returns nothing.
 2. `grep -rn 'mysql_real_escape_string' system/lib/ork3/class.Api*.php orkservice/Api` returns nothing.
-3. `grep -rnE 'file_get_contents\(\s*\$|curl_init|fopen\(\s*\$|Common::url_exists|exif_imagetype\(\s*\$' orkservice/Api/src system/lib/ork3/class.Api*.php` returns nothing, except lines in `system/lib/ork3/class.ApiDataGeocode.php` and `class.ApiDataWeather.php`, which may call their fixed upstream hosts only (no outbound fetch of a caller-supplied URL anywhere).
+3. `grep -rnE 'file_get_contents\(\s*\$|curl_init|fopen\(\s*\$|Common::url_exists|exif_imagetype\(\s*\$' orkservice/Api/src system/lib/ork3/class.Api*.php` returns nothing, except lines in `system/lib/ork3/class.ApiDataGeocode.php`, `class.ApiDataWeather.php` and `class.ApiIdpKeys.php`, which may call their fixed upstream hosts only (no outbound fetch of a caller-supplied URL anywhere).
 4. `php -l` on every file under `orkservice/Api` and every `system/lib/ork3/class.Api*.php`, using the 8.1 container when it is running (`docker exec ork3-php8-app php -l …`), otherwise the host PHP with a notice. CI always uses 8.1.
 5. `php tools/api-spec/sql-gate.php system/lib/ork3/class.Api*.php`: a tokenizer check that fails when a string passed to `DataSet`, `Execute`, `query` or `prepare` is built by concatenation or interpolation with anything other than `DB_PREFIX`, an `(int)` cast, `intval(...)`, or a class constant. Identifiers that must vary (sort columns) come from a `match` over an enum and are class constants. Part of F-27.
 

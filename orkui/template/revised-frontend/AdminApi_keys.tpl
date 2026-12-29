@@ -338,9 +338,9 @@ var SCOPE_GROUPS = [
     ['Reports', ['reports:read', 'explorers:run']],
     ['Surveys and qualification tests', ['surveys:read', 'surveys:write', 'surveys:respond', 'qualtests:manage', 'qualtests:take']],
     ['Credits and dues', ['credits:read', 'credits:write', 'dues:write']],
-    ['Administration and integration', ['admin:read', 'admin:write', 'idp:integration']]
+    ['Administration and integration', ['admin:read', 'admin:write', 'idp:integration', 'idp:sign_in']]
 ];
-var PUBLISHABLE_FORBIDDEN = ['admin:read', 'admin:write', 'idp:integration'];
+var PUBLISHABLE_FORBIDDEN = ['admin:read', 'admin:write', 'idp:integration', 'idp:sign_in'];
 var ACTS_FORBIDDEN = ['admin:write'];
 var ACTING_MAX_DAYS = 365;
 

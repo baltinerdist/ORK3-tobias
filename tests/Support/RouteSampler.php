@@ -59,6 +59,7 @@ final class RouteSampler
         '12:00',
         'https://example.com/',
         'route-sampler@example.com',
+        'sample.id.token',
     ];
 
     private readonly Router $router;
