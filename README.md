@@ -146,6 +146,10 @@ Weather needs no key at all — it comes from [Open-Meteo](https://open-meteo.co
 
 If you do need a real key locally, there is no separate override file: edit `config.dev.php`, which **is tracked by git**, so take care not to commit it. Two of them can come from the environment instead, which avoids that — `CF_API_TOKEN` and `GA4_SA_KEY_PATH` fall back to `getenv()`, so you can pass them to the container with `-e`.
 
+### ORK MCP server
+
+[`orkmcp/`](orkmcp/README.md) lets AI assistants read the ORK, and optionally change it, through API v2.
+
 ### API v2 settings
 
 The v2 REST API (`orkservice/Api/`) reads these constants. Each is defined in `config.dist.php`, `config.dev.php` and `config.test.php` as `define('X', getenv('X') ?: <default>)`, so an environment variable overrides it. Production `config.php` is outside the repo.
