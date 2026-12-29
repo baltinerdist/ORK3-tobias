@@ -75,3 +75,23 @@ function editDistance(a: string, b: string): number {
   }
   return row[b.length]!;
 }
+
+/** The player a request names, by an id the user has confirmed or by a name that leaves no doubt; else what to ask. */
+export async function resolvePlayer(
+  kit: Toolkit,
+  item: { player: string; player_id?: number },
+  known: Player[],
+  parkId?: number,
+): Promise<{ player?: Player; problem?: string }> {
+  if (item.player_id) {
+    const { persona } = await fetchData(kit, 'getPlayer', { params: { player_id: item.player_id } });
+    return { player: { player_id: item.player_id, persona, about: '' } };
+  }
+  const { player, candidates } = await matchPlayer(kit, item.player, known, parkId);
+  if (player) return { player };
+  return {
+    problem: candidates.length
+      ? `may be ${candidates.map((c) => `${c.persona} (player_id ${c.player_id}; ${c.about})`).join(', or ')}`
+      : 'no player found. Ask for the persona again, or how it is spelt',
+  };
+}

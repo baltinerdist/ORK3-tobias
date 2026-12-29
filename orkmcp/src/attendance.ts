@@ -1,7 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { CallError } from './client.ts';
-import { matchPlayer, type Player, regulars } from './players.ts';
+import type { Identity } from './identity.ts';
+import { type Player, regulars, resolvePlayer } from './players.ts';
 import { answer, day, fetchData, id, named, type Row, Steps, type Toolkit, WRITE } from './toolkit.ts';
 
 interface Entry {
@@ -13,7 +14,7 @@ interface Entry {
   problem?: string;
 }
 
-export function registerAttendance(server: McpServer, kit: Toolkit): void {
+export function registerAttendance(server: McpServer, kit: Toolkit, identity: Identity): void {
   server.registerTool(
     'ork_sign_in',
     {
@@ -21,7 +22,7 @@ export function registerAttendance(server: McpServer, kit: Toolkit): void {
       description:
         'Sign players in at a park day or an event, several at once, by persona and class: "sign in Andy as Barbarian and Tobi as Warrior". Pass the names as heard. Nothing is recorded until every name and class is certain; otherwise the answer lists who each name may be. Read that list to the user, then call again with the player_id of those they confirm. A player already signed in that day is skipped.',
       inputSchema: z.object({
-        park_id: id('Park').optional().describe('The park whose day it is. For an event, give event_id and occurrence_id instead'),
+        park_id: id('Park').optional().describe('The park whose day it is. If left out, the park the user is an officer of; tell them which one was used. For an event, give event_id and occurrence_id instead'),
         event_id: id('Event').optional(),
         occurrence_id: id('Event occurrence').optional(),
         date: day('The day').optional().describe('YYYY-MM-DD. Today if left out'),
@@ -43,11 +44,12 @@ export function registerAttendance(server: McpServer, kit: Toolkit): void {
     },
     (input) =>
       answer(async () => {
-        const { park_id, event_id, occurrence_id } = input;
+        const { event_id, occurrence_id } = input;
         const atEvent = event_id !== undefined && occurrence_id !== undefined;
-        if (atEvent === (park_id !== undefined) || (!atEvent && (event_id ?? occurrence_id) !== undefined)) {
-          throw new CallError('Give either park_id, or both event_id and occurrence_id.');
+        if ((atEvent && input.park_id !== undefined) || (!atEvent && (event_id ?? occurrence_id) !== undefined)) {
+          throw new CallError('For an event give both event_id and occurrence_id, and no park_id.');
         }
+        const park_id = atEvent ? undefined : (input.park_id ?? (await identity.workplace()));
         const date = input.date ?? today();
 
         let place: string;
@@ -77,24 +79,15 @@ export function registerAttendance(server: McpServer, kit: Toolkit): void {
             classId: others.length ? undefined : found?.class_id,
             credits: item.credits ?? input.credits,
           };
-          if (item.player_id) {
-            const profile = await fetchData(kit, 'getPlayer', { params: { player_id: item.player_id } });
-            entry.player = { player_id: item.player_id, persona: profile.persona, about: '' };
-          } else {
-            const match = await matchPlayer(kit, item.player, known, hostPark);
-            entry.player = match.player;
-            if (!match.player) {
-              entry.problem = match.candidates.length
-                ? `may be ${match.candidates.map((c) => `${c.persona} (player_id ${c.player_id}; ${c.about})`).join(', or ')}`
-                : 'no player found. Ask for the persona again, or how it is spelt';
-            }
-          }
+          Object.assign(entry, await resolvePlayer(kit, item, known, hostPark));
           entries.push(entry);
         }
 
         const twice = entries.filter((e) => e.player && entries.some((o) => o !== e && o.player?.player_id === e.player!.player_id));
         for (const entry of twice) entry.problem = `${entry.player!.persona} is named more than once`;
-        if (entries.some((entry) => entry.problem || !entry.classId)) return unsettled(entries, classes.map((c) => c.name));
+        if (entries.some((entry) => entry.problem || !entry.classId)) {
+          return unsettled(`${place} on ${date}`, entries, classes.map((c) => c.name));
+        }
 
         const steps = new Steps();
         const done: string[] = [];
@@ -125,13 +118,13 @@ export function registerAttendance(server: McpServer, kit: Toolkit): void {
   );
 }
 
-function unsettled(entries: Entry[], classes: string[]): string {
+function unsettled(where: string, entries: Entry[], classes: string[]): string {
   const lines = entries.map((entry) => {
     const who = entry.problem ? `"${entry.said}": ${entry.problem}` : `"${entry.said}": ${entry.player!.persona}, player_id ${entry.player!.player_id}`;
     return `- ${who}; ${entry.classId ? entry.className : `no class "${entry.className}"`}`;
   });
   const list = entries.some((entry) => !entry.classId) ? `\nClasses: ${classes.join(', ')}.` : '';
-  return `Nobody has been signed in yet. Settle these with the user, then send the whole list again:\n${lines.join('\n')}${list}`;
+  return `Nobody has been signed in yet at ${where}. Settle these with the user, then send the whole list again:\n${lines.join('\n')}${list}`;
 }
 
 function section(title: string, lines: string[]): string {

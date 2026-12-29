@@ -1,23 +1,7 @@
 import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
-import { connect, fakeApi, KEY, type Reply, type Seen } from './helpers.ts';
-
-type Routes = Record<string, unknown | ((seen: Seen) => Reply)>;
-
-/** A server with writes on, over an API that answers `METHOD /path` with that data. */
-async function withApi(t: TestContext, routes: Routes, env: Record<string, string> = {}) {
-  const api = await fakeApi(t, (seen) => {
-    const route = `${seen.method} ${seen.url.split('?')[0]!.replace('/api/v2', '')}`;
-    const found = routes[route];
-    if (typeof found === 'function') return found(seen);
-    return found === undefined ? { status: 404, body: { code: 'not_found', detail: route } } : { body: { data: found, meta: { next_cursor: null } } };
-  });
-  const { call, client } = await connect(t, { ORK_API_BASE_URL: api.baseUrl, ORK_API_KEY: KEY, ORK_MCP_ENABLE_WRITES: '1', ...env });
-  const sent = (route: string) =>
-    api.calls.filter((c) => `${c.method} ${c.url.split('?')[0]!.replace('/api/v2', '')}` === route).map((c) => (c.body ? JSON.parse(c.body) : null));
-  const writes = () => api.calls.filter((c) => c.method !== 'GET').length;
-  return { call, client, sent, writes };
-}
+import { test } from 'node:test';
+import type { Reply, Seen } from './helpers.ts';
+import { withApi } from './routes.ts';
 
 const seenHere = (player_id: number, persona: string) => ({ player_id, persona, last_class_name: 'Warrior', last_sign_in: '2026-12-01' });
 const park = {
@@ -260,6 +244,6 @@ test('attendance by park is a full table, with totals only where they add up', a
 test('a read-only server offers the lookups but none of the tools that change records', async (t) => {
   const { client } = await withApi(t, {}, { ORK_MCP_ENABLE_WRITES: '0' });
   const names = (await client.listTools()).tools.map((tool) => tool.name);
-  for (const name of ['ork_sign_in', 'ork_create_survey', 'ork_plan_court', 'ork_write']) assert.ok(!names.includes(name), name);
+  for (const name of ['ork_sign_in', 'ork_recommend', 'ork_create_survey', 'ork_plan_court', 'ork_write']) assert.ok(!names.includes(name), name);
   for (const name of ['ork_list_recommendations', 'ork_list_award_holders', 'ork_attendance_by_park']) assert.ok(names.includes(name), name);
 });

@@ -57,10 +57,11 @@ off unless you mean to use them.
 | `ork_list_award_holders` | Everyone with an award, by name, in all of Amtgard or one kingdom or park |
 | `ork_attendance_by_park` | Sign-ins or players per park per month, week, quarter or year |
 | `ork_list_recommendations` | Open award recommendations of a kingdom or park, to plan a court from |
-| `ork_whoami` | The player, scopes and grants behind the key |
+| `ork_whoami` | The signed-in player: home park and kingdom, offices, what they may change, and what the key allows |
 | `ork_find_operations`, `ork_describe_operation` | Look up any other API operation |
 | `ork_read` | Call an operation that changes nothing |
 | `ork_sign_in` * | Take attendance for several players at a park day or event |
+| `ork_recommend` * | Recommend players for awards, in your name |
 | `ork_plan_court` * | Create a draft court with its running order, or add to one |
 | `ork_create_survey` * | Create a draft survey with its pages, questions and conditions |
 | `ork_write` * | Call an operation that changes something |
@@ -76,19 +77,36 @@ rebuild with no code here.
 | Say | Scopes |
 |---|---|
 | "Sign in Andy as Barbarian, Atheris as Color and Tobi as Warrior" | `attendance:read`, `attendance:write`, `players:read` |
+| "Recommend Andy for a Rose for running the feast" | `players:read`, `recommendations:read`, `recommendations:write` |
 | "Draft a park survey about moving to Sundays" | `surveys:read`, `surveys:write` |
 | "Plan coronation court from our open recommendations" | `courts:read`, `courts:write`, `recommendations:read` |
 | "Everyone with a Paragon Color" | `explorers:run` |
 | "Sign-ins per park per month for the last year" | none |
 
 All but the last need an acting key. Taking attendance, surveys and courts also need its owner to be an officer (or
-event staff) with that authority in the ORK. `account` lets the assistant see who it acts for, and so your home park.
+event staff) with that authority in the ORK; anyone may recommend. Always add `account`: see below.
 
 - **Attendance** records nobody until every name is certain. Only the exact persona of one player seen at that park in
   the last 90 days counts as certain; nicknames and misheard names come back as a question. Whoever is already signed in
   that day is skipped, so repeating a call is safe.
+- **Recommendations** wait for the same certainty about names, for the rank of a ladder award (it tells you which is
+  next), and for your word if someone else already made that recommendation.
 - **Surveys and courts** are saved as drafts with a link to review them. Opening the survey or running the court is a
   separate step.
+
+### Whom it acts for
+
+An acting key belongs to one player, so the ORK knows who is asking. With the `account` scope the assistant knows too:
+
+- `ork_whoami` gives your home park and kingdom, your offices there, your officer grants, and what the key allows.
+- "My park", "our kingdom" and "here" mean yours. Searches list your park and kingdom first, and `ork_get_park`,
+  `ork_get_kingdom` and `ork_attendance_by_park` use yours when none is named.
+- `ork_sign_in` uses your home park if you may take attendance there, or the only other park you are an officer of. If
+  neither fits, it asks.
+
+This is for convenience, not security. The ORK checks your authority on every call, and what the key may do is its
+scopes *and* your own authority, never more than either. A change of office counts at once; a change of home park shows
+within five minutes.
 
 **Never available**, whatever the key allows: signing in and sessions, anything that takes a password, `admin:write`
 operations, the identity provider, answering surveys, file uploads and binary exports. The rules are in
@@ -107,7 +125,10 @@ The tools for one task are in `attendance.ts`, `surveys.ts`, `courts.ts` and `re
 
 ## Not built yet
 
-- **A hosted server.** claude.ai and the phone apps, voice mode included, connect to a URL, not a local program. That needs Streamable HTTP
-  and OAuth sign-in, with each player acting as themself. `createServer` does not depend on the transport, but it
-  takes one set of credentials, so a host must create one per player.
+- **A hosted server.** claude.ai and the phone apps, voice mode included, connect to a URL, not a local program. That
+  needs Streamable HTTP and a sign-in for each player. The plan: the player signs in with their Amtgard account at
+  idp.amtgard.com, as on the website, and the server calls the ORK with that player's own session. The website can turn
+  that sign-in into an ORK session, but API v2 cannot (`createSession` takes only a password), so v2 needs an operation
+  for it first. `createServer` does not depend on the transport, but holds one player's credentials: a host must create
+  one per player.
 - **An npm package**, so that players can run it without this repository.

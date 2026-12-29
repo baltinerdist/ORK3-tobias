@@ -7,10 +7,10 @@ const problem = (status: number, code: string, extra = {}) => ({ status, body: {
 test('sends the key, the client label and the query', async (t) => {
   const api = await fakeApi(t, () => ({ body: { data: [], meta: { next_cursor: null }, links: { self: '/x' } } }));
   const { call } = await connect(t, { ORK_API_BASE_URL: api.baseUrl, ORK_API_KEY: KEY, ORK_SESSION_TOKEN: 'tok' });
-  const result = await call('ork_search', { query: 'Sir & Co', kind: 'player' });
+  const result = await call('ork_search', { query: 'Sir & Co', kind: 'player', kingdom_id: 3 });
   assert.deepEqual(JSON.parse(result.text), { data: [], meta: { next_cursor: null } });
   const [seen] = api.calls;
-  assert.equal(seen!.url, '/api/v2/search?q=Sir+%26+Co&focus=player');
+  assert.equal(seen!.url, '/api/v2/search?q=Sir+%26+Co&focus=player&kingdom_id=3');
   assert.equal(seen!.headers['x-ork-key'], KEY);
   assert.equal(seen!.headers.authorization, 'Bearer tok');
   assert.match(String(seen!.headers['x-ork-client']), /^ORK-MCP\//);
@@ -30,7 +30,7 @@ test('a refused part of a combined answer does not lose the others, but a refuse
 });
 
 test('the tools for one thing name real operations and parameters', async (t) => {
-  const api = await fakeApi(t, () => ({ body: { data: [] } }));
+  const api = await fakeApi(t, ({ url }) => ({ body: { data: url.endsWith('/me') ? { player_id: 1, key_scopes: [] } : [] } }));
   const { call } = await connect(t, { ORK_API_BASE_URL: api.baseUrl, ORK_API_KEY: KEY });
   for (const [name, args] of Object.entries({
     ork_get_player: { player_id: 1, include: ['awards', 'classes', 'attendance', 'ladders', 'milestones'] },

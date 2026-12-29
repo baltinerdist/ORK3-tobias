@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { CallError } from './client.ts';
+import type { Identity } from './identity.ts';
 import { render } from './render.ts';
 import { answer, day, defined, fetchData, fold, id, named, READ, type Row, skipRowsInput, type Toolkit } from './toolkit.ts';
 
@@ -14,7 +15,7 @@ const METRICS = {
   members: 'unique_members',
 } as const;
 
-export function registerReports(server: McpServer, kit: Toolkit): void {
+export function registerReports(server: McpServer, kit: Toolkit, identity: Identity): void {
   server.registerTool(
     'ork_list_award_holders',
     {
@@ -87,9 +88,9 @@ export function registerReports(server: McpServer, kit: Toolkit): void {
     {
       title: 'Attendance by park and period',
       description:
-        'A table of attendance for every active park of a kingdom, with a column per month (or week, quarter or year): "sign-ins per park per month for the last year". One kingdom at a time, at most 366 days. Use whole months, or the first and last will be partial. Parks with no sign-ins in the whole window are not listed. Public: needs no key.',
+        'A table of attendance for every active park of a kingdom, with a column per month (or week, quarter or year): "sign-ins per park per month for the last year". One kingdom at a time, at most 366 days. Use whole months, or the first and last will be partial. Parks with no sign-ins in the whole window are not listed. Public: needs no key when kingdom_id is given.',
       inputSchema: z.object({
-        kingdom_id: id('Kingdom'),
+        kingdom_id: id('Kingdom').optional().describe('The user\'s own if left out'),
         from: day('First day'),
         to: day('Last day'),
         period: z.enum(['weekly', 'monthly', 'quarterly', 'annually']).default('monthly'),
@@ -104,7 +105,8 @@ export function registerReports(server: McpServer, kit: Toolkit): void {
     },
     ({ count, skip_rows, ...params }) =>
       answer(async () => {
-        const report = await fetchData(kit, 'getReportsParkAttendance', { params: defined(params) });
+        const kingdom_id = await identity.home('kingdom', params.kingdom_id);
+        const report = await fetchData(kit, 'getReportsParkAttendance', { params: defined({ ...params, kingdom_id }) });
         const periods = [...new Set<string>(report.parks.map((row: Row) => row.period))].sort();
         const parks = new Map<number, { name: string; counts: number[] }>();
         for (const row of report.parks) {
@@ -119,6 +121,7 @@ export function registerReports(server: McpServer, kit: Toolkit): void {
         return render(
           {
             meta: {
+              kingdom_id,
               counting: count,
               columns: ['park_id', 'park', ...periods, ...(additive ? ['total'] : [])],
               ...(additive ? { all_parks: Object.fromEntries([...periods.map((period, i) => [period, totals[i]]), ['total', sum(totals)]]) } : {}),
