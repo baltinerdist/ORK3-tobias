@@ -113,6 +113,7 @@ Environment variables read by `config.php` (defaults in `config.dist.php`):
 | `ORK_API_GEOCODE_DAILY_GLOBAL`, `ORK_API_WEATHER_ARCHIVE_DAILY_GLOBAL` | Site-wide daily caps on paid upstreams | 500 / 1000 |
 | `ORK_API_V2_ENABLED` | v2 on/off switch | 1 |
 | `ORK_API_DOCS_KEY` | Publishable docs key shown to the explorer | empty |
+| `ORK_API_IDP_CLIENTS` | Identity-provider client ids, comma-separated, whose sign-ins `POST /api/v2/idp/sessions` accepts; empty answers 503 | empty |
 | `ORK_API_V1_DEPRECATION_DATE` | v1 deprecation date header | empty |
 
 Generate the pepper, the cursor secret and the idempotency secret with

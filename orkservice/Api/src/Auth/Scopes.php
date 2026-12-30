@@ -17,8 +17,8 @@ final class Scopes
         'surveys:read', 'surveys:write', 'surveys:respond',
         'qualtests:manage', 'qualtests:take',
         'credits:read', 'credits:write', 'dues:write',
-        'admin:read', 'admin:write', 'idp:integration',
+        'admin:read', 'admin:write', 'idp:integration', 'idp:sign_in',
     ];
-    public const PUBLISHABLE_FORBIDDEN = ['admin:read', 'admin:write', 'idp:integration'];
-    public const ACTS_AS_OWNER_FORBIDDEN = ['admin:write', 'idp:integration'];
+    public const PUBLISHABLE_FORBIDDEN = ['admin:read', 'admin:write', 'idp:integration', 'idp:sign_in'];
+    public const ACTS_AS_OWNER_FORBIDDEN = ['admin:write', 'idp:integration', 'idp:sign_in'];
 }

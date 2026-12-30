@@ -77,11 +77,11 @@ final class Linter
      */
     public const RESERVED_NEVER_STORE = [
         'createApiKey', 'rotateApiKey', 'confirmApiKey', 'revealApiKey',
-        'createSession', 'rotateCurrentSession', 'rotateSession',
+        'createSession', 'createIdpSession', 'rotateCurrentSession', 'rotateSession',
     ];
 
     /** DOC-03: operations that return a credential, by method and path. */
-    public const SESSION_PATHS = ['POST /v2/sessions', 'POST /v2/me/sessions/current/rotate'];
+    public const SESSION_PATHS = ['POST /v2/sessions', 'POST /v2/idp/sessions', 'POST /v2/me/sessions/current/rotate'];
 
     private const DOC_KEYWORDS = [
         'description', 'title', 'summary', 'example', 'examples', 'deprecated', 'readOnly', 'writeOnly', 'externalDocs', '$comment', '$ref',

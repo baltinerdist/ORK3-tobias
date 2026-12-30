@@ -171,6 +171,7 @@ final class AuthenticatorsTest extends TestCase
         $this->assertSame(['players:read', 'idp:integration'], $p->scopes);
         $this->assertTrue(PrincipalFactory::hasAdminScope(['scopes' => ['idp:integration']]));
         $this->assertSame([], PrincipalFactory::effectiveScopes(['scopes' => ['idp:integration']], false));
+        $this->assertSame([], PrincipalFactory::effectiveScopes(['scopes' => ['idp:sign_in']], false));
     }
 
     public function testOwnerRestrictedOrMissingRefusedForActingAndAdminKeys(): void

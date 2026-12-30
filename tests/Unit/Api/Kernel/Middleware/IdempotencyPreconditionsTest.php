@@ -363,7 +363,7 @@ final class IdempotencyPreconditionsTest extends TestCase
 
     public static function credentialOps(): array
     {
-        return [['createSession'], ['rotateCurrentSession']];
+        return [['createSession'], ['createIdpSession'], ['rotateCurrentSession']];
     }
 
     public function testConstructorListOnlyAdds(): void

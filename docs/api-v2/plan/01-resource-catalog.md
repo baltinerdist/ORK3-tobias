@@ -139,6 +139,7 @@ When the derivation is awkward the task proposes an id in its PR; the orchestrat
 | GET `/usernames/{username}/availability` | account | authenticated | `Player::CheckUsernameAvailable`. 30/hour per actor |
 | POST `/idp/claims` | idp:integration | key (secret) | `IdpIntegration::BeginClaimOrkMail`. **204** with no body for every player outcome, after a fixed floor duration (no enumeration; W-24 deviation 1, ruled in `progress.md`) |
 | POST `/idp/claims/verify` | idp:integration | key (secret) | `IdpIntegration::ValidateClaimOrkCode` |
+| POST `/idp/sessions` | idp:sign_in | key (secret) | cost 5. Added after the plan, for the hosted MCP server. Body `id_token`, `nonce`, optional `client`. 201 as POST `/sessions`. For apps in `ORK_API_IDP_CLIENTS`: checks the IdP's signed ID token (issuer, audience, nonce, 5 minutes) and opens a session for the linked player; never links. Any token fault 401; not linked 409; restricted 403 |
 | GET `/geocode` | account | authenticated | `?address=`. cost 25, 20/day per actor, cached. ← Map/Geocode |
 
 ## 3. Players — tasks F-28 (profile, attendance, notes), R-08, R-09, W-01 to W-04
@@ -529,7 +530,7 @@ All `admin` policy unless stated. Key lifecycle is deliberately absent (Admin UI
 | `Treasury` ledger, accounts, last-dues removal | Unfinished; dues are `ork_dues` (section 3) |
 | `Principality/*` | Folded into kingdoms |
 | Application registration (`RegisterApplication` family), `XSiteAuthorize` | Replaced by admin-issued keys |
-| The IdP's sign-in handshake (`Authorization/AuthorizeIdp`) | v1 is deprecated without a retirement date (U2), so the IdP's own sign-in handshake stays v1-only until the IdP client migrates; no v2 operation replaces it (H-14 ruling on V-12 F-9). The IdP's claim flow is served by the W-24 IdP routes (`createIdpClaim`, `verifyIdpClaim`; section 21) |
+| The IdP's sign-in handshake (`Authorization/AuthorizeIdp`) | v1 is deprecated without a retirement date (U2), so the website's own handshake, which links accounts and stores the IdP's tokens, stays v1-only until the IdP client migrates (H-14 ruling on V-12 F-9). Apps sign players in with `createIdpSession` (section 2). The IdP's claim flow is served by the W-24 IdP routes (`createIdpClaim`, `verifyIdpClaim`; section 21) |
 | Session and credential helper methods on the auth class | Never endpoints; sessions go through section 2 |
 | Password reset (`Authorization/ResetPassword`) | Not in v2.0; website only until a token-based reset exists (decision U17; future item) |
 | Admin maintenance and server health (table optimisation, log purge, the process list, database status, weather health and the weather cache refresh) | Admin UI only (decision E2, 2026-11-24): a leaked admin key must not reach maintenance, by the same reasoning as D17 for key lifecycle |

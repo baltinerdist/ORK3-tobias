@@ -138,9 +138,10 @@ final class ValueClassesTest extends TestCase
     public function testScopesAll(): void
     {
         $this->assertNotContains('public', Scopes::ALL);
-        $this->assertCount(28, Scopes::ALL);
+        $this->assertCount(29, Scopes::ALL);
         $this->assertSame(count(Scopes::ALL), count(array_unique(Scopes::ALL)));
         $this->assertContains('idp:integration', Scopes::ALL);
+        $this->assertContains('idp:sign_in', Scopes::ALL);
         foreach (Scopes::PUBLISHABLE_FORBIDDEN as $s) {
             $this->assertContains($s, Scopes::ALL);
         }

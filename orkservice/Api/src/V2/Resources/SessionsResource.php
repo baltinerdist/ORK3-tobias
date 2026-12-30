@@ -15,6 +15,7 @@ use Ork\Api\Kernel\Subject;
 use Ork\Api\RateLimit\Limits;
 use Ork\Api\RateLimit\Limiter;
 use Ork\Api\V2\Support\SessionGuard;
+use Ork\Api\V2\Support\SessionIssue;
 
 /**
  * Sign in, rotate and sign out (catalog section 2). Login wraps Authorization::Authorize's credential branch
@@ -24,7 +25,6 @@ final class SessionsResource
 {
     /** Failed logins take at least this long, whichever way they failed (overview 5.3). */
     private const FAILURE_FLOOR_NS = 300_000_000;
-    private const LABEL_MAX = 255;
 
     #[OA\Post(
         path: '/v2/sessions',
@@ -65,17 +65,8 @@ final class SessionsResource
         $body = (array) ($request->input['body'] ?? []);
         $username = trim((string) ($body['username'] ?? ''));
         $password = (string) ($body['password'] ?? '');
-        $client = trim((string) ($body['client'] ?? ''));
-        if ($client === '') {
-            $client = trim((string) ($request->header('x-ork-client') ?? ''));
-        }
-        $client = $client === '' ? 'api' : $client;
-        if (stripos($client, 'ApiKey/') === 0) {
-            throw Problem::field('body.client', 'reserved', 'Labels beginning with ApiKey/ are reserved.');
-        }
+        $label = SessionIssue::label($request, $ctx);
         $keyId = $ctx->principal->keyId();
-        $prefix = (string) ($ctx->principal->key['key_prefix'] ?? '');
-        $label = substr($prefix === '' ? $client : $client . ' via ' . $prefix, 0, self::LABEL_MAX);
 
         if ($username === '') {
             throw Problem::field('body.username', 'required', 'The username cannot be blank.');
@@ -130,7 +121,7 @@ final class SessionsResource
         }
         $limiter->loginSucceeded($bucket);
 
-        $data = $this->sessionData($ctx, $token, (int) ($result->payload()['UserId'] ?? 0));
+        $data = SessionIssue::data($ctx, $token, (int) ($result->payload()['UserId'] ?? 0));
         return Result::created($data, 'Session', '/api/v2/me/sessions/current', Subject::player($data['player_id']));
     }
 
@@ -157,7 +148,7 @@ final class SessionsResource
         if ($new === '') {
             throw new Problem(401, ErrorCodes::INVALID_TOKEN, 'session not rotated', 'The session is no longer valid.');
         }
-        return Result::ok($this->sessionData($ctx, $new, $ctx->actorId()), 'Session', Subject::player($ctx->actorId()));
+        return Result::ok(SessionIssue::data($ctx, $new, $ctx->actorId()), 'Session', Subject::player($ctx->actorId()));
     }
 
     #[OA\Delete(
@@ -180,23 +171,6 @@ final class SessionsResource
         SessionGuard::require($ctx);
         \Ork3::$Lib->authorization->DestroySession($ctx->token());
         return Result::noContent();
-    }
-
-    /** @return array{token:string,expires_at:string,absolute_expires_at:?string,player_id:int} */
-    private function sessionData(Context $ctx, string $token, int $playerId): array
-    {
-        $summary = $ctx->domain(\ApiDataAccount::class)->session_summary($token);
-        if ($summary === null) {
-            throw new Problem(500, ErrorCodes::INTERNAL_ERROR, 'session row missing after creation');
-        }
-        $days = defined('ORK_API_SESSION_MAX_AGE_DAYS') ? (int) ORK_API_SESSION_MAX_AGE_DAYS : 180;
-        $created = strtotime($summary['created']);
-        return [
-            'token' => $token,
-            'expires_at' => $summary['expires'],
-            'absolute_expires_at' => $days > 0 && $created !== false ? date('Y-m-d H:i:s', $created + $days * 86400) : null,
-            'player_id' => $playerId,
-        ];
     }
 
     /** Counts the failure, pads to the floor and answers the one generic 401. */

@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "ORK API",
-        "description": "The ORK REST API, version 2.\n\n**Keys.** Every call that is not public sends an application key in `X-Ork-Key`. ORK administrators issue keys on the website's API key pages; the API itself cannot create, list or revoke keys. A key is publishable (`ork_pk_…`, for browsers and mobile apps, locked to the origins it lists) or secret (`ork_sk_…`, for servers only; a secret key sent from a browser is refused). Each key holds scopes, and every operation's Access table names the one it needs: a key without it gets `403 insufficient_scope`. Ask the administrator for the scopes your app's operations name. A publishable key never holds `admin:read`, `admin:write` or `idp:integration`. Credentials are never accepted in the query string (`400 credentials_in_query`).\n\n**Signed-in players.** Calls made for a player also send `Authorization: Bearer <token>`, the token from `POST /v2/sessions`. An *acting key* (also called \"a key that acts as its owner\", or a service key: `acting_via: service_key` in `GET /v2/me`) is a secret key that acts as one player without a token. An ORK administrator requests it on the website, and it works only after that player confirms it there with their password and sees it once; the administrator never sees it. It is locked to IP ranges, expires within a year and never holds `admin:write` or `idp:integration`. Operations that refuse an acting key say so (answering surveys, changing credentials or email, for example). It is sent in `X-Ork-Key` alone, with no Bearer token.\n\n**Scopes.** `account` (the signed-in player's own account, sessions and notifications); `players:read`, `players:write`, `players:sensitive` (profiles, accounts, notes and other officer-only player data); `attendance:read`, `attendance:write` (sign-ins and sign-in links); `awards:write` (awards on player records); `recommendations:read`, `recommendations:write`; `courts:read`, `courts:write`; `org:write` (kingdoms, parks, units, officers, grants and award catalogues); `events:write` (events, schedules, staff, calendar); `rsvps:write` (the player's own RSVPs); `media:write` (heraldry, banners, photos); `reports:read`; `explorers:run`; `surveys:read`, `surveys:write`, `surveys:respond`; `qualtests:manage`, `qualtests:take`; `credits:read`, `credits:write` (bonus credits); `dues:write`; `admin:read`, `admin:write` (ORK administrators); `idp:integration` (the Amtgard identity provider only).\n\n**Who may call.** Authority comes from grants over a kingdom, park, event or unit: `edit` (\"edit authority\": sign players in, keep records) and `create` (\"create authority\": everything `edit` allows, plus officer-level changes). Seating a Monarch, Regent or Prime Minister gives that office's `create` grant; \"officer\" in these descriptions means a holder of such a grant, and a unit's \"managers\" hold `create` over it. `GET /v2/me/authorizations` lists the caller's own. When the Access table's Policy row says \"a signed-in user\" and the description names an authority, the route checks that authority itself. An ORK admin passes every rule, but admin reads need `admin:read`, and a write that rests only on the admin grant needs a secret key with `admin:write`. Something the caller may not see usually answers 404 rather than 403; descriptions name the exceptions.\n\n**Public operations.** An Access table with Scope `none (public)` needs no credentials; a key, when sent, raises the rate limit. The self-registration and sign-in link routes that take a `link_token` also work with no key, although their security list shows one.\n\n**Client label.** Send `X-ORK-Client: <App>/<version> (<platform>)` on every call, so usage can be attributed and problems traced to a client version.\n\n**Responses.** Success bodies are an envelope: `{data, meta?, links: {self}}` for one resource and `{data: [...], meta: {next_cursor, count?}, links: {self, next}}` for a list (`links` are paths from the server root). Errors are RFC 9457 `application/problem+json` with a stable `code` (the `Problem` schema lists them). Every operation's description ends with an Access table stating the scope, policy, cost and caching the server enforces.\n\n**Pagination.** `?limit=&cursor=`; follow `links.next` until it is null. A list whose description says \"at most N\" comes in one response, with `meta.count` or `meta.truncated` saying whether it was cut.\n\n**Limits.** Each call is charged its cost (1, 5 or 25, in the Access table's Cost row) against the key's per-minute and daily allowances; calls with no key are limited per address. Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; a `429` carries `Retry-After`, and so does a `503 busy`.\n\n**Retries.** Where the Access table lists `Idempotency-Key` as required, send a fresh random key (a UUID) per write: a retry with the same key and body replays the first answer instead of writing twice, and a call without one is refused (`idempotency_key_required`). If the first request failed with a 500, the retry is `409 idempotency_outcome_unknown`: look whether the write was made before sending it with a new key. Where it says optional, a key makes a retry safe; without one, a retried call may write twice.\n\n**Concurrent changes.** Resources that carry an `etag` take it back in `If-Match` on the writes that declare that header: a missing one is `428`, a stale one `412` (someone else changed it first; read it again). Writes without it say \"There is no If-Match\".\n\n**Times.** Instants (`format: date-time`) are UTC, with `Z`. Times people entered for a place (event, occurrence and schedule times, park days) are `format: local-date-time`, `YYYY-MM-DDTHH:MM:SS` with no offset, local to that place and never converted. Dates are `YYYY-MM-DD`. \"Today\" in a write's date checks is the server's UTC date, so early in the day a client east of UTC may see its own today refused as a future date.\n\n**Compatibility.** Within v2 changes are additive only. Clients must tolerate unknown properties and unknown enum values.",
+        "description": "The ORK REST API, version 2.\n\n**Keys.** Every call that is not public sends an application key in `X-Ork-Key`. ORK administrators issue keys on the website's API key pages; the API itself cannot create, list or revoke keys. A key is publishable (`ork_pk_…`, for browsers and mobile apps, locked to the origins it lists) or secret (`ork_sk_…`, for servers only; a secret key sent from a browser is refused). Each key holds scopes, and every operation's Access table names the one it needs: a key without it gets `403 insufficient_scope`. Ask the administrator for the scopes your app's operations name. A publishable key never holds `admin:read`, `admin:write`, `idp:integration` or `idp:sign_in`. Credentials are never accepted in the query string (`400 credentials_in_query`).\n\n**Signed-in players.** Calls made for a player also send `Authorization: Bearer <token>`, the token from `POST /v2/sessions` (or, in apps that sign players in with their Amtgard account, `POST /v2/idp/sessions`). An *acting key* (also called \"a key that acts as its owner\", or a service key: `acting_via: service_key` in `GET /v2/me`) is a secret key that acts as one player without a token. An ORK administrator requests it on the website, and it works only after that player confirms it there with their password and sees it once; the administrator never sees it. It is locked to IP ranges, expires within a year and never holds `admin:write`, `idp:integration` or `idp:sign_in`. Operations that refuse an acting key say so (answering surveys, changing credentials or email, for example). It is sent in `X-Ork-Key` alone, with no Bearer token.\n\n**Scopes.** `account` (the signed-in player's own account, sessions and notifications); `players:read`, `players:write`, `players:sensitive` (profiles, accounts, notes and other officer-only player data); `attendance:read`, `attendance:write` (sign-ins and sign-in links); `awards:write` (awards on player records); `recommendations:read`, `recommendations:write`; `courts:read`, `courts:write`; `org:write` (kingdoms, parks, units, officers, grants and award catalogues); `events:write` (events, schedules, staff, calendar); `rsvps:write` (the player's own RSVPs); `media:write` (heraldry, banners, photos); `reports:read`; `explorers:run`; `surveys:read`, `surveys:write`, `surveys:respond`; `qualtests:manage`, `qualtests:take`; `credits:read`, `credits:write` (bonus credits); `dues:write`; `admin:read`, `admin:write` (ORK administrators); `idp:integration` (the Amtgard identity provider only); `idp:sign_in` (trusted apps that sign players in with their Amtgard account).\n\n**Who may call.** Authority comes from grants over a kingdom, park, event or unit: `edit` (\"edit authority\": sign players in, keep records) and `create` (\"create authority\": everything `edit` allows, plus officer-level changes). Seating a Monarch, Regent or Prime Minister gives that office's `create` grant; \"officer\" in these descriptions means a holder of such a grant, and a unit's \"managers\" hold `create` over it. `GET /v2/me/authorizations` lists the caller's own. When the Access table's Policy row says \"a signed-in user\" and the description names an authority, the route checks that authority itself. An ORK admin passes every rule, but admin reads need `admin:read`, and a write that rests only on the admin grant needs a secret key with `admin:write`. Something the caller may not see usually answers 404 rather than 403; descriptions name the exceptions.\n\n**Public operations.** An Access table with Scope `none (public)` needs no credentials; a key, when sent, raises the rate limit. The self-registration and sign-in link routes that take a `link_token` also work with no key, although their security list shows one.\n\n**Client label.** Send `X-ORK-Client: <App>/<version> (<platform>)` on every call, so usage can be attributed and problems traced to a client version.\n\n**Responses.** Success bodies are an envelope: `{data, meta?, links: {self}}` for one resource and `{data: [...], meta: {next_cursor, count?}, links: {self, next}}` for a list (`links` are paths from the server root). Errors are RFC 9457 `application/problem+json` with a stable `code` (the `Problem` schema lists them). Every operation's description ends with an Access table stating the scope, policy, cost and caching the server enforces.\n\n**Pagination.** `?limit=&cursor=`; follow `links.next` until it is null. A list whose description says \"at most N\" comes in one response, with `meta.count` or `meta.truncated` saying whether it was cut.\n\n**Limits.** Each call is charged its cost (1, 5 or 25, in the Access table's Cost row) against the key's per-minute and daily allowances; calls with no key are limited per address. Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; a `429` carries `Retry-After`, and so does a `503 busy`.\n\n**Retries.** Where the Access table lists `Idempotency-Key` as required, send a fresh random key (a UUID) per write: a retry with the same key and body replays the first answer instead of writing twice, and a call without one is refused (`idempotency_key_required`). If the first request failed with a 500, the retry is `409 idempotency_outcome_unknown`: look whether the write was made before sending it with a new key. Where it says optional, a key makes a retry safe; without one, a retried call may write twice.\n\n**Concurrent changes.** Resources that carry an `etag` take it back in `If-Match` on the writes that declare that header: a missing one is `428`, a stale one `412` (someone else changed it first; read it again). Writes without it say \"There is no If-Match\".\n\n**Times.** Instants (`format: date-time`) are UTC, with `Z`. Times people entered for a place (event, occurrence and schedule times, park days) are `format: local-date-time`, `YYYY-MM-DDTHH:MM:SS` with no offset, local to that place and never converted. Dates are `YYYY-MM-DD`. \"Today\" in a write's date checks is the server's UTC date, so early in the day a client east of UTC may see its own today refused as a future date.\n\n**Compatibility.** Within v2 changes are additive only. Clients must tolerate unknown properties and unknown enum values.",
         "contact": {
             "name": "ORK maintainers",
             "url": "https://github.com/amtgard/ORK3"
@@ -182,7 +182,7 @@
         },
         {
             "name": "Identity provider",
-            "description": "For the Amtgard identity provider, with its own secret key (`idp:integration`) and no actor. A player links their sign-in account to their ORK record by proving their mailbox: [mail a claim code](#identity-provider--create-idp-claim) to the address on the player's record, then [check the code](#identity-provider--verify-idp-claim), which links the account to the player. Neither step tells whether a player, an address or a code exists. The key belongs to an ORK admin and works only while its owner is still an admin and not restricted, and only from its allowed IP ranges, each a /16 or narrower (IPv4) or a /48 or narrower (IPv6).\n\nClients must tolerate unknown properties and unknown enum values: adding either is not a breaking change."
+            "description": "Server to server, with a secret key and no actor. An app the ORK trusts [signs a player in with their Amtgard account](#identity-provider--create-idp-session) (`idp:sign_in`) instead of asking for an ORK password. The rest is for the identity provider itself (`idp:integration`): a player links their sign-in account to their ORK record by proving their mailbox: [mail a claim code](#identity-provider--create-idp-claim) to the address on the player's record, then [check the code](#identity-provider--verify-idp-claim), which links the account to the player. Neither step tells whether a player, an address or a code exists. Either key belongs to an ORK admin and works only while its owner is still an admin and not restricted, and only from its allowed IP ranges, each a /16 or narrower (IPv4) or a /48 or narrower (IPv6).\n\nClients must tolerate unknown properties and unknown enum values: adding either is not a breaking change."
         }
     ],
     "x-tagGroups": [
@@ -31487,6 +31487,76 @@
                 ]
             }
         },
+        "/v2/idp/sessions": {
+            "post": {
+                "summary": "Sign a player in with their Amtgard account",
+                "description": "For apps the ORK trusts to sign players in through the Amtgard identity provider, so that nobody types an ORK password into them. Your app sends the player to the identity provider (authorization code with PKCE, the `openid` scope and a random `nonce`), then posts the ID token it gets back. The ORK checks the provider's signature, that the token was issued to your app within the last 5 minutes, and the nonce, then opens a session for the player linked to that account and returns the token as `POST /sessions` does. Every fault in the token is the same `401 invalid_credentials`. 409 when the account is linked to no ORK player: the player signs in once on the ORK website with it, then tries again. 403 `account_restricted` when the player is suspended, banned or a Legend. No link is ever created here. Needs a secret key with `idp:sign_in`, without an actor, and your identity provider client id on the ORK's list (503 while the list is empty or the provider's keys cannot be read). The answer is never stored or cached.\n\n| Access | |\n|---|---|\n| Scope | `idp:sign_in` |\n| Policy | any valid application key, no signed-in user needed |\n| Cost | 5 |\n| Body | at most 12 KiB |",
+                "operationId": "createIdpSession",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/IdpSessionCreate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The session",
+                        "headers": {
+                            "Location": {
+                                "description": "The current-session path, `/api/v2/me/sessions/current`.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SessionEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem403"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Problem409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Problem429"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/Problem503"
+                    }
+                },
+                "security": [
+                    {
+                        "orkKey": []
+                    }
+                ],
+                "x-ork-scope": "idp:sign_in",
+                "x-ork-policy": {
+                    "name": "key"
+                },
+                "x-ork-person-level": false,
+                "x-ork-cost": 5,
+                "x-ork-max-body": 12288,
+                "tags": [
+                    "Identity provider"
+                ]
+            }
+        },
         "/v2/idp/claims": {
             "post": {
                 "summary": "Mail a claim code to an ORK player",
@@ -43114,6 +43184,45 @@
                     "idp_user_id": "7f9c1d2e-3b4a-4c5d-8e6f-0a1b2c3d4e5f",
                     "player_id": 12345,
                     "code": "K7Q2M9X4B8N3T6W1"
+                },
+                "additionalProperties": false
+            },
+            "IdpSessionCreate": {
+                "description": "Proof that a player has just signed in to your app with their Amtgard account.",
+                "required": [
+                    "id_token",
+                    "nonce"
+                ],
+                "properties": {
+                    "id_token": {
+                        "description": "The `id_token` the identity provider returned to your app when it exchanged the authorization code (ask for the `openid` scope). Not the access token. It is checked and discarded.",
+                        "type": "string",
+                        "maxLength": 8192,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+                        "example": "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiI3ZjljIn0.c2lnbmF0dXJl"
+                    },
+                    "nonce": {
+                        "description": "The random `nonce` your app sent with this player's authorization request; the token must carry the same one.",
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 16,
+                        "pattern": "^[!-~]+$",
+                        "example": "b1c7e0a94f6d4d0c8a52"
+                    },
+                    "client": {
+                        "description": "A stable label for the app, shown in the player's session list as `<client> via <key prefix>`. Labels beginning with `ApiKey/` are reserved and refused. Defaults to the `X-ORK-Client` header.",
+                        "type": "string",
+                        "maxLength": 80,
+                        "minLength": 1,
+                        "example": "Amtgard MCP"
+                    }
+                },
+                "type": "object",
+                "example": {
+                    "id_token": "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiI3ZjljIn0.c2lnbmF0dXJl",
+                    "nonce": "b1c7e0a94f6d4d0c8a52",
+                    "client": "Amtgard MCP"
                 },
                 "additionalProperties": false
             },

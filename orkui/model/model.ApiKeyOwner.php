@@ -44,6 +44,7 @@ class Model_ApiKeyOwner extends Model
         'admin:read' => 'Read administration data',
         'admin:write' => 'Change administration data',
         'idp:integration' => 'Sign-in integration',
+        'idp:sign_in' => 'Sign players in with their Amtgard account',
     ];
 
     /**

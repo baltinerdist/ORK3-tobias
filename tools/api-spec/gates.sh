@@ -9,8 +9,8 @@
 #
 #   1  no SQL / $DB / DB_PREFIX / DataSet / Execute literals under orkservice/Api/src
 #   2  no mysql_real_escape_string under orkservice/Api or in class.Api*.php (the shim is a no-op)
-#   3  no outbound fetch of a caller-supplied URL (class.ApiDataGeocode.php / class.ApiDataWeather.php may
-#      call their fixed upstream hosts only)
+#   3  no outbound fetch of a caller-supplied URL (class.ApiDataGeocode.php / class.ApiDataWeather.php /
+#      class.ApiIdpKeys.php may call their fixed upstream hosts only)
 #   4  php -l on every file under orkservice/Api and every class.Api*.php (the 8.1 container when it is
 #      running, otherwise the host PHP with a notice; CI always uses 8.1)
 #   5  tools/api-spec/sql-gate.php over class.Api*.php (no string-built SQL)
@@ -65,10 +65,10 @@ fi
 # -- gate 3 ---------------------------------------------------------------------------------------------
 G3_PATTERN='file_get_contents\(\s*\$|curl_init|fopen\(\s*\$|Common::url_exists|exif_imagetype\(\s*\$'
 HITS=$( { have_dir orkservice/Api/src && grep -rnE "$G3_PATTERN" orkservice/Api/src; api_domain_files \
-    | grep -vE '/class\.Api(DataGeocode|DataWeather)\.php$' | xargs grep -HnE "$G3_PATTERN" 2>/dev/null; } 2>/dev/null)
+    | grep -vE '/class\.Api(DataGeocode|DataWeather|IdpKeys)\.php$' | xargs grep -HnE "$G3_PATTERN" 2>/dev/null; } 2>/dev/null)
 if [ -n "$HITS" ]; then
     printf '%s\n' "$HITS"
-    fail 3 "outbound fetch with a caller-controlled target (only class.ApiDataGeocode.php and class.ApiDataWeather.php may call fixed upstream hosts)"
+    fail 3 "outbound fetch with a caller-controlled target (only class.ApiDataGeocode.php, class.ApiDataWeather.php and class.ApiIdpKeys.php may call fixed upstream hosts)"
 else
     echo "ok   gate 3: no outbound fetch of a caller-supplied URL"
 fi

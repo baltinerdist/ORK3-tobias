@@ -19,7 +19,11 @@
  *   domain report a success it did not write); after the domain's success the link is read back, and the first link of a
  *   player with none, which the domain reports but never writes (a yapo insert that runs as an UPDATE), is written here.
  *
- * Nothing here logs or returns the code, the nonce or the player's email address. New SQL uses bound parameters only;
+ * `sign_in` serves another caller: an app the ORK trusts (a secret key with `idp:sign_in`) that has signed a player in at
+ * the identity provider. It checks the ID token (ApiIdToken), finds the linked player and opens an ORK session. It never
+ * writes a link: that stays with the claim flow and the website.
+ *
+ * Nothing here logs or returns the code, the nonce, an ID token or the player's email address. New SQL uses bound parameters only;
  * public methods have an underscore in their name.
  */
 class ApiDataIdp extends Ork3
@@ -102,6 +106,47 @@ class ApiDataIdp extends Ork3
         } finally {
             $lock->release_all($held);
         }
+    }
+
+    /**
+     * Opens an ORK session for the player an ID token names. Status 0 with `Detail` `{player_id, token}`; 5 when the token is
+     * refused, whatever the reason (the reason goes to the server log); 3 when the account is linked to no player; 4 when
+     * the player may not sign in; 1 with `Unavailable` when no app is trusted or the provider's keys cannot be had.
+     *
+     * @return array{Status:int,Error:string,Detail:mixed}
+     */
+    public function sign_in(string $id_token, string $nonce, string $label): array
+    {
+        $clients = $this->trusted_clients();
+        $issuer = defined('IDP_BASE_URL') ? rtrim(trim((string)IDP_BASE_URL), '/') : '';
+        $keys = $clients === [] || $issuer === '' ? null : $this->provider_keys(false);
+        if (!$keys) {
+            return ['Status' => 1, 'Error' => 'Unavailable', 'Detail' => null, 'Unavailable' => true];
+        }
+        $check = ApiIdToken::check_token($id_token, $nonce, $keys, $issuer, $clients, time());
+        if (($check['refused'] ?? '') === 'unknown key') {
+            $keys = $this->provider_keys(true);
+            $check = $keys ? ApiIdToken::check_token($id_token, $nonce, $keys, $issuer, $clients, time()) : $check;
+        }
+        if (!isset($check['subject'])) {
+            error_log('ApiDataIdp::sign_in: ID token refused: ' . $check['refused']);
+            return ['Status' => 5, 'Error' => 'Not accepted', 'Detail' => null];
+        }
+
+        $player_id = $this->linked_player($check['subject']);
+        $standing = $player_id > 0 ? $this->standing($player_id) : null;
+        if ($standing === null) {
+            return ['Status' => 3, 'Error' => 'Not linked', 'Detail' => null];
+        }
+        // The website's rule (Authorization::AuthorizeIdp), which refuses any suspension, a lapsed one included.
+        if ((int)$standing['suspended'] !== 0 || (int)$standing['penalty_box'] !== 0 || (int)$standing['is_legend'] !== 0) {
+            return ['Status' => 4, 'Error' => 'Restricted', 'Detail' => null];
+        }
+        $token = (string)Ork3::$Lib->authorization->CreateSession($player_id, $label);
+        if ($token === '') {
+            return ['Status' => 1, 'Error' => 'Unavailable', 'Detail' => null, 'Unavailable' => true];
+        }
+        return ['Status' => 0, 'Error' => '', 'Detail' => ['player_id' => $player_id, 'token' => $token]];
     }
 
     /** Everything that decides the outcome is read here, under both locks. */
@@ -196,7 +241,18 @@ class ApiDataIdp extends Ork3
         return (int)$row['mundane_id'] === $player_id && hash_equals((string)$row['idp_user_id'], $idp_user_id) ? 'self' : 'other';
     }
 
-    /** The player's standing, read fresh under the locks; null for an unknown player. */
+    /** The player linked to exactly this account id (the column's collation ignores case), or 0. */
+    private function linked_player(string $idp_user_id): int
+    {
+        $this->db->Clear();
+        $this->db->idp = $idp_user_id;
+        $rs = $this->db->DataSet('SELECT mundane_id, idp_user_id FROM ' . DB_PREFIX . 'idp_auth WHERE idp_user_id = :idp LIMIT 1');
+        $this->check($rs, 'linked_player');
+        $row = $rs && $rs->Next() ? $rs->CurrentFieldSet() : null;
+        return $row !== null && hash_equals((string)$row['idp_user_id'], $idp_user_id) ? (int)$row['mundane_id'] : 0;
+    }
+
+    /** The player's standing, read fresh; null for an unknown player. */
     private function standing(int $player_id): ?array
     {
         $this->db->Clear();
@@ -247,6 +303,19 @@ class ApiDataIdp extends Ork3
         }
         $mail = trim((string)AMAZON_SES_HOST) !== '' && trim((string)AMAZON_SES_USERNAME) !== '' && trim((string)AMAZON_SES_PASSWORD) !== '';
         return $mail || (getenv('ENVIRONMENT') ?: '') === 'DEV';
+    }
+
+    /** @return list<string> identity-provider client ids whose ID tokens are accepted; none unless configured */
+    protected function trusted_clients(): array
+    {
+        $list = defined('ORK_API_IDP_CLIENTS') ? explode(',', (string)ORK_API_IDP_CLIENTS) : [];
+        return array_values(array_filter(array_map('trim', $list), static fn (string $id): bool => $id !== ''));
+    }
+
+    /** @return list<array<string,mixed>>|null the provider's signing keys (a seam: tests bring their own) */
+    protected function provider_keys(bool $refetch): ?array
+    {
+        return (new ApiIdpKeys())->signing_keys($refetch);
     }
 
     protected function integration(): IdpIntegration

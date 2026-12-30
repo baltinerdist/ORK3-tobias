@@ -971,18 +971,19 @@ final class AuthorizationMatrixTest extends ApiTestCase
         $this->assertSame([401, 'actor_required'], [$r->status, $this->json($r)['code'] ?? null]);
     }
 
-    /** The IdP claim routes take the IdP's own key and no actor: a Bearer is 403; an acting key never holds the scope. */
+    /** The IdP routes (claims and sign-in) take a server's own key and no actor: a Bearer is 403; an acting key never holds the scope. */
     public function testRt39IdpClaimsRefuseActors(): void
     {
         $this->assertContains('idp:integration', \Ork\Api\Auth\Scopes::ACTS_AS_OWNER_FORBIDDEN);
         $A = self::$world->sides['A'];
-        foreach (['createIdpClaim', 'verifyIdpClaim'] as $id) {
+        $this->assertContains('idp:sign_in', \Ork\Api\Auth\Scopes::ACTS_AS_OWNER_FORBIDDEN);
+        foreach (['createIdpClaim' => 'idp:integration', 'verifyIdpClaim' => 'idp:integration', 'createIdpSession' => 'idp:sign_in'] as $id => $scope) {
             $op = $this->compiledRoute($id);
-            $this->assertSame(['idp:integration', ['name' => 'key']], [$op['scope'], $op['policy']], $id);
+            $this->assertSame([$scope, ['name' => 'key']], [$op['scope'], $op['policy']], $id);
             $s = self::sampler()->sample($id, ['ids' => ['player_id' => $A['member']]]);
-            $r = $this->call('POST', $s['path'], RouteSampler::callOptions($s) + ['key' => $this->key(['idp:integration']), 'actor' => $A['member']]);
+            $r = $this->call('POST', $s['path'], RouteSampler::callOptions($s) + ['key' => $this->key([$scope]), 'actor' => $A['member']]);
             $this->assertSame([403, 'forbidden'], [$r->status, $this->json($r)['code'] ?? null], "$id with a Bearer: " . $r->body);
-            $acting = ['key_type' => 'secret', 'scopes' => ['idp:integration'], 'owner_mundane_id' => self::$world->admin, 'acts_as_owner' => 1];
+            $acting = ['key_type' => 'secret', 'scopes' => [$scope], 'owner_mundane_id' => self::$world->admin, 'acts_as_owner' => 1];
             $r = $this->call('POST', $s['path'], RouteSampler::callOptions($s) + ['key' => $acting]);
             $this->assertSame([403, 'insufficient_scope'], [$r->status, $this->json($r)['code'] ?? null], "$id with an acting key: " . $r->body);
         }

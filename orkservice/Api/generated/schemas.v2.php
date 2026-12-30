@@ -11342,6 +11342,37 @@ return [
         ],
         'additionalProperties' => false,
     ],
+    'IdpSessionCreate' => [
+        'type' => 'object',
+        'nullable' => false,
+        'properties' => [
+            'id_token' => [
+                'type' => 'string',
+                'nullable' => false,
+                'pattern' => '^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$',
+                'minLength' => 1,
+                'maxLength' => 8192,
+            ],
+            'nonce' => [
+                'type' => 'string',
+                'nullable' => false,
+                'pattern' => '^[!-~]+$',
+                'minLength' => 16,
+                'maxLength' => 256,
+            ],
+            'client' => [
+                'type' => 'string',
+                'nullable' => false,
+                'minLength' => 1,
+                'maxLength' => 80,
+            ],
+        ],
+        'required' => [
+            'id_token',
+            'nonce',
+        ],
+        'additionalProperties' => false,
+    ],
     'Kingdom' => [
         'type' => 'object',
         'nullable' => false,

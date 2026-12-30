@@ -146,6 +146,10 @@ Weather needs no key at all — it comes from [Open-Meteo](https://open-meteo.co
 
 If you do need a real key locally, there is no separate override file: edit `config.dev.php`, which **is tracked by git**, so take care not to commit it. Two of them can come from the environment instead, which avoids that — `CF_API_TOKEN` and `GA4_SA_KEY_PATH` fall back to `getenv()`, so you can pass them to the container with `-e`.
 
+### ORK MCP server
+
+[amtgard/ork-mcp](https://github.com/amtgard/ork-mcp) lets AI assistants read the ORK, and optionally change it, through API v2. It keeps a copy of `orkservice/Api/spec/openapi.v2.json` and checks weekly that the copy is current.
+
 ### API v2 settings
 
 The v2 REST API (`orkservice/Api/`) reads these constants. Each is defined in `config.dist.php`, `config.dev.php` and `config.test.php` as `define('X', getenv('X') ?: <default>)`, so an environment variable overrides it. Production `config.php` is outside the repo.
@@ -161,6 +165,7 @@ The v2 REST API (`orkservice/Api/`) reads these constants. Each is defined in `c
 | `ORK_API_GEOCODE_DAILY_GLOBAL`, `ORK_API_WEATHER_ARCHIVE_DAILY_GLOBAL` | Site-wide daily caps on paid upstreams. | `500` / `1000` |
 | `ORK_API_V2_ENABLED` | Kill switch; `0` answers 503. | `1` |
 | `ORK_API_DOCS_KEY` | Publishable docs key shown to the explorer. | empty |
+| `ORK_API_IDP_CLIENTS` | Identity-provider client ids, comma-separated, whose sign-ins `POST /api/v2/idp/sessions` accepts; empty answers 503. | empty |
 | `ORK_API_V1_DEPRECATION_DATE` | `Deprecation` header on v1; empty = off. | empty |
 
 The three dev strings are defined once, in `system/lib/ork3/api_dev_defaults.php`.

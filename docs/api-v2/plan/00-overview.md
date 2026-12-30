@@ -206,7 +206,7 @@ Every request resolves to a `Principal`:
 | none | none | `public` endpoints only, at the anonymous per-IP rate |
 | publishable key | none | `public` and `key` policy endpoints (person-level public data), at the key's rate |
 | publishable key | Bearer player | scopes of the key intersected with the player's authority |
-| secret key | none | as publishable, plus endpoints that only need an app identity (`idp:integration`) |
+| secret key | none | as publishable, plus endpoints that only need an app identity (`idp:integration`, `idp:sign_in`) |
 | secret key, `acts_as_owner` | the key owner | scopes of the key intersected with the owner's authority |
 | secret key | Bearer player | scopes of the key intersected with the player's authority |
 
@@ -214,7 +214,7 @@ Rules:
 
 - A Bearer token without a key is refused (`401 key_required`). The app must be identifiable for monitoring and revocation.
 - A publishable key never carries privilege on its own. Without a Bearer token it reaches only `public` and `key` policies, whatever scopes are stored on it.
-- `admin:read`, `admin:write` and `idp:integration` cannot be granted to a publishable key (`Scopes::PUBLISHABLE_FORBIDDEN`). Admin API use therefore needs a secret key as well as an admin's token, so a stolen admin token plus any extractable browser key cannot reach admin routes. `admin:*` can only be granted to a key whose owner is an ORK admin, and it is re-checked on every request (the owner losing admin drops the scope's effect).
+- `admin:read`, `admin:write`, `idp:integration` and `idp:sign_in` cannot be granted to a publishable key (`Scopes::PUBLISHABLE_FORBIDDEN`). Admin API use therefore needs a secret key as well as an admin's token, so a stolen admin token plus any extractable browser key cannot reach admin routes. `admin:*` can only be granted to a key whose owner is an ORK admin, and it is re-checked on every request (the owner losing admin drops the scope's effect).
 - On write routes (any method but GET), an allow that rests only on the global-admin grant also needs `admin:write` among the key's scopes, so an admin writing through an officer route needs a secret key too (403 `insufficient_scope` otherwise). An admin who also holds a real grant on that scope passes as before; reads are unchanged (Phase 3 P3-22, user decision U-P3-2). Granting and revoking global admin is Admin UI only (U-P3-1).
 - `acts_as_owner` (D11) is restricted because it turns a key into a standing credential for a person (decisions U7 and U15, reconciled 2026-11-24):
   - **Admin request, owner activation.** Keys are admin-issued only, so an ORK admin creates an `acts_as_owner` key, but only as an **inactive request** (`status = 'pending'`, no secret generated). The key activates only when the owning player confirms it in-app (task F-32) after re-entering their password (step-up). No admin, and nobody who has compromised an admin account, can produce a working key that acts as another player without that player's password, and the confirmation is on record (`owner_confirmed_at`, audit `key.owner_confirmed`).
@@ -252,7 +252,7 @@ Login hardening (task F-24, tested in H-05):
 
 Scopes limit what an application may do. They never grant a player anything the player's own authority does not.
 
-`public` (implicit), `account`, `players:read`, `players:write`, `players:sensitive`, `attendance:read`, `attendance:write`, `awards:write`, `recommendations:read`, `recommendations:write`, `courts:read`, `courts:write`, `org:write`, `events:write`, `rsvps:write`, `media:write`, `reports:read`, `explorers:run`, `surveys:read`, `surveys:write`, `surveys:respond`, `qualtests:manage`, `qualtests:take`, `credits:read`, `credits:write`, `dues:write`, `admin:read`, `admin:write`, `idp:integration`.
+`public` (implicit), `account`, `players:read`, `players:write`, `players:sensitive`, `attendance:read`, `attendance:write`, `awards:write`, `recommendations:read`, `recommendations:write`, `courts:read`, `courts:write`, `org:write`, `events:write`, `rsvps:write`, `media:write`, `reports:read`, `explorers:run`, `surveys:read`, `surveys:write`, `surveys:respond`, `qualtests:manage`, `qualtests:take`, `credits:read`, `credits:write`, `dues:write`, `admin:read`, `admin:write`, `idp:integration`, `idp:sign_in`.
 
 The list is a PHP constant in `Ork\Api\Auth\Scopes` and is emitted into the spec's security scheme description. Adding a scope is a reviewed change to that file.
 

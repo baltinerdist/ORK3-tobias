@@ -49,12 +49,13 @@ final class Idempotency implements MiddlewareContract
 
     /**
      * Operations whose responses carry a credential: always run, never stored (plan 3.11). The
-     * constructor list adds to this and cannot remove from it. Catalog section 2: POST /sessions
+     * constructor list adds to this and cannot remove from it. Catalog section 2: POST /sessions, POST /idp/sessions
      * and POST /me/sessions/current/rotate (the key pages are not v2 REST operations); the key
      * names are reserved so a later key reveal/rotate/confirm operation fails closed.
      */
     public const NEVER_STORE = [
         'createSession',
+        'createIdpSession',
         'rotateCurrentSession',
         'rotateSession',
         'createApiKey',
