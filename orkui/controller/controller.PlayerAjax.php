@@ -130,8 +130,7 @@ class Controller_PlayerAjax extends Controller
             $password   = $_POST['Password'] ?? '';
             $restricted    = (int)($_POST['Restricted']   ?? 0);
             $waivered      = (int)($_POST['Waivered']     ?? 0);
-            $pronounId     = (int)($_POST['PronounId']    ?? 0);
-            $pronounCustom = trim($_POST['PronounCustom'] ?? '');
+            $pronouns      = substr(trim($_POST['Pronouns'] ?? ''), 0, 40);
 
             if (!strlen($persona)) {
                 echo json_encode(['status' => 1, 'error' => 'Persona is required.']);
@@ -160,8 +159,7 @@ class Controller_PlayerAjax extends Controller
                 'HasImage'      => 0,
                 'Image'         => '',
                 'IsActive'      => 1,
-                'PronounId'     => $pronounId > 0 ? $pronounId : null,
-                'PronounCustom' => strlen($pronounCustom) ? $pronounCustom : null,
+                'Pronouns'      => $pronouns,
             ];
 
             if (!empty($_FILES['Waiver']['tmp_name']) && is_uploaded_file($_FILES['Waiver']['tmp_name'])) {
@@ -748,6 +746,7 @@ class Controller_PlayerAjax extends Controller
                 'ShowBeltline'  => isset($_POST['ShowBeltline']) ? (int)$_POST['ShowBeltline'] : null,
                 'ShowFeastPrefs' => isset($_POST['ShowFeastPrefs']) ? (int)$_POST['ShowFeastPrefs'] : null,
                 'PronunciationGuide' => isset($_POST['PronunciationGuide']) ? trim($_POST['PronunciationGuide']) : null,
+                'Pronouns'      => isset($_POST['Pronouns']) ? trim($_POST['Pronouns']) : null,
                 'ShowMundaneFirst' => isset($_POST['ShowMundaneFirst']) ? (int)$_POST['ShowMundaneFirst'] : null,
                 'ShowMundaneLast'  => isset($_POST['ShowMundaneLast']) ? (int)$_POST['ShowMundaneLast'] : null,
                 'ShowEmail'        => isset($_POST['ShowEmail']) ? (int)$_POST['ShowEmail'] : null,
