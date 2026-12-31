@@ -86,6 +86,7 @@
     "2026-06-10-court-award-scroll-regalia-status.sql": { "class": "S", "render": "full", "notes": "Scroll/regalia progress flags" },
     "2026-06-11-add-notification-table.sql": { "class": "S", "render": "full", "notes": "In-app notification table" },
     "2026-06-11-add-recommendation-passed-to-local.sql": { "class": "S", "render": "full", "notes": "Passed-to-local routing columns" },
+    "2026-06-17-mundane-pronoun-freetext.sql": { "class": "S", "render": "override", "override": "2026-06-17-mundane-pronoun-freetext.sql", "notes": "Free-text pronouns column; backfill excluded" },
     "2026-07-01-mundane-design-show-feast-prefs.sql": { "class": "S", "render": "full" },
     "2026-07-07-add-prod-canary.sql": { "class": "PC", "render": "skip", "notes": "Dev mirror only" },
     "2026-07-11-court-stage-finalize.sql": { "class": "S", "render": "full", "notes": "Court run/plan mode, finalize stamps, staged award status" },

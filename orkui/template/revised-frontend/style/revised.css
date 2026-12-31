@@ -6588,49 +6588,29 @@ html[data-theme="dark"] #pn-award-info-print:hover { color:#fff !important; }
 #pk-events-cal .fc-daygrid-day:hover .pk-cal-add-btn { display: inline-flex; align-items: center; }
 #kn-events-cal .fc-daygrid-day:hover .kn-cal-add-btn { display: inline-flex; align-items: center; }
 
-/* ---- Shared: pronoun picker (pn, pk, kn) ---- */
-.pronoun-row { display: flex; align-items: center; gap: 8px; }
-.pronoun-row select { flex: 1; min-width: 0; }
-.pronoun-custom-btn {
-    font-size: 12px; padding: 5px 10px; border-radius: 4px; flex-shrink: 0;
-    border: 1px solid var(--ork-border, #e2e8f0); background: var(--ork-bg-secondary, #f7fafc); color: var(--ork-text-secondary, #4a5568); cursor: pointer;
-    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+/* Pronouns free-text field — Design modal Name tab + Create Player modals */
+.pn-pronoun-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.pn-pronoun-chip {
+  padding: 4px 12px;
+  border: 1px solid var(--ork-border, #cbd5e0);
+  border-radius: 999px;
+  background: var(--ork-bg-secondary, #f7fafc);
+  color: var(--ork-text, #2d3748);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .12s, border-color .12s;
 }
-.pronoun-custom-btn:hover { background: var(--ork-bg-tertiary, #edf2f7); border-color: var(--ork-border-dark, #cbd5e0); }
-.pronoun-picker-panel {
-    margin-top: 8px; padding: 12px; background: var(--ork-bg-secondary);
-    border: 1px solid var(--ork-border); border-radius: 8px;
+.pn-pronoun-chip:hover {
+  background: var(--ork-bg-tertiary, #edf2f7);
+  border-color: var(--ork-border-dark, #a0aec0);
 }
-.pronoun-picker-grid {
-    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px;
+html[data-theme="dark"] .pn-pronoun-chip {
+  background: var(--ork-bg-tertiary, #2d3748);
+  border-color: var(--ork-border-dark, #374151);
+  color: var(--ork-text, #e2e8f0);
 }
-.pronoun-picker-col label {
-    display: block; font-size: 10px; font-weight: 700; text-transform: uppercase;
-    letter-spacing: .04em; color: var(--ork-text-muted); margin-bottom: 4px;
-}
-.pronoun-picker-col select {
-    width: 100%; font-size: 12px; border: 1.5px solid var(--ork-input-border); border-radius: 4px;
-    background: var(--ork-card-bg); padding: 2px; box-sizing: border-box;
-}
-.pronoun-picker-preview {
-    font-size: 12px; color: #276749; font-weight: 600; min-height: 18px;
-    margin-bottom: 8px; font-style: italic;
-}
-.pronoun-picker-actions,
+
 .banner-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.pronoun-apply-btn {
-    font-size: 12px; padding: 4px 14px; border-radius: 4px;
-    background: #276749; color: #fff; border: none; cursor: pointer;
-}
-.pronoun-apply-btn:hover { background: #1e4d36; }
-.pronoun-clear-btn {
-    font-size: 12px; padding: 4px 14px; border-radius: 4px;
-    background: none; border: 1px solid #e2e8f0; color: #718096; cursor: pointer;
-}
-.pronoun-clear-btn:hover { background: #edf2f7; border-color: #a0aec0; }
-@media (max-width: 520px) {
-    .pronoun-picker-grid { grid-template-columns: repeat(3, 1fr); }
-}
 
 /* ---- Modal responsive rules ---- */
 @media (max-width: 480px) {
@@ -8179,18 +8159,6 @@ html[data-theme="dark"] .pn-acct-field input[type="number"],
 html[data-theme="dark"] .pn-acct-field input[type="url"],
 html[data-theme="dark"] .pn-acct-field select,
 html[data-theme="dark"] .pn-acct-field textarea,
-html[data-theme="dark"] .pronoun-picker-col select,
-html[data-theme="dark"] .ev-form-field input,
-html[data-theme="dark"] .ev-form-field select,
-html[data-theme="dark"] .ev-modal-field input[type="text"],
-html[data-theme="dark"] .ev-modal-field input[type="number"],
-html[data-theme="dark"] .ev-modal-field input[type="datetime-local"],
-html[data-theme="dark"] .ev-modal-field textarea,
-html[data-theme="dark"] .ev-modal-field select,
-html[data-theme="dark"] .ec-field input[type="text"],
-html[data-theme="dark"] .ec-field input[type="number"],
-html[data-theme="dark"] .ec-field input[type="datetime-local"],
-html[data-theme="dark"] .ec-field textarea { background: var(--ork-input-bg); border-color: var(--ork-input-border); color: var(--ork-text); }
 html[data-theme="dark"] .kn-admin-table th { background: var(--ork-bg-tertiary); color: var(--ork-text-muted); border-color: var(--ork-border); }
 html[data-theme="dark"] .kn-admin-table td { border-color: var(--ork-border); color: var(--ork-text-secondary); }
 html[data-theme="dark"] .kn-admin-awards-table tr.kn-admin-award-group td { background: var(--ork-bg-tertiary); color: var(--ork-text-secondary); border-color: var(--ork-border); }
@@ -8403,11 +8371,6 @@ html[data-theme="dark"] .pk-att-cal-day.pk-cal-selected { background: #2b6cb0; c
 html[data-theme="dark"] .pk-att-cal-day.pk-cal-today { color: var(--ork-link); }
 html[data-theme="dark"] .pk-att-cal-day.pk-cal-other { color: var(--ork-text-muted); }
 html[data-theme="dark"] .pk-att-cal-today-btn,
-html[data-theme="dark"] .pronoun-clear-btn {
-  background: var(--ork-bg-tertiary);
-  border-color: var(--ork-border);
-  color: var(--ork-text-secondary);
-}
 html[data-theme="dark"] .pk-att-cal-today-btn:hover {
   border-color: #63b3ed;
   color: var(--ork-link);
@@ -8551,15 +8514,6 @@ html[data-theme="dark"] .pn-dues-modal-current-title { color: var(--ork-text-mut
 html[data-theme="dark"] .pn-dues-modal-table th { color: var(--ork-text-muted); border-bottom-color: var(--ork-border); }
 html[data-theme="dark"] .pn-dues-modal-table td { color: var(--ork-text-secondary); }
 html[data-theme="dark"] .pn-dues-modal-empty { color: var(--ork-text-muted); }
-html[data-theme="dark"] .pronoun-picker-panel {
-  background: var(--ork-bg-secondary);
-  border-color: var(--ork-border);
-}
-html[data-theme="dark"] .pronoun-picker-col label { color: var(--ork-text-muted); }
-html[data-theme="dark"] .pronoun-picker-preview { color: #9ae6b4; }
-html[data-theme="dark"] .pronoun-clear-btn:hover {
-  background: var(--ork-bg-secondary);
-}
 
 /* =====================================================
    DARK MODE — Event Detail (ev-*) comprehensive overrides
