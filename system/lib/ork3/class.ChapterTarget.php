@@ -25,7 +25,14 @@ class ChapterTarget extends Ork3
             return $cached;
         }
         $driveTime = Ork3::$Lib->drivetime;
-        $targets = self::find(self::cities(), $driveTime->active_parks(), $driveTime->areas());
+        $parks = $driveTime->active_parks();
+        $areas = $driveTime->areas();
+        if ($parks === [] || $areas === []) {
+            // Nothing measured, or a failed query. Without them every city would
+            // count as a target, so show none and look again on the next page.
+            return [];
+        }
+        $targets = self::find(self::cities(), $parks, $areas);
 
         return Ork3::$Lib->ghettocache->cache(__CLASS__ . '.' . __FUNCTION__, 'all', $targets);
     }

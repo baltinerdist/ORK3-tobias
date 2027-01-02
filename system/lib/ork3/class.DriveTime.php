@@ -27,6 +27,9 @@ class DriveTime extends Ork3
     // The free plan allows 500 requests a day, 20 a minute, 5 parks a request.
     public const PARKS_PER_REQUEST = 5;
     public const SECONDS_BETWEEN_REQUESTS = 3.2; // start to start
+    // A batch that times out or errors is skipped; this many running means the
+    // service is down, so the run stops.
+    public const MAX_FAILURES_IN_A_ROW = 3;
 
     // Until a park is measured the map counts this far around it as in reach, so
     // it never paints a gap on top of a park.
@@ -40,8 +43,10 @@ class DriveTime extends Ork3
     // Every area goes to the browser at once, so this sets the download size.
     public const SIMPLIFY_DEGREES = 0.002;
 
-    /** Why the last refresh stopped early, or '' when it did not. */
+    /** The last thing that went wrong in a refresh, or ''. */
     public string $last_error = '';
+
+    private bool $refused = false;
 
     /**
      * Stored areas: [park_id => [ring, ...]], a ring being [[lat, lng], ...].
@@ -66,7 +71,7 @@ class DriveTime extends Ork3
         return $areas;
     }
 
-    /** areas() as a JSON object, cached. */
+    /** areas() as a JSON object, cached unless empty: a failed query reads as empty too. */
     public function areas_json(): string
     {
         $cached = Ork3::$Lib->ghettocache->get(__CLASS__ . '.' . __FUNCTION__, 'all', 3600);
@@ -74,7 +79,12 @@ class DriveTime extends Ork3
             return $cached;
         }
 
-        return Ork3::$Lib->ghettocache->cache(__CLASS__ . '.' . __FUNCTION__, 'all', json_encode((object) $this->areas()));
+        $areas = $this->areas();
+        if ($areas === []) {
+            return '{}';
+        }
+
+        return Ork3::$Lib->ghettocache->cache(__CLASS__ . '.' . __FUNCTION__, 'all', json_encode((object) $areas));
     }
 
     /** Whether any area is stored: decides if the Atlas offers the layer. */
@@ -89,7 +99,8 @@ class DriveTime extends Ork3
     /**
      * Measure the parks that are due, at most $limit of them.
      *
-     * @return array{due: int, measured: int, unroutable: int}
+     * @return array{due: int, measured: int, unroutable: int, failed: int}
+     *         failed: parks tried without an answer; they stay due
      */
     public function refresh_due_parks(int $limit = 400): array
     {
@@ -100,7 +111,8 @@ class DriveTime extends Ork3
             static fn (array $park, int $id): bool => self::is_due($stored[$id] ?? null, $park),
             ARRAY_FILTER_USE_BOTH
         );
-        $result = ['due' => count($due), 'measured' => 0, 'unroutable' => 0];
+        $result = ['due' => count($due), 'measured' => 0, 'unroutable' => 0, 'failed' => 0];
+        $failuresInARow = 0;
 
         $queue = array_chunk(array_slice($due, 0, $limit, true), self::PARKS_PER_REQUEST, true);
         while ($queue !== []) {
@@ -108,15 +120,26 @@ class DriveTime extends Ork3
             $started = microtime(true);
             $areas = $this->measure($batch);
             if ($areas === null) {
-                break; // $last_error says why; the next run picks up from here
+                $result['failed'] += count($batch);
+                if ($this->refused || ++$failuresInARow >= self::MAX_FAILURES_IN_A_ROW) {
+                    break; // the next run picks up from here
+                }
+                $this->pause(self::SECONDS_BETWEEN_REQUESTS - (microtime(true) - $started));
+                continue;
             }
+            $failuresInARow = 0;
             if ($areas === [] && count($batch) > 1) {
                 // One pin with no road nearby fails its whole batch: go one by one.
                 $queue = array_merge(array_chunk($batch, 1, true), $queue);
             } else {
                 foreach ($batch as $park_id => $park) {
                     $rings = $areas[$park_id] ?? null;
-                    $this->store($park_id, $park, $rings);
+                    $saved = $rings === null && self::is_good($stored[$park_id] ?? null, $park)
+                        ? $this->postpone($park_id) : $this->store($park_id, $park, $rings);
+                    if (!$saved) {
+                        $this->last_error = 'could not save to ' . DB_PREFIX . 'park_drivetime (has its migration been run?)';
+                        break 2;
+                    }
                     $result[$rings === null ? 'unroutable' : 'measured']++;
                 }
             }
@@ -134,6 +157,12 @@ class DriveTime extends Ork3
     public static function limit_seconds(): int
     {
         return (int) round(self::MINUTES * 60 * self::SPEED_ALLOWANCE);
+    }
+
+    /** Whether a stored row still holds a usable area for where the park is now. */
+    private static function is_good(?array $row, array $park): bool
+    {
+        return $row !== null && $row['rings'] !== null && $row['seconds'] === self::limit_seconds() && !self::has_moved($row, $park);
     }
 
     public static function is_due(?array $row, array $park, ?int $now = null): bool
@@ -242,10 +271,11 @@ class DriveTime extends Ork3
      * Ask openrouteservice about up to PARKS_PER_REQUEST parks.
      *
      * @return array<int, list<list<array{float, float}>>>|null rings by park; []
-     *         when a pin has no road nearby; null when the run should stop
+     *         when a pin has no road nearby; null when there was no answer
      */
     private function measure(array $parks): ?array
     {
+        $this->refused = false;
         $ids = array_keys($parks);
         [$status, $body] = $this->post([
             'locations' => array_map(static fn (array $p): array => [$p['lng'], $p['lat']], array_values($parks)),
@@ -269,6 +299,8 @@ class DriveTime extends Ork3
         if (in_array($reply['error']['code'] ?? null, [3099, 2010], true)) {
             return [];
         }
+        // A bad key or a spent allowance will not get better during this run.
+        $this->refused = in_array($status, [401, 403, 429], true);
         $this->last_error = "openrouteservice answered HTTP $status"
             . ($status === 429 ? ' (daily or per-minute limit reached)' : '');
 
@@ -306,11 +338,18 @@ class DriveTime extends Ork3
         return defined('OPENROUTESERVICE_API_KEY') ? (string) OPENROUTESERVICE_API_KEY : '';
     }
 
-    /** @return array<int, array{lat: float, lng: float}> */
+    /**
+     * Active parks with a pin, by id. Like the Atlas, leaves out parks with no
+     * active kingdom: an area nobody can see must not hide a gap.
+     *
+     * @return array<int, array{lat: float, lng: float}>
+     */
     public function active_parks(): array
     {
         $this->db->Clear();
-        $rs = $this->db->DataSet('SELECT park_id, location FROM ' . DB_PREFIX . "park WHERE active = 'Active' ORDER BY park_id");
+        $rs = $this->db->DataSet('SELECT p.park_id, p.location FROM ' . DB_PREFIX . 'park p INNER JOIN ' . DB_PREFIX . "kingdom k
+            ON k.kingdom_id = p.kingdom_id AND k.active = 'Active' AND k.name <> ''
+            WHERE p.active = 'Active' ORDER BY p.park_id");
         $parks = [];
         while ($rs && $rs->Next()) {
             $pin = self::parse_location($rs->location);
@@ -343,12 +382,22 @@ class DriveTime extends Ork3
         return $rows;
     }
 
-    private function store(int $park_id, array $park, ?array $rings): void
+    /** Keep a good area that could not be measured again, and retry in RETRY_DAYS. */
+    private function postpone(int $park_id): bool
+    {
+        $fetched = date('Y-m-d H:i:s', time() - (self::REMEASURE_DAYS - self::RETRY_DAYS) * 86400);
+        $this->db->Clear();
+
+        return $this->db->ExecuteChecked('UPDATE ' . DB_PREFIX . "park_drivetime SET fetched_at = '$fetched' WHERE park_id = $park_id");
+    }
+
+    private function store(int $park_id, array $park, ?array $rings): bool
     {
         // Only numbers go into the JSON, so it is safe to quote directly.
         $json = $rings === null ? 'NULL' : "'" . json_encode($rings) . "'";
         $this->db->Clear();
-        $this->db->Execute('REPLACE INTO ' . DB_PREFIX . 'park_drivetime (park_id, lat, lng, seconds, rings, fetched_at) VALUES ('
+
+        return $this->db->ExecuteChecked('REPLACE INTO ' . DB_PREFIX . 'park_drivetime (park_id, lat, lng, seconds, rings, fetched_at) VALUES ('
             . $park_id . ', ' . round($park['lat'], 5) . ', ' . round($park['lng'], 5) . ', ' . self::limit_seconds() . ", $json, '" . date('Y-m-d H:i:s') . "')");
     }
 }

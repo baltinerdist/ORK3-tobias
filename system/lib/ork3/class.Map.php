@@ -79,7 +79,8 @@ class Map extends Ork3 {
             }
         }
 
-        return Ork3::$Lib->ghettocache->cache(__CLASS__ . '.' . __FUNCTION__, 'all', $counts);
+        // A failed query reads as no rows, so never keep an empty answer.
+        return $counts === [] ? [] : Ork3::$Lib->ghettocache->cache(__CLASS__ . '.' . __FUNCTION__, 'all', $counts);
     }
 }
 

@@ -42,8 +42,9 @@ class Controller_Atlas extends Controller
     public function drivetimes()
     {
         header('Content-Type: application/json');
-        header('Cache-Control: public, max-age=3600');
-        echo '{"status":0,"areas":' . Ork3::$Lib->drivetime->areas_json() . '}';
+        $areas = Ork3::$Lib->drivetime->areas_json();
+        header('Cache-Control: ' . ($areas === '{}' ? 'no-store' : 'public, max-age=3600'));
+        echo '{"status":0,"areas":' . $areas . '}';
         exit;
     }
 

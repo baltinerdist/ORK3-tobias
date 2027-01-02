@@ -23,11 +23,12 @@ if (DriveTime::api_key() === '') {
 $driveTime = Ork3::$Lib->drivetime;
 $r = $driveTime->refresh_due_parks();
 printf(
-    "[%s] %d parks due, %d measured, %d with no road near the pin%s\n",
+    "[%s] %d parks due, %d measured, %d with no road near the pin, %d failed%s\n",
     date('Y-m-d H:i:s'),
     $r['due'],
     $r['measured'],
     $r['unroutable'],
-    $driveTime->last_error === '' ? '' : '; stopped early: ' . $driveTime->last_error
+    $r['failed'],
+    $driveTime->last_error === '' ? '' : '; last error: ' . $driveTime->last_error
 );
 exit($driveTime->last_error === '' ? 0 : 1);
