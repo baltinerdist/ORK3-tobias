@@ -12,6 +12,7 @@ class Controller_Atlas extends Controller
     {
         $this->data[ 'page_title' ] = "Amtgard Atlas";
         $this->data['Parks'] = $this->Map->GetParkLocations(array('KingdomId' => $kingdom_id));
+        $this->data['ParkPlayerCounts'] = $this->Map->GetParkPlayerCounts();
         // Search snippet + link card (default.theme reuses og description for
         // <meta name=description>); without it the Atlas shared the generic
         // site-wide line.

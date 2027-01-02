@@ -48,6 +48,39 @@ class Map extends Ork3 {
         } while ($this->park->next());
 				return Ork3::$Lib->ghettocache->cache(__CLASS__ . '.' . __FUNCTION__, $key, array('Parks'=>$locations));
 	}
+
+    /**
+     * Distinct players who signed in, in person, at each active park in the
+     * last 12 months: [park_id => count]. Feeds the Atlas density layer.
+     *
+     * Event sign-ins are left out because an event is rarely held at its host
+     * park's own field. A player who visits two parks counts once at each.
+     * Takes no $request on purpose: that keeps it off the public JSON gateway.
+     */
+    public function GetParkPlayerCounts(): array
+    {
+        $cached = Ork3::$Lib->ghettocache->get(__CLASS__ . '.' . __FUNCTION__, 'all', 21600);
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $sql = "SELECT a.park_id, COUNT(DISTINCT a.mundane_id) AS players
+            FROM " . DB_PREFIX . "attendance a
+            INNER JOIN " . DB_PREFIX . "park p ON p.park_id = a.park_id AND p.active = 'Active'
+            WHERE a.date >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH) AND a.date <= CURDATE()
+                AND a.mundane_id > 0 AND a.event_id = 0 AND " . Attendance::TypePredicate('in_person') . "
+            GROUP BY a.park_id";
+        $this->db->Clear();
+        $rows = $this->db->DataSet($sql);
+        $counts = [];
+        if ($rows && $rows->Size() > 0) {
+            while ($rows->Next()) {
+                $counts[(int) $rows->park_id] = (int) $rows->players;
+            }
+        }
+
+        return Ork3::$Lib->ghettocache->cache(__CLASS__ . '.' . __FUNCTION__, 'all', $counts);
+    }
 }
 
 ?>

@@ -35,6 +35,7 @@ foreach ((array)($Parks['Parks'] ?? []) as $details) {
 		'heraldry' => $details['HasHeraldry']
 			? HTTP_PARK_HERALDRY . Common::resolve_image_ext(DIR_PARK_HERALDRY, sprintf('%05d', $details['ParkId']))
 			: '',
+		'players'  => (int)($ParkPlayerCounts[(int)$details['ParkId']] ?? 0),
 		'dir'      => $dirText,
 		'desc'     => $descText,
 	];
@@ -43,6 +44,10 @@ foreach ((array)($Parks['Parks'] ?? []) as $details) {
 $atParkCount    = count($atParks);
 $atKingdomCount = count($atKingdomIds);
 ?>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js" defer></script>
 
 <style>
 /* ── Atlas page ── all classes prefixed at- ─────────────────────────────── */
@@ -130,7 +135,42 @@ html:not([data-theme="light"]):not([data-theme="dark"]) .at-header-title {
 #at-map {
 	width:100%; height:72vh; min-height:400px;
 	border-radius:8px; border:1px solid var(--ork-border);
+	position:relative; z-index:0; /* keep Leaflet's panes under the site menus */
 }
+
+/* ── Pins ── */
+.at-pin svg { display:block; filter:drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+.at-pin:focus-visible { outline:2px solid #3182ce; outline-offset:2px; border-radius:4px; }
+/* Density on: pins step back to small dots so the shading reads first. */
+.at-density-on .at-pin svg { display:none; }
+.at-density-on .at-pin::after {
+	content:''; position:absolute; left:50%; bottom:-3px; width:6px; height:6px;
+	margin-left:-4px; border-radius:50%; background:#1a202c; border:1px solid #fff;
+}
+html[data-theme="dark"] .at-density-on .at-pin::after { background:#fff; border-color:#1a202c; }
+
+/* ── Density legend ── */
+.at-legend {
+	background:var(--ork-card-bg); border:1px solid var(--ork-border); border-radius:6px;
+	padding:8px 10px; font-size:11px; line-height:1.4; color:#4a5568; max-width:200px;
+}
+.at-legend-title { font-weight:700; }
+.at-legend-bar { height:10px; border-radius:3px; margin:5px 0 2px; }
+.at-legend-ends { display:flex; justify-content:space-between; }
+html[data-theme="dark"] .at-legend { color:#e2e8f0; }
+
+/* ── Leaflet chrome in dark mode ── */
+html[data-theme="dark"] #at-map { background:#1a202c; }
+html[data-theme="dark"] #at-map .leaflet-bar a { background:#2d3748; color:#e2e8f0; border-bottom-color:#4a5568; }
+html[data-theme="dark"] #at-map .leaflet-popup-content-wrapper,
+html[data-theme="dark"] #at-map .leaflet-popup-tip { background:#2d3748; color:#e2e8f0; }
+html[data-theme="dark"] #at-map .leaflet-control-attribution { background:rgba(26,32,44,.8); color:#a0aec0; }
+html[data-theme="dark"] #at-map .leaflet-control-attribution a { color:#63b3ed; }
+.at-tip-name { font-weight:700; }
+#at-map .at-tip-name a { color:#2b6cb0; }
+html[data-theme="dark"] #at-map .at-tip-name a { color:#63b3ed; }
+.at-tip-sub { font-size:12px; color:#718096; margin-top:3px; }
+html[data-theme="dark"] .at-tip-sub { color:#a0aec0; }
 .at-sidebar-wrap {
 	width:270px; flex-shrink:0;
 }
@@ -250,6 +290,8 @@ html:not([data-theme="light"]):not([data-theme="dark"]) .at-header-title {
 	.at-sidebar-card { height:auto; min-height:120px; }
 	#at-map { width:100%; height:55vw; min-height:260px; max-height:60vh; }
 	.at-controls { flex-wrap:wrap; gap:10px; }
+	.at-legend { width:110px; font-size:10px; padding:6px 8px; }
+	.at-legend-note { display:none; }
 	.at-page { overflow-x:hidden; }
 }
 </style>
@@ -283,6 +325,11 @@ html:not([data-theme="light"]):not([data-theme="dark"]) .at-header-title {
 			<input type="checkbox" id="at-radius-toggle" class="at-toggle-input">
 			<span class="at-toggle-track"><span class="at-toggle-thumb"></span></span>
 			<span class="at-toggle-label"><i class="fas fa-circle-notch" style="margin-right:4px;color:#3182ce"></i>Show 25-Mile Park Radius</span>
+		</label>
+		<label class="at-toggle-wrap" for="at-density-toggle">
+			<input type="checkbox" id="at-density-toggle" class="at-toggle-input">
+			<span class="at-toggle-track"><span class="at-toggle-thumb"></span></span>
+			<span class="at-toggle-label"><i class="fas fa-users" style="margin-right:4px;color:#3182ce"></i>Show Player Density</span>
 		</label>
 	</div>
 
@@ -325,13 +372,12 @@ html:not([data-theme="light"]):not([data-theme="dark"]) .at-header-title {
 
 <script>
 var atMapLocations = <?= json_encode(array_values($atParks), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-var atAllCircles   = [];
-var atMapObj       = null;
 
-document.getElementById('at-radius-toggle').addEventListener('change', function() {
-	var target = this.checked ? atMapObj : null;
-	atAllCircles.forEach(function(c) { c.setMap(target); });
-});
+function atEsc(text) {
+	var el = document.createElement('span');
+	el.textContent = text;
+	return el.innerHTML.replace(/"/g, '&quot;');
+}
 
 function atColorIsLight(hex) {
 	// Returns true if the hex color (without #) is perceptually light
@@ -356,16 +402,23 @@ function atRenderSidebar(loc) {
 
 	// Hero
 	var heraldryHtml = loc.heraldry
-		? '<img src="' + loc.heraldry + '" class="at-park-heraldry" alt="' + loc.name + ' heraldry">'
+		? '<img src="' + loc.heraldry + '" class="at-park-heraldry" alt="' + atEsc(loc.name) + ' heraldry">'
 		: '<div class="at-park-heraldry-placeholder" style="color:' + placeholderColor + '"><i class="fas fa-shield-alt"></i></div>';
 	var heroHtml = heraldryHtml
-		+ '<div class="at-park-hero-name" style="color:' + textColor + ';text-shadow:' + (isLight ? 'none' : '0 1px 3px rgba(0,0,0,.3)') + '">' + loc.name + '</div>'
+		+ '<div class="at-park-hero-name" style="color:' + textColor + ';text-shadow:' + (isLight ? 'none' : '0 1px 3px rgba(0,0,0,.3)') + '">' + atEsc(loc.name) + '</div>'
 		+ (locLine ? '<div class="at-park-hero-location" style="color:' + textColorMuted + '"><i class="fas fa-map-marker-alt" style="font-size:10px"></i>' + locLine + '</div>' : '')
 		+ (loc.kname ? '<div class="at-park-kingdom-badge" style="background:' + badgeBg + ';border-color:' + badgeBorder + ';color:' + textColor + '"><i class="fas fa-crown" style="font-size:9px"></i>' + loc.kname + '</div>' : '');
 
 	// Body sections
 	var bodyHtml = '';
+	if (loc.players > 0) {
+		bodyHtml += '<div class="at-park-section">'
+			+ '<div class="at-park-section-label"><i class="fas fa-users" style="margin-right:4px"></i>Players</div>'
+			+ '<div class="at-park-section-text">' + loc.players.toLocaleString() + ' signed in here in the last 12 months</div>'
+			+ '</div>';
+	}
 	if (loc.dir) {
+		if (bodyHtml) bodyHtml += '<hr class="at-park-divider">';
 		bodyHtml += '<div class="at-park-section">'
 			+ '<div class="at-park-section-label"><i class="fas fa-directions" style="margin-right:4px"></i>Directions</div>'
 			+ '<div class="at-park-section-text">' + loc.dir + '</div>'
@@ -391,73 +444,152 @@ function atRenderSidebar(loc) {
 	parkEl.style.display = 'flex';
 }
 
-window.atInitMap = async function() {
-	var loadingEl   = document.getElementById('at-map-loading');
-	var containerEl = document.getElementById('at-map-container');
-	if (!loadingEl || !containerEl) return;
-	loadingEl.style.display   = 'none';
-	containerEl.style.display = 'block';
-
-	const { Map } = await google.maps.importLibrary("maps");
-	const { AdvancedMarkerElement, PinElement } = await google.maps.importLibrary("marker");
-
-	atMapObj = new google.maps.Map(document.getElementById('at-map'), {
-		center: { lat: 39, lng: -98 },
-		zoom: 3,
-		gestureHandling: (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'greedy' : 'auto', // one-finger pan on touch
-		mapId: 'ORK3_MAP_ID'
-	});
-
-	// Trigger resize after container becomes visible (fixes mobile blank map)
-	google.maps.event.trigger(atMapObj, 'resize');
-	atMapObj.setCenter({ lat: 39, lng: -98 });
-
-	var infowindow = new google.maps.InfoWindow();
-
-	atMapLocations.forEach(function(loc) {
-		var color    = loc.color ? '#' + loc.color : '#718096';
-		var locLine  = [loc.city, loc.province].filter(Boolean).join(', ');
-		var pinGlyph = new PinElement({ background: color, scale: 0.7 });
-		var marker   = new google.maps.marker.AdvancedMarkerElement({
-			position: new google.maps.LatLng(loc.lat, loc.lng),
-			map: atMapObj,
-			title: loc.name,
-			content: pinGlyph.element
-		});
-
-		// A pale Kingdom colour disappears against the basemap, so its ring
-		// is drawn in a dark neutral instead.
-		var ringColor = (loc.color && loc.color.length === 6 && atColorIsLight(loc.color)) ? '#1a202c' : color;
-		var circle = new google.maps.Circle({
-			fillColor: ringColor,
-			fillOpacity: 0.07,
-			strokeColor: ringColor,
-			strokeOpacity: 0.7,
-			strokeWeight: 1,
-			center: marker.position,
-			radius: 40233.6   // 25 miles in metres
-		});
-		atAllCircles.push(circle);
-
-		google.maps.event.addListener(marker, 'click', function() {
-			// Tooltip: name + city/state only
-			var tipHtml = '<b><a href="?Route=Park/profile/' + loc.id + '" style="color:#2b6cb0">' + loc.name + '</a></b>'
-				+ (locLine ? '<div style="font-size:12px;color:#718096;margin-top:3px">'
-					+ '<i class="fas fa-map-marker-alt" style="font-size:10px;margin-right:3px"></i>' + locLine + '</div>' : '');
-			infowindow.setContent(tipHtml);
-			infowindow.open(atMapObj, marker);
-			atRenderSidebar(loc);
-		});
-	});
-};
-
-// Lazy-load Google Maps on DOMContentLoaded
 (function() {
-	var s = document.createElement('script');
-	// region pins label naming so every viewer sees the same map, and
-	// matches the OSM-based Live/Weather maps. Keep it on every loader.
-	s.src = 'https://maps.googleapis.com/maps/api/js?key=AIzaSyB_hIughnMCuRdutIvw_M_uwQUCREhHuI8&callback=atInitMap&v=weekly&libraries=marker&region=CA';
-	s.async = true;
-	document.head.appendChild(s);
+	var CARTO_KEY  = <?= json_encode(CARTO_API_KEY) ?>;
+	// The map data and tiles are licensed on condition of a visible credit.
+	var MAP_CREDIT = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
+	var MILES_25   = 40233.6; // metres
+	// One hue, faint to strong. In dark mode the strong end is the light one.
+	var DENSITY_RAMP = {
+		light: { 0.1: '#9dc8f7', 0.4: '#338ced', 0.7: '#1b64be', 1: '#0e3d7e' },
+		dark:  { 0.1: '#0f4a96', 0.4: '#257de0', 0.7: '#6aabf1', 1: '#cce3fd' }
+	};
+
+	var map, tiles, circles, heat, legend, busyParks;
+
+	// Players within one blob that reach the strongest shade. Zoomed out, a
+	// blob covers several parks, so the bar rises or every busy region maxes out.
+	function densityFull() {
+		return Math.max(200, Math.min(1600, 1600 / Math.pow(2, map.getZoom() - 3)));
+	}
+
+	// Rebuilt each time it is shown: leaflet.heat throws if it is restyled
+	// while off the map.
+	function drawDensity(on) {
+		if (heat) map.removeLayer(heat);
+		heat = on ? L.heatLayer(busyParks, {
+			radius: 22, blur: 18, max: densityFull(), minOpacity: 0.15,
+			gradient: DENSITY_RAMP[themeName()],
+			maxZoom: 1 // below minZoom, so the plugin adds no zoom scaling of its own
+		}).addTo(map) : null;
+	}
+
+	function themeName() {
+		return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+	}
+
+	function applyTheme() {
+		var url = 'https://{s}.basemaps.cartocdn.com/rastertiles/' + themeName() + '_all/{z}/{x}/{y}{r}.png?key=' + encodeURIComponent(CARTO_KEY);
+		if (tiles) map.removeLayer(tiles);
+		tiles = L.tileLayer(url, { maxZoom: 19, subdomains: 'abcd', attribution: MAP_CREDIT }).addTo(map);
+		if (heat) drawDensity(true);
+		paintLegend();
+	}
+
+	function paintLegend() {
+		var bar = document.getElementById('at-legend-bar');
+		if (!bar) return;
+		var ramp = DENSITY_RAMP[themeName()];
+		bar.style.background = 'linear-gradient(to right,' + Object.keys(ramp).sort().map(function(k) { return ramp[k]; }).join(',') + ')';
+	}
+
+	function pinIcon(loc) {
+		var color = /^[0-9a-f]{6}$/i.test(loc.color) ? '#' + loc.color : '#718096';
+		return L.divIcon({
+			className: 'at-pin',
+			iconSize: [18, 25], iconAnchor: [9, 25], popupAnchor: [0, -22],
+			html: '<svg width="18" height="25" viewBox="0 0 18 25" aria-hidden="true">'
+				+ '<path d="M9 24.5C9 24.5 17.5 14.6 17.5 9A8.5 8.5 0 0 0 .5 9C.5 14.6 9 24.5 9 24.5Z" fill="' + color + '" stroke="rgba(0,0,0,.45)"/>'
+				+ '<circle cx="9" cy="9" r="3" fill="rgba(0,0,0,.4)"/></svg>'
+		});
+	}
+
+	function popupHtml(loc) {
+		// city and province arrive already escaped; the name does not
+		var place = [loc.city, loc.province].filter(Boolean).join(', ');
+		return '<div class="at-tip-name"><a href="?Route=Park/profile/' + loc.id + '">' + atEsc(loc.name) + '</a></div>'
+			+ (place ? '<div class="at-tip-sub"><i class="fas fa-map-marker-alt" style="font-size:10px;margin-right:3px"></i>' + place + '</div>' : '')
+			+ (loc.players > 0 ? '<div class="at-tip-sub"><i class="fas fa-users" style="font-size:10px;margin-right:3px"></i>' + loc.players.toLocaleString() + ' players in 12 months</div>' : '');
+	}
+
+	function init() {
+		var loadingEl   = document.getElementById('at-map-loading');
+		var containerEl = document.getElementById('at-map-container');
+		var radiusEl    = document.getElementById('at-radius-toggle');
+		var densityEl   = document.getElementById('at-density-toggle');
+		if (!loadingEl || !containerEl) return;
+		if (!window.L) {
+			loadingEl.textContent = 'The map could not be loaded. Please refresh to try again.';
+			return;
+		}
+		loadingEl.style.display   = 'none';
+		containerEl.style.display = 'block';
+
+		// The wheel scrolls the page until the map has been clicked or focused.
+		map = L.map('at-map', { minZoom: 2, scrollWheelZoom: false, worldCopyJump: true })
+			.setView([39, -98], window.innerWidth <= 768 ? 3 : 4);
+		map.attributionControl.setPrefix(false);
+		map.on('focus', function() { map.scrollWheelZoom.enable(); });
+		map.on('blur',  function() { map.scrollWheelZoom.disable(); });
+
+		circles = L.layerGroup();
+		atMapLocations.forEach(function(loc) {
+			L.marker([loc.lat, loc.lng], { icon: pinIcon(loc), title: loc.name, alt: loc.name })
+				.bindPopup(popupHtml(loc))
+				.on('popupopen', function() { atRenderSidebar(loc); }) // not 'click': Enter on a focused pin never fires it
+				.addTo(map);
+
+			// A pale Kingdom colour disappears against the basemap, so its ring
+			// is drawn in a dark neutral instead.
+			var hex  = /^[0-9a-f]{6}$/i.test(loc.color) ? loc.color : '718096';
+			var ring = atColorIsLight(hex) ? '#1a202c' : '#' + hex;
+			L.circle([loc.lat, loc.lng], {
+				radius: MILES_25, interactive: false,
+				color: ring, opacity: 0.7, weight: 1, fillColor: ring, fillOpacity: 0.07
+			}).addTo(circles);
+		});
+
+		busyParks = atMapLocations
+			.filter(function(loc) { return loc.players > 0; })
+			.map(function(loc) { return [loc.lat, loc.lng, loc.players]; });
+		var hasDensity = !!L.heatLayer && busyParks.length > 0;
+		if (hasDensity) {
+			map.on('zoomend', function() { if (heat) heat.setOptions({ max: densityFull() }); });
+			legend = L.control({ position: 'bottomleft' });
+			legend.onAdd = function() {
+				var el = L.DomUtil.create('div', 'at-legend');
+				el.innerHTML = '<div class="at-legend-title">Player density</div>'
+					+ '<div class="at-legend-bar" id="at-legend-bar"></div>'
+					+ '<div class="at-legend-ends"><span>Fewer</span><span>More</span></div>'
+					+ '<div class="at-legend-note">Players signed in at each park, last 12 months. Shows where people play, not where they live.</div>';
+				return el;
+			};
+		} else {
+			densityEl.closest('label').style.display = 'none';
+		}
+
+		function syncRadius() {
+			if (radiusEl.checked) circles.addTo(map); else map.removeLayer(circles);
+		}
+		function syncDensity() {
+			if (!hasDensity) return;
+			var on = densityEl.checked;
+			drawDensity(on);
+			if (on) legend.addTo(map); else legend.remove();
+			paintLegend();
+			map.getContainer().classList.toggle('at-density-on', on);
+		}
+		radiusEl.addEventListener('change', syncRadius);
+		densityEl.addEventListener('change', syncDensity);
+
+		applyTheme();
+		// Browsers can restore a ticked box on reload or Back.
+		syncRadius();
+		syncDensity();
+		new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+	}
+
+	// Deferred scripts (Leaflet) have run by DOMContentLoaded.
+	document.addEventListener('DOMContentLoaded', init);
 })();
 </script>
