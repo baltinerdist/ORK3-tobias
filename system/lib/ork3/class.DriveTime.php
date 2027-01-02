@@ -279,7 +279,7 @@ class DriveTime extends Ork3
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => json_encode($request),
             CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . self::api_key()],
-            CURLOPT_TIMEOUT => 60,
+            CURLOPT_TIMEOUT => 120, // a batch usually takes 12 seconds, sometimes 40 or more
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_USERAGENT => 'ORK3 drive time refresh (https://ork.amtgard.com)',
         ]);
