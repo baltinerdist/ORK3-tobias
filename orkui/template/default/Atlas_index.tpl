@@ -713,7 +713,7 @@ function atRenderSidebar(loc) {
 				gapsLegend.onAdd = function() {
 					var el = L.DomUtil.create('div', 'at-legend');
 					el.innerHTML = '<div class="at-legend-title"><span class="at-legend-key" style="background:#e07b39"></span>No park within a <?= DriveTime::MINUTES ?>-minute drive</div>'
-						+ '<div class="at-legend-note">Estimated from road data with cautious highway speeds, not live traffic.'
+						+ '<div class="at-legend-note">Estimated for light traffic. City rush hours take longer.'
 						+ (waiting ? ' ' + waiting + (waiting === 1 ? ' park is' : ' parks are') + ' not measured yet and shown as a 25-mile circle.' : '') + '</div>';
 					return el;
 				};

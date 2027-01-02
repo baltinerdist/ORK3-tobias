@@ -5,7 +5,7 @@
  *
  * refresh_due_parks() is the only thing that calls openrouteservice, from cron
  * (bin/refresh-drive-times.php). Pages read the stored areas and never fetch.
- * A park is measured once, then again only if its pin moves, MINUTES changes or
+ * A park is measured once, then again only if its pin moves, the limit changes or
  * a year passes.
  *
  * Attribution: openrouteservice.org by HeiGIT, map data OpenStreetMap
@@ -13,9 +13,11 @@
  */
 class DriveTime extends Ork3
 {
-    // openrouteservice allows at most 60. Its highway speeds are cautious (about
-    // 55-65 mph), so areas run a little small rather than too big.
+    // What the map promises. openrouteservice's highway speeds are cautious
+    // (about 55-65 mph), so it is asked for SPEED_ALLOWANCE times as long. It
+    // refuses more than 60 minutes, so MINUTES cannot go above 52.
     public const MINUTES = 45;
+    public const SPEED_ALLOWANCE = 1.15;
     // 0-100. By default an area hugs single roads and leaves out reachable land
     // between them. At 10 it took in every reachable point tried around Denver
     // and Wichita; at 25 and up it reached well past the time limit.
@@ -40,14 +42,14 @@ class DriveTime extends Ork3
     /**
      * Stored areas: [park_id => [ring, ...]], a ring being [[lat, lng], ...].
      * Only active parks, and only areas measured from the park's current pin
-     * for the current MINUTES.
+     * for the current limit.
      */
     public function areas(): array
     {
         $parks = $this->active_parks();
         $areas = [];
         foreach ($this->stored_rows(true) as $park_id => $row) {
-            if ($row['rings'] === null || $row['minutes'] !== self::MINUTES
+            if ($row['rings'] === null || $row['seconds'] !== self::limit_seconds()
                 || !isset($parks[$park_id]) || self::has_moved($row, $parks[$park_id])) {
                 continue;
             }
@@ -75,7 +77,7 @@ class DriveTime extends Ork3
     public function has_areas(): bool
     {
         $this->db->Clear();
-        $rs = $this->db->DataSet('SELECT park_id FROM ' . DB_PREFIX . 'park_drivetime WHERE rings IS NOT NULL AND minutes = ' . self::MINUTES . ' LIMIT 1');
+        $rs = $this->db->DataSet('SELECT park_id FROM ' . DB_PREFIX . 'park_drivetime WHERE rings IS NOT NULL AND seconds = ' . self::limit_seconds() . ' LIMIT 1');
 
         return $rs && $rs->Size() > 0;
     }
@@ -123,9 +125,15 @@ class DriveTime extends Ork3
         return $result;
     }
 
+    /** The drive time asked of openrouteservice. */
+    public static function limit_seconds(): int
+    {
+        return (int) round(self::MINUTES * 60 * self::SPEED_ALLOWANCE);
+    }
+
     public static function is_due(?array $row, array $park, ?int $now = null): bool
     {
-        if ($row === null || $row['minutes'] !== self::MINUTES || self::has_moved($row, $park)) {
+        if ($row === null || $row['seconds'] !== self::limit_seconds() || self::has_moved($row, $park)) {
             return true;
         }
         $days = $row['rings'] === null ? self::RETRY_DAYS : self::REMEASURE_DAYS;
@@ -236,7 +244,7 @@ class DriveTime extends Ork3
         $ids = array_keys($parks);
         [$status, $body] = $this->post([
             'locations' => array_map(static fn (array $p): array => [$p['lng'], $p['lat']], array_values($parks)),
-            'range' => [self::MINUTES * 60],
+            'range' => [self::limit_seconds()],
             'range_type' => 'time',
             'smoothing' => self::SMOOTHING,
         ]);
@@ -309,19 +317,19 @@ class DriveTime extends Ork3
         return $parks;
     }
 
-    /** @return array<int, array{lat: float, lng: float, minutes: int, rings: ?string, fetched_at: string}> */
+    /** @return array<int, array{lat: float, lng: float, seconds: int, rings: ?string, fetched_at: string}> */
     private function stored_rows(bool $withRings = false): array
     {
         // Without $withRings, 'rings' only says whether an area is stored.
         $rings = $withRings ? 'rings' : "IF(rings IS NULL, NULL, '1') AS rings";
         $this->db->Clear();
-        $rs = $this->db->DataSet("SELECT park_id, lat, lng, minutes, $rings, fetched_at FROM " . DB_PREFIX . 'park_drivetime');
+        $rs = $this->db->DataSet("SELECT park_id, lat, lng, seconds, $rings, fetched_at FROM " . DB_PREFIX . 'park_drivetime');
         $rows = [];
         while ($rs && $rs->Next()) {
             $rows[(int) $rs->park_id] = [
                 'lat' => (float) $rs->lat,
                 'lng' => (float) $rs->lng,
-                'minutes' => (int) $rs->minutes,
+                'seconds' => (int) $rs->seconds,
                 'rings' => $rs->rings,
                 'fetched_at' => (string) $rs->fetched_at,
             ];
@@ -335,7 +343,7 @@ class DriveTime extends Ork3
         // Only numbers go into the JSON, so it is safe to quote directly.
         $json = $rings === null ? 'NULL' : "'" . json_encode($rings) . "'";
         $this->db->Clear();
-        $this->db->Execute('REPLACE INTO ' . DB_PREFIX . 'park_drivetime (park_id, lat, lng, minutes, rings, fetched_at) VALUES ('
-            . $park_id . ', ' . round($park['lat'], 5) . ', ' . round($park['lng'], 5) . ', ' . self::MINUTES . ", $json, '" . date('Y-m-d H:i:s') . "')");
+        $this->db->Execute('REPLACE INTO ' . DB_PREFIX . 'park_drivetime (park_id, lat, lng, seconds, rings, fetched_at) VALUES ('
+            . $park_id . ', ' . round($park['lat'], 5) . ', ' . round($park['lng'], 5) . ', ' . self::limit_seconds() . ", $json, '" . date('Y-m-d H:i:s') . "')");
     }
 }
