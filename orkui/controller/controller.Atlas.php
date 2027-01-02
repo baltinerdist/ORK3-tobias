@@ -13,6 +13,7 @@ class Controller_Atlas extends Controller
         $this->data[ 'page_title' ] = "Amtgard Atlas";
         $this->data['Parks'] = $this->Map->GetParkLocations(array('KingdomId' => $kingdom_id));
         $this->data['ParkPlayerCounts'] = $this->Map->GetParkPlayerCounts();
+        $this->data['HasDriveTimes'] = Ork3::$Lib->drivetime->has_areas();
         // Search snippet + link card (default.theme reuses og description for
         // <meta name=description>); without it the Atlas shared the generic
         // site-wide line.
@@ -21,6 +22,15 @@ class Controller_Atlas extends Controller
             'url'         => UIR . 'Atlas',
             'description' => 'Interactive atlas of Amtgard LARP chapters worldwide — find a chapter near you by map, kingdom, or meeting day.',
         );
+    }
+
+    /** JSON: 30-minute drive area per park, for the drive gaps layer. Public, like the map. */
+    public function drivetimes()
+    {
+        header('Content-Type: application/json');
+        header('Cache-Control: public, max-age=3600');
+        echo '{"status":0,"areas":' . Ork3::$Lib->drivetime->areas_json() . '}';
+        exit;
     }
 
     public function map($kingdom_id = null)

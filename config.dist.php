@@ -121,6 +121,7 @@ define('CF_ZONE_ID', '');
 // basemaps.cartocdn.com tiles now require a key -- leave empty in dev/dist;
 // fill in the real value in prod config.php.
 define('CARTO_API_KEY', '');
+define('OPENROUTESERVICE_API_KEY', '');
 
 define('IDP_CLIENT_ID', 'ORK_CLIENT_ID');
 define('IDP_CLIENT_SECRET', 'ORK_CLIENT_SECRET');

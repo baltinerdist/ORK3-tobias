@@ -141,13 +141,16 @@ html:not([data-theme="light"]):not([data-theme="dark"]) .at-header-title {
 /* ── Pins ── */
 .at-pin svg { display:block; filter:drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
 .at-pin:focus-visible { outline:2px solid #3182ce; outline-offset:2px; border-radius:4px; }
-/* Density on: pins step back to small dots so the shading reads first. */
-.at-density-on .at-pin svg { display:none; }
-.at-density-on .at-pin::after {
+/* Density or gaps on: pins step back to small dots so the shading reads first. */
+.at-density-on .at-pin svg, .at-gaps-on .at-pin svg { display:none; }
+.at-density-on .at-pin::after, .at-gaps-on .at-pin::after {
 	content:''; position:absolute; left:50%; bottom:-3px; width:6px; height:6px;
 	margin-left:-4px; border-radius:50%; background:#1a202c; border:1px solid #fff;
 }
-html[data-theme="dark"] .at-density-on .at-pin::after { background:#fff; border-color:#1a202c; }
+html[data-theme="dark"] .at-density-on .at-pin::after,
+html[data-theme="dark"] .at-gaps-on .at-pin::after { background:#fff; border-color:#1a202c; }
+
+.at-gaps-on .at-pin::after { width:4px; height:4px; margin-left:-2px; bottom:-2px; border:0; } /* small, so the drive area shows round it */
 
 /* ── Density legend ── */
 .at-legend {
@@ -156,6 +159,8 @@ html[data-theme="dark"] .at-density-on .at-pin::after { background:#fff; border-
 }
 .at-legend-title { font-weight:700; }
 .at-legend-bar { height:10px; border-radius:3px; margin:5px 0 2px; }
+.at-legend-key { display:inline-block; width:14px; height:10px; border-radius:2px; margin-right:5px; }
+.at-gaps-canvas { pointer-events:none; }
 .at-legend-ends { display:flex; justify-content:space-between; }
 html[data-theme="dark"] .at-legend { color:#e2e8f0; }
 
@@ -331,6 +336,13 @@ html[data-theme="dark"] .at-tip-sub { color:#a0aec0; }
 			<span class="at-toggle-track"><span class="at-toggle-thumb"></span></span>
 			<span class="at-toggle-label"><i class="fas fa-users" style="margin-right:4px;color:#3182ce"></i>Show Player Density</span>
 		</label>
+		<?php if (!empty($HasDriveTimes)): ?>
+		<label class="at-toggle-wrap" for="at-gaps-toggle">
+			<input type="checkbox" id="at-gaps-toggle" class="at-toggle-input">
+			<span class="at-toggle-track"><span class="at-toggle-thumb"></span></span>
+			<span class="at-toggle-label"><i class="fas fa-car" style="margin-right:4px;color:#3182ce"></i>Show 30-Minute Drive Gaps</span>
+		</label>
+		<?php endif; ?>
 	</div>
 
 	<!-- Map + Sidebar -->
@@ -448,14 +460,19 @@ function atRenderSidebar(loc) {
 	var CARTO_KEY  = <?= json_encode(CARTO_API_KEY) ?>;
 	// The map data and tiles are licensed on condition of a visible credit.
 	var MAP_CREDIT = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
+	var DRIVE_CREDIT = '&copy; <a href="https://openrouteservice.org/" target="_blank" rel="noopener">openrouteservice.org</a> by HeiGIT';
 	var MILES_25   = 40233.6; // metres
+	// Stand-in for a park with no measured drive area yet, so the map never
+	// paints a gap on top of a park.
+	var UNMEASURED_RADIUS = 24140; // 15 miles, in metres
+	var GAP_COLOR  = { light: '#c2410c', dark: '#fb923c' };
 	// One hue, faint to strong. In dark mode the strong end is the light one.
 	var DENSITY_RAMP = {
 		light: { 0.1: '#9dc8f7', 0.4: '#338ced', 0.7: '#1b64be', 1: '#0e3d7e' },
 		dark:  { 0.1: '#0f4a96', 0.4: '#257de0', 0.7: '#6aabf1', 1: '#cce3fd' }
 	};
 
-	var map, tiles, circles, heat, legend, busyParks;
+	var map, tiles, circles, heat, legend, busyParks, gaps, gapsLegend, gapsData;
 
 	// Players within one blob that reach the strongest shade. Zoomed out, a
 	// blob covers several parks, so the bar rises or every busy region maxes out.
@@ -483,6 +500,7 @@ function atRenderSidebar(loc) {
 		if (tiles) map.removeLayer(tiles);
 		tiles = L.tileLayer(url, { maxZoom: 19, subdomains: 'abcd', attribution: MAP_CREDIT }).addTo(map);
 		if (heat) drawDensity(true);
+		if (gaps) gaps.redraw();
 		paintLegend();
 	}
 
@@ -491,6 +509,102 @@ function atRenderSidebar(loc) {
 		if (!bar) return;
 		var ramp = DENSITY_RAMP[themeName()];
 		bar.style.background = 'linear-gradient(to right,' + Object.keys(ramp).sort().map(function(k) { return ramp[k]; }).join(',') + ')';
+	}
+
+	// Shades every piece of land outside the parks' drive areas. The areas
+	// overlap heavily, so instead of merging polygons this paints the land and
+	// then rubs each area out.
+	function makeGapsLayer(land, areas) {
+		var GapsLayer = L.Layer.extend({
+			onAdd: function() {
+				this._canvas = L.DomUtil.create('canvas', 'at-gaps-canvas leaflet-zoom-hide');
+				this.getPane().appendChild(this._canvas);
+				this.redraw();
+			},
+			onRemove: function() { this._canvas.remove(); },
+			getEvents: function() { return { moveend: this.redraw, resize: this.redraw }; },
+			getAttribution: function() { return DRIVE_CREDIT; },
+			redraw: function() {
+				// Half a screen of margin all round, so panning does not show an edge.
+				var size  = this._map.getSize();
+				var pad   = size.multiplyBy(0.5).round();
+				var full  = size.add(pad.multiplyBy(2));
+				var ratio = window.devicePixelRatio || 1;
+				var c     = this._canvas;
+				c.width  = full.x * ratio;
+				c.height = full.y * ratio;
+				c.style.width  = full.x + 'px';
+				c.style.height = full.y + 'px';
+				c.style.opacity = 0.38;
+				L.DomUtil.setPosition(c, this._map.containerPointToLayerPoint(pad.multiplyBy(-1)));
+
+				var ctx = c.getContext('2d');
+				ctx.scale(ratio, ratio);
+				ctx.translate(pad.x, pad.y);
+				var m = this._map;
+				function trace(ring, lngFirst) {
+					for (var i = 0; i < ring.length; i++) {
+						var p = m.latLngToContainerPoint(lngFirst ? [ring[i][1], ring[i][0]] : ring[i]);
+						if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
+					}
+					ctx.closePath();
+				}
+
+				ctx.fillStyle = GAP_COLOR[themeName()];
+				ctx.beginPath();
+				land.forEach(function(ring) { trace(ring, true); });
+				ctx.fill('evenodd');
+
+				ctx.globalCompositeOperation = 'destination-out';
+				atMapLocations.forEach(function(loc) {
+					ctx.beginPath();
+					if (areas[loc.id]) {
+						areas[loc.id].forEach(function(ring) { trace(ring, false); });
+					} else {
+						var at   = m.latLngToContainerPoint([loc.lat, loc.lng]);
+						var edge = m.latLngToContainerPoint(L.latLng(loc.lat, loc.lng).toBounds(UNMEASURED_RADIUS * 2).getNorthWest());
+						ctx.arc(at.x, at.y, at.y - edge.y, 0, 2 * Math.PI);
+					}
+					ctx.fill('evenodd');
+				});
+			}
+		});
+		return new GapsLayer();
+	}
+
+	function getJson(url) {
+		return fetch(url).then(function(res) {
+			if (!res.ok) throw new Error(url + ' answered ' + res.status);
+			return res.json();
+		});
+	}
+
+	function loadScript(src) {
+		return new Promise(function(resolve, reject) {
+			var s = document.createElement('script');
+			s.src = src;
+			s.onload = resolve;
+			s.onerror = reject;
+			document.head.appendChild(s);
+		});
+	}
+
+	// Fetched on first use only: outlines of the world's land, and the areas.
+	function loadGaps() {
+		gapsData = gapsData || Promise.all([
+			getJson('<?= UIR ?>Atlas/drivetimes'),
+			getJson('https://unpkg.com/world-atlas@2.0.2/land-50m.json'),
+			loadScript('https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js')
+		]).then(function(got) {
+			var rings = [];
+			topojson.feature(got[1], got[1].objects.land).features.forEach(function(f) {
+				var polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+				polys.forEach(function(poly) { rings = rings.concat(poly); });
+			});
+			return { land: rings, areas: got[0].areas };
+		});
+		gapsData.catch(function() { gapsData = null; }); // so the next try starts over
+		return gapsData;
 	}
 
 	function pinIcon(loc) {
@@ -517,6 +631,7 @@ function atRenderSidebar(loc) {
 		var containerEl = document.getElementById('at-map-container');
 		var radiusEl    = document.getElementById('at-radius-toggle');
 		var densityEl   = document.getElementById('at-density-toggle');
+		var gapsEl      = document.getElementById('at-gaps-toggle');
 		if (!loadingEl || !containerEl) return;
 		if (!window.L) {
 			loadingEl.textContent = 'The map could not be loaded. Please refresh to try again.';
@@ -531,6 +646,9 @@ function atRenderSidebar(loc) {
 		map.attributionControl.setPrefix(false);
 		map.on('focus', function() { map.scrollWheelZoom.enable(); });
 		map.on('blur',  function() { map.scrollWheelZoom.disable(); });
+
+		// On a phone the credit line wraps across the whole bottom edge.
+		var legendCorner = window.innerWidth <= 768 ? 'topright' : 'bottomleft';
 
 		circles = L.layerGroup();
 		atMapLocations.forEach(function(loc) {
@@ -555,7 +673,7 @@ function atRenderSidebar(loc) {
 		var hasDensity = !!L.heatLayer && busyParks.length > 0;
 		if (hasDensity) {
 			map.on('zoomend', function() { if (heat) heat.setOptions({ max: densityFull() }); });
-			legend = L.control({ position: 'bottomleft' });
+			legend = L.control({ position: legendCorner });
 			legend.onAdd = function() {
 				var el = L.DomUtil.create('div', 'at-legend');
 				el.innerHTML = '<div class="at-legend-title">Player density</div>'
@@ -579,13 +697,43 @@ function atRenderSidebar(loc) {
 			paintLegend();
 			map.getContainer().classList.toggle('at-density-on', on);
 		}
+		function syncGaps() {
+			if (!gapsEl) return;
+			if (!gapsEl.checked) {
+				if (gaps) { map.removeLayer(gaps); gaps = null; }
+				if (gapsLegend) gapsLegend.remove();
+				map.getContainer().classList.remove('at-gaps-on');
+				return;
+			}
+			loadGaps().then(function(data) {
+				if (!gapsEl.checked || gaps) return; // switched off while loading
+				var waiting = atMapLocations.filter(function(loc) { return !data.areas[loc.id]; }).length;
+				gaps = makeGapsLayer(data.land, data.areas).addTo(map);
+				gapsLegend = L.control({ position: legendCorner });
+				gapsLegend.onAdd = function() {
+					var el = L.DomUtil.create('div', 'at-legend');
+					el.innerHTML = '<div class="at-legend-title"><span class="at-legend-key" style="background:#e07b39"></span>No park within a 30-minute drive</div>'
+						+ '<div class="at-legend-note">Typical road speeds, not live traffic.'
+						+ (waiting ? ' ' + waiting + (waiting === 1 ? ' park is' : ' parks are') + ' not measured yet and shown as a 15-mile circle.' : '') + '</div>';
+					return el;
+				};
+				gapsLegend.addTo(map);
+				map.getContainer().classList.add('at-gaps-on');
+			}).catch(function(err) {
+				console.error('Drive gaps failed to load', err);
+				gapsEl.checked = false;
+				alert('The drive gaps could not be loaded. Please try again.');
+			});
+		}
 		radiusEl.addEventListener('change', syncRadius);
+		if (gapsEl) gapsEl.addEventListener('change', syncGaps);
 		densityEl.addEventListener('change', syncDensity);
 
 		applyTheme();
 		// Browsers can restore a ticked box on reload or Back.
 		syncRadius();
 		syncDensity();
+		syncGaps();
 		new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 	}
 

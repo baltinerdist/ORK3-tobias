@@ -118,6 +118,7 @@ define('BEHOLD_KEY', '');
 define('CF_API_TOKEN', '');
 define('CF_ZONE_ID', '');
 define('CARTO_API_KEY', '');
+define('OPENROUTESERVICE_API_KEY', '');
 
 // INCLUDE
 require_once(DIR_LIB . 'mail.php');

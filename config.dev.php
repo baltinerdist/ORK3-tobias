@@ -165,6 +165,10 @@ define('AMAZON_SES_PORT', ($amazonSesPort !== false && trim((string) $amazonSesP
 // of its own.
 define('CARTO_API_KEY', getenv('CARTO_API_KEY') ?: '');
 
+// openrouteservice key for bin/refresh-drive-times.php (Atlas drive gaps).
+// Server side only; never committed.
+define('OPENROUTESERVICE_API_KEY', getenv('OPENROUTESERVICE_API_KEY') ?: '');
+
 // INCLUDE
 require_once(DIR_LIB . 'mail.php');
 require_once(DIR_LIB . 'Yapo2/class.Yapo.php');
