@@ -8,6 +8,8 @@ if (!function_exists('at_map_markdown')) {
 		return preg_replace('/<img[^>]*>/i', '', $html);
 	}
 }
+$atTargeting    = !empty($atTargeting); // set by Atlas_targeting.tpl
+$atTargets      = $atTargeting ? (array)($Targets ?? []) : [];
 $atParks        = [];
 $atKingdomIds   = [];
 foreach ((array)($Parks['Parks'] ?? []) as $details) {
@@ -142,15 +144,35 @@ html:not([data-theme="light"]):not([data-theme="dark"]) .at-header-title {
 .at-pin svg { display:block; filter:drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
 .at-pin:focus-visible { outline:2px solid #3182ce; outline-offset:2px; border-radius:4px; }
 /* Density or gaps on: pins step back to small dots so the shading reads first. */
-.at-density-on .at-pin svg, .at-gaps-on .at-pin svg { display:none; }
-.at-density-on .at-pin::after, .at-gaps-on .at-pin::after {
+.at-density-on .at-pin svg, .at-gaps-on .at-pin svg, .at-park-dots .at-pin svg { display:none; }
+.at-density-on .at-pin::after, .at-gaps-on .at-pin::after, .at-park-dots .at-pin::after {
 	content:''; position:absolute; left:50%; bottom:-3px; width:6px; height:6px;
 	margin-left:-4px; border-radius:50%; background:#1a202c; border:1px solid #fff;
 }
 html[data-theme="dark"] .at-density-on .at-pin::after,
-html[data-theme="dark"] .at-gaps-on .at-pin::after { background:#fff; border-color:#1a202c; }
+html[data-theme="dark"] .at-gaps-on .at-pin::after,
+html[data-theme="dark"] .at-park-dots .at-pin::after { background:#fff; border-color:#1a202c; }
 
-.at-gaps-on .at-pin::after { width:4px; height:4px; margin-left:-2px; bottom:-2px; border:0; } /* small, so the drive area shows round it */
+.at-gaps-on .at-pin::after, .at-park-dots .at-pin::after { width:4px; height:4px; margin-left:-2px; bottom:-2px; border:0; } /* small, so the drive area shows round it */
+
+/* ── Chapter Targeting ── */
+.at-switch { margin-left:auto; font-size:13px; font-weight:600; color:#2b6cb0; }
+html[data-theme="dark"] .at-switch { color:#63b3ed; }
+.at-city svg { display:block; filter:drop-shadow(0 1px 1px rgba(0,0,0,.4)); }
+.at-far .at-city svg { transform:scale(.55); transform-origin:50% 100%; }
+.at-city:focus-visible { outline:2px solid #3182ce; outline-offset:2px; border-radius:4px; }
+.at-city-head { padding:10px 14px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#718096; border-bottom:1px solid var(--ork-divider); }
+.at-city-list { list-style:none; margin:0; padding:0; }
+.at-city-list li { margin:0; border-bottom:1px solid var(--ork-divider); }
+.at-city-list button {
+	display:flex; justify-content:space-between; gap:10px; width:100%;
+	padding:8px 14px; border:0; background:none; cursor:pointer;
+	font:inherit; font-size:13px; text-align:left; color:#2d3748;
+}
+.at-city-list button:hover, .at-city-list button:focus-visible { background:rgba(49,130,206,.12); }
+.at-city-pop { font-variant-numeric:tabular-nums; color:#718096; }
+html[data-theme="dark"] .at-city-list button { color:#e2e8f0; }
+html[data-theme="dark"] .at-city-pop, html[data-theme="dark"] .at-city-head { color:#a0aec0; }
 
 /* ── Density legend ── */
 .at-legend {
@@ -293,6 +315,7 @@ html[data-theme="dark"] .at-tip-sub { color:#a0aec0; }
 	.at-map-wrap { width:100%; min-width:0; }
 	.at-sidebar-wrap { width:100%; }
 	.at-sidebar-card { height:auto; min-height:120px; }
+	.at-city-list { max-height:360px; overflow-y:auto; }
 	#at-map { width:100%; height:55vw; min-height:260px; max-height:60vh; }
 	.at-controls { flex-wrap:wrap; gap:10px; }
 	.at-legend { width:110px; font-size:10px; padding:6px 8px; }
@@ -307,13 +330,28 @@ html[data-theme="dark"] .at-tip-sub { color:#a0aec0; }
 	<div class="at-header">
 		<div class="at-header-icon"><i class="fas fa-map-marked-alt"></i></div>
 		<div>
+			<?php if ($atTargeting): ?>
+			<h1 class="at-header-title">Chapter Targeting</h1>
+			<div class="at-header-sub">US and Canadian cities of over <?= number_format(ChapterTarget::MIN_POPULATION) ?> people with no park within a <?= DriveTime::MINUTES ?>-minute drive</div>
+			<?php else: ?>
 			<h1 class="at-header-title">Amtgard Map</h1>
 			<div class="at-header-sub">All active park locations across the Amtgard world</div>
+			<?php endif; ?>
 		</div>
 	</div>
 
 	<!-- Stats -->
 	<div class="at-stats-bar">
+		<?php if ($atTargeting): ?>
+		<div class="at-stat">
+			<span class="at-stat-value"><?= number_format(count($atTargets)) ?></span>
+			<span class="at-stat-label">Cities without a park</span>
+		</div>
+		<div class="at-stat">
+			<span class="at-stat-value"><?= number_format(array_sum(array_column($atTargets, 'population')) / 1000000, 1) ?> million</span>
+			<span class="at-stat-label">People in them</span>
+		</div>
+		<?php endif; ?>
 		<div class="at-stat">
 			<span class="at-stat-value"><?= number_format($atParkCount) ?></span>
 			<span class="at-stat-label">Parks</span>
@@ -338,10 +376,11 @@ html[data-theme="dark"] .at-tip-sub { color:#a0aec0; }
 		</label>
 		<?php if (!empty($HasDriveTimes)): ?>
 		<label class="at-toggle-wrap" for="at-gaps-toggle">
-			<input type="checkbox" id="at-gaps-toggle" class="at-toggle-input">
+			<input type="checkbox" id="at-gaps-toggle" class="at-toggle-input"<?= $atTargeting ? ' checked' : '' ?>>
 			<span class="at-toggle-track"><span class="at-toggle-thumb"></span></span>
 			<span class="at-toggle-label"><i class="fas fa-car" style="margin-right:4px;color:#3182ce"></i>Show <?= DriveTime::MINUTES ?>-Minute Drive Gaps</span>
 		</label>
+		<a class="at-switch" href="<?= UIR ?>Atlas<?= $atTargeting ? '' : '/targeting' ?>"><?= $atTargeting ? 'Back to the Amtgard Map' : 'Chapter Targeting' ?></a>
 		<?php endif; ?>
 	</div>
 
@@ -362,6 +401,19 @@ html[data-theme="dark"] .at-tip-sub { color:#a0aec0; }
 					</div>
 				</div>
 				<div class="at-sidebar-wrap">
+					<?php if ($atTargeting): ?>
+					<div class="at-sidebar-card">
+						<div class="at-city-head">Largest first</div>
+						<?php if (!$atTargets): ?>
+						<div class="at-sidebar-empty"><p>No cities to show yet. Drive times have not been measured.</p></div>
+						<?php endif; ?>
+						<ol class="at-city-list" id="at-city-list">
+							<?php foreach ($atTargets as $i => $city): ?>
+							<li><button type="button" data-city="<?= $i ?>"><span><?= htmlspecialchars($city['name'] . ', ' . $city['region']) ?></span><span class="at-city-pop"><?= number_format($city['population']) ?></span></button></li>
+							<?php endforeach; ?>
+						</ol>
+					</div>
+					<?php else: ?>
 					<div class="at-sidebar-card" id="at-sidebar-card">
 						<div class="at-sidebar-empty" id="at-sidebar-empty">
 							<div class="at-sidebar-empty-icon"><i class="fas fa-map-marker-alt"></i></div>
@@ -372,6 +424,7 @@ html[data-theme="dark"] .at-tip-sub { color:#a0aec0; }
 							<div class="at-park-body" id="at-park-body"></div>
 						</div>
 					</div>
+					<?php endif; ?>
 				</div>
 			</div>
 		</div>
@@ -461,10 +514,14 @@ function atRenderSidebar(loc) {
 	// The map data and tiles are licensed on condition of a visible credit.
 	var MAP_CREDIT = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
 	var DRIVE_CREDIT = '&copy; <a href="https://openrouteservice.org/" target="_blank" rel="noopener">openrouteservice.org</a> by HeiGIT';
+	var GEONAMES_CREDIT = '<a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>';
+	// Chapter Targeting only: cities with no park in reach.
+	var TARGETING  = <?= json_encode($atTargeting) ?>;
+	var targets    = <?= json_encode(array_values($atTargets), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 	var MILES_25   = 40233.6; // metres
 	// Stand-in for a park with no measured drive area yet, so the map never
 	// paints a gap on top of a park.
-	var UNMEASURED_RADIUS = 40234; // 25 miles, in metres
+	var UNMEASURED_RADIUS = <?= DriveTime::UNMEASURED_MILES ?> * 1609.34; // metres
 	var GAP_COLOR  = { light: '#c2410c', dark: '#fb923c' };
 	// One hue, faint to strong. In dark mode the strong end is the light one.
 	var DENSITY_RAMP = {
@@ -618,6 +675,44 @@ function atRenderSidebar(loc) {
 		});
 	}
 
+	// One colour for every city, apart from the dark park dots and orange gaps.
+	function addTargets() {
+		var parks = {};
+		atMapLocations.forEach(function(loc) { parks[loc.id] = loc; });
+		map.attributionControl.addAttribution('Cities: ' + GEONAMES_CREDIT);
+		map.getContainer().classList.add('at-park-dots');
+		// Hundreds of full-size pins would hide a whole-continent view.
+		function sizePins() { map.getContainer().classList.toggle('at-far', map.getZoom() < 6); }
+		map.on('zoomend', sizePins);
+		sizePins();
+
+		var icon = L.divIcon({
+			className: 'at-city',
+			iconSize: [16, 22], iconAnchor: [8, 22], popupAnchor: [0, -20],
+			html: '<svg width="16" height="22" viewBox="0 0 18 25" aria-hidden="true">'
+				+ '<path d="M9 24.5C9 24.5 17.5 14.6 17.5 9A8.5 8.5 0 0 0 .5 9C.5 14.6 9 24.5 9 24.5Z" fill="#2b6cb0" stroke="#fff"/>'
+				+ '<circle cx="9" cy="9" r="3" fill="#fff"/></svg>'
+		});
+		var pins = targets.map(function(city) {
+			var label = city.name + ', ' + city.region;
+			var park  = parks[city.park_id];
+			return L.marker([city.lat, city.lng], { icon: icon, title: label, alt: label, zIndexOffset: 1000 + Math.round(city.population / 100) })
+				.bindPopup('<div class="at-tip-name">' + atEsc(label) + '</div>'
+					+ '<div class="at-tip-sub">' + city.population.toLocaleString() + ' people</div>'
+					+ (park ? '<div class="at-tip-sub">Nearest park: <a href="?Route=Park/profile/' + park.id + '">' + atEsc(park.name) + '</a>, '
+						+ city.miles.toLocaleString() + ' miles in a straight line</div>' : ''))
+				.addTo(map);
+		});
+		document.getElementById('at-city-list').addEventListener('click', function(e) {
+			var button = e.target.closest('button');
+			if (!button) return;
+			var pin = pins[button.dataset.city];
+			map.setView(pin.getLatLng(), Math.max(map.getZoom(), 8), { animate: false });
+			pin.openPopup();
+			map.getContainer().scrollIntoView({ block: 'nearest' });
+		});
+	}
+
 	function popupHtml(loc) {
 		// city and province arrive already escaped; the name does not
 		var place = [loc.city, loc.province].filter(Boolean).join(', ');
@@ -654,7 +749,7 @@ function atRenderSidebar(loc) {
 		atMapLocations.forEach(function(loc) {
 			L.marker([loc.lat, loc.lng], { icon: pinIcon(loc), title: loc.name, alt: loc.name })
 				.bindPopup(popupHtml(loc))
-				.on('popupopen', function() { atRenderSidebar(loc); }) // not 'click': Enter on a focused pin never fires it
+				.on('popupopen', function() { if (!TARGETING) atRenderSidebar(loc); }) // not 'click': Enter on a focused pin never fires it
 				.addTo(map);
 
 			// A pale Kingdom colour disappears against the basemap, so its ring
@@ -666,6 +761,8 @@ function atRenderSidebar(loc) {
 				color: ring, opacity: 0.7, weight: 1, fillColor: ring, fillOpacity: 0.07
 			}).addTo(circles);
 		});
+
+		if (TARGETING) addTargets();
 
 		busyParks = atMapLocations
 			.filter(function(loc) { return loc.players > 0; })
@@ -714,7 +811,7 @@ function atRenderSidebar(loc) {
 					var el = L.DomUtil.create('div', 'at-legend');
 					el.innerHTML = '<div class="at-legend-title"><span class="at-legend-key" style="background:#e07b39"></span>No park within a <?= DriveTime::MINUTES ?>-minute drive</div>'
 						+ '<div class="at-legend-note">Estimated for light traffic. City rush hours take longer.'
-						+ (waiting ? ' ' + waiting + (waiting === 1 ? ' park is' : ' parks are') + ' not measured yet and shown as a 25-mile circle.' : '') + '</div>';
+						+ (waiting ? ' ' + waiting + (waiting === 1 ? ' park is' : ' parks are') + ' not measured yet and shown as a <?= DriveTime::UNMEASURED_MILES ?>-mile circle.' : '') + '</div>';
 					return el;
 				};
 				gapsLegend.addTo(map);

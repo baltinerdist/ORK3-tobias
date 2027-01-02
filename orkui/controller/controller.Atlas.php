@@ -24,6 +24,20 @@ class Controller_Atlas extends Controller
         );
     }
 
+    /** The Atlas with drive gaps on and a pin in every sizeable city inside them. */
+    public function targeting()
+    {
+        $this->index();
+        $this->data['page_title'] = 'Chapter Targeting';
+        $this->data['Targets'] = $this->data['HasDriveTimes'] ? Ork3::$Lib->chaptertarget->targets() : array();
+        $this->data['og'] = array(
+            'title'       => 'Chapter Targeting — Amtgard',
+            'url'         => UIR . 'Atlas/targeting',
+            'description' => 'Cities of over ' . number_format(ChapterTarget::MIN_POPULATION) . ' people with no Amtgard park within a '
+                . DriveTime::MINUTES . '-minute drive.',
+        );
+    }
+
     /** JSON: drive area per park, for the drive gaps layer. Public, like the map. */
     public function drivetimes()
     {

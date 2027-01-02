@@ -133,7 +133,7 @@ final class DriveTimeTest extends TestCase
             {
             }
 
-            protected function active_parks(): array
+            public function active_parks(): array
             {
                 return $this->parks;
             }

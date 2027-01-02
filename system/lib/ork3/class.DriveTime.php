@@ -28,6 +28,10 @@ class DriveTime extends Ork3
     public const PARKS_PER_REQUEST = 5;
     public const SECONDS_BETWEEN_REQUESTS = 3.2; // start to start
 
+    // Until a park is measured the map counts this far around it as in reach, so
+    // it never paints a gap on top of a park.
+    public const UNMEASURED_MILES = 25;
+
     public const REMEASURE_DAYS = 365;  // roads change slowly
     public const RETRY_DAYS = 30;       // no road near the pin last time
     public const MOVED_DEGREES = 0.002; // about 200 metres
@@ -121,6 +125,7 @@ class DriveTime extends Ork3
             }
         }
         Ork3::$Lib->ghettocache->bust(__CLASS__ . '.areas_json', 'all');
+        Ork3::$Lib->ghettocache->bust('ChapterTarget.targets', 'all');
 
         return $result;
     }
@@ -302,7 +307,7 @@ class DriveTime extends Ork3
     }
 
     /** @return array<int, array{lat: float, lng: float}> */
-    protected function active_parks(): array
+    public function active_parks(): array
     {
         $this->db->Clear();
         $rs = $this->db->DataSet('SELECT park_id, location FROM ' . DB_PREFIX . "park WHERE active = 'Active' ORDER BY park_id");
