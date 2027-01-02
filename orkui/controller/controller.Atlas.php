@@ -24,7 +24,7 @@ class Controller_Atlas extends Controller
         );
     }
 
-    /** JSON: 30-minute drive area per park, for the drive gaps layer. Public, like the map. */
+    /** JSON: drive area per park, for the drive gaps layer. Public, like the map. */
     public function drivetimes()
     {
         header('Content-Type: application/json');

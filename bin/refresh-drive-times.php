@@ -2,12 +2,12 @@
 <?php
 
 /**
- * Measures the 30-minute drive area of parks that are new, moved or last
+ * Measures the drive area (DriveTime::MINUTES) of parks that are new, moved or last
  * measured over a year ago (ork_park_drivetime), for the Atlas drive gaps layer.
  * Pages never call openrouteservice themselves.
  *
  * Needs OPENROUTESERVICE_API_KEY in the site config (free: openrouteservice.org).
- * The first run measures every park and takes 5 to 10 minutes; later runs
+ * The first run measures every park and takes about 15 minutes; later runs
  * usually have nothing to do. Run it nightly:
  *
  *     15 9 * * * root php /path/to/ork/bin/refresh-drive-times.php >> /var/log/ork-drive-times.log 2>&1

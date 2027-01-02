@@ -76,7 +76,7 @@ final class DriveTimeTest extends TestCase
     {
         $park = ['lat' => 30.0, 'lng' => -100.0];
         $row = static fn (?string $rings, int $days): array => $park + [
-            'rings' => $rings, 'fetched_at' => date('Y-m-d H:i:s', time() - $days * 86400),
+            'minutes' => DriveTime::MINUTES, 'rings' => $rings, 'fetched_at' => date('Y-m-d H:i:s', time() - $days * 86400),
         ];
 
         $this->assertTrue(DriveTime::is_due(null, $park));
@@ -84,6 +84,7 @@ final class DriveTimeTest extends TestCase
         $this->assertTrue(DriveTime::is_due($row('[]', 366), $park));
         $this->assertFalse(DriveTime::is_due($row(null, 20), $park));
         $this->assertTrue(DriveTime::is_due($row(null, 31), $park));
+        $this->assertTrue(DriveTime::is_due(['minutes' => DriveTime::MINUTES - 15] + $row('[]', 1), $park), 'minutes changed');
         $this->assertTrue(DriveTime::is_due($row('[]', 1), ['lat' => 30.1, 'lng' => -100.0]));
     }
 

@@ -340,7 +340,7 @@ html[data-theme="dark"] .at-tip-sub { color:#a0aec0; }
 		<label class="at-toggle-wrap" for="at-gaps-toggle">
 			<input type="checkbox" id="at-gaps-toggle" class="at-toggle-input">
 			<span class="at-toggle-track"><span class="at-toggle-thumb"></span></span>
-			<span class="at-toggle-label"><i class="fas fa-car" style="margin-right:4px;color:#3182ce"></i>Show 30-Minute Drive Gaps</span>
+			<span class="at-toggle-label"><i class="fas fa-car" style="margin-right:4px;color:#3182ce"></i>Show <?= DriveTime::MINUTES ?>-Minute Drive Gaps</span>
 		</label>
 		<?php endif; ?>
 	</div>
@@ -464,7 +464,7 @@ function atRenderSidebar(loc) {
 	var MILES_25   = 40233.6; // metres
 	// Stand-in for a park with no measured drive area yet, so the map never
 	// paints a gap on top of a park.
-	var UNMEASURED_RADIUS = 24140; // 15 miles, in metres
+	var UNMEASURED_RADIUS = 40234; // 25 miles, in metres
 	var GAP_COLOR  = { light: '#c2410c', dark: '#fb923c' };
 	// One hue, faint to strong. In dark mode the strong end is the light one.
 	var DENSITY_RAMP = {
@@ -712,9 +712,9 @@ function atRenderSidebar(loc) {
 				gapsLegend = L.control({ position: legendCorner });
 				gapsLegend.onAdd = function() {
 					var el = L.DomUtil.create('div', 'at-legend');
-					el.innerHTML = '<div class="at-legend-title"><span class="at-legend-key" style="background:#e07b39"></span>No park within a 30-minute drive</div>'
-						+ '<div class="at-legend-note">Typical road speeds, not live traffic.'
-						+ (waiting ? ' ' + waiting + (waiting === 1 ? ' park is' : ' parks are') + ' not measured yet and shown as a 15-mile circle.' : '') + '</div>';
+					el.innerHTML = '<div class="at-legend-title"><span class="at-legend-key" style="background:#e07b39"></span>No park within a <?= DriveTime::MINUTES ?>-minute drive</div>'
+						+ '<div class="at-legend-note">Estimated from road data with cautious highway speeds, not live traffic.'
+						+ (waiting ? ' ' + waiting + (waiting === 1 ? ' park is' : ' parks are') + ' not measured yet and shown as a 25-mile circle.' : '') + '</div>';
 					return el;
 				};
 				gapsLegend.addTo(map);
